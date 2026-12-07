@@ -1,6 +1,6 @@
 # Endstate Go Engine
 
-Go rewrite of the Endstate engine — a declarative system provisioning and recovery tool for Windows.
+Go rewrite of the Endstate engine — a declarative system provisioning and recovery tool for Windows, Linux and macOS.
 
 ## Module
 

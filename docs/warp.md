@@ -114,7 +114,7 @@ Always use `manifest.StripJsoncComments()` before `json.Unmarshal` on `.jsonc` f
 
 ## Important Constraints
 
-**Windows-first:** While designed platform-agnostic, implementation is currently Windows-only. Uses winget as primary driver.
+**Three platforms:** The engine runs on Windows (winget, with optional Chocolatey lanes), Linux and macOS (Nix, with an opt-in Homebrew lane on macOS); see `docs/COMPATIBILITY.md`. The desktop app runs on Windows only.
 
 **Opt-in restore:** Configuration restoration is disabled by default. Requires explicit `--enable-restore` flag for safety.
 
