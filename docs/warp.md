@@ -62,7 +62,8 @@ Spec → Planner → Drivers → Restorers → Verifiers → Reports/State
 | `manifest/` | Manifest loading, include resolution, JSONC stripping |
 | `modules/` | Config module catalog loading, validation, manifest expansion |
 | `planner/` | Execution plan generation and diff computation |
-| `driver/` | Package manager adapters (winget is primary) |
+| `driver/` | Package manager drivers: winget and Chocolatey on Windows, an opt-in Homebrew lane on macOS |
+| `realizer/` | Nix realizer for Linux and macOS |
 | `restore/` | Config restoration strategies (copy, merge-json, merge-ini, append) |
 | `verifier/` | State assertions (file-exists, command-exists, registry-key-exists) |
 | `events/` | JSONL streaming events to stderr |

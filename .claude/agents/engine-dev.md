@@ -28,7 +28,8 @@ Manifest -> Planner -> Drivers -> Restorers -> Verifiers -> Reports/State
 | `go-engine/internal/manifest/` | Manifest loading, include resolution, JSONC stripping |
 | `go-engine/internal/modules/` | Module catalog loading, validation, manifest expansion |
 | `go-engine/internal/planner/` | Execution plan generation and diff computation |
-| `go-engine/internal/driver/` | Package manager adapters (winget and Chocolatey on Windows; Nix on Linux and macOS, with an opt-in Homebrew lane on macOS) |
+| `go-engine/internal/driver/` | Package manager drivers: winget and Chocolatey on Windows, an opt-in Homebrew lane on macOS |
+| `go-engine/internal/realizer/nix/` | Nix realizer for Linux and macOS |
 | `go-engine/internal/restore/` | Config restoration strategies (copy, merge-json, merge-ini, append) |
 | `go-engine/internal/verifier/` | State assertions (file-exists, command-exists, registry-key-exists) |
 | `go-engine/internal/events/` | Streaming event emission (JSONL to stderr) |
