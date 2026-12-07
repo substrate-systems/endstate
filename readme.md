@@ -438,7 +438,7 @@ cd go-engine && go test -v ./...
 
 ## Status
 
-Endstate is stable and actively released — see [Releases](https://github.com/substrate-systems/endstate/releases) for the latest version. The CLI contract (JSON schema 1.0) is locked. Capture, apply, verify, restore, and drift detection are production-ready. Endstate Cloud generations are durable only after their explicit commit succeeds; the managed recovery claim remains gated on a recorded clean-Windows recovery-drill receipt. Winget is the primary Windows driver, with macOS/Linux (Nix) in progress.
+Endstate is stable and actively released — see [Releases](https://github.com/substrate-systems/endstate/releases) for the latest version. The CLI contract (JSON schema 1.0) is locked. Capture, apply, verify, restore, and drift detection are production-ready. Endstate Cloud generations are durable only after their explicit commit succeeds; the managed recovery claim remains gated on a recorded clean-Windows recovery-drill receipt. The engine runs on Windows (winget, with optional Chocolatey lanes), Linux and macOS (Nix, with an opt-in Homebrew lane on macOS); the desktop app runs on Windows only.
 
 > A desktop GUI is available as a separate free, open-source app built on top of Endstate's core, with an optional paid Endstate Cloud tier — [substratesystems.io/endstate](https://substratesystems.io/endstate)
 
