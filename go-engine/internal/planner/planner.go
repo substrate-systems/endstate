@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 )
 
@@ -37,6 +38,8 @@ type PlanAction struct {
 	PlannedAction string `json:"plannedAction"`
 	DisplayName   string `json:"displayName,omitempty"`
 	Message       string `json:"message,omitempty"`
+	// Mapping is set when the catalogue gave the app its install on this OS.
+	Mapping *modules.PlatformMapping `json:"mapping,omitempty"`
 }
 
 // PlanSummary aggregates the plan outcome counts.

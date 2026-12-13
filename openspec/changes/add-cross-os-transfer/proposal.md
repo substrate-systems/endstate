@@ -80,5 +80,25 @@ host driver. So desktop applications go through Flatpak.
     host-OS resolver.
   - `internal/bundle`: the host config projection.
   - The catalogue data under `modules/apps`.
+- CLI JSON contract (`docs/contracts/`). These additions are not yet written
+  into the protected contract docs; task 5.5 applies them in one edit once
+  approved:
+  - Drivers on item events and actions: `catalog` (an app the catalogue
+    could not place on the host), `flatpak`, and `apt`, `dnf` or `pacman`
+    for a host-provided app.
+  - Reasons: `no_package_identity`, `unsupported_on_<os>`,
+    `conflicting_install_claim`, `duplicate_package`, `ambiguous_install`,
+    `host_provided`, and the Nix availability reasons `not_found`, `unfree`,
+    `broken`, `insecure`, `unavailable` and `eval_failed`.
+  - The `mapping` object (`class`, `moduleId`, optional `note`) on apply
+    actions, verify results and plan actions.
+  - Warnings: `source_inventory_unmapped`, `config_not_carried`,
+    `module_catalog_unavailable`, `host_check_unavailable`,
+    `availability_check_failed` and `capture_source_unavailable`.
+  - Manifest: the app `equivalents` field, `driver: "flatpak"`, the
+    top-level `sourceInventory`, and the validation codes
+    `FLATPAK_DRIVER_REQUIRES_LINUX_REF` and `UNSUPPORTED_PACKAGE_MANAGER`.
+  - Catalogue diagnostics: `invalid_platform` and
+    `conflicting_install_claim`.
 - GUI: none in this change. The GUI can show each action's `mapping` in a
   later change.

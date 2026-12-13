@@ -77,6 +77,11 @@ func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
 
 	var noteSeen, skipSeen bool
 	for _, event := range parseEvents(&stream) {
+		// The skip is emitted in the plan phase, so that phase's summary
+		// must count it.
+		if event["event"] == "summary" && event["phase"] == "plan" && event["total"] != float64(2) {
+			t.Errorf("plan summary event = %v, want total 2 including the placement skip", event)
+		}
 		if event["event"] != "item" {
 			continue
 		}
@@ -90,5 +95,57 @@ func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
 	}
 	if !noteSeen || !skipSeen {
 		t.Errorf("events: lossy note seen=%v, unmapped skip seen=%v; want both", noteSeen, skipSeen)
+	}
+}
+
+// On Windows, a Windows manifest must act exactly as before placement
+// existed, and an app found only in the uninstall list must be a visible
+// skip rather than the silent drop it used to be.
+func TestRunApply_WindowsHostKeepsWindowsManifest(t *testing.T) {
+	windowsOnly := writeTempManifest(t, `{
+  "version": 1, "name": "windows",
+  "apps": [
+    { "id": "vscode", "refs": { "windows": "Microsoft.VisualStudioCode" } },
+    { "id": "git", "refs": { "windows": "Git.Git" } }
+  ]
+}`)
+	withARPOnly := writeTempManifest(t, `{
+  "version": 1, "name": "windows",
+  "apps": [
+    { "id": "vscode", "refs": { "windows": "Microsoft.VisualStudioCode" } },
+    { "id": "arp-tool", "displayName": "ARP Tool" }
+  ]
+}`)
+	origGOOS := hostGOOSFn
+	t.Cleanup(func() { hostGOOSFn = origGOOS })
+	run := func(goos, manifestPath string) *ApplyResult {
+		t.Helper()
+		t.Setenv("ENDSTATE_ROOT", t.TempDir())
+		hostGOOSFn = func() string { return goos }
+		var result *ApplyResult
+		withMockDriver(&mockDriver{installed: map[string]bool{"Microsoft.VisualStudioCode": true}}, func() {
+			r, e := RunApply(ApplyFlags{Manifest: manifestPath, DryRun: true})
+			if e != nil {
+				t.Fatalf("RunApply error: %v", e)
+			}
+			result = r.(*ApplyResult)
+		})
+		return result
+	}
+
+	before, after := run("", windowsOnly), run("windows", windowsOnly)
+	if !jsonEqual(t, before, after) {
+		t.Errorf("placement on Windows changed a Windows manifest's result:\nbefore %+v\nafter  %+v", before, after)
+	}
+
+	got := run("windows", withARPOnly)
+	var arp *ApplyAction
+	for i := range got.Actions {
+		if got.Actions[i].ID == "arp-tool" {
+			arp = &got.Actions[i]
+		}
+	}
+	if arp == nil || arp.Status != driver.StatusSkipped || arp.Reason != modules.ReasonNoPackageIdentity {
+		t.Fatalf("arp-tool action = %+v, want skipped with %s", arp, modules.ReasonNoPackageIdentity)
 	}
 }

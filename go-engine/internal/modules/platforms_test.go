@@ -33,6 +33,7 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 		"lossy no note":         `{"linux": {"class": "lossy", "install": {"ref": "ripgrep"}}}`,
 		"unknown driver":        `{"linux": {"class": "exact", "install": {"ref": "ripgrep", "driver": "snap"}}}`,
 		"unknown manager":       `{"linux": {"class": "exact", "equivalents": {"yum": ["ripgrep"]}}}`,
+		"nix flake ref":         `{"linux": {"class": "exact", "install": {"ref": "nixpkgs#ripgrep"}}}`,
 		"unknown target OS":     `{"freebsd": {"class": "exact", "install": {"ref": "ripgrep"}}}`,
 		"flatpak off linux":     `{"darwin": {"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"}}}`,
 		"equivalents off linux": `{"darwin": {"class": "exact", "equivalents": {"dnf": ["ripgrep"]}}}`,

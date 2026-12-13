@@ -32,13 +32,8 @@ const (
 // because the catalogue gave it no install on this OS.
 const catalogDriverName = "catalog"
 
-// PlatformMapping is how the catalogue placed an app on the host OS. It
-// appears only on apps that had no ref for the host and got one.
-type PlatformMapping struct {
-	Class    string `json:"class"`
-	ModuleID string `json:"moduleId"`
-	Note     string `json:"note,omitempty"`
-}
+// PlatformMapping is how the catalogue placed an app on the host OS.
+type PlatformMapping = modules.PlatformMapping
 
 // hostPlacement is one command's placement of a manifest on the host OS.
 type hostPlacement struct {
@@ -108,6 +103,7 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 		return
 	}
 	emitter.EmitPhase(phase)
+	emitter.AddPhaseSkips(phase, len(p.skipped))
 	for _, r := range p.skipped {
 		emitter.EmitItem(r.AppID, catalogDriverName, driver.StatusSkipped, r.Reason, p.skipMessage(r), r.Name)
 	}
@@ -130,6 +126,8 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 		message = "No package identity to map onto " + p.goos
 	case modules.ReasonConflictingInstallClaim:
 		message = "Catalogue modules disagree on the " + p.goos + " install"
+	case modules.ReasonAmbiguousInstall:
+		message = "The catalogue lists several " + p.goos + " packages and names none to install"
 	case modules.ReasonDuplicatePackage:
 		message = "Already planned under another app"
 	default:
@@ -184,6 +182,9 @@ func (p *hostPlacement) decorate(result interface{}) {
 		r.Summary.Skipped += len(p.skipped)
 		r.Warnings = append(r.Warnings, p.warnings...)
 	case *PlanResult:
+		for i := range r.Actions {
+			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
+		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, planner.PlanAction{
 				Type: "app", ID: s.AppID, Driver: catalogDriverName, DisplayName: s.Name,

@@ -14,7 +14,7 @@ func resolveCatalog() map[string]*Module {
 	return map[string]*Module{
 		"apps.ripgrep": {ID: "apps.ripgrep", DisplayName: "ripgrep",
 			Matches: MatchCriteria{Winget: []string{"BurntSushi.ripgrep.MSVC"}},
-			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("nixpkgs#ripgrep", ""),
+			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("ripgrep", ""),
 				Equivalents: map[string][]string{"dnf": {"ripgrep"}}}}},
 		"apps.obsidian": {ID: "apps.obsidian", DisplayName: "Obsidian",
 			Matches: MatchCriteria{Winget: []string{"Obsidian.Obsidian"}},
@@ -41,7 +41,7 @@ func TestResolveAppsForHost(t *testing.T) {
 		{ID: "office", Refs: map[string]string{"windows": "Microsoft.Office"}},
 		{ID: "git", Refs: map[string]string{"windows": "Git.Git"}},
 		{ID: "arp-only", DisplayName: "Some Tool"},
-		{ID: "jq", Refs: map[string]string{"windows": "jqlang.jq", "linux": "nixpkgs#jq"}},
+		{ID: "jq", Refs: map[string]string{"windows": "jqlang.jq", "linux": "jq"}},
 		{ID: "editor", Refs: map[string]string{"windows": "Same.Editor"}},
 	}
 	got := ResolveAppsForHost(resolveCatalog(), apps, map[string][]string{"dnf": {"ripgrep", "htop"}}, "linux")
@@ -50,14 +50,14 @@ func TestResolveAppsForHost(t *testing.T) {
 	for _, app := range got.Apps {
 		placed[app.ID] = app
 	}
-	if rg := placed["rg"]; rg.Refs["linux"] != "nixpkgs#ripgrep" || rg.Driver != "" || rg.Refs["windows"] == "" ||
+	if rg := placed["rg"]; rg.Refs["linux"] != "ripgrep" || rg.Driver != "" || rg.Refs["windows"] == "" ||
 		len(rg.Equivalents["dnf"]) != 1 {
 		t.Errorf("rg = %+v, want the Nix install with its Windows ref and dnf equivalents kept", rg)
 	}
 	if ob := placed["obsidian"]; ob.Refs["linux"] != "md.obsidian.Obsidian" || ob.Driver != "flatpak" {
 		t.Errorf("obsidian = %+v, want the Flatpak install", ob)
 	}
-	if jq := placed["jq"]; jq.Refs["linux"] != "nixpkgs#jq" || jq.Driver != "" {
+	if jq := placed["jq"]; jq.Refs["linux"] != "jq" || jq.Driver != "" {
 		t.Errorf("jq = %+v, want its own Linux ref unchanged", jq)
 	}
 	if len(got.Apps) != 3 {
@@ -105,5 +105,26 @@ func TestResolveAppsForHost_LinuxCaptureOnWindows(t *testing.T) {
 	got := ResolveAppsForHost(resolveCatalog(), apps, nil, "windows")
 	if len(got.Apps) != 1 || got.Apps[0].Refs["windows"] != "Obsidian.Obsidian" || got.Apps[0].Driver != "winget" {
 		t.Fatalf("apps = %+v, want the winget install from platforms.windows", got.Apps)
+	}
+}
+
+// A Linux capture applied on Windows: a module without platforms.windows
+// installs its one winget package, and a module listing several winget
+// packages is skipped rather than guessed.
+func TestResolveAppsForHost_WindowsFallsBackToSingleWinget(t *testing.T) {
+	catalog := resolveCatalog()
+	catalog["apps.python"] = &Module{ID: "apps.python", DisplayName: "Python",
+		Matches:   MatchCriteria{Winget: []string{"Python.Python.3.12", "Python.Python.3.13"}},
+		Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: &PlatformInstall{Ref: "python3"}}}}
+	apps := []manifest.App{
+		{ID: "ripgrep", Refs: map[string]string{"linux": "ripgrep"}},
+		{ID: "python3", Refs: map[string]string{"linux": "python3"}},
+	}
+	got := ResolveAppsForHost(catalog, apps, nil, "windows")
+	if len(got.Apps) != 1 || got.Apps[0].Refs["windows"] != "BurntSushi.ripgrep.MSVC" || got.Apps[0].Driver != "winget" {
+		t.Errorf("apps = %+v, want ripgrep as BurntSushi.ripgrep.MSVC via winget", got.Apps)
+	}
+	if len(got.Skipped) != 1 || got.Skipped[0].AppID != "python3" || got.Skipped[0].Reason != ReasonAmbiguousInstall {
+		t.Errorf("skipped = %+v, want python3 with %s", got.Skipped, ReasonAmbiguousInstall)
 	}
 }

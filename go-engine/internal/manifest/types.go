@@ -35,9 +35,11 @@ type Manifest struct {
 	HomeManager *HomeManagerConfig `json:"homeManager,omitempty"`
 
 	// SourceInventory records packages a Linux capture found in the host's
-	// distribution manager, keyed by manager (apt, dnf, pacman). It is input
-	// for `transfer plan` only: apply never installs from it, and it never
-	// produces apps, so a distribution package is never reapplied.
+	// distribution manager, keyed by manager (apt, dnf, pacman). Apply never
+	// installs a listed package through that manager. A package whose name a
+	// catalogue module lists in platforms.<os>.equivalents becomes an app for
+	// that run with the module's install; the host check still reports it
+	// present when the distribution already provides it.
 	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
 }
 

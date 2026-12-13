@@ -69,6 +69,10 @@ only.**
 - A module whose `platforms.X` is `exact` or `lossy` and declares `install`
   gives the run's ref and driver. The bundle is never rewritten.
 - The matcher never reads the host's disk, so `pathExists` takes no part.
+- On Windows, a module with no `platforms.windows.install` installs its one
+  `matches.winget` package, because the module's own entries are its Windows
+  entries. A module that lists several winget packages gives no install, and
+  the app is skipped with reason `ambiguous_install`.
 - An app with no package identity (ARP-only Windows apps) is skipped with
   reason `no_package_identity`. ARP display-name matching is out of scope.
 - An app that matches no module with an install for X is skipped with reason
@@ -96,6 +100,13 @@ only.**
   verify entries of each module that declares `platforms.X` with its
   `platforms.X.restore` and `verify` entries. They read the payload the
   bundle already carries, under the captured payload layout.
+- The module's own verify entries are written into the manifest without a
+  module mark, so they are found by content (type, command, path, value
+  name and type) and removed. A Windows `command-exists code` does not
+  survive on Linux.
+- Only schema-v1 config entries are projected: the `restore` and `verify`
+  lists, including schema-v2 legacy lanes. Schema-v2 generation config sets
+  (`configCaptures`) are not projected yet (task 5.4).
 - Every entry written with a Windows `%VAR%` path is dropped on a
   non-Windows host. A module left with no entries carries no settings, and
   apply warns `config_not_carried` with the module's name.
@@ -126,7 +137,8 @@ only.**
   - Detect: any installation.
   - Install: `--user --noninteractive` from Flathub, adding the Flathub
     remote `--user` when it is missing.
-  - Uninstall: `--user`, for mixed-backend rollback.
+  - Uninstall: `--user`. Mixed-backend rollback does not call it yet: rollback
+    composes only the Brew lane beside Nix, and Flatpak joins it in task 2.4.
   - Enumerate: user and system installations. No installation field is
     recorded: install is always `--user`, and detect checks every
     installation.
@@ -159,14 +171,15 @@ only.**
 matters.**
 - On Linux, capture unions these sources:
   - the Nix set;
-  - Flatpak (written as apps with `driver: "flatpak"` and the installation
-    recorded);
+  - Flatpak (written as apps with `driver: "flatpak"`);
   - the distribution manager's manual installs (`apt-mark showmanual`,
     `dnf repoquery --userinstalled`, `pacman -Qqe`).
 - Distribution packages go into a top-level `sourceInventory` section, never
   into `apps[]`, so they never collide with `App.Source` or produce skip rows.
-  On another OS, apply resolves them through the catalogue (D2) and warns
-  `source_inventory_unmapped` once for those it cannot place.
+  At apply time, on any host, a package that a module's `equivalents` lists
+  becomes an app with that module's install (D2), and the host check still
+  reports it `present` when the distribution provides it. Apply warns
+  `source_inventory_unmapped` once for the packages it cannot place.
 - A Nix that is not installed (binary absent) is reported unavailable, and
   capture proceeds.
 - An installed Nix that fails stays a top-level error. A silent empty Nix set

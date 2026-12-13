@@ -16,11 +16,22 @@ const (
 	ReasonNoPackageIdentity       = "no_package_identity"
 	ReasonConflictingInstallClaim = DiagnosticConflictingInstallClaim
 	ReasonDuplicatePackage        = "duplicate_package"
+	// ReasonAmbiguousInstall marks an app whose module lists several winget
+	// packages and names no platforms.windows install to pick one.
+	ReasonAmbiguousInstall = "ambiguous_install"
 )
 
 // UnsupportedOnReason is the skip reason for an app the catalogue cannot map
 // onto goos.
 func UnsupportedOnReason(goos string) string { return "unsupported_on_" + goos }
+
+// PlatformMapping is how the catalogue placed an app on the host OS. Command
+// results carry it only on apps that had no ref for the host and got one.
+type PlatformMapping struct {
+	Class    string `json:"class"`
+	ModuleID string `json:"moduleId"`
+	Note     string `json:"note,omitempty"`
+}
 
 // AppResolution records how the catalogue placed one app on the host OS.
 type AppResolution struct {
@@ -94,7 +105,7 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 		mod, reason := pickInstaller(byIdentity, appIdentities(app), goos)
 		if mod == nil {
 			resolution.Reason = reason
-			if reason == UnsupportedOnReason(goos) {
+			if reason == UnsupportedOnReason(goos) || reason == ReasonAmbiguousInstall {
 				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, appIdentities(app), goos)
 			}
 			out.Skipped = append(out.Skipped, resolution)
@@ -145,7 +156,7 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 }
 
 func fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
-	p := mod.Platform(goos)
+	p := hostPlatform(mod, goos)
 	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note
 	resolution.Ref, resolution.Driver = target.Refs[goos], target.Driver
 }
@@ -153,7 +164,7 @@ func fillResolution(resolution *AppResolution, mod *Module, target manifest.App,
 // hostApp gives app the module's install on goos. Its refs on other OSes stay
 // so config ownership still matches through them.
 func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
-	p := mod.Platform(goos)
+	p := hostPlatform(mod, goos)
 	refs := make(map[string]string, len(app.Refs)+1)
 	for key, ref := range app.Refs {
 		refs[key] = ref
@@ -173,6 +184,26 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 	return app
 }
 
+// hostPlatform is a module's entry for goos. On Windows a module without a
+// platforms.windows install falls back to its one matches.winget package,
+// since a module's own entries are its Windows entries. A module listing
+// several winget packages gets no install here: picking one would be a guess.
+func hostPlatform(mod *Module, goos string) *PlatformDef {
+	p := mod.Platform(goos)
+	if goos != PlatformWindows || (p != nil && (p.Install != nil || p.Class == ClassUnsupported)) {
+		return p
+	}
+	if len(mod.Matches.Winget) != 1 {
+		return p
+	}
+	fallback := PlatformDef{Class: ClassExact}
+	if p != nil {
+		fallback = *p
+	}
+	fallback.Install = &PlatformInstall{Ref: mod.Matches.Winget[0], Driver: "winget"}
+	return &fallback
+}
+
 // pickInstaller returns the one module that installs an app on goos, or the
 // skip reason.
 func pickInstaller(byIdentity map[string][]*Module, identities []string, goos string) (*Module, string) {
@@ -180,10 +211,12 @@ func pickInstaller(byIdentity map[string][]*Module, identities []string, goos st
 		return nil, ReasonNoPackageIdentity
 	}
 	var chosen *Module
+	ambiguous := false
 	for _, identity := range identities {
 		for _, mod := range byIdentity[identity] {
-			p := mod.Platform(goos)
+			p := hostPlatform(mod, goos)
 			if p == nil || p.Install == nil {
+				ambiguous = ambiguous || goos == PlatformWindows && len(mod.Matches.Winget) > 1
 				continue
 			}
 			install := p.Install
@@ -191,13 +224,16 @@ func pickInstaller(byIdentity map[string][]*Module, identities []string, goos st
 				chosen = mod
 				continue
 			}
-			other := chosen.Platform(goos).Install
+			other := hostPlatform(chosen, goos).Install
 			if other.Ref != install.Ref || other.Driver != install.Driver {
 				return nil, ReasonConflictingInstallClaim
 			}
 		}
 	}
-	if chosen == nil || chosen.Platform(goos).Class == ClassUnsupported {
+	if chosen == nil && ambiguous {
+		return nil, ReasonAmbiguousInstall
+	}
+	if chosen == nil || hostPlatform(chosen, goos).Class == ClassUnsupported {
 		return nil, UnsupportedOnReason(goos)
 	}
 	return chosen, ""

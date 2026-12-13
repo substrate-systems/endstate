@@ -56,7 +56,7 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "nixpkgs#ripgrep" },
+      "install": { "ref": "ripgrep" },
       "equivalents": { "apt": ["ripgrep"], "dnf": ["ripgrep"], "pacman": ["ripgrep"] },
       "restore": [
         {

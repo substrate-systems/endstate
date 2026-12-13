@@ -39,7 +39,7 @@ The Flatpak driver SHALL detect an app in any Flatpak installation, install and 
 When the manifest has `flatpak` apps and the `flatpak` binary is missing, apply SHALL report each such app skipped with a remediation naming the distribution's install command. Installing Flatpak needs root, so this is an exception to the backend-bootstrap consent requirement; the engine SHALL NOT attempt it.
 
 #### Scenario: Flatpak is not installed
-- **WHEN** the manifest has `flatpak` apps and the host has no `flatpak` binary and consent is not given
+- **WHEN** the manifest has `flatpak` apps and the host has no `flatpak` binary
 - **THEN** each such app SHALL be reported skipped with a remediation naming the install step
 - **AND** the Nix lane SHALL still run
 

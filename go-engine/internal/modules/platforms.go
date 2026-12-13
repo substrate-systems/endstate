@@ -152,6 +152,11 @@ func validatePlatforms(mod *Module, filePath string) error {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: unsupported driver %q", goos, p.Install.Driver)
 			}
 			p.Install.Driver = canonical
+			// Nix capture records bare attribute names and apply expands them
+			// against the pin; a flake reference here would never match a capture.
+			if canonical == "" && goos != PlatformWindows && strings.Contains(p.Install.Ref, "#") {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: Nix ref %q must be a bare attribute name, without a flake reference", goos, p.Install.Ref)
+			}
 		}
 		if len(p.Equivalents) > 0 && goos != PlatformLinux {
 			return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.equivalents: host package equivalents are read with Linux distribution tools only", goos)

@@ -26,8 +26,8 @@ type HostConfigProjection struct {
 // ProjectConfigForHost rewrites a captured manifest's config entries for the
 // host OS goos. On Windows it changes nothing. On another OS, each module that
 // declares platforms.<goos> has its captured restore entries replaced by
-// those entries, pointed at the same captured payload directory, and its
-// platforms.<goos> verify entries added. Every other entry that names a
+// those entries, pointed at the same captured payload directory, and its own
+// verify entries replaced by its platforms.<goos> verify entries. Every other entry that names a
 // Windows %VAR% path is dropped, so the host never restores to or verifies a
 // literal %VAR% path. Restore stays opt-in; this only decides what an opted-in
 // restore would do.
@@ -55,8 +55,27 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 		grouped[entry.FromModule] = append(grouped[entry.FromModule], entry)
 	}
 
+	// A mapped module's own (Windows) verify entries were written into the
+	// manifest without a module mark, so they are found by content; its
+	// platforms.<goos> verify entries replace them below.
+	replacedVerify := map[verifyKey]bool{}
+	for _, moduleID := range order {
+		mod := catalog[moduleID]
+		if mod.Platform(goos) == nil {
+			continue
+		}
+		for _, verify := range mod.Verify {
+			replacedVerify[verifyKey{verify.Type, verify.Command, verify.Path, verify.ValueName, verify.ValueType}] = true
+		}
+	}
+
 	var verifies []manifest.VerifyEntry
 	for _, entry := range mf.Verify {
+		// Data is left out of the key: capture binds a registry assertion's
+		// expected data to the captured value, so it differs from the module's.
+		if replacedVerify[verifyKey{entry.Type, entry.Command, entry.Path, entry.ValueName, entry.ValueType}] {
+			continue
+		}
 		if modules.HasWindowsVariable(entry.Path) {
 			report.DroppedEntries++
 			continue
@@ -129,6 +148,9 @@ func capturedLayoutID(mf *manifest.Manifest, moduleID string, captured []manifes
 	}
 	return legacyModuleDirName(moduleID)
 }
+
+// verifyKey identifies a verify entry by what it checks.
+type verifyKey struct{ kind, command, path, valueName, valueType string }
 
 func windowsPathEntry(entry manifest.RestoreEntry) bool {
 	return modules.HasWindowsVariable(entry.Source) || modules.HasWindowsVariable(entry.Target)

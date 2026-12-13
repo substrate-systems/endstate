@@ -75,3 +75,36 @@ func TestProjectConfigForHost(t *testing.T) {
 		t.Errorf("windows projection changed the entries: %+v", untouched.Restore)
 	}
 }
+
+// A mapped module's own Windows verify entry reaches the manifest without a
+// module mark; on Linux it must give way to the platforms.linux verify, or
+// verify reports a Windows-only check as drift.
+func TestProjectConfigForHost_ReplacesModuleVerify(t *testing.T) {
+	catalog := map[string]*modules.Module{"apps.vscode": {
+		ID:     "apps.vscode",
+		Verify: []modules.VerifyDef{{Type: "command-exists", Command: "code"}},
+		Platforms: map[string]*modules.PlatformDef{"linux": {
+			Class:   modules.ClassExact,
+			Install: &modules.PlatformInstall{Ref: "com.visualstudio.code", Driver: "flatpak"},
+			Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/vscode/settings.json",
+				Target: "~/.var/app/com.visualstudio.code/config/Code/User/settings.json"}},
+			Verify: []modules.VerifyDef{{Type: "file-exists", Path: "~/.var/app/com.visualstudio.code/config/Code/User/settings.json"}},
+		}},
+	}}
+	mf := &manifest.Manifest{
+		Restore: []manifest.RestoreEntry{{Type: "copy", Source: "./configs/vscode/settings.json",
+			Target: `%APPDATA%\Code\User\settings.json`, FromModule: "apps.vscode"}},
+		Verify: []manifest.VerifyEntry{
+			{Type: "command-exists", Command: "code"},
+			{Type: "command-exists", Command: "git"},
+		},
+	}
+	ProjectConfigForHost(mf, catalog, "linux")
+	want := []manifest.VerifyEntry{
+		{Type: "command-exists", Command: "git"},
+		{Type: "file-exists", Path: "~/.var/app/com.visualstudio.code/config/Code/User/settings.json"},
+	}
+	if len(mf.Verify) != len(want) || mf.Verify[0] != want[0] || mf.Verify[1] != want[1] {
+		t.Errorf("verify = %+v, want %+v", mf.Verify, want)
+	}
+}
