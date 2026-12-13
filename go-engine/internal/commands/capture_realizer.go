@@ -238,12 +238,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// --- 3d. Distribution inventory (Linux-only, never apps) ---
 	var sourceInventory map[string][]string
+	inventoryRead := false
 	if selection.inventory && captureGOOSFn() == "linux" && strings.TrimSpace(flags.Only) == "" {
 		var warning *CommandWarning
 		sourceInventory, warning = captureDistroInventory()
 		if warning != nil {
 			sourceWarnings = append(sourceWarnings, *warning)
 		}
+		inventoryRead = warning == nil
 	}
 
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just
@@ -266,6 +268,11 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		// as a new entry (and a renamed app keeps the old entry). This predates the
 		// brew two-lane work and is intentionally left unchanged here; revisit if
 		// ref churn causes duplicate/stale merged entries.
+		// A run that did not read the distribution manager (--only, --drivers
+		// without it, or a failed read) keeps the inventory it would truncate.
+		if !inventoryRead {
+			sourceInventory = existingMf.SourceInventory
+		}
 		existingRefs := make(map[string]bool)
 		for _, app := range existingMf.Apps {
 			if ref, ok := app.Refs[goos]; ok {

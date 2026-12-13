@@ -229,6 +229,20 @@ func normalizeAppDriver(name string) (string, bool) {
 	}
 }
 
+// appDriverOS names the one OS each named per-package driver runs on. The
+// backend registry registers drivers from it and catalogue validation rejects
+// a platforms.<os> install driver that its OS cannot run.
+var appDriverOS = map[string]string{
+	"winget":     "windows",
+	"chocolatey": "windows",
+	"brew":       "darwin",
+	"flatpak":    "linux",
+}
+
+// AppDriverOS returns the OS a canonical named driver runs on, or "" for the
+// platform default (the empty driver).
+func AppDriverOS(canonical string) string { return appDriverOS[canonical] }
+
 // NormalizeAppDriver is the exported form of the manifest's driver rule, so a
 // catalogue module's install driver is checked against the same set.
 func NormalizeAppDriver(name string) (string, bool) { return normalizeAppDriver(name) }

@@ -29,13 +29,17 @@ func writeTierModules(t *testing.T, bodies map[string]string) string {
 
 func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 	cases := map[string]string{
-		"missing class":         `{"linux": {"install": {"ref": "ripgrep"}}}`,
-		"lossy no note":         `{"linux": {"class": "lossy", "install": {"ref": "ripgrep"}}}`,
-		"unknown driver":        `{"linux": {"class": "exact", "install": {"ref": "ripgrep", "driver": "snap"}}}`,
-		"unknown manager":       `{"linux": {"class": "exact", "equivalents": {"yum": ["ripgrep"]}}}`,
-		"nix flake ref":         `{"linux": {"class": "exact", "install": {"ref": "nixpkgs#ripgrep"}}}`,
-		"unknown target OS":     `{"freebsd": {"class": "exact", "install": {"ref": "ripgrep"}}}`,
-		"flatpak off linux":     `{"darwin": {"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"}}}`,
+		"missing class":      `{"linux": {"install": {"ref": "ripgrep"}}}`,
+		"lossy no note":      `{"linux": {"class": "lossy", "install": {"ref": "ripgrep"}}}`,
+		"unknown driver":     `{"linux": {"class": "exact", "install": {"ref": "ripgrep", "driver": "snap"}}}`,
+		"unknown manager":    `{"linux": {"class": "exact", "equivalents": {"yum": ["ripgrep"]}}}`,
+		"nix flake ref":      `{"linux": {"class": "exact", "install": {"ref": "nixpkgs#ripgrep"}}}`,
+		"unknown target OS":  `{"freebsd": {"class": "exact", "install": {"ref": "ripgrep"}}}`,
+		"flatpak off linux":  `{"darwin": {"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"}}}`,
+		"winget off windows": `{"linux": {"class": "exact", "install": {"ref": "X.X", "driver": "winget"}}}`,
+		"brew off darwin":    `{"windows": {"class": "exact", "install": {"ref": "x", "driver": "brew"}}}`,
+		"registry restore on linux": `{"linux": {"class": "exact", "restore": [
+			{"type": "registry-import", "source": "./payload/apps/x/x.reg", "target": "HKCU\\Software\\X"}]}}`,
 		"equivalents off linux": `{"darwin": {"class": "exact", "equivalents": {"dnf": ["ripgrep"]}}}`,
 		"second windows restore list": `{"windows": {"class": "exact", "install": {"ref": "X.X"},
 			"restore": [{"type": "copy", "source": "./payload/apps/x/a", "target": "%APPDATA%\\x\\a"}]}}`,

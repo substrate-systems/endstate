@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -381,7 +382,7 @@ func projectValidationRestoreResult(result *RestoreResult, entry RestoreAction, 
 
 func isValidationDisplayPath(value string) bool {
 	return strings.HasPrefix(value, "$ENDSTATE_ROOT/") ||
-		(strings.HasPrefix(value, "%") && strings.Contains(value[1:], "%"))
+		(strings.HasPrefix(value, "%") && modules.HasWindowsVariable(value))
 }
 
 func semanticFilesystemScratch(target, suffix, kind string) string {

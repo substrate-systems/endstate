@@ -42,8 +42,10 @@ host driver. So desktop applications go through Flatpak.
 - **More Linux capture sources.** Linux capture also reads Flatpak installs and
   the manually installed packages of the host's distribution manager (apt,
   dnf, pacman). The distribution packages are recorded in a separate
-  `sourceInventory` section. Endstate does not reapply them on the same
-  distribution; on another OS apply resolves them through the catalogue. When Nix is not installed but another source answers,
+  `sourceInventory` section. On any host, apply resolves each package that a
+  catalogue module's `equivalents` lists to that module's install, and the
+  host check reports it present where the distribution already holds it.
+  When Nix is not installed but another source answers,
   capture no longer fails. An installed Nix that fails still fails capture.
 - **Unrealizable Nix attributes are filtered before the switch.** Nix apply is
   all-or-nothing, so one missing or unfree attribute would otherwise install

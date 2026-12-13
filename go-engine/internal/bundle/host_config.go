@@ -18,8 +18,8 @@ type HostConfigProjection struct {
 	Replaced []string
 	// NotCarried lists the modules left with no restore entry on the host.
 	NotCarried []string
-	// DroppedEntries counts restore and verify entries dropped for a Windows
-	// %VAR% path that no module entry replaced.
+	// DroppedEntries counts Windows-only restore and verify entries (a
+	// registry type or a %VAR% path) that no module entry replaced.
 	DroppedEntries int
 }
 
@@ -27,9 +27,9 @@ type HostConfigProjection struct {
 // host OS goos. On Windows it changes nothing. On another OS, each module that
 // declares platforms.<goos> has its captured restore entries replaced by
 // those entries, pointed at the same captured payload directory, and its own
-// verify entries replaced by its platforms.<goos> verify entries. Every other entry that names a
-// Windows %VAR% path is dropped, so the host never restores to or verifies a
-// literal %VAR% path. Restore stays opt-in; this only decides what an opted-in
+// verify entries replaced by its platforms.<goos> verify entries. Every other
+// Windows-only entry (modules.WindowsOnlyRestore, modules.WindowsOnlyVerify)
+// is dropped, so the host never runs a registry entry or a literal %VAR% path. Restore stays opt-in; this only decides what an opted-in
 // restore would do.
 func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) HostConfigProjection {
 	var report HostConfigProjection
@@ -42,7 +42,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 	var restores []manifest.RestoreEntry
 	for _, entry := range mf.Restore {
 		if entry.FromModule == "" {
-			if windowsPathEntry(entry) {
+			if windowsOnlyEntry(entry) {
 				report.DroppedEntries++
 				continue
 			}
@@ -76,7 +76,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 		if replacedVerify[verifyKey{entry.Type, entry.Command, entry.Path, entry.ValueName, entry.ValueType}] {
 			continue
 		}
-		if modules.HasWindowsVariable(entry.Path) {
+		if modules.WindowsOnlyVerify(entry.Type, entry.Path) {
 			report.DroppedEntries++
 			continue
 		}
@@ -99,7 +99,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 			report.Replaced = append(report.Replaced, moduleID)
 		} else {
 			for _, entry := range captured {
-				if windowsPathEntry(entry) {
+				if windowsOnlyEntry(entry) {
 					report.DroppedEntries++
 					continue
 				}
@@ -152,6 +152,6 @@ func capturedLayoutID(mf *manifest.Manifest, moduleID string, captured []manifes
 // verifyKey identifies a verify entry by what it checks.
 type verifyKey struct{ kind, command, path, valueName, valueType string }
 
-func windowsPathEntry(entry manifest.RestoreEntry) bool {
-	return modules.HasWindowsVariable(entry.Source) || modules.HasWindowsVariable(entry.Target)
+func windowsOnlyEntry(entry manifest.RestoreEntry) bool {
+	return modules.WindowsOnlyRestore(entry.Type, entry.Source, entry.Target)
 }

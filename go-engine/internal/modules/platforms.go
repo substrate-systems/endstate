@@ -79,8 +79,7 @@ func (m *Module) Platform(goos string) *PlatformDef {
 // This is the one rule for which config entries a module contributes per OS.
 // On Windows they are the module's own entries. On another OS the module's
 // platforms.<goos> entries replace its own; without a platforms.<goos> block
-// the module's own entries apply minus any written with a Windows %VAR% path,
-// which os.ExpandEnv would leave literal.
+// the module's own entries apply minus the Windows-only ones.
 func (m *Module) PlatformEntries(goos string) ([]RestoreDef, []VerifyDef) {
 	if m == nil {
 		return nil, nil
@@ -93,23 +92,40 @@ func (m *Module) PlatformEntries(goos string) ([]RestoreDef, []VerifyDef) {
 	}
 	var restores []RestoreDef
 	for _, r := range m.Restore {
-		if !hasWindowsVariable(r.Source) && !hasWindowsVariable(r.Target) {
+		if !WindowsOnlyRestore(r.Type, r.Source, r.Target) {
 			restores = append(restores, r)
 		}
 	}
 	var verifies []VerifyDef
 	for _, v := range m.Verify {
-		if !hasWindowsVariable(v.Path) {
+		if !WindowsOnlyVerify(v.Type, v.Path) {
 			verifies = append(verifies, v)
 		}
 	}
 	return restores, verifies
 }
 
-// hasWindowsVariable reports a %VAR% expansion, the Windows path form.
-func hasWindowsVariable(value string) bool { return HasWindowsVariable(value) }
+// The registry entry types run on Windows only. Both sets are closed: the
+// manifest schema fixes the restore and verify types the engine runs.
+var (
+	windowsOnlyRestoreTypes = map[string]bool{"registry-import": true, "registry-set": true}
+	windowsOnlyVerifyTypes  = map[string]bool{"registry-key-exists": true, "registry-value-equals": true}
+)
 
-// HasWindowsVariable reports whether value holds a %VAR% expansion.
+// WindowsOnlyRestore reports whether a restore entry can run on Windows only:
+// a registry type, or a %VAR% path that os.ExpandEnv leaves literal elsewhere.
+func WindowsOnlyRestore(kind, source, target string) bool {
+	return windowsOnlyRestoreTypes[kind] || HasWindowsVariable(source) || HasWindowsVariable(target)
+}
+
+// WindowsOnlyVerify reports whether a verify entry can run on Windows only:
+// a registry check, or a %VAR% path.
+func WindowsOnlyVerify(kind, path string) bool {
+	return windowsOnlyVerifyTypes[kind] || HasWindowsVariable(path)
+}
+
+// HasWindowsVariable reports whether value holds a %VAR% expansion, the
+// Windows path form. It is the engine's one %VAR% detection.
 func HasWindowsVariable(value string) bool {
 	first := strings.Index(value, "%")
 	return first >= 0 && strings.Contains(value[first+1:], "%")
@@ -145,10 +161,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			if strings.TrimSpace(p.Install.Ref) == "" {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref is required", goos)
 			}
-			// Recognition is global; whether a driver runs on goos is the
-			// backend registry's call at apply time, as for a manifest app.
+			// A mapping to a driver its OS cannot run could only ever skip.
 			canonical, known := manifest.NormalizeAppDriver(p.Install.Driver)
-			if !known || canonical == "flatpak" && goos != PlatformLinux {
+			if !known || canonical != "" && manifest.AppDriverOS(canonical) != goos {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: unsupported driver %q", goos, p.Install.Driver)
 			}
 			p.Install.Driver = canonical
@@ -168,8 +183,8 @@ func validatePlatforms(mod *Module, filePath string) error {
 		}
 		optionalTargets := map[string]bool{}
 		for _, r := range p.Restore {
-			if hasWindowsVariable(r.Source) || hasWindowsVariable(r.Target) {
-				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.restore: %q uses a Windows %%VAR%% path", goos, r.Target)
+			if WindowsOnlyRestore(r.Type, r.Source, r.Target) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.restore: %q is Windows-only (a registry type or a %%VAR%% path)", goos, r.Target)
 			}
 			if p.Install != nil && p.Install.Driver == "flatpak" {
 				root := "~/.var/app/" + p.Install.Ref + "/"
@@ -182,8 +197,8 @@ func validatePlatforms(mod *Module, filePath string) error {
 			}
 		}
 		for _, v := range p.Verify {
-			if hasWindowsVariable(v.Path) {
-				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.verify: %q uses a Windows %%VAR%% path", goos, v.Path)
+			if WindowsOnlyVerify(v.Type, v.Path) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.verify: %q is Windows-only (a registry type or a %%VAR%% path)", goos, v.Path)
 			}
 			// An optional payload may never have been captured, so a verify of
 			// its target would report drift for a file nobody had.

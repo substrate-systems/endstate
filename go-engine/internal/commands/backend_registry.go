@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -52,19 +53,27 @@ func newPlatformBackendRegistry(goos string, factories backendFactories) platfor
 		r.drivers[name] = factory
 	}
 
+	// The list fixes the public capability order; manifest.AppDriverOS decides
+	// which OS registers each driver.
+	for _, named := range []struct {
+		name    string
+		factory driverFactory
+	}{
+		{"winget", factories.winget},
+		{"chocolatey", factories.chocolatey},
+		{"flatpak", factories.flatpak},
+		{"brew", factories.brew},
+	} {
+		if manifest.AppDriverOS(named.name) == goos {
+			register(named.name, named.factory)
+		}
+	}
 	switch goos {
 	case "windows":
-		register("winget", factories.winget)
-		register("chocolatey", factories.chocolatey)
 		r.defaultDriverName = "winget"
-	case "linux":
+	case "linux", "darwin":
 		r.realizerName = "nix"
 		r.realizer = factories.nix
-		register("flatpak", factories.flatpak)
-	case "darwin":
-		r.realizerName = "nix"
-		r.realizer = factories.nix
-		register("brew", factories.brew)
 	}
 	return r
 }

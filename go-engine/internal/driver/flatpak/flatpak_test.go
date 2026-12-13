@@ -48,15 +48,15 @@ func scripted(responses map[string]response, calls *[]string) func(string, ...st
 // remote needs root, which Endstate never takes.
 func TestInstall_AbsentAppInstallsPerUserFromFlathub(t *testing.T) {
 	var calls []string
-	d := &Driver{ExecCommand: scripted(map[string]response{"info org.example.App": {exitCode: 1}}, &calls)}
+	d := &Driver{ExecCommand: scripted(map[string]response{"info -- org.example.App": {exitCode: 1}}, &calls)}
 	result, err := d.Install("org.example.App")
 	if err != nil || result.Status != driver.StatusInstalled {
 		t.Fatalf("Install = %+v, %v; want installed", result, err)
 	}
 	want := []string{
-		"info org.example.App",
+		"info -- org.example.App",
 		"remote-add --user --if-not-exists flathub " + FlathubRepo,
-		"install --user --noninteractive flathub org.example.App",
+		"install --user --noninteractive -- flathub org.example.App",
 	}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("calls = %q, want %q", calls, want)
@@ -74,7 +74,7 @@ func TestInstall_PresentInAnyInstallationIsNotReinstalled(t *testing.T) {
 
 func TestUninstall_OnlyTouchesTheUserInstallation(t *testing.T) {
 	var calls []string
-	d := &Driver{ExecCommand: scripted(map[string]response{"info --user org.example.App": {exitCode: 1}}, &calls)}
+	d := &Driver{ExecCommand: scripted(map[string]response{"info --user -- org.example.App": {exitCode: 1}}, &calls)}
 	result, err := d.Uninstall("org.example.App")
 	if err != nil || result.Status != driver.StatusAbsent || len(calls) != 1 {
 		t.Fatalf("Uninstall = %+v, %v, calls %q; want absent without an uninstall call", result, err, calls)

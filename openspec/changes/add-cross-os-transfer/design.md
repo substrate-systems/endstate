@@ -107,8 +107,9 @@ only.**
 - Only schema-v1 config entries are projected: the `restore` and `verify`
   lists, including schema-v2 legacy lanes. Schema-v2 generation config sets
   (`configCaptures`) are not projected yet (task 5.4).
-- Every entry written with a Windows `%VAR%` path is dropped on a
-  non-Windows host. A module left with no entries carries no settings, and
+- Every Windows-only entry is dropped on a non-Windows host: a registry
+  restore or verify type, or a Windows `%VAR%` path. Both type sets are
+  closed, fixed by the manifest schema. A module left with no entries carries no settings, and
   apply warns `config_not_carried` with the module's name.
 - The config expander follows the same rule through
   `Module.PlatformEntries`.
@@ -203,12 +204,12 @@ for the run, and `driver: "flatpak"` covers captured Linux apps.
 
 ## Proof plan
 
-The workflow is capture, then `apply` of the same bundle on Fedora. The
-highest-level check is a real Windows-to-Linux move:
-1. Capture the Windows host and the WSL distribution.
-2. Run `apply --dry-run` with each bundle on a running Fedora host,
-   which was installed with dnf and Flatpak.
-3. Run `apply` with each bundle.
+The workflow is capture on one OS, then `apply` of the same bundle on
+another. The highest-level check is an end-to-end Windows-to-Linux run:
+1. Capture a Windows host.
+2. Run `apply --dry-run` with the bundle on a Fedora host that has dnf and
+   Flatpak.
+3. Run `apply` with the bundle.
 
 Expected results:
 - Apps the host already holds report `present` with reason `host_provided`.

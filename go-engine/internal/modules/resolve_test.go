@@ -117,12 +117,16 @@ func TestResolveAppsForHost_WindowsFallsBackToSingleWinget(t *testing.T) {
 		Matches:   MatchCriteria{Winget: []string{"Python.Python.3.12", "Python.Python.3.13"}},
 		Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: &PlatformInstall{Ref: "python3"}}}}
 	apps := []manifest.App{
-		{ID: "ripgrep", Refs: map[string]string{"linux": "ripgrep"}},
+		{ID: "ripgrep", Version: "14.1.1", Refs: map[string]string{"linux": "ripgrep"}},
 		{ID: "python3", Refs: map[string]string{"linux": "python3"}},
 	}
 	got := ResolveAppsForHost(catalog, apps, nil, "windows")
 	if len(got.Apps) != 1 || got.Apps[0].Refs["windows"] != "BurntSushi.ripgrep.MSVC" || got.Apps[0].Driver != "winget" {
 		t.Errorf("apps = %+v, want ripgrep as BurntSushi.ripgrep.MSVC via winget", got.Apps)
+	}
+	// The Nix version is not a winget release; kept, apply would pin it.
+	if len(got.Apps) == 1 && got.Apps[0].Version != "" {
+		t.Errorf("ripgrep version = %q, want no pin carried from the Linux capture", got.Apps[0].Version)
 	}
 	if len(got.Skipped) != 1 || got.Skipped[0].AppID != "python3" || got.Skipped[0].Reason != ReasonAmbiguousInstall {
 		t.Errorf("skipped = %+v, want python3 with %s", got.Skipped, ReasonAmbiguousInstall)

@@ -149,3 +149,55 @@ func TestRunApply_WindowsHostKeepsWindowsManifest(t *testing.T) {
 		t.Fatalf("arp-tool action = %+v, want skipped with %s", arp, modules.ReasonNoPackageIdentity)
 	}
 }
+
+// A pinned Windows app verified on macOS through Homebrew: the winget version
+// names no Homebrew release, so a different installed version is not drift.
+// (On Linux an installed Flatpak passes as host_provided before any version
+// check, so the per-package lane's drift check is reached here through brew.)
+func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
+	mfPath := writeTempManifest(t, `{
+  "version": 1, "name": "from-windows",
+  "apps": [
+    { "id": "jq", "displayName": "jq", "version": "1.7.1", "refs": { "windows": "jqlang.jq" } }
+  ]
+}`)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	origGOOS, origCatalog, origLanesGOOS := hostGOOSFn, loadModuleCatalogFn, linuxLanesGOOSFn
+	hostGOOSFn = func() string { return "darwin" }
+	linuxLanesGOOSFn = func() string { return "darwin" }
+	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{"apps.jq": {
+			ID: "apps.jq", DisplayName: "jq",
+			Matches: modules.MatchCriteria{Winget: []string{"jqlang.jq"}},
+			Platforms: map[string]*modules.PlatformDef{"darwin": {
+				Class:   modules.ClassExact,
+				Install: &modules.PlatformInstall{Ref: "jq", Driver: "brew"},
+			}},
+		}}, nil
+	}
+	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn, linuxLanesGOOSFn = origGOOS, origCatalog, origLanesGOOS })
+
+	var result interface{}
+	brew := &fakeBrewDriver{installed: map[string]bool{"jq": true}, versions: map[string]string{"jq": "1.8.0"}}
+	withVerifyPlanRealizerAndBrew(&fakeRealizer{}, func() (driver.Driver, error) { return brew, nil }, func() {
+		r, e := RunVerify(VerifyFlags{Manifest: mfPath})
+		if e != nil {
+			t.Fatalf("RunVerify error: %v", e)
+		}
+		result = r
+	})
+
+	found := false
+	for _, item := range result.(*VerifyResult).Results {
+		if item.ID != "jq" {
+			continue
+		}
+		found = true
+		if item.Status != "pass" || item.Driver != "brew" {
+			t.Errorf("jq verify item = %+v, want a brew pass without version_drift", item)
+		}
+	}
+	if !found {
+		t.Errorf("jq missing from verify results %+v", result.(*VerifyResult).Results)
+	}
+}

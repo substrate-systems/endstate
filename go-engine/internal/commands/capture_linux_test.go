@@ -5,6 +5,7 @@ package commands
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -65,5 +66,37 @@ func TestRunCapture_Linux_InstalledNixFailureIsFatal(t *testing.T) {
 
 	if _, eerr := runCaptureRealizer(CaptureFlags{Out: out}, fr, noopEmitter()); eerr == nil || eerr.Code != envelope.ErrRealizerUnavailable {
 		t.Fatalf("error = %+v, want REALIZER_UNAVAILABLE", eerr)
+	}
+}
+
+// A narrowed capture --update reads no distribution packages, so it must keep
+// the manifest's inventory rather than write the update without it.
+func TestRunCapture_Linux_UpdateKeepsUnreadInventory(t *testing.T) {
+	for name, flags := range map[string]CaptureFlags{
+		"only":        {Only: "hello"},
+		"drivers nix": {Drivers: []string{"nix"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "linux.jsonc")
+			if err := os.WriteFile(path, []byte(`{"version": 1, "name": "linux",
+  "apps": [{"id": "hello", "refs": {"linux": "hello"}}],
+  "sourceInventory": {"dnf": ["git", "htop"]}}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			withLinuxCapture(t, nil, fakeHostPackages{manager: distro.DNF, manual: []string{"vim"}})
+			fr := &fakeRealizer{currentSet: realizer.Set{Elements: map[string]realizer.Element{"hello": {Name: "hello"}}}}
+			flags.Update, flags.Manifest, flags.Out = true, path, path
+
+			if _, eerr := runCaptureRealizer(flags, fr, noopEmitter()); eerr != nil {
+				t.Fatalf("capture --update: %+v", eerr)
+			}
+			var mf manifest.Manifest
+			if err := json.Unmarshal(manifest.StripJsoncComments(readCaptureManifestBytes(t, path)), &mf); err != nil {
+				t.Fatal(err)
+			}
+			if got := mf.SourceInventory["dnf"]; len(got) != 2 || got[0] != "git" || got[1] != "htop" {
+				t.Errorf("sourceInventory = %+v, want the existing dnf: [git htop]", mf.SourceInventory)
+			}
+		})
 	}
 }

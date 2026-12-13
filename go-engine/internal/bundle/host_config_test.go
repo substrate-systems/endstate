@@ -8,6 +8,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/verifier"
 )
 
 // A Windows capture's config entries on Linux: a module with platforms.linux
@@ -106,5 +107,34 @@ func TestProjectConfigForHost_ReplacesModuleVerify(t *testing.T) {
 	}
 	if len(mf.Verify) != len(want) || mf.Verify[0] != want[0] || mf.Verify[1] != want[1] {
 		t.Errorf("verify = %+v, want %+v", mf.Verify, want)
+	}
+}
+
+// A module that keeps its config in the registry has nothing to restore on
+// Linux. Its registry restore and verify entries must be dropped and the
+// module named, or restore and verify report failures for a Windows store.
+func TestProjectConfigForHost_DropsRegistryEntries(t *testing.T) {
+	catalog := map[string]*modules.Module{"apps.putty": {ID: "apps.putty"}}
+	mf := &manifest.Manifest{
+		Restore: []manifest.RestoreEntry{{Type: "registry-import", Source: "./configs/putty/PuTTY.reg",
+			Target: `HKCU\Software\SimonTatham\PuTTY`, FromModule: "apps.putty"}},
+		Verify: []manifest.VerifyEntry{
+			{Type: "registry-key-exists", Path: `HKCU\Software\SimonTatham\PuTTY`},
+			{Type: "registry-value-equals", Path: `HKCU\Software\SimonTatham\PuTTY`, ValueName: "Version", ValueType: "REG_SZ", Data: "1"},
+		},
+	}
+
+	report := ProjectConfigForHost(mf, catalog, "linux")
+
+	if len(mf.Restore) != 0 || len(mf.Verify) != 0 {
+		t.Errorf("restore = %+v, verify = %+v; want both empty", mf.Restore, mf.Verify)
+	}
+	if len(report.NotCarried) != 1 || report.NotCarried[0] != "apps.putty" {
+		t.Errorf("not carried = %v, want [apps.putty]", report.NotCarried)
+	}
+	for _, result := range verifier.RunVerify(mf.Verify) {
+		if !result.Pass {
+			t.Errorf("verify result %+v failed on the projected manifest", result)
+		}
 	}
 }

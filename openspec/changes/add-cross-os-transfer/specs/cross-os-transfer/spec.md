@@ -54,10 +54,14 @@
 
 ### Requirement: Catalogue modules declare their cross-OS mapping as data
 
-A module MAY declare `platforms.<os>` for `windows`, `linux` or `darwin`, with `class`, `install`, `equivalents`, `note`, `restore` and `verify`. Validation SHALL require `class`, and `note` for `lossy` or `unsupported`. `install` SHALL be optional. `platforms.windows` SHALL NOT declare `restore` or `verify`. A `flatpak` driver and `equivalents` SHALL be accepted only under `linux`.
+A module MAY declare `platforms.<os>` for `windows`, `linux` or `darwin`, with `class`, `install`, `equivalents`, `note`, `restore` and `verify`. Validation SHALL require `class`, and `note` for `lossy` or `unsupported`. `install` SHALL be optional. `platforms.windows` SHALL NOT declare `restore` or `verify`. An `install` driver SHALL be one its OS runs. `equivalents` SHALL be accepted only under `linux`.
 
 #### Scenario: A lossy mapping without a note is rejected
 - **WHEN** a module declares `platforms.linux.class: "lossy"` without `note`
+- **THEN** catalogue validation SHALL fail and name the module
+
+#### Scenario: A driver or entry the OS cannot run is rejected
+- **WHEN** a module declares `winget` or `chocolatey` outside `windows`, `brew` outside `darwin`, `flatpak` outside `linux`, or a registry entry under another OS
 - **THEN** catalogue validation SHALL fail and name the module
 
 ### Requirement: Install claims are unique and decide the class
@@ -75,11 +79,15 @@ An app's class SHALL come only from matched modules that declare `install`. Cata
 
 ### Requirement: Host config replaces Windows config for mapped modules
 
-On a non-Windows host X, apply and verify SHALL replace the schema-v1 restore and verify entries of each module that declares `platforms.X` with its `platforms.X` entries over the bundle's payload, removing the module's own verify entries by content. They SHALL drop every `%VAR%` entry. Schema-v2 `configCaptures` are out of scope.
+On a non-Windows host X, apply and verify SHALL replace the schema-v1 restore and verify entries of each module that declares `platforms.X` with its `platforms.X` entries over the bundle's payload, removing the module's own verify entries by content. They SHALL drop every Windows-only entry: a registry type or a `%VAR%` path. Schema-v2 `configCaptures` are out of scope.
 
 #### Scenario: A module without host config entries
 - **WHEN** a captured module has only Windows-path entries and no `platforms.linux.restore`
 - **THEN** apply on Linux SHALL carry no settings for it and SHALL warn `config_not_carried` naming the module
+
+#### Scenario: A registry module on Linux
+- **WHEN** a captured module has a `registry-import` restore entry and a `registry-key-exists` verify entry
+- **THEN** apply and verify on Linux SHALL drop both, SHALL name the module in `config_not_carried`, and verify SHALL report no registry failure
 
 #### Scenario: A module's Windows verify does not survive on Linux
 - **WHEN** a captured manifest holds the `command-exists code` verify entry of a module that declares `platforms.linux.verify`

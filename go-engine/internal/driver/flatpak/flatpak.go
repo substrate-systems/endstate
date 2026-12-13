@@ -57,7 +57,7 @@ func (d *Driver) Name() string { return "flatpak" }
 // Detect reports whether ref (a Flathub application ID) is installed in any
 // installation. `flatpak info` without --user or --system searches them all.
 func (d *Driver) Detect(ref string) (bool, string, error) {
-	exitCode, _, err := d.run("info", ref)
+	exitCode, _, err := d.run("info", "--", ref)
 	if err != nil {
 		return false, "", err
 	}
@@ -100,7 +100,7 @@ func (d *Driver) Install(ref string) (*driver.InstallResult, error) {
 	} else if exitCode != 0 {
 		return failed(fmt.Sprintf("adding the Flathub remote failed (exit %d): %s", exitCode, output)), nil
 	}
-	exitCode, output, err := d.run("install", "--user", "--noninteractive", FlathubRemote, ref)
+	exitCode, output, err := d.run("install", "--user", "--noninteractive", "--", FlathubRemote, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -114,14 +114,14 @@ func (d *Driver) Install(ref string) (*driver.InstallResult, error) {
 // writes. An app absent there is a no-op, so rollback is idempotent and never
 // touches a system installation.
 func (d *Driver) Uninstall(ref string) (*driver.UninstallResult, error) {
-	exitCode, _, err := d.run("info", "--user", ref)
+	exitCode, _, err := d.run("info", "--user", "--", ref)
 	if err != nil {
 		return nil, err
 	}
 	if exitCode != 0 {
 		return &driver.UninstallResult{Status: driver.StatusAbsent, Message: "Package was not installed"}, nil
 	}
-	exitCode, output, err := d.run("uninstall", "--user", "--noninteractive", ref)
+	exitCode, output, err := d.run("uninstall", "--user", "--noninteractive", "--", ref)
 	if err != nil {
 		return nil, err
 	}

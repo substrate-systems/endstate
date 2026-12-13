@@ -172,6 +172,10 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 	refs[goos] = p.Install.Ref
 	app.Refs = refs
 	app.Driver = p.Install.Driver
+	// Placement reaches only an app without a host ref, so its version and
+	// source name a release of another OS's package manager. Kept, a Nix
+	// version would become a winget --version pin or a false version_drift.
+	app.Version, app.Source = "", ""
 	if app.DisplayName == "" {
 		app.DisplayName = mod.DisplayName
 	}
