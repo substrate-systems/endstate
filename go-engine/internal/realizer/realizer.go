@@ -110,6 +110,18 @@ type Pruner interface {
 	Remove(names []string) (Result, error)
 }
 
+// AvailabilityChecker is an OPTIONAL realizer capability: checking, before the
+// atomic switch, which installables the backend cannot realize on this host.
+// Discovered by type-assertion like Pruner. Apply removes the unavailable ones
+// from the switch and reports them failed, so one bad attribute does not sink
+// the whole set.
+type AvailabilityChecker interface {
+	// Unavailable checks toAdd in one evaluation and returns Installable.ID ->
+	// reason for each installable that cannot be realized. An error means the
+	// check itself failed; the caller then realizes the whole set unfiltered.
+	Unavailable(toAdd []Installable) (map[string]string, error)
+}
+
 // HomeActivator is an OPTIONAL realizer capability: activating a declared
 // home-manager configuration as the config stage of apply. Like Pruner it is
 // discovered by type-assertion on a Realizer, so only a backend that owns a

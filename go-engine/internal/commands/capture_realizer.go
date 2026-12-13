@@ -44,12 +44,17 @@ type brewEnumerator interface {
 type realizerCaptureSelection struct {
 	nix      bool
 	brew     bool
+	flatpak  bool
 	explicit bool
+	// inventory reads the distribution manager's manual installs (Linux).
+	// It is not a driver, so only the default selection includes it.
+	inventory bool
 }
 
 func resolveRealizerCaptureSelection(flags CaptureFlags, goos string) (realizerCaptureSelection, *envelope.Error) {
 	if len(flags.Drivers) == 0 {
-		return realizerCaptureSelection{nix: true, brew: goos == "darwin"}, nil
+		linux := goos == "linux"
+		return realizerCaptureSelection{nix: true, brew: goos == "darwin", flatpak: linux, inventory: linux}, nil
 	}
 
 	supported := make(map[string]bool)
@@ -76,6 +81,8 @@ func resolveRealizerCaptureSelection(flags CaptureFlags, goos string) (realizerC
 			selection.nix = true
 		case "brew":
 			selection.brew = true
+		case "flatpak":
+			selection.flatpak = true
 		}
 	}
 	return selection, nil
@@ -113,6 +120,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// --- 2. Read the installed set ---
 	emitter.EmitProgress("capture", "inventory")
+	var sourceWarnings []CommandWarning
 	cur := realizer.Set{Elements: map[string]realizer.Element{}}
 	if selection.nix {
 		if r == nil {
@@ -122,7 +130,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		cur, cerr = r.Current()
 		if cerr != nil {
 			if rerr, ok := cerr.(*realizer.Error); ok && isSystemic(rerr.Code) {
-				return nil, realizerEnvelopeError(rerr)
+				// On Linux other sources can still answer, so a Nix binary that
+				// cannot be spawned is reported unavailable. Any other systemic
+				// failure stays fatal: a silent empty Nix set could later prune
+				// the managed profile.
+				if !(nixAbsent(rerr) && captureGOOSFn() == "linux" && !selection.explicit) {
+					return nil, realizerEnvelopeError(rerr)
+				}
+				sourceWarnings = append(sourceWarnings, captureSourceUnavailable("nix", "Nix is not installed, so no Nix packages were captured."))
 			}
 			// Non-systemic read issue: treat as empty (capture an empty set),
 			// mirroring runVerifyRealizer.
@@ -206,6 +221,33 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		}
 	}
 
+	// --- 3c. Flatpak capture lane (Linux-only) ---
+	if selection.flatpak && captureGOOSFn() == "linux" {
+		flatpakApps, warning, ferr := captureFlatpakApps(captured, selection.explicit)
+		if ferr != nil {
+			return nil, ferr
+		}
+		captured = append(captured, flatpakApps...)
+		for _, app := range flatpakApps {
+			emitter.EmitItem(app.Refs["linux"], "flatpak", "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+		}
+		if warning != nil {
+			sourceWarnings = append(sourceWarnings, *warning)
+		}
+	}
+
+	// --- 3d. Distribution inventory (Linux-only, never apps) ---
+	var sourceInventory map[string][]string
+	inventoryRead := false
+	if selection.inventory && captureGOOSFn() == "linux" && strings.TrimSpace(flags.Only) == "" {
+		var warning *CommandWarning
+		sourceInventory, warning = captureDistroInventory()
+		if warning != nil {
+			sourceWarnings = append(sourceWarnings, *warning)
+		}
+		inventoryRead = warning == nil
+	}
+
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just
 	// now) and before the --update merge, matching the Windows path: a selection
 	// narrows what this run discovered, it never truncates an existing manifest.
@@ -226,6 +268,11 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		// as a new entry (and a renamed app keeps the old entry). This predates the
 		// brew two-lane work and is intentionally left unchanged here; revisit if
 		// ref churn causes duplicate/stale merged entries.
+		// A run that did not read the distribution manager (--only, --drivers
+		// without it, or a failed read) keeps the inventory it would truncate.
+		if !inventoryRead {
+			sourceInventory = existingMf.SourceInventory
+		}
 		existingRefs := make(map[string]bool)
 		for _, app := range existingMf.Apps {
 			if ref, ok := app.Refs[goos]; ok {
@@ -304,6 +351,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		Captured:    time.Now().UTC().Format(time.RFC3339),
 		Apps:        outputApps,
 		HomeManager: recoverHomeManager(flags),
+
+		SourceInventory: sourceInventory,
 	}
 
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
@@ -380,9 +429,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		)
 	}
 
-	// The realizer path collects no package CommandWarnings, so this is the
-	// whole set rather than an append.
-	var warnings []CommandWarning
+	// Source warnings (an unavailable Linux source) come first.
+	warnings := sourceWarnings
 	if finalization.CatalogUnavailable {
 		warnings = append(warnings, captureCatalogUnavailableWarning())
 	}
@@ -466,4 +514,85 @@ func recoverHomeManager(flags CaptureFlags) *manifest.HomeManagerConfig {
 		}
 	}
 	return nil
+}
+
+// WarningCaptureSourceUnavailable reports a Linux package source that is not
+// installed or cannot be read. Capture continues with the other sources.
+const WarningCaptureSourceUnavailable = "capture_source_unavailable"
+
+func captureSourceUnavailable(source, message string) CommandWarning {
+	return CommandWarning{Code: WarningCaptureSourceUnavailable, Driver: source, Message: message}
+}
+
+// nixAbsent reports whether a realizer failure means the nix binary could not
+// be started, as opposed to an installed Nix that failed.
+func nixAbsent(rerr *realizer.Error) bool {
+	return rerr.Subcode == "spawn"
+}
+
+// captureFlatpakApps enumerates Flatpak apps as driver:"flatpak" apps keyed by
+// refs.linux. An unavailable Flatpak is a warning, or an error when the
+// operator selected the flatpak driver explicitly.
+func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *CommandWarning, *envelope.Error) {
+	fail := func(message string) ([]capturedApp, *CommandWarning, *envelope.Error) {
+		if explicit {
+			return nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
+		}
+		w := captureSourceUnavailable("flatpak", message)
+		return nil, &w, nil
+	}
+	d, err := newFlatpakDriverFn()
+	if err != nil {
+		return fail("Flatpak is not installed, so no Flatpak apps were captured.")
+	}
+	enumerator, ok := d.(brewEnumerator)
+	if !ok {
+		return fail("The Flatpak driver cannot list installed apps.")
+	}
+	pkgs, err := enumerator.EnumerateInstalled()
+	if err != nil {
+		return fail("Listing Flatpak apps failed: " + err.Error())
+	}
+	usedIDs := make(map[string]bool, len(captured)+len(pkgs))
+	for _, app := range captured {
+		usedIDs[strings.ToLower(app.ID)] = true
+	}
+	apps := make([]capturedApp, 0, len(pkgs))
+	for _, pkg := range pkgs {
+		name := pkg.DisplayName
+		if name == "" {
+			name = pkg.Ref
+		}
+		apps = append(apps, capturedApp{
+			ID:               deterministicCaptureID(name, "flatpak", usedIDs),
+			Refs:             map[string]string{"linux": pkg.Ref},
+			Driver:           "flatpak",
+			Name:             name,
+			Version:          pkg.Version,
+			Installed:        true,
+			InstalledVersion: pkg.Version,
+			Backend:          "flatpak",
+		})
+	}
+	return apps, nil, nil
+}
+
+// captureDistroInventory reads the distribution manager's manual installs
+// into a sourceInventory section keyed by manager.
+func captureDistroInventory() (map[string][]string, *CommandWarning) {
+	host := newHostPackagesFn()
+	manager, err := host.Manager()
+	if err != nil {
+		w := captureSourceUnavailable("", "The distribution package manager is not supported, so its packages were not captured: "+err.Error())
+		return nil, &w
+	}
+	names, err := host.ManualInstalls(manager)
+	if err != nil {
+		w := captureSourceUnavailable(string(manager), "Reading the "+string(manager)+" package list failed, so its packages were not captured: "+err.Error())
+		return nil, &w
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	return map[string][]string{string(manager): names}, nil
 }

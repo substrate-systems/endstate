@@ -15,7 +15,7 @@ func TestPlatformInfoFor_UsesStableRegistryOrder(t *testing.T) {
 		drivers []string
 	}{
 		{goos: "windows", drivers: []string{"winget", "chocolatey"}},
-		{goos: "linux", drivers: []string{"nix"}},
+		{goos: "linux", drivers: []string{"nix", "flatpak"}},
 		{goos: "darwin", drivers: []string{"nix", "brew"}},
 		{goos: "plan9", drivers: []string{}},
 	}

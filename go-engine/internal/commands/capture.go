@@ -727,6 +727,9 @@ type captureManifestOutput struct {
 	Captured    string                      `json:"captured,omitempty"`
 	Apps        interface{}                 `json:"apps"`
 	HomeManager *manifest.HomeManagerConfig `json:"homeManager,omitempty"`
+	// SourceInventory lists distribution packages by manager. It is inventory
+	// for transfer planning only; apply never installs from it.
+	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
 }
 
 // RunCapture executes the capture command with the provided flags.

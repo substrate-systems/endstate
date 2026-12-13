@@ -180,7 +180,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// brewActions are appended to the realizer actions and recorded in a SEPARATE
 	// Backend:"brew" provisioning generation (after the nix one). nil/empty
 	// brewApps ⇒ the lane no-ops.
-	brew := newBrewLane(brewDrv, emitter, brewApps)
+	brew := newBrewLane(brewDrv, emitter, brewApps, flags.sideLanes)
 
 	// --- Phase 1: Plan ---
 	emitter.EmitPhase("plan")
@@ -269,10 +269,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	// Interleave the brew plan items into THIS plan phase, then fold the brew
 	// counts into the single plan summary (one summary per phase).
-	brewPresent, brewToInstall := brew.planBrew()
-	brewPlanSkipped := len(brew.brewActions()) - brewPresent - brewToInstall
+	brewPresent, brewToInstall := brew.plan()
+	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
-	totalApps := len(actions) + len(brew.brewActions()) + len(unsupportedActions)
+	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
 	emitter.EmitSummary("plan", totalApps, presentCount+brewPresent, brewPlanSkipped+len(unsupportedActions), toInstallCount+brewToInstall)
 	configSession, configSessionErr := prepareApplyConfigRestore(
 		context.Background(),
@@ -295,7 +295,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			context.Background(), flags, runID, emitter, configSession,
 		)
 		if configErr != nil {
-			dryActions := append(append([]ApplyAction{}, actions...), brew.brewActions()...)
+			dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 			dryActions = append(dryActions, unsupportedActions...)
 			return &ApplyResult{
 				DryRun: true, Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
@@ -332,7 +332,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 
 		// Append the brew plan actions; brew present apps add to the skipped count.
-		dryActions := append(append([]ApplyAction{}, actions...), brew.brewActions()...)
+		dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 		dryActions = append(dryActions, unsupportedActions...)
 		return &ApplyResult{
 			DryRun:                  true,
@@ -372,11 +372,21 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// set with the final advancing op's native generation.
 	installAdvanced := false
 	installGen := 0
-	if len(diff.ToAdd) > 0 {
-		for _, ins := range diff.ToAdd {
+	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, diff.ToAdd)
+	for _, ins := range unavailable {
+		reason := ins.reason
+		msg := fmt.Sprintf("Not installable from Nix on this host (%s)", reason)
+		emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, names[ins.ID])
+		if i, ok := idx[ins.ID]; ok {
+			actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
+		}
+		failedCount++
+	}
+	if len(toAdd) > 0 {
+		for _, ins := range toAdd {
 			emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), names[ins.ID])
 		}
-		res, _ := r.Realize(diff.ToAdd)
+		res, _ := r.Realize(toAdd)
 		if res.Err != nil {
 			if isSystemic(res.Err.Code) {
 				// Whole-run infra failure: top-level error, stream truncates here.
@@ -387,7 +397,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			if res.Err.Subcode != "" {
 				msg = fmt.Sprintf("Install failed (%s)", res.Err.Subcode)
 			}
-			for _, ins := range diff.ToAdd {
+			for _, ins := range toAdd {
 				emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, names[ins.ID])
 				if i, ok := idx[ins.ID]; ok {
 					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
@@ -395,7 +405,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				failedCount++
 			}
 		} else {
-			for _, ins := range diff.ToAdd {
+			for _, ins := range toAdd {
 				emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", names[ins.ID])
 				if i, ok := idx[ins.ID]; ok {
 					actions[i].Status, actions[i].Reason = "installed", ""
@@ -457,7 +467,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// its install items into THIS apply phase. A brew failure is per-item and
 	// never rolls back or aborts the nix generation. Counts fold into the single
 	// apply summary.
-	brewInstalled, brewSkipped, brewFailed := brew.applyBrew()
+	brewInstalled, brewSkipped, brewFailed := brew.apply()
 	successCount += brewInstalled
 	skippedCount += brewSkipped
 	failedCount += brewFailed
@@ -476,8 +486,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			}
 			writeProvisioningGeneration(runID, driverName, actions, removed, fmt.Sprintf("%d", finalGen), failedCount > 0, nil)
 		}
-		brewActions := brew.brewActions()
-		writeProvisioningGeneration(runID, "brew", brewActions, nil, "", brewFailed > 0, nil)
+		brewActions := brew.laneActions()
+		brew.writeGeneration(runID)
 		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
 		resultActions = append(resultActions, unsupportedActions...)
 		return &ApplyResult{
@@ -485,7 +495,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
 			Actions:         resultActions,
 			ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
-			Pruned: removed, ConfigResultFields: configFields,
+			Pruned: removed, ConfigResultFields: configFields, Warnings: availabilityWarnings,
 		}, configErr
 	}
 
@@ -518,7 +528,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 	}
 	// Brew verify lane — re-detect presence, interleaved into THIS verify phase.
-	brewPass, brewVerifyFail, brewVerifySkip := brew.verifyBrew()
+	brewPass, brewVerifyFail, brewVerifySkip := brew.verify()
 	verifyPass += brewPass
 	verifyFail += brewVerifyFail
 	verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
@@ -605,8 +615,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// best-effort and append-only; writeProvisioningGeneration no-ops when nothing
 	// was installed (so a no-brew apply records exactly ONE nix generation — the
 	// non-regression guarantee). brewFailed>0 marks it Partial.
-	brewActions := brew.brewActions()
-	writeProvisioningGeneration(runID, "brew", brewActions, nil, "", brewFailed > 0, nil)
+	brewActions := brew.laneActions()
+	brew.writeGeneration(runID)
 
 	// Append the brew actions to the realizer actions for the result envelope.
 	actions = append(actions, brewActions...)
@@ -623,5 +633,40 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		Pruned:                  removed,
 		HomeManager:             homeResult,
 		ConfigResultFields:      configFields,
+		Warnings:                availabilityWarnings,
 	}, nil
+}
+
+// WarningAvailabilityCheckFailed reports that the pre-switch availability
+// evaluation itself failed, so the whole set went to the switch unfiltered.
+const WarningAvailabilityCheckFailed = "availability_check_failed"
+
+type unavailableInstallable struct {
+	realizer.Installable
+	reason string
+}
+
+// filterUnavailable removes the installables the realizer reports it cannot
+// realize, so one unfree or missing attribute does not fail the atomic switch
+// for the rest. A failed check is fail-open: the switch then reports.
+func filterUnavailable(r realizer.Realizer, toAdd []realizer.Installable) ([]realizer.Installable, []unavailableInstallable, []CommandWarning) {
+	checker, ok := r.(realizer.AvailabilityChecker)
+	if !ok || len(toAdd) == 0 {
+		return toAdd, nil, nil
+	}
+	reasons, err := checker.Unavailable(toAdd)
+	if err != nil {
+		return toAdd, nil, []CommandWarning{{Code: WarningAvailabilityCheckFailed, Driver: r.Name(),
+			Message: "The pre-install availability check failed, so every package was sent to the install: " + err.Error()}}
+	}
+	var keep []realizer.Installable
+	var dropped []unavailableInstallable
+	for _, ins := range toAdd {
+		if reason, bad := reasons[ins.ID]; bad {
+			dropped = append(dropped, unavailableInstallable{Installable: ins, reason: reason})
+		} else {
+			keep = append(keep, ins)
+		}
+	}
+	return keep, dropped, nil
 }

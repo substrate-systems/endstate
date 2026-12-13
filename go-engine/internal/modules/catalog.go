@@ -269,6 +269,7 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 			catalog[moduleID] = mod
 		}
 	}
+	diagnostics = append(diagnostics, PlatformClaimConflicts(catalog)...)
 	return catalog, diagnostics, nil
 }
 
@@ -315,5 +316,8 @@ func validateModule(mod *Module, filePath string) error {
 		return validationError(mod, filePath, DiagnosticInvalidID, "a module with capture or restore work must match on winget, chocolatey or pathExists; exe and uninstallDisplayName do not participate in matching, so the module could never attach")
 	}
 
+	if err := validatePlatforms(mod, filePath); err != nil {
+		return err
+	}
 	return validateModuleV2(mod, filePath)
 }

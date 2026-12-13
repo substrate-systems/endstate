@@ -33,6 +33,14 @@ type Manifest struct {
 	// as a config stage of apply (opt-in via --enable-restore). Absent ⇒ no config
 	// stage (default apply unchanged). Realizer-only; package-driver-only paths ignore it.
 	HomeManager *HomeManagerConfig `json:"homeManager,omitempty"`
+
+	// SourceInventory records packages a Linux capture found in the host's
+	// distribution manager, keyed by manager (apt, dnf, pacman). Apply never
+	// installs a listed package through that manager. A package whose name a
+	// catalogue module lists in platforms.<os>.equivalents becomes an app for
+	// that run with the module's install; the host check still reports it
+	// present when the distribution already provides it.
+	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a
@@ -382,6 +390,10 @@ type App struct {
 	Manual      *ManualApp          `json:"manual,omitempty"`
 	DisplayName string              `json:"displayName,omitempty"`
 	Fingerprint *InstallFingerprint `json:"fingerprint,omitempty"`
+	// Equivalents names, per distribution manager, the host packages that
+	// already provide this app on Linux. Apply and verify check them
+	// read-only; a match makes the app present with reason host_provided.
+	Equivalents map[string][]string `json:"equivalents,omitempty"`
 
 	// Installed, InstalledVersion, and Backend are runtime detection evidence.
 	// They must never turn an unpinned manifest into a pinned declaration.

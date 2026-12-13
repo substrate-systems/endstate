@@ -22,6 +22,31 @@ type Emitter struct {
 	enabled       bool
 	writer        io.Writer
 	emittedPhases map[string]bool
+	// itemNotes appends a note to the message of every item event with that
+	// ID, so a fact decided before the lanes run (such as a lossy cross-OS
+	// mapping) reaches each lane's events without every lane carrying it.
+	itemNotes map[string]string
+	// phaseSkips counts items skipped before the lanes ran (such as apps the
+	// catalogue cannot place on this OS), added to that phase's summary event
+	// so its totals match the item events emitted in it.
+	phaseSkips map[string]int
+}
+
+// SetItemNotes sets the notes appended to item event messages, keyed by the
+// item event ID. It replaces any notes set before.
+func (e *Emitter) SetItemNotes(notes map[string]string) {
+	e.itemNotes = notes
+}
+
+// AddPhaseSkips adds n skipped items to every later summary event of phase.
+func (e *Emitter) AddPhaseSkips(phase string, n int) {
+	if n <= 0 {
+		return
+	}
+	if e.phaseSkips == nil {
+		e.phaseSkips = map[string]int{}
+	}
+	e.phaseSkips[phase] += n
 }
 
 var (
@@ -149,6 +174,13 @@ func (e *Emitter) EmitItemWithReboot(id, driver, status, reason, message, name s
 	if !e.enabled {
 		return
 	}
+	if note := e.itemNotes[id]; note != "" {
+		if message == "" {
+			message = note
+		} else {
+			message += " (" + note + ")"
+		}
+	}
 	e.emit(ItemEvent{
 		BaseEvent:      e.base("item"),
 		ID:             id,
@@ -166,6 +198,9 @@ func (e *Emitter) EmitSummary(phase string, total, success, skipped, failed int)
 	if !e.enabled {
 		return
 	}
+	extra := e.phaseSkips[phase]
+	total += extra
+	skipped += extra
 	e.emit(SummaryEvent{
 		BaseEvent: e.base("summary"),
 		Phase:     phase,

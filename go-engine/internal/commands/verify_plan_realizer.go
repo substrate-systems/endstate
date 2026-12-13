@@ -113,10 +113,14 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	results = append(results, brewResults...)
 	pass += brewPass
 	fail += brewFail
+	sideResults, sidePass, sideFail, sideSkipped := verifySideLanes(flags.sideLanes, emitter)
+	results = append(results, sideResults...)
+	pass += sidePass
+	fail += sideFail
 	unsupportedResults := verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
 	results = append(results, unsupportedResults...)
 	results = append(results, notRestored...)
-	skipped := brewSkipped + len(unsupportedResults) + len(notRestored)
+	skipped := brewSkipped + sideSkipped + len(unsupportedResults) + len(notRestored)
 
 	total := pass + fail + skipped
 	emitter.EmitSummary("verify", total, pass, skipped, fail)
@@ -133,16 +137,22 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 // single verify summary. A nil drv (non-darwin host) reports each brew app as
 // a visible skip rather than silently dropping it.
 func verifyBrewLane(brewApps []manifest.App, brewDrv driver.Driver, emitter *events.Emitter) (items []VerifyItem, pass, fail, skipped int) {
+	return verifyPackageLane(brewLaneSpec(brewApps, brewDrv), emitter)
+}
+
+// verifyPackageLane is verifyBrewLane for any per-package lane.
+func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []VerifyItem, pass, fail, skipped int) {
+	brewApps, brewDrv, laneDriver, refKey := spec.apps, spec.drv, spec.driver, spec.refKey
 	if len(brewApps) == 0 {
 		return nil, 0, 0, 0
 	}
 	if brewDrv == nil {
 		for _, app := range brewApps {
-			ref := app.Refs["darwin"]
+			ref := app.Refs[refKey]
 			name := brewItemName(app, ref)
-			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Driver: "brew", Name: name,
-				Status: driver.StatusSkipped, Reason: driver.ReasonFiltered, Message: "brew driver unavailable on this host"}
-			emitter.EmitItem(brewEventID(app.ID, ref), "brew", driver.StatusSkipped, driver.ReasonFiltered, item.Message, name)
+			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, Name: name,
+				Status: driver.StatusSkipped, Reason: driver.ReasonFiltered, Message: spec.unavailable}
+			emitter.EmitItem(brewEventID(app.ID, ref), laneDriver, driver.StatusSkipped, driver.ReasonFiltered, item.Message, name)
 			items = append(items, item)
 			skipped++
 		}
@@ -151,14 +161,14 @@ func verifyBrewLane(brewApps []manifest.App, brewDrv driver.Driver, emitter *eve
 
 	refs := make([]string, 0, len(brewApps))
 	for _, app := range brewApps {
-		if ref := app.Refs["darwin"]; ref != "" {
+		if ref := app.Refs[refKey]; ref != "" {
 			refs = append(refs, ref)
 		}
 	}
 	batch := brewDetectBatch(brewDrv, refs)
 
 	for _, app := range brewApps {
-		ref := app.Refs["darwin"]
+		ref := app.Refs[refKey]
 		res := batch[ref]
 		name := brewItemName(app, ref)
 		if res.DisplayName != "" {
@@ -174,19 +184,19 @@ func verifyBrewLane(brewApps []manifest.App, brewDrv driver.Driver, emitter *eve
 			item.Reason = driver.ReasonVersionDrift
 			item.Version = strings.TrimSpace(res.Version)
 			item.Expected = strings.TrimSpace(app.Version)
-			item.Message = fmt.Sprintf("installed %s, want %s (advisory; brew pinning is weak)", res.Version, app.Version)
-			emitter.EmitItem(ref, "brew", "failed", driver.ReasonVersionDrift, item.Message, name)
+			item.Message = fmt.Sprintf("installed %s, want %s (advisory; %s pinning is weak)", res.Version, app.Version, laneDriver)
+			emitter.EmitItem(ref, laneDriver, "failed", driver.ReasonVersionDrift, item.Message, name)
 			fail++
 		case res.Installed:
 			item.Status = "pass"
 			item.Version = strings.TrimSpace(res.Version)
-			emitter.EmitItem(ref, "brew", "present", "", "Verified installed", name)
+			emitter.EmitItem(ref, laneDriver, "present", "", "Verified installed", name)
 			pass++
 		default:
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
 			item.Message = "Missing - not installed"
-			emitter.EmitItem(ref, "brew", "failed", driver.ReasonMissing, item.Message, name)
+			emitter.EmitItem(ref, laneDriver, "failed", driver.ReasonMissing, item.Message, name)
 			fail++
 		}
 		items = append(items, item)
@@ -310,9 +320,13 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	present += brewPresent
 	toInstall += brewToInstall
 	brewSkipped := len(brewActions) - brewPresent - brewToInstall
+	sideActions, sidePresent, sideToInstall, sideSkipped := planSideLanes(flags.sideLanes, emitter)
+	actions = append(actions, sideActions...)
+	present += sidePresent
+	toInstall += sideToInstall
 	unsupportedActions := planUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
 	actions = append(actions, unsupportedActions...)
-	skipped := brewSkipped + len(unsupportedActions)
+	skipped := brewSkipped + sideSkipped + len(unsupportedActions)
 
 	total := present + toInstall + skipped
 	emitter.EmitSummary("plan", total, present, skipped, toInstall)
@@ -329,6 +343,12 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 // (present, toInstall) to fold into the single plan summary. A nil drv (non-
 // darwin host) reports each brew app as a missing install.
 func planBrewLane(brewApps []manifest.App, brewDrv driver.Driver, emitter *events.Emitter) (actions []planner.PlanAction, present, toInstall int) {
+	return planPackageLane(brewLaneSpec(brewApps, brewDrv), emitter)
+}
+
+// planPackageLane is planBrewLane for any per-package lane.
+func planPackageLane(spec packageLaneSpec, emitter *events.Emitter) (actions []planner.PlanAction, present, toInstall int) {
+	brewApps, brewDrv, laneDriver, refKey := spec.apps, spec.drv, spec.driver, spec.refKey
 	if len(brewApps) == 0 {
 		return nil, 0, 0
 	}
@@ -340,11 +360,11 @@ func planBrewLane(brewApps []manifest.App, brewDrv driver.Driver, emitter *event
 	// an install that apply never performs.
 	if brewDrv == nil {
 		for _, app := range brewApps {
-			ref := app.Refs["darwin"]
+			ref := app.Refs[refKey]
 			name := brewItemName(app, ref)
-			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: "brew",
+			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver,
 				CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name})
-			emitter.EmitItem(brewEventID(app.ID, ref), "brew", "skipped", "filtered", "brew driver unavailable on this host", name)
+			emitter.EmitItem(brewEventID(app.ID, ref), laneDriver, "skipped", "filtered", spec.unavailable, name)
 		}
 		return actions, 0, 0
 	}
@@ -352,26 +372,26 @@ func planBrewLane(brewApps []manifest.App, brewDrv driver.Driver, emitter *event
 	// brewDrv is non-nil here (the nil case returned above).
 	refs := make([]string, 0, len(brewApps))
 	for _, app := range brewApps {
-		if ref := app.Refs["darwin"]; ref != "" {
+		if ref := app.Refs[refKey]; ref != "" {
 			refs = append(refs, ref)
 		}
 	}
 	detect := brewDetectBatch(brewDrv, refs)
 
 	for _, app := range brewApps {
-		ref := app.Refs["darwin"]
+		ref := app.Refs[refKey]
 		res := detect[ref]
 		name := brewItemName(app, ref)
 		if res.DisplayName != "" {
 			name = res.DisplayName
 		}
 		if res.Installed {
-			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: "brew", CurrentStatus: "present", PlannedAction: "none", DisplayName: name})
-			emitter.EmitItem(ref, "brew", "present", "", "none", name)
+			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, CurrentStatus: "present", PlannedAction: "none", DisplayName: name})
+			emitter.EmitItem(ref, laneDriver, "present", "", "none", name)
 			present++
 		} else {
-			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: "brew", CurrentStatus: "missing", PlannedAction: "install", DisplayName: name})
-			emitter.EmitItem(brewEventID(app.ID, ref), "brew", "missing", "", "install", name)
+			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, CurrentStatus: "missing", PlannedAction: "install", DisplayName: name})
+			emitter.EmitItem(brewEventID(app.ID, ref), laneDriver, "missing", "", "install", name)
 			toInstall++
 		}
 	}
