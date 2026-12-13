@@ -1,0 +1,237 @@
+// Copyright 2025 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"fmt"
+	"runtime"
+	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
+)
+
+// hostGOOSFn is the OS that apps and config entries are placed on. An empty
+// value turns placement off; the command tests default to it because their
+// fixtures rely on a driver reading any ref on any host.
+var hostGOOSFn = func() string { return runtime.GOOS }
+
+// Warning codes for placing a manifest captured on another OS.
+const (
+	WarningSourceInventoryUnmapped = "source_inventory_unmapped"
+	WarningConfigNotCarried        = "config_not_carried"
+	WarningCatalogUnavailable      = "module_catalog_unavailable"
+)
+
+// catalogDriverName is the item driver for an app that no backend received
+// because the catalogue gave it no install on this OS.
+const catalogDriverName = "catalog"
+
+// PlatformMapping is how the catalogue placed an app on the host OS. It
+// appears only on apps that had no ref for the host and got one.
+type PlatformMapping struct {
+	Class    string `json:"class"`
+	ModuleID string `json:"moduleId"`
+	Note     string `json:"note,omitempty"`
+}
+
+// hostPlacement is one command's placement of a manifest on the host OS.
+type hostPlacement struct {
+	goos     string
+	mapped   map[string]modules.AppResolution
+	skipped  []modules.AppResolution
+	warnings []CommandWarning
+}
+
+// needsHostResolution reports whether any app lacks a ref for goos, or the
+// manifest carries a source inventory, so the catalogue must be consulted.
+func needsHostResolution(mf *manifest.Manifest, goos string, includeInventory bool) bool {
+	if goos == "" {
+		return false
+	}
+	if includeInventory && len(mf.SourceInventory) > 0 {
+		return true
+	}
+	for _, app := range mf.Apps {
+		if app.Manual == nil && strings.TrimSpace(app.Refs[goos]) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// placeOnHost resolves mf.Apps for the host OS through the catalogue and
+// replaces them with the apps the host acts on. A nil catalogue maps nothing,
+// so apps without a host ref are reported skipped rather than dropped.
+// includeInventory adds the source inventory's mapped packages; a subset run
+// (--only) leaves it out, since its ids name manifest apps only.
+func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, includeInventory bool) *hostPlacement {
+	goos := hostGOOSFn()
+	if !needsHostResolution(mf, goos, includeInventory) {
+		return nil
+	}
+	var inventory map[string][]string
+	if includeInventory {
+		inventory = mf.SourceInventory
+	}
+	resolved := modules.ResolveAppsForHost(catalog, mf.Apps, inventory, goos)
+	mf.Apps = resolved.Apps
+	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}, skipped: resolved.Skipped}
+	if len(catalog) == 0 {
+		// Without the catalogue every skip below reads as "unsupported"; say why.
+		placement.warnings = append(placement.warnings, CommandWarning{
+			Code:    WarningCatalogUnavailable,
+			Message: fmt.Sprintf("the module catalog could not be loaded, so apps without a %s ref were not placed", goos),
+		})
+	}
+	for _, r := range resolved.Mapped {
+		placement.mapped[r.AppID] = r
+	}
+	if n := len(resolved.UnmappedInventory); n > 0 {
+		placement.warnings = append(placement.warnings, CommandWarning{
+			Code:    WarningSourceInventoryUnmapped,
+			Message: fmt.Sprintf("%d source inventory package(s) have no install on %s: %s", n, goos, strings.Join(resolved.UnmappedInventory, ", ")),
+		})
+	}
+	return placement
+}
+
+// emit opens the command's first phase and reports each skipped app, and has
+// each lossy app's later item events carry its module's note.
+func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
+	if p == nil {
+		return
+	}
+	emitter.EmitPhase(phase)
+	for _, r := range p.skipped {
+		emitter.EmitItem(r.AppID, catalogDriverName, driver.StatusSkipped, r.Reason, p.skipMessage(r), r.Name)
+	}
+	notes := map[string]string{}
+	for _, r := range p.mapped {
+		if r.Class == modules.ClassLossy && r.Note != "" {
+			// Lane item events are keyed by the host ref.
+			notes[r.Ref] = "lossy on " + p.goos + ": " + r.Note
+		}
+	}
+	if len(notes) > 0 {
+		emitter.SetItemNotes(notes)
+	}
+}
+
+func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
+	var message string
+	switch r.Reason {
+	case modules.ReasonNoPackageIdentity:
+		message = "No package identity to map onto " + p.goos
+	case modules.ReasonConflictingInstallClaim:
+		message = "Catalogue modules disagree on the " + p.goos + " install"
+	case modules.ReasonDuplicatePackage:
+		message = "Already planned under another app"
+	default:
+		message = "No " + p.goos + " install in the catalogue"
+	}
+	if r.ModuleID != "" {
+		message += " (module " + r.ModuleID + ")"
+	}
+	if r.Note != "" {
+		message += ": " + r.Note
+	}
+	return message
+}
+
+// decorate adds the placement to a command result: the mapping on each mapped
+// app, a skipped item for each unplaced app, and the warnings.
+func (p *hostPlacement) decorate(result interface{}) {
+	if p == nil {
+		return
+	}
+	mapping := func(id string) *PlatformMapping {
+		if r, ok := p.mapped[id]; ok {
+			return &PlatformMapping{Class: r.Class, ModuleID: r.ModuleID, Note: r.Note}
+		}
+		return nil
+	}
+	switch r := result.(type) {
+	case *ApplyResult:
+		for i := range r.Actions {
+			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
+		}
+		for _, s := range p.skipped {
+			r.Actions = append(r.Actions, ApplyAction{
+				ID: s.AppID, Driver: catalogDriverName, Name: s.Name,
+				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),
+			})
+		}
+		r.Summary.Total += len(p.skipped)
+		r.Summary.Skipped += len(p.skipped)
+		r.Warnings = append(r.Warnings, p.warnings...)
+	case *VerifyResult:
+		for i := range r.Results {
+			r.Results[i].Mapping = mapping(r.Results[i].ID)
+		}
+		for _, s := range p.skipped {
+			r.Results = append(r.Results, VerifyItem{
+				Type: "app", ID: s.AppID, Driver: catalogDriverName, Name: s.Name,
+				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),
+			})
+		}
+		r.Summary.Total += len(p.skipped)
+		r.Summary.Skipped += len(p.skipped)
+		r.Warnings = append(r.Warnings, p.warnings...)
+	case *PlanResult:
+		for _, s := range p.skipped {
+			r.Actions = append(r.Actions, planner.PlanAction{
+				Type: "app", ID: s.AppID, Driver: catalogDriverName, DisplayName: s.Name,
+				CurrentStatus: driver.StatusSkipped, PlannedAction: "skip", Message: p.skipMessage(s),
+			})
+		}
+		r.Plan.Total += len(p.skipped)
+		r.Plan.Skipped += len(p.skipped)
+		r.Warnings = append(r.Warnings, p.warnings...)
+	}
+}
+
+// needsHostConfigProjection reports whether the manifest's config entries
+// must be projected for a non-Windows host.
+func needsHostConfigProjection(mf *manifest.Manifest) bool {
+	goos := hostGOOSFn()
+	return goos != "" && goos != modules.PlatformWindows && len(mf.Restore)+len(mf.Verify) > 0
+}
+
+// projectHostConfig rewrites the manifest's config entries for the host OS
+// and returns a warning for what it could not carry.
+func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module) []CommandWarning {
+	report := bundle.ProjectConfigForHost(mf, catalog, hostGOOSFn())
+	var warnings []CommandWarning
+	if len(report.NotCarried) > 0 {
+		warnings = append(warnings, CommandWarning{
+			Code: WarningConfigNotCarried,
+			Message: fmt.Sprintf("Settings of %s have no restore entries for %s and are not restored",
+				strings.Join(report.NotCarried, ", "), hostGOOSFn()),
+		})
+	}
+	if report.DroppedEntries > 0 {
+		warnings = append(warnings, CommandWarning{
+			Code:    WarningConfigNotCarried,
+			Message: fmt.Sprintf("%d config entries name a Windows path and are skipped on %s", report.DroppedEntries, hostGOOSFn()),
+		})
+	}
+	return warnings
+}
+
+// hostCatalog loads the catalogue for placement when the manifest needs it,
+// reusing one the command already loaded.
+func hostCatalog(loaded map[string]*modules.Module, repoRoot string) map[string]*modules.Module {
+	if loaded != nil || repoRoot == "" {
+		return loaded
+	}
+	if catalog, err := loadModuleCatalogFn(repoRoot); err == nil {
+		return catalog
+	}
+	return nil
+}

@@ -22,6 +22,16 @@ type Emitter struct {
 	enabled       bool
 	writer        io.Writer
 	emittedPhases map[string]bool
+	// itemNotes appends a note to the message of every item event with that
+	// ID, so a fact decided before the lanes run (such as a lossy cross-OS
+	// mapping) reaches each lane's events without every lane carrying it.
+	itemNotes map[string]string
+}
+
+// SetItemNotes sets the notes appended to item event messages, keyed by the
+// item event ID. It replaces any notes set before.
+func (e *Emitter) SetItemNotes(notes map[string]string) {
+	e.itemNotes = notes
 }
 
 var (
@@ -148,6 +158,13 @@ func (e *Emitter) EmitItem(id, driver, status, reason, message, name string) {
 func (e *Emitter) EmitItemWithReboot(id, driver, status, reason, message, name string, rebootRequired bool) {
 	if !e.enabled {
 		return
+	}
+	if note := e.itemNotes[id]; note != "" {
+		if message == "" {
+			message = note
+		} else {
+			message += " (" + note + ")"
+		}
 	}
 	e.emit(ItemEvent{
 		BaseEvent:      e.base("item"),

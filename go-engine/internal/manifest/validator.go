@@ -9,7 +9,10 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
 )
 
 // envNamePattern restricts a secret's env-variable name to a valid shell/Nix
@@ -183,7 +186,10 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 		}
 		errs = append(errs, validateBrewApp(app)...)
 		errs = append(errs, validateChocolateyApp(app)...)
+		errs = append(errs, validateFlatpakApp(app)...)
+		errs = append(errs, validateManagerKeys(fmt.Sprintf("app %q: equivalents", app.ID), app.Equivalents)...)
 	}
+	errs = append(errs, validateManagerKeys("sourceInventory", m.SourceInventory)...)
 	// home-manager: the three inputs — settings (a declarative catalog the engine
 	// compiles), config (a home.nix the engine wraps), and flake (a direct
 	// flakeref) — are mutually exclusive; exactly one home-manager input.
@@ -216,11 +222,41 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 func normalizeAppDriver(name string) (string, bool) {
 	canonical := strings.ToLower(strings.TrimSpace(name))
 	switch canonical {
-	case "", "winget", "chocolatey", "brew":
+	case "", "winget", "chocolatey", "brew", "flatpak":
 		return canonical, true
 	default:
 		return canonical, false
 	}
+}
+
+// NormalizeAppDriver is the exported form of the manifest's driver rule, so a
+// catalogue module's install driver is checked against the same set.
+func NormalizeAppDriver(name string) (string, bool) { return normalizeAppDriver(name) }
+
+func validateFlatpakApp(app App) []ValidationError {
+	if app.Driver == "flatpak" && app.Refs["linux"] == "" {
+		return []ValidationError{{
+			Code:    "FLATPAK_DRIVER_REQUIRES_LINUX_REF",
+			Message: fmt.Sprintf(`app %q: driver:"flatpak" requires a "linux" ref (a Flathub application ID)`, app.ID),
+		}}
+	}
+	return nil
+}
+
+// validateManagerKeys rejects a manager key outside the supported set, so a
+// typo such as "yum" fails at load instead of never matching.
+func validateManagerKeys(field string, byManager map[string][]string) []ValidationError {
+	var errs []ValidationError
+	for key := range byManager {
+		if !distro.IsManager(key) {
+			errs = append(errs, ValidationError{
+				Code:    "UNSUPPORTED_PACKAGE_MANAGER",
+				Message: fmt.Sprintf("%s: unsupported package manager %q (supported: apt, dnf, pacman)", field, key),
+			})
+		}
+	}
+	sort.Slice(errs, func(i, j int) bool { return errs[i].Message < errs[j].Message })
+	return errs
 }
 
 func validateChocolateyApp(app App) []ValidationError {

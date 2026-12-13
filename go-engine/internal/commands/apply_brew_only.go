@@ -36,7 +36,7 @@ func configStageApplies(flags ApplyFlags, mf *manifest.Manifest) bool {
 // home-manager config stage cannot run without the realizer and is therefore
 // skipped here.
 func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApps []manifest.App, brewDrv driver.Driver, emitter *events.Emitter, runID string, configModuleMap map[string]string, packageModuleMap map[string][]string, restoreScope *restoreModuleScope, unsupportedApps ...[]manifest.App) (interface{}, *envelope.Error) {
-	brew := newBrewLane(brewDrv, emitter, brewApps)
+	brew := newBrewLane(brewDrv, emitter, brewApps, flags.sideLanes)
 
 	// --- Phase 1: Plan ---
 	emitter.EmitPhase("plan")
@@ -93,10 +93,10 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		skippedRealizer++
 	}
 
-	brewPresent, brewToInstall := brew.planBrew()
-	brewPlanSkipped := len(brew.brewActions()) - brewPresent - brewToInstall
+	brewPresent, brewToInstall := brew.plan()
+	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
-	totalApps := len(actions) + len(brew.brewActions()) + len(unsupportedActions)
+	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
 	// Plan-phase convention mirrors the realizer path: present entries occupy
 	// the success slot, unavailable lanes are skipped, and installs are pending.
 	emitter.EmitSummary("plan", totalApps, presentCount+brewPresent, skippedRealizer+brewPlanSkipped+len(unsupportedActions), brewToInstall)
@@ -114,7 +114,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		configFields, configErr = executePreparedApplyConfigRestore(
 			context.Background(), flags, runID, emitter, configSession,
 		)
-		dryActions := append(append([]ApplyAction{}, actions...), brew.brewActions()...)
+		dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 		dryActions = append(dryActions, unsupportedActions...)
 		result := &ApplyResult{
 			DryRun:                  true,
@@ -150,7 +150,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// Skipped Nix-ref apps stay skipped through apply.
 	skippedCount += skippedRealizer + len(unsupportedActions)
 
-	brewInstalled, brewSkipped, brewFailed := brew.applyBrew()
+	brewInstalled, brewSkipped, brewFailed := brew.apply()
 	successCount += brewInstalled
 	skippedCount += brewSkipped
 	failedCount += brewFailed
@@ -160,8 +160,8 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		context.Background(), flags, runID, emitter, configSession,
 	)
 	if configErr != nil {
-		brewActions := brew.brewActions()
-		writeProvisioningGeneration(runID, "brew", brewActions, nil, "", brewFailed > 0, nil)
+		brewActions := brew.laneActions()
+		brew.writeGeneration(runID)
 		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
 		resultActions = append(resultActions, unsupportedActions...)
 		return &ApplyResult{
@@ -192,7 +192,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 			verifyFail++
 		}
 	}
-	brewPass, brewVerifyFail, brewVerifySkip := brew.verifyBrew()
+	brewPass, brewVerifyFail, brewVerifySkip := brew.verify()
 	verifyPass += brewPass
 	verifyFail += brewVerifyFail
 	verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
@@ -202,8 +202,8 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// Record ONLY the brew generation (the realizer lane committed nothing). It is
 	// append-only and no-ops when nothing was installed, so a declined-Nix run with
 	// no brew installs records no generation at all.
-	brewActions := brew.brewActions()
-	writeProvisioningGeneration(runID, "brew", brewActions, nil, "", brewFailed > 0, nil)
+	brewActions := brew.laneActions()
+	brew.writeGeneration(runID)
 	actions = append(actions, brewActions...)
 	actions = append(actions, unsupportedActions...)
 

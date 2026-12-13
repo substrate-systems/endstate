@@ -1,0 +1,109 @@
+// Copyright 2025 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package modules
+
+import (
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+)
+
+func resolveCatalog() map[string]*Module {
+	install := func(ref, driver string) *PlatformInstall { return &PlatformInstall{Ref: ref, Driver: driver} }
+	return map[string]*Module{
+		"apps.ripgrep": {ID: "apps.ripgrep", DisplayName: "ripgrep",
+			Matches: MatchCriteria{Winget: []string{"BurntSushi.ripgrep.MSVC"}},
+			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("nixpkgs#ripgrep", ""),
+				Equivalents: map[string][]string{"dnf": {"ripgrep"}}}}},
+		"apps.obsidian": {ID: "apps.obsidian", DisplayName: "Obsidian",
+			Matches: MatchCriteria{Winget: []string{"Obsidian.Obsidian"}},
+			Platforms: map[string]*PlatformDef{
+				"linux":   {Class: ClassLossy, Note: "plugins stay behind", Install: install("md.obsidian.Obsidian", "flatpak")},
+				"windows": {Class: ClassExact, Install: install("Obsidian.Obsidian", "winget")},
+			}},
+		"apps.office": {ID: "apps.office", DisplayName: "Office",
+			Matches:   MatchCriteria{Winget: []string{"Microsoft.Office"}},
+			Platforms: map[string]*PlatformDef{"linux": {Class: ClassUnsupported, Note: "no Linux build"}}},
+		"apps.git": {ID: "apps.git", DisplayName: "Git", Matches: MatchCriteria{Winget: []string{"Git.Git"}}},
+		// Two installers that disagree: the catalogue, not run time, must decide.
+		"apps.editor-a": {ID: "apps.editor-a", DisplayName: "A", Matches: MatchCriteria{Winget: []string{"Same.Editor"}},
+			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("editor-a", "")}}},
+		"apps.editor-b": {ID: "apps.editor-b", DisplayName: "B", Matches: MatchCriteria{Winget: []string{"Same.Editor"}},
+			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("editor-b", "")}}},
+	}
+}
+
+func TestResolveAppsForHost(t *testing.T) {
+	apps := []manifest.App{
+		{ID: "rg", Refs: map[string]string{"windows": "BurntSushi.ripgrep.MSVC"}},
+		{ID: "obsidian", Refs: map[string]string{"windows": "Obsidian.Obsidian"}},
+		{ID: "office", Refs: map[string]string{"windows": "Microsoft.Office"}},
+		{ID: "git", Refs: map[string]string{"windows": "Git.Git"}},
+		{ID: "arp-only", DisplayName: "Some Tool"},
+		{ID: "jq", Refs: map[string]string{"windows": "jqlang.jq", "linux": "nixpkgs#jq"}},
+		{ID: "editor", Refs: map[string]string{"windows": "Same.Editor"}},
+	}
+	got := ResolveAppsForHost(resolveCatalog(), apps, map[string][]string{"dnf": {"ripgrep", "htop"}}, "linux")
+
+	placed := map[string]manifest.App{}
+	for _, app := range got.Apps {
+		placed[app.ID] = app
+	}
+	if rg := placed["rg"]; rg.Refs["linux"] != "nixpkgs#ripgrep" || rg.Driver != "" || rg.Refs["windows"] == "" ||
+		len(rg.Equivalents["dnf"]) != 1 {
+		t.Errorf("rg = %+v, want the Nix install with its Windows ref and dnf equivalents kept", rg)
+	}
+	if ob := placed["obsidian"]; ob.Refs["linux"] != "md.obsidian.Obsidian" || ob.Driver != "flatpak" {
+		t.Errorf("obsidian = %+v, want the Flatpak install", ob)
+	}
+	if jq := placed["jq"]; jq.Refs["linux"] != "nixpkgs#jq" || jq.Driver != "" {
+		t.Errorf("jq = %+v, want its own Linux ref unchanged", jq)
+	}
+	if len(got.Apps) != 3 {
+		t.Errorf("placed %d apps, want rg, obsidian and jq; the dnf ripgrep is the same package as rg", len(got.Apps))
+	}
+
+	mapped := map[string]AppResolution{}
+	for _, r := range got.Mapped {
+		mapped[r.AppID] = r
+	}
+	if r := mapped["obsidian"]; r.Class != ClassLossy || r.Note != "plugins stay behind" || r.ModuleID != "apps.obsidian" {
+		t.Errorf("obsidian resolution = %+v, want lossy with the module's note", r)
+	}
+	if _, ok := mapped["jq"]; ok {
+		t.Errorf("jq already named a Linux ref and must not be reported as mapped")
+	}
+
+	skipped := map[string]AppResolution{}
+	for _, r := range got.Skipped {
+		skipped[r.AppID] = r
+	}
+	want := map[string]string{
+		"office":   "unsupported_on_linux",
+		"git":      "unsupported_on_linux",
+		"arp-only": ReasonNoPackageIdentity,
+		"editor":   ReasonConflictingInstallClaim,
+	}
+	for id, reason := range want {
+		if skipped[id].Reason != reason {
+			t.Errorf("%s skip reason = %q, want %q", id, skipped[id].Reason, reason)
+		}
+	}
+	if skipped["office"].Note != "no Linux build" {
+		t.Errorf("office skip = %+v, want the unsupported module's note", skipped["office"])
+	}
+	if len(got.UnmappedInventory) != 1 || got.UnmappedInventory[0] != "dnf:htop" {
+		t.Errorf("unmapped inventory = %v, want [dnf:htop]", got.UnmappedInventory)
+	}
+}
+
+// The mapping is OS-generic: an app captured on Linux places on Windows
+// through the same catalogue entry.
+func TestResolveAppsForHost_LinuxCaptureOnWindows(t *testing.T) {
+	apps := []manifest.App{{ID: "obsidian", Driver: "flatpak", Refs: map[string]string{"linux": "md.obsidian.Obsidian"}}}
+	got := ResolveAppsForHost(resolveCatalog(), apps, nil, "windows")
+	if len(got.Apps) != 1 || got.Apps[0].Refs["windows"] != "Obsidian.Obsidian" || got.Apps[0].Driver != "winget" {
+		t.Fatalf("apps = %+v, want the winget install from platforms.windows", got.Apps)
+	}
+}

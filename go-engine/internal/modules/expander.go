@@ -6,6 +6,7 @@ package modules
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -20,6 +21,13 @@ import (
 // Module restore source paths (./payload/apps/<id>/) are preserved as-is;
 // path rewriting is handled separately by the bundle system.
 func ExpandConfigModules(m *manifest.Manifest, catalog map[string]*Module) error {
+	return ExpandConfigModulesFor(m, catalog, runtime.GOOS)
+}
+
+// ExpandConfigModulesFor expands configModules for the given target OS. The
+// entries each module contributes come from Module.PlatformEntries, so on
+// another OS a module's platforms.<os> entries replace its own.
+func ExpandConfigModulesFor(m *manifest.Manifest, catalog map[string]*Module, goos string) error {
 	if len(m.ConfigModules) == 0 {
 		return nil
 	}
@@ -37,7 +45,8 @@ func ExpandConfigModules(m *manifest.Manifest, catalog map[string]*Module) error
 		}
 
 		// Inject restore entries.
-		for _, r := range mod.Restore {
+		restores, verifies := mod.PlatformEntries(goos)
+		for _, r := range restores {
 			entry := manifest.RestoreEntry{
 				Type:       r.Type,
 				Source:     r.Source,
@@ -57,7 +66,7 @@ func ExpandConfigModules(m *manifest.Manifest, catalog map[string]*Module) error
 		}
 
 		// Inject verify entries.
-		for _, v := range mod.Verify {
+		for _, v := range verifies {
 			entry := manifest.VerifyEntry{
 				Type:      v.Type,
 				Command:   v.Command,

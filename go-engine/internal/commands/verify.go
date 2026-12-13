@@ -67,6 +67,8 @@ type VerifyFlags struct {
 	// restoredRegistryValues holds the registry-set values that the same run
 	// restored. Only rebuild sets it; a standalone verify restored nothing.
 	restoredRegistryValues []registryValueIdentity
+	// sideLanes carries the Linux Flatpak lane and host-provided apps.
+	sideLanes sideLanes
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -108,6 +110,8 @@ type VerifyItem struct {
 	// so a consumer can render a version_drift mismatch.
 	Version  string `json:"version,omitempty"`
 	Expected string `json:"expected,omitempty"`
+	// Mapping is set when the catalogue gave the app its install on this OS.
+	Mapping *PlatformMapping `json:"mapping,omitempty"`
 }
 
 var runVerifierFn = verifier.RunVerifyWithValidation
@@ -129,7 +133,7 @@ var runVerifierFn = verifier.RunVerifyWithValidation
 // reflects whether the command ran and produced a valid result (it is false only
 // for a non-nil *envelope.Error, e.g. infrastructure/command errors); per-item
 // outcomes live in summary.fail and each result's status/reason.
-func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
+func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// Build a run-scoped emitter. Streaming is enabled only when --events jsonl
 	// was passed. The emitter is a no-op when disabled, so no guard is needed.
 	runID := buildRunID("verify")
@@ -157,6 +161,21 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 			modules.SynthesizeAppsFromModules(mf, catalog)
 		}
 	}
+
+	// --- 1c. Place apps and config entries on this OS ---
+	var placementWarnings []CommandWarning
+	if needsHostConfigProjection(mf) {
+		placementWarnings = projectHostConfig(mf, catalog)
+	}
+	placement := placeOnHost(mf, catalog, true)
+	if placement != nil || len(placementWarnings) > 0 {
+		if placement == nil {
+			placement = &hostPlacement{goos: hostGOOSFn()}
+		}
+		placement.warnings = append(placement.warnings, placementWarnings...)
+		placement.emit(emitter, "verify")
+		defer func() { placement.decorate(result) }()
+	}
 	if currentValidationMode != nil {
 		matchedModules, _, _, validationDriver := validationDriverModuleOwnership(catalog, mf)
 		if !validationDriver {
@@ -180,12 +199,15 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver detect loop below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		brewApps, unsupportedApps, restApps := partitionRealizerLanes(mf.Apps)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps)
+		flags.sideLanes = side
+		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
 		rzMf := *mf
 		rzMf.Apps = restApps
 		result, runErr := runVerifyRealizer(flags, &rzMf, rz, emitter, brewApps, brewDrv, unsupportedApps)
 		annotateVerifyPackageDrivers(result, restApps, brewApps, rz.Name())
+		appendCommandWarnings(result, warnings)
 		return result, runErr
 	}
 

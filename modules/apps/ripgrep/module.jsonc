@@ -51,5 +51,27 @@
     ]
   },
 
+  // On Linux the Nix package installs rg, and the ~/.ripgreprc convention carries over;
+  // the %APPDATA% location has no Linux counterpart.
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "nixpkgs#ripgrep" },
+      "equivalents": { "apt": ["ripgrep"], "dnf": ["ripgrep"], "pacman": ["ripgrep"] },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/ripgrep/.ripgreprc",
+          "target": "~/.ripgreprc",
+          "backup": true,
+          "optional": true
+        }
+      ],
+      "verify": [
+        { "type": "command-exists", "command": "rg" }
+      ]
+    }
+  },
+
   "notes": "Captures the ripgrep config file (default flags, custom --type definitions, glob rules) from both the dominant ~/.ripgreprc convention and the alternate %APPDATA%\\ripgrep\\config location. ripgrep has no built-in default config path: it only reads the file named by the RIPGREP_CONFIG_PATH environment variable, which the user must set (typically in their shell rc). No credentials are involved. Confidence: medium - ripgrep's RIPGREP_CONFIG_PATH mechanism and the ~/.ripgreprc convention are confirmed by the official ripgrep GUIDE, but there is no single canonical path so the location is convention-dependent."
 }

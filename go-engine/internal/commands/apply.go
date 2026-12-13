@@ -119,6 +119,9 @@ type ApplyFlags struct {
 	configRestoreRuntime  *configRestoreRuntime
 	configRestoreRepoRoot string
 	configRestoreBrewErr  error
+	// sideLanes carries the Linux Flatpak lane and host-provided apps that
+	// RunApply split off before the realizer runners.
+	sideLanes sideLanes
 }
 
 // parseOnlyIDs normalises the --only value into a deduplicated set of app IDs.
@@ -290,6 +293,8 @@ type ApplyAction struct {
 	Version        string              `json:"version,omitempty"` // installed/pinned version (best-effort; backend-provided)
 	RebootRequired bool                `json:"rebootRequired,omitempty"`
 	Manual         *manifest.ManualApp `json:"manual"`
+	// Mapping is set when the catalogue gave the app its install on this OS.
+	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// WasPresent distinguishes a version convergence of an existing package from
 	// a newly added package. It is internal generation/rollback provenance only.
 	WasPresent bool `json:"-"`
@@ -316,7 +321,7 @@ type ApplyAction struct {
 //
 // EnableRestore opts into configuration restore after package installation and
 // immediately before verification.
-func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
+func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	runID := buildRunID("apply")
 	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
@@ -343,6 +348,14 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 		return nil, validationErr
 	}
 	repoRoot := resolveRepoRootFn()
+	// A manifest captured on another OS carries that OS's config entries;
+	// project them for this host before the restore inputs are built.
+	var placementCatalog map[string]*modules.Module
+	var placementWarnings []CommandWarning
+	if needsHostConfigProjection(mf) {
+		placementCatalog = hostCatalog(nil, repoRoot)
+		placementWarnings = projectHostConfig(mf, placementCatalog)
+	}
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
 		ManifestPath:   flags.Manifest,
@@ -361,6 +374,8 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 	var catalog map[string]*modules.Module
 	if len(configRuntime.inputs.generationSources) > 0 {
 		catalog = configRuntime.catalog.ModuleCatalog()
+	} else if placementCatalog != nil {
+		catalog = placementCatalog
 	} else if repoRoot != "" {
 		if cat, catalogErr := loadModuleCatalogFn(repoRoot); catalogErr == nil && len(cat) > 0 {
 			catalog = cat
@@ -385,6 +400,22 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 		mfCopy := *mf
 		mfCopy.Apps = filtered
 		mf = &mfCopy
+	}
+
+	// Phase 1b': Place apps on this OS. An app without a ref for this host
+	// takes its install from the catalogue, or is reported skipped. Runs after
+	// --only so a subset places only the selected apps.
+	if needsHostResolution(mf, hostGOOSFn(), flags.Only == "") {
+		catalog = hostCatalog(catalog, repoRoot)
+	}
+	placement := placeOnHost(mf, catalog, flags.Only == "")
+	if placement != nil || len(placementWarnings) > 0 {
+		if placement == nil {
+			placement = &hostPlacement{goos: hostGOOSFn()}
+		}
+		placement.warnings = append(placement.warnings, placementWarnings...)
+		placement.emit(emitter, "plan")
+		defer func() { placement.decorate(result) }()
 	}
 
 	// Phase 1c: Module matching — runs AFTER --only so configModuleMap and
@@ -458,7 +489,11 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 		// synthesized manual apps land in the realizer (rest) lane. The realizer
 		// receives a shallow manifest copy carrying ONLY restApps — it never sees
 		// a brew/`cask:` ref.
-		brewApps, unsupportedApps, restApps := partitionRealizerLanes(mf.Apps)
+		// Linux side lanes split first: Flatpak apps, and apps the host already
+		// provides (read-only check), never reach the Nix or Brew lanes.
+		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps)
+		flags.sideLanes = side
+		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 
 		// Backend-bootstrap pre-step IN FRONT of the factory gate, with ONE combined
 		// consent over every backend this run needs and lacks. The realizer (Nix) is
@@ -503,9 +538,13 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 		if nixNeeded && avail[bootstrap.BackendNix] {
 			rzMf := *mf
 			rzMf.Apps = restApps
-			return runApplyRealizer(flags, &rzMf, rz, emitter, runID, configModuleMap, packageModuleMap, restoreScope, brewApps, brewDrv, unsupportedApps)
+			result, runErr := runApplyRealizer(flags, &rzMf, rz, emitter, runID, configModuleMap, packageModuleMap, restoreScope, brewApps, brewDrv, unsupportedApps)
+			appendCommandWarnings(result, hostWarnings)
+			return result, runErr
 		}
-		return runApplyBrewOnly(flags, mf, restApps, brewApps, brewDrv, emitter, runID, configModuleMap, packageModuleMap, restoreScope, unsupportedApps)
+		result, runErr := runApplyBrewOnly(flags, mf, restApps, brewApps, brewDrv, emitter, runID, configModuleMap, packageModuleMap, restoreScope, unsupportedApps)
+		appendCommandWarnings(result, hostWarnings)
+		return result, runErr
 	}
 
 	return runApplyDriverLanes(flags, mf, emitter, runID, configModuleMap, packageModuleMap, restoreScope)

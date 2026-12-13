@@ -16,6 +16,8 @@ type PlanFlags struct {
 	Manifest string
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
 	Events string
+	// sideLanes carries the Linux Flatpak lane and host-provided apps.
+	sideLanes sideLanes
 }
 
 // PlanResult is the data payload for the plan command JSON envelope.
@@ -38,7 +40,7 @@ type PlanManifestRef struct {
 // The plan command detects each app in the manifest against the current system
 // state and reports what actions would be taken by apply, without making any
 // changes. This is equivalent to a read-only dry-run.
-func RunPlan(flags PlanFlags) (interface{}, *envelope.Error) {
+func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	runID := buildRunID("plan")
 	emitter := events.NewEmitter(runID, flags.Events == "jsonl")
 
@@ -50,16 +52,25 @@ func RunPlan(flags PlanFlags) (interface{}, *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	if needsHostResolution(mf, hostGOOSFn(), true) {
+		placement := placeOnHost(mf, hostCatalog(nil, resolveRepoRootFn()), true)
+		placement.emit(emitter, "plan")
+		defer func() { placement.decorate(result) }()
+	}
 
 	// --- 2a. Realizer path (whole-set, e.g. Nix on linux/darwin) ---
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver plan below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		brewApps, unsupportedApps, restApps := partitionRealizerLanes(mf.Apps)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps)
+		flags.sideLanes = side
+		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
 		rzMf := *mf
 		rzMf.Apps = restApps
-		return runPlanRealizer(flags, &rzMf, rz, emitter, brewApps, brewDrv, unsupportedApps)
+		result, runErr := runPlanRealizer(flags, &rzMf, rz, emitter, brewApps, brewDrv, unsupportedApps)
+		appendCommandWarnings(result, warnings)
+		return result, runErr
 	}
 
 	// --- 2. Resolve authoritative per-package driver lanes and compute plan ---

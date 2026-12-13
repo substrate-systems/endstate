@@ -1,0 +1,94 @@
+// Copyright 2025 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+// A Windows capture applied on Linux: the dry-run preview shows each app's
+// placement, a lossy app's events carry the module's note, and an app the
+// catalogue cannot place is a counted skip, never a guess.
+func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
+	mfPath := writeTempManifest(t, `{
+  "version": 1, "name": "from-windows",
+  "apps": [
+    { "id": "obsidian", "displayName": "Obsidian", "refs": { "windows": "Obsidian.Obsidian" } },
+    { "id": "winonly", "displayName": "Windows Only", "refs": { "windows": "Vendor.WindowsOnly" } }
+  ]
+}`)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
+		fakeHostPackages{manager: distro.DNF})
+
+	origGOOS, origCatalog, origEmitter := hostGOOSFn, loadModuleCatalogFn, newApplyEmitterFn
+	hostGOOSFn = func() string { return "linux" }
+	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{"apps.obsidian": {
+			ID: "apps.obsidian", DisplayName: "Obsidian",
+			Matches: modules.MatchCriteria{Winget: []string{"Obsidian.Obsidian"}},
+			Platforms: map[string]*modules.PlatformDef{"linux": {
+				Class: modules.ClassLossy, Note: "plugins stay behind",
+				Install: &modules.PlatformInstall{Ref: "md.obsidian.Obsidian", Driver: "flatpak"},
+			}},
+		}}, nil
+	}
+	var stream bytes.Buffer
+	newApplyEmitterFn = func(string, bool) *events.Emitter { return events.NewEmitterWithWriter("apply-fixed", true, &stream) }
+	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn, newApplyEmitterFn = origGOOS, origCatalog, origEmitter })
+
+	var result interface{}
+	withRealizerOnly(&fakeRealizer{}, func() {
+		r, e := RunApply(ApplyFlags{Manifest: mfPath, DryRun: true, Events: "jsonl"})
+		if e != nil {
+			t.Fatalf("RunApply error: %v", e)
+		}
+		result = r
+	})
+
+	ar := result.(*ApplyResult)
+	var obsidian, winonly *ApplyAction
+	for i := range ar.Actions {
+		switch ar.Actions[i].ID {
+		case "obsidian":
+			obsidian = &ar.Actions[i]
+		case "winonly":
+			winonly = &ar.Actions[i]
+		}
+	}
+	if obsidian == nil || obsidian.Driver != "flatpak" || obsidian.Mapping == nil ||
+		obsidian.Mapping.Class != modules.ClassLossy || obsidian.Mapping.ModuleID != "apps.obsidian" {
+		t.Fatalf("obsidian action = %+v, want a flatpak action with a lossy mapping from apps.obsidian", obsidian)
+	}
+	if winonly == nil || winonly.Status != driver.StatusSkipped || winonly.Reason != "unsupported_on_linux" {
+		t.Fatalf("winonly action = %+v, want skipped with unsupported_on_linux", winonly)
+	}
+	if ar.Summary.Total != 2 || ar.Summary.Skipped < 1 {
+		t.Errorf("summary = %+v, want both apps counted and the unmapped one skipped", ar.Summary)
+	}
+
+	var noteSeen, skipSeen bool
+	for _, event := range parseEvents(&stream) {
+		if event["event"] != "item" {
+			continue
+		}
+		message, _ := event["message"].(string)
+		if event["id"] == "md.obsidian.Obsidian" && strings.Contains(message, "plugins stay behind") {
+			noteSeen = true
+		}
+		if event["id"] == "winonly" && event["reason"] == "unsupported_on_linux" {
+			skipSeen = true
+		}
+	}
+	if !noteSeen || !skipSeen {
+		t.Errorf("events: lossy note seen=%v, unmapped skip seen=%v; want both", noteSeen, skipSeen)
+	}
+}

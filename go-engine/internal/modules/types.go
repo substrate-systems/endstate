@@ -28,6 +28,10 @@ type Module struct {
 	Notes               string        `json:"notes,omitempty"`
 	Config              *ConfigDef    `json:"config,omitempty"`
 	Curation            *CurationDef  `json:"curation,omitempty"`
+	// Platforms maps a target OS (windows, linux or darwin) to the module's
+	// cross-OS mapping: the install identity there, the mapping class, host
+	// equivalents, and the config entries that replace this module's own.
+	Platforms map[string]*PlatformDef `json:"platforms,omitempty"`
 
 	// FilePath is the absolute path to the module.jsonc file (set at load time).
 	FilePath string `json:"-"`

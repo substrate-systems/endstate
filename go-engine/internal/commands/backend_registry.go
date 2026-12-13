@@ -30,6 +30,7 @@ type backendFactories struct {
 	winget     driverFactory
 	chocolatey driverFactory
 	brew       driverFactory
+	flatpak    driverFactory
 	nix        realizerFactory
 }
 
@@ -59,6 +60,7 @@ func newPlatformBackendRegistry(goos string, factories backendFactories) platfor
 	case "linux":
 		r.realizerName = "nix"
 		r.realizer = factories.nix
+		register("flatpak", factories.flatpak)
 	case "darwin":
 		r.realizerName = "nix"
 		r.realizer = factories.nix
@@ -75,8 +77,8 @@ func (r platformBackendRegistry) DefaultDriverName() string { return r.defaultDr
 func (r platformBackendRegistry) RealizerName() string      { return r.realizerName }
 
 // SupportedNames returns the public capability order. The whole-set realizer
-// precedes additive per-package drivers on Unix, preserving [nix] and
-// [nix, brew], while Windows returns [winget, chocolatey].
+// precedes additive per-package drivers on Unix ([nix, flatpak] on Linux,
+// [nix, brew] on macOS), while Windows returns [winget, chocolatey].
 func (r platformBackendRegistry) SupportedNames() []string {
 	names := make([]string, 0, len(r.driverOrder)+1)
 	if r.realizerName != "" {

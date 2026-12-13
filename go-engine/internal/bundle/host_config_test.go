@@ -1,0 +1,77 @@
+// Copyright 2025 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package bundle
+
+import (
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+// A Windows capture's config entries on Linux: a module with platforms.linux
+// restores from the same captured payload to its Linux target, a module
+// without one keeps only its portable entries, and a module left with no
+// entry loses its schema-v2 lane so the restore inputs stay valid.
+func TestProjectConfigForHost(t *testing.T) {
+	catalog := map[string]*modules.Module{
+		"apps.vscode": {ID: "apps.vscode", Platforms: map[string]*modules.PlatformDef{"linux": {
+			Class: modules.ClassExact,
+			Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/vscode/settings.json",
+				Target: "~/.var/app/com.visualstudio.code/config/Code/User/settings.json", Backup: true}},
+			Verify: []modules.VerifyDef{{Type: "file-exists", Path: "~/.var/app/com.visualstudio.code/config/Code/User/settings.json"}},
+		}}},
+		"apps.git":     {ID: "apps.git"},
+		"apps.notepad": {ID: "apps.notepad"},
+	}
+	mf := &manifest.Manifest{
+		Version: 2,
+		LegacyConfigLanes: []manifest.LegacyConfigLane{
+			{CaptureID: "legacy-vscode", ModuleID: "apps.vscode", PayloadRoot: "configs/vscode-legacy"},
+			{CaptureID: "legacy-notepad", ModuleID: "apps.notepad", PayloadRoot: "configs/notepad-legacy"},
+		},
+		Restore: []manifest.RestoreEntry{
+			{Type: "copy", Source: "./configs/vscode-legacy/settings.json", Target: `%APPDATA%\Code\User\settings.json`,
+				FromModule: "apps.vscode", LegacyCaptureID: "legacy-vscode"},
+			{Type: "copy", Source: "./configs/git/.gitconfig", Target: "~/.gitconfig", FromModule: "apps.git"},
+			{Type: "copy", Source: "./configs/git/system", Target: `%PROGRAMDATA%\Git\config`, FromModule: "apps.git"},
+			{Type: "copy", Source: "./configs/notepad-legacy/a", Target: `%APPDATA%\Notepad\a`,
+				FromModule: "apps.notepad", LegacyCaptureID: "legacy-notepad"},
+		},
+		Verify: []manifest.VerifyEntry{{Type: "file-exists", Path: `%APPDATA%\Code\User\settings.json`}},
+	}
+
+	report := ProjectConfigForHost(mf, catalog, "linux")
+
+	byModule := map[string][]manifest.RestoreEntry{}
+	for _, entry := range mf.Restore {
+		if modules.HasWindowsVariable(entry.Target) || modules.HasWindowsVariable(entry.Source) {
+			t.Errorf("entry %+v names a Windows path on Linux", entry)
+		}
+		byModule[entry.FromModule] = append(byModule[entry.FromModule], entry)
+	}
+	vscode := byModule["apps.vscode"]
+	if len(vscode) != 1 || vscode[0].Source != "./configs/vscode-legacy/settings.json" ||
+		vscode[0].LegacyCaptureID != "legacy-vscode" || vscode[0].Target == "" || !vscode[0].Backup {
+		t.Errorf("vscode entries = %+v, want the Linux entry reading the captured payload under its lane", vscode)
+	}
+	if git := byModule["apps.git"]; len(git) != 1 || git[0].Target != "~/.gitconfig" {
+		t.Errorf("git entries = %+v, want only the portable entry", git)
+	}
+	if len(byModule["apps.notepad"]) != 0 || len(mf.LegacyConfigLanes) != 1 || mf.LegacyConfigLanes[0].ModuleID != "apps.vscode" {
+		t.Errorf("notepad entries = %+v, lanes = %+v; want notepad dropped with its lane", byModule["apps.notepad"], mf.LegacyConfigLanes)
+	}
+	if len(mf.Verify) != 1 || mf.Verify[0].Path != "~/.var/app/com.visualstudio.code/config/Code/User/settings.json" {
+		t.Errorf("verify = %+v, want only the Linux verify entry", mf.Verify)
+	}
+	if len(report.NotCarried) != 1 || report.NotCarried[0] != "apps.notepad" {
+		t.Errorf("not carried = %v, want [apps.notepad]", report.NotCarried)
+	}
+
+	untouched := &manifest.Manifest{Restore: []manifest.RestoreEntry{{Type: "copy", Target: `%APPDATA%\x`, FromModule: "apps.git"}}}
+	ProjectConfigForHost(untouched, catalog, "windows")
+	if len(untouched.Restore) != 1 {
+		t.Errorf("windows projection changed the entries: %+v", untouched.Restore)
+	}
+}

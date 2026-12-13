@@ -40,7 +40,7 @@ func TestExpandConfigModules_SetsFromModule(t *testing.T) {
 		ConfigModules: []string{"apps.git", "apps.vscode"},
 	}
 
-	err := ExpandConfigModules(mf, catalog)
+	err := ExpandConfigModulesFor(mf, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestExpandConfigModules_ExcludeConfigsSkipsMatchingModule(t *testing.T) {
 		ExcludeConfigs: []string{"apps.vscode"},
 	}
 
-	err := ExpandConfigModules(mf, catalog)
+	err := ExpandConfigModulesFor(mf, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestExpandConfigModules_ExcludeConfigsShortIDMatchesQualified(t *testing.T)
 		ExcludeConfigs: []string{"vscode"}, // short ID
 	}
 
-	err := ExpandConfigModules(mf, catalog)
+	err := ExpandConfigModulesFor(mf, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestExpandConfigModules_NonExcludedModulesStillExpand(t *testing.T) {
 		ExcludeConfigs: []string{"apps.git"},
 	}
 
-	err := ExpandConfigModules(mf, catalog)
+	err := ExpandConfigModulesFor(mf, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestExpandConfigModules_EmptyExcludeConfigsHasNoEffect(t *testing.T) {
 		ExcludeConfigs: []string{}, // empty — no effect
 	}
 
-	err := ExpandConfigModules(mf, catalog)
+	err := ExpandConfigModulesFor(mf, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestExpandConfigModules_InlineEntriesUntagged(t *testing.T) {
 		},
 	}
 
-	err := ExpandConfigModules(mf, catalog)
+	err := ExpandConfigModulesFor(mf, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestExpandConfigModules_CarriesRegistrySetFields(t *testing.T) {
 		ConfigModules: []string{"windows-settings.personalization"},
 	}
 
-	if err := ExpandConfigModules(mf, catalog); err != nil {
+	if err := ExpandConfigModulesFor(mf, catalog, "windows"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 

@@ -9,6 +9,8 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -41,6 +43,18 @@ func TestHostedAuthorityEnvironmentIsClearedForTests(t *testing.T) {
 // ./state under the package directory; routing them to a throwaway directory
 // keeps the working tree clean. Tests that set their own ENDSTATE_ROOT via
 // t.Setenv still override this per-test.
+// unavailableHostPackages is the hermetic default host check: no supported
+// distribution.
+type unavailableHostPackages struct{}
+
+func (unavailableHostPackages) Manager() (distro.Manager, error) { return "", distro.ErrUnavailable }
+func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]bool, error) {
+	return nil, distro.ErrUnavailable
+}
+func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
+	return nil, distro.ErrUnavailable
+}
+
 func TestMain(m *testing.M) {
 	// Validation mode deliberately guards ambient hosted workspaces. Unit tests
 	// create their own disposable authority, so inherited runner workspaces are
@@ -81,6 +95,18 @@ func TestMain(m *testing.M) {
 		return map[string]*modules.Module{}, []modules.CatalogDiagnostic{}, nil
 	}
 	readARPInventoryFn = func() []arp.Entry { return nil }
+
+	// The Linux side lanes never reach a real flatpak, os-release or package
+	// query tool in tests: the Flatpak driver is absent and the host check
+	// reports an unsupported distribution. Tests that exercise them override
+	// these seams locally.
+	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, errNoFlatpakDriver }
+	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
+
+	// Placing a manifest on the host OS is off by default: most fixtures give
+	// apps only a Windows ref and run the driver lanes on any host. Tests of
+	// cross-OS placement set hostGOOSFn locally.
+	hostGOOSFn = func() string { return "" }
 
 	code := m.Run()
 	cleanup()

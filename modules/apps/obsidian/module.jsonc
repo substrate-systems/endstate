@@ -51,6 +51,25 @@
     "restorer": "warn-only"
   },
   
+  // On Linux the Flathub build keeps its config under ~/.var/app. obsidian.json lists
+  // vaults by absolute path, so vaults moved to new paths must be reopened once.
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "vault paths in obsidian.json point at the source machine; reopen each vault once",
+      "install": { "ref": "md.obsidian.Obsidian", "driver": "flatpak" },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/obsidian/obsidian.json",
+          "target": "~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json",
+          "backup": true,
+          "optional": true
+        }
+      ]
+    }
+  },
+
   "notes": "Captures Obsidian app-level configuration (vault list, theme preference, language). Vault-specific settings (.obsidian/ inside each vault) are NOT captured here - those travel with the vault. Sync tokens are explicitly excluded.",
   
   "curation": {
