@@ -18,7 +18,7 @@
 - [x] 5.1 `platforms.<os>` for windows, linux and darwin; resolve apps without `refs[<host>]` through the catalogue in apply, verify and plan, by package identity only; skips with `unsupported_on_<os>`, `no_package_identity`, `conflicting_install_claim`, `duplicate_package`; `mapping` on actions and the lossy note in item events; `apply --dry-run` is the preview; `apply --only` per `apply-app-subset`
 - [x] 5.2 On a non-Windows host, replace captured config entries with `platforms.<os>.restore`/`verify` over the bundle's payloads; drop Windows-only entries (registry types and `%VAR%` paths); replace the module's own verify entries; warn `config_not_carried`; the expander uses the same entries
 - [x] 5.3 On Windows, a module without `platforms.windows.install` installs its single `matches.winget` package; several packages skip with `ambiguous_install`
-- [ ] 5.4 Project schema-v2 generation config sets (`configCaptures`) for another OS; today only v1 restore and verify entries are projected
+- [x] 5.4 Decide schema-v2 generation config sets (`configCaptures`) across OS: not projected; a per-OS generation chain is a module schema change (design D4, spec carve-out)
 - [ ] 5.5 Apply the contract additions listed in the proposal's Impact to `docs/contracts/` once the operator approves the protected edit
 
 ## 6. Catalogue data

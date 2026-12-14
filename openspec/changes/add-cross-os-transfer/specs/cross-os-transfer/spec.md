@@ -79,7 +79,7 @@ An app's class SHALL come only from matched modules that declare `install`. Cata
 
 ### Requirement: Host config replaces Windows config for mapped modules
 
-On a non-Windows host X, apply and verify SHALL replace the schema-v1 restore and verify entries of each module that declares `platforms.X` with its `platforms.X` entries over the bundle's payload, removing the module's own verify entries by content. They SHALL drop every Windows-only entry: a registry type or a `%VAR%` path. Schema-v2 `configCaptures` are out of scope.
+On a non-Windows host X, apply and verify SHALL replace the schema-v1 restore and verify entries of each module that declares `platforms.X` with its `platforms.X` entries over the bundle's payload, removing the module's own verify entries by content. They SHALL drop every Windows-only entry: a registry type or a `%VAR%` path. Schema-v2 `configCaptures` SHALL NOT be projected: their restore entries come from the catalogue generation that the compatibility resolver picks for a host instance, and a generation chain describes one OS's layout.
 
 #### Scenario: A module without host config entries
 - **WHEN** a captured module has only Windows-path entries and no `platforms.linux.restore`
@@ -96,3 +96,8 @@ On a non-Windows host X, apply and verify SHALL replace the schema-v1 restore an
 #### Scenario: Restore stays safe
 - **WHEN** a Linux restore entry targets an existing file
 - **THEN** restore SHALL back it up first and SHALL run only with `--enable-restore`
+
+#### Scenario: A schema-v2 config set from another OS is not projected
+- **WHEN** a Windows capture with a schema-v2 `configCaptures` set is applied on Linux with `--enable-restore`
+- **THEN** apply SHALL NOT rewrite the set's generation entries for Linux
+- **AND** a generation target that does not resolve to an absolute host path SHALL NOT be written
