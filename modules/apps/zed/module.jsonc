@@ -85,5 +85,50 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "settings that name Windows paths or shells need editing on Linux",
+      "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/settings.json",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/settings.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/keymap.json",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/tasks.json",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/themes",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/themes",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/snippets",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/snippets",
+          "backup": true,
+          "optional": true
+        }
+      ]
+    }
+  },
+
   "notes": "Captures Zed user configuration from %APPDATA%\\Zed: settings.json, keymap.json, tasks.json, and the custom themes and snippets directories. Runtime/user data under %LOCALAPPDATA%\\Zed (local DB, downloaded extensions, logs, crash reports, AI conversations/prompts) is excluded - it is regenerable and may contain session/AI history. Zed account sign-in uses a separate token not stored in these config files, so no credentials are captured. Confidence: high - settings.json, keymap.json, and themes paths confirmed by official Zed docs; tasks.json and snippets reside in the same %APPDATA%\\Zed config directory."
 }

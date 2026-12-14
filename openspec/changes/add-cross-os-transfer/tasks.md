@@ -23,7 +23,7 @@
 
 ## 6. Catalogue data
 - [x] 6.0 Nix refs in `platforms.<os>.install` are bare attribute names; validation rejects a flake reference
-- [ ] 6.1 Add `platforms.linux` to the modules a typical developer capture needs; seed candidates from Repology for review only
+- [x] 6.1 Add `platforms.linux` to the modules a typical developer capture needs; seed candidates from Repology for review only
 
 ## 7. Proof
 - [x] 7.1 Unit tests named in design "Proof plan"

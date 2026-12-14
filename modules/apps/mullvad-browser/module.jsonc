@@ -84,5 +84,12 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.mullvad.MullvadBrowser", "driver": "flatpak" }
+    }
+  },
+
   "notes": "Capture-only. Captures prefs.js, user.js, and extension metadata from the default profile at %APPDATA%\\mullvad-browser\\Browser\\TorBrowser\\Data\\Browser\\profile.default\\. Cookies, logins, key databases, and SQLite state are excluded. Profile path inferred from Mullvad Browser 13.x Windows layout; confidence medium (no in-situ verification)."
 }

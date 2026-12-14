@@ -27,5 +27,12 @@
     "restorer": "block"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.discordapp.Discord", "driver": "flatpak" }
+    }
+  },
+
   "notes": "Install-only. Discord settings are account-based. Local storage contains auth tokens - excluded per security guardrails."
 }

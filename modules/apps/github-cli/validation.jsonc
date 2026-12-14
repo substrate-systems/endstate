@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.github-cli",
-  "moduleRevision": "584ccacdce7cf134932813da4716929266a8df5f3e917936080f0421bc960192",
+  "moduleRevision": "df07b89967c13f04a4508b9b001df71d12f50cd1001cd53ceb64a56474372f56",
   "synthetic": {
     "scenarios": [
       {

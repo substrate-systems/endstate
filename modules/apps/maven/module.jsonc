@@ -53,5 +53,16 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "maven" },
+      "equivalents": { "apt": ["maven"] },
+      "verify": [
+        { "type": "command-exists", "command": "mvn" }
+      ]
+    }
+  },
+
   "notes": "Captures %USERPROFILE%\\.m2\\settings.xml (mirrors, proxies, profiles, server auth references) and settings-security.xml (master password encryption key). The local repository (~/.m2/repository) is excluded as a build cache. settings-security.xml is flagged as a secret and must not be auto-restored. Medium sensitivity because settings.xml server blocks commonly reference or inline credentials. Confidence: high - default user settings paths are documented by the official Maven Settings Reference."
 }

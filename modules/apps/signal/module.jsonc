@@ -27,5 +27,12 @@
     "restorer": "block"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.signal.Signal", "driver": "flatpak" }
+    }
+  },
+
   "notes": "Install-only. Signal message database and encryption keys intentionally excluded per security guardrails."
 }

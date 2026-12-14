@@ -77,6 +77,44 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
+      "install": { "ref": "com.visualstudio.code", "driver": "flatpak" },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscode/settings.json",
+          "target": "~/.var/app/com.visualstudio.code/config/Code/User/settings.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscode/keybindings.json",
+          "target": "~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscode/snippets",
+          "target": "~/.var/app/com.visualstudio.code/config/Code/User/snippets",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscode/tasks.json",
+          "target": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json",
+          "backup": true,
+          "optional": true
+        }
+      ]
+    }
+  },
+
   "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). Extension list is captured via extensions.json manifest; to reinstall on a fresh machine: code --install-extension <id> for each line from `code --list-extensions`. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\.",
 
   "curation": {

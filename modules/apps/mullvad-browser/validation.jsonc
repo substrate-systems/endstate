@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.mullvad-browser",
-  "moduleRevision": "5db1125a30d3733dd1add7c8073a4142429f0d6c1212ad4aa8ced8be99b8efa9",
+  "moduleRevision": "7dff762c4b7bd605b41b9d51417c72c5d7b29fea2d1cbaeade3a6e8623dabcf1",
   "synthetic": {
     "scenarios": [
       {

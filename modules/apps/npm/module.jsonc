@@ -56,5 +56,25 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "nodejs" },
+      "equivalents": { "apt": ["nodejs", "npm"] },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/npm/.npmrc",
+          "target": "~/.npmrc",
+          "backup": true,
+          "optional": true
+        }
+      ],
+      "verify": [
+        { "type": "command-exists", "command": "npm" }
+      ]
+    }
+  },
+
   "notes": "Captures the per-user ~/.npmrc (= %USERPROFILE%\\.npmrc on Windows) which holds registry URL, proxy/https-proxy, init-* defaults, save-prefix, and similar global npm settings. The npm cache (_cacache), logs (_logs), and npx cache (_npx) are excluded. Flagged medium-sensitivity because npm stores registry auth tokens inline in this same file (//registry/:_authToken=...); the file is marked warn-only restore and users should scrub tokens before sharing and run `npm login` after restore. Confidence: high - per-user .npmrc location confirmed by official npm docs (docs.npmjs.com/cli/.../configuring-npm/npmrc) and multiple independent sources."
 }

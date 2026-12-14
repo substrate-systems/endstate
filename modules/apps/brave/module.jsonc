@@ -28,5 +28,12 @@
     "restorer": "block"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.brave.Browser", "driver": "flatpak" }
+    }
+  },
+
   "notes": "Install-only. Browser profile data intentionally excluded per security guardrails. No config capture or restore. Brave installs to %ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\ (not %LOCALAPPDATA%) when installed system-wide via winget."
 }

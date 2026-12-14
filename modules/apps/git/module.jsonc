@@ -85,6 +85,54 @@
     "restorer": "warn-only"
   },
   
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "git" },
+      "equivalents": { "apt": ["git"] },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/git/.gitconfig",
+          "target": "~/.gitconfig",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/git/.gitattributes",
+          "target": "~/.gitattributes",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/git/config",
+          "target": "~/.config/git/config",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/git/ignore",
+          "target": "~/.config/git/ignore",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/git/attributes",
+          "target": "~/.config/git/attributes",
+          "backup": true,
+          "optional": true
+        }
+      ],
+      "verify": [
+        { "type": "command-exists", "command": "git" }
+      ]
+    }
+  },
+
   "notes": "Captures Git user configuration (aliases, editor, signing, merge settings). Credential files are explicitly excluded - users must re-authenticate after restore. Supports both ~/.gitconfig and ~/.config/git/ locations.",
   
   "curation": {
