@@ -5,7 +5,6 @@ package commands
 
 import (
 	"errors"
-	"runtime"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -21,7 +20,7 @@ import (
 // package-driver selection. The default lane keeps using newDriverFn so the
 // mature single-driver test and production paths retain their existing seam.
 var newNamedDriverFn func(string) (driver.Driver, error) = func(name string) (driver.Driver, error) {
-	return selectDriver(runtime.GOOS, name)
+	return selectDriver(hostOSFn(), name)
 }
 
 type routedDriverApp struct {
@@ -218,7 +217,7 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 		for _, route := range lane.apps {
 			laneManifest.Apps = append(laneManifest.Apps, route.app)
 		}
-		lanePlan, planErr := planner.ComputePlan(&laneManifest, lane.drv)
+		lanePlan, planErr := planner.ComputePlanForHost(&laneManifest, lane.drv, hostOSFn())
 		if planErr != nil {
 			return nil, nil, planErr
 		}

@@ -5,6 +5,8 @@ package commands
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -29,8 +31,8 @@ func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
 	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
 		fakeHostPackages{manager: distro.DNF})
 
-	origGOOS, origCatalog, origEmitter := hostGOOSFn, loadModuleCatalogFn, newApplyEmitterFn
-	hostGOOSFn = func() string { return "linux" }
+	placeOnHostOS(t, "linux")
+	origCatalog, origEmitter := loadModuleCatalogFn, newApplyEmitterFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
 		return map[string]*modules.Module{"apps.obsidian": {
 			ID: "apps.obsidian", DisplayName: "Obsidian",
@@ -43,7 +45,7 @@ func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
 	}
 	var stream bytes.Buffer
 	newApplyEmitterFn = func(string, bool) *events.Emitter { return events.NewEmitterWithWriter("apply-fixed", true, &stream) }
-	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn, newApplyEmitterFn = origGOOS, origCatalog, origEmitter })
+	t.Cleanup(func() { loadModuleCatalogFn, newApplyEmitterFn = origCatalog, origEmitter })
 
 	var result interface{}
 	withRealizerOnly(&fakeRealizer{}, func() {
@@ -116,12 +118,10 @@ func TestRunApply_WindowsHostKeepsWindowsManifest(t *testing.T) {
     { "id": "arp-tool", "displayName": "ARP Tool" }
   ]
 }`)
-	origGOOS := hostGOOSFn
-	t.Cleanup(func() { hostGOOSFn = origGOOS })
 	run := func(goos, manifestPath string) *ApplyResult {
 		t.Helper()
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
-		hostGOOSFn = func() string { return goos }
+		placeOnHostOS(t, goos)
 		var result *ApplyResult
 		withMockDriver(&mockDriver{installed: map[string]bool{"Microsoft.VisualStudioCode": true}}, func() {
 			r, e := RunApply(ApplyFlags{Manifest: manifestPath, DryRun: true})
@@ -162,9 +162,8 @@ func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
   ]
 }`)
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	origGOOS, origCatalog, origLanesGOOS := hostGOOSFn, loadModuleCatalogFn, linuxLanesGOOSFn
-	hostGOOSFn = func() string { return "darwin" }
-	linuxLanesGOOSFn = func() string { return "darwin" }
+	placeOnHostOS(t, "darwin")
+	origCatalog := loadModuleCatalogFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
 		return map[string]*modules.Module{"apps.jq": {
 			ID: "apps.jq", DisplayName: "jq",
@@ -175,7 +174,7 @@ func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
 			}},
 		}}, nil
 	}
-	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn, linuxLanesGOOSFn = origGOOS, origCatalog, origLanesGOOS })
+	t.Cleanup(func() { loadModuleCatalogFn = origCatalog })
 
 	var result interface{}
 	brew := &fakeBrewDriver{installed: map[string]bool{"jq": true}, versions: map[string]string{"jq": "1.8.0"}}
@@ -200,4 +199,78 @@ func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
 	if !found {
 		t.Errorf("jq missing from verify results %+v", result.(*VerifyResult).Results)
 	}
+}
+
+// The lossy note must reach every item event of a lossy app, not only the
+// install events: a verify that finds the app missing, or a lane that skips
+// it as filtered, is where a person most needs to know settings stay behind.
+func TestRunVerify_LossyNoteOnMissingAndFilteredEvents(t *testing.T) {
+	mfPath := writeTempManifest(t, `{
+  "version": 1, "name": "from-windows",
+  "apps": [
+    { "id": "obsidian", "displayName": "Obsidian", "refs": { "windows": "Obsidian.Obsidian" } },
+    { "id": "gh", "displayName": "GitHub CLI", "refs": { "windows": "GitHub.cli" } }
+  ]
+}`)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	// No Flatpak driver: the Flatpak lane skips obsidian as filtered.
+	withLinuxLanes(t, func() (driver.Driver, error) { return nil, errors.New("flatpak missing") },
+		fakeHostPackages{manager: distro.DNF})
+
+	placeOnHostOS(t, "linux")
+	origCatalog := loadModuleCatalogFn
+	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{
+			"apps.obsidian": {
+				ID: "apps.obsidian", DisplayName: "Obsidian",
+				Matches: modules.MatchCriteria{Winget: []string{"Obsidian.Obsidian"}},
+				Platforms: map[string]*modules.PlatformDef{"linux": {
+					Class: modules.ClassLossy, Note: "plugins stay behind",
+					Install: &modules.PlatformInstall{Ref: "md.obsidian.Obsidian", Driver: "flatpak"},
+				}},
+			},
+			"apps.gh": {
+				ID: "apps.gh", DisplayName: "GitHub CLI",
+				Matches: modules.MatchCriteria{Winget: []string{"GitHub.cli"}},
+				Platforms: map[string]*modules.PlatformDef{"linux": {
+					Class: modules.ClassLossy, Note: "login stays behind",
+					Install: &modules.PlatformInstall{Ref: "gh"},
+				}},
+			},
+		}, nil
+	}
+	t.Cleanup(func() { loadModuleCatalogFn = origCatalog })
+
+	var stream bytes.Buffer
+	restore := events.ActivateDefaultWriter(&stream)
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+		if _, e := RunVerify(VerifyFlags{Manifest: mfPath, Events: "jsonl"}); e != nil {
+			t.Fatalf("RunVerify error: %v", e)
+		}
+	})
+	restore()
+
+	seen := map[string]string{}
+	for _, event := range parseEvents(&stream) {
+		if event["event"] == "item" {
+			id, _ := event["id"].(string)
+			message, _ := event["message"].(string)
+			seen[id] = fmt.Sprintf("%v/%v: %s", event["status"], event["reason"], message)
+		}
+	}
+	if got := seen["md.obsidian.Obsidian"]; !strings.Contains(got, "filtered") || !strings.Contains(got, "plugins stay behind") {
+		t.Errorf("filtered obsidian event = %q, want the lossy note", got)
+	}
+	if got := seen["gh"]; !strings.Contains(got, "missing") || !strings.Contains(got, "login stays behind") {
+		t.Errorf("missing gh event = %q, want the lossy note", got)
+	}
+}
+
+// placeOnHostOS runs every lane as host goos, with placement on, whatever OS
+// runs the test.
+func placeOnHostOS(t *testing.T, goos string) {
+	t.Helper()
+	origOS, origOff := hostOSFn, hostPlacementOff
+	hostOSFn, hostPlacementOff = func() string { return goos }, false
+	t.Cleanup(func() { hostOSFn, hostPlacementOff = origOS, origOff })
 }

@@ -64,5 +64,30 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "restore": [
+        {
+          "type": "merge-ini",
+          "source": "./payload/apps/pip/pip.ini",
+          "target": "~/.config/pip/pip.conf",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "merge-ini",
+          "source": "./payload/apps/pip/pip.legacy.ini",
+          "target": "~/.pip/pip.conf",
+          "backup": true,
+          "optional": true
+        }
+      ],
+      "verify": [
+        { "type": "command-exists", "command": "pip" }
+      ]
+    }
+  },
+
   "notes": "Captures pip's per-user INI config (index-url, extra-index-url, trusted-host, timeout, default options) from %APPDATA%\\pip\\pip.ini and the legacy ~/pip/pip.ini. The download/wheel cache (%LOCALAPPDATA%\\pip\\Cache) is excluded. pip.ini can embed credentials inside a private index-url, so the file is flagged sensitive (warn-only on restore). Confidence: high - %APPDATA%\\pip\\pip.ini and the legacy %HOME%\\pip\\pip.ini are documented in the official pip configuration docs."
 }

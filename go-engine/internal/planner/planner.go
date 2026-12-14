@@ -52,15 +52,21 @@ type PlanSummary struct {
 
 // ComputePlan builds a plan by detecting each app in the manifest using the
 // provided driver. Apps without a resolvable ref or manual.verifyPath are
-// silently skipped.
+// silently skipped. It reads refs for this process's OS; the command layer
+// calls ComputePlanForHost with the engine's host OS instead.
 func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
+	return ComputePlanForHost(mf, drv, runtime.GOOS)
+}
+
+// ComputePlanForHost is ComputePlan reading each app's ref for host OS goos.
+func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (*Plan, error) {
 	var plan Plan
 	isWinget := strings.EqualFold(strings.TrimSpace(drv.Name()), "winget")
 
 	// Batch-detect all winget apps in one call for performance.
 	var wingetRefs []string
 	for _, app := range mf.Apps {
-		ref := resolveRef(app)
+		ref := resolveRef(app, goos)
 		if ref != "" {
 			wingetRefs = append(wingetRefs, ref)
 		}
@@ -78,7 +84,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 		refsBySource := map[string][]string{}
 		var sourceOrder []string
 		for _, app := range mf.Apps {
-			ref := resolveRef(app)
+			ref := resolveRef(app, goos)
 			if ref == "" {
 				continue
 			}
@@ -98,7 +104,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 	}
 
 	for _, app := range mf.Apps {
-		ref := resolveRef(app)
+		ref := resolveRef(app, goos)
 		isManual := ref == "" && app.Manual != nil && app.Manual.VerifyPath != ""
 
 		if ref == "" && !isManual {
@@ -233,8 +239,8 @@ func expandVerifyPath(p string) string {
 	return expanded
 }
 
-// resolveRef returns the package ref for an app on the host platform via the
-// shared manifest.ResolveRef resolver (prefers refs[GOOS], else first non-empty).
-func resolveRef(app manifest.App) string {
-	return manifest.ResolveRef(app, runtime.GOOS)
+// resolveRef returns the package ref for an app on host OS goos via the
+// shared manifest.ResolveRef resolver (prefers refs[goos], else first non-empty).
+func resolveRef(app manifest.App, goos string) string {
+	return manifest.ResolveRef(app, goos)
 }

@@ -77,6 +77,34 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "Windows PowerShell 5 profiles have no Linux host and are not restored; PowerShell 7 profiles that name Windows paths need editing",
+      "install": { "ref": "powershell" },
+      "equivalents": { "apt": ["powershell"], "dnf": ["powershell"] },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/powershell-profile/PS7_Microsoft.PowerShell_profile.ps1",
+          "target": "~/.config/powershell/Microsoft.PowerShell_profile.ps1",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/powershell-profile/PS7_profile.ps1",
+          "target": "~/.config/powershell/profile.ps1",
+          "backup": true,
+          "optional": true
+        }
+      ],
+      "verify": [
+        { "type": "command-exists", "command": "pwsh" }
+      ]
+    }
+  },
+
   "notes": "Captures PowerShell user profiles for both PS7 (pwsh, %USERPROFILE%\\Documents\\PowerShell\\) and PS5 (powershell.exe, %USERPROFILE%\\Documents\\WindowsPowerShell\\). Captures both the current-host profile (Microsoft.PowerShell_profile.ps1) and the all-hosts profile (profile.ps1) for each version. All entries are optional — only the files that exist are captured. The Modules/ and Scripts/ subdirectories under the profile folders are not captured (install modules via manifest). Note: profiles may contain hardcoded absolute paths (e.g., dot-sourcing scripts by full path) that will need updating after restore on a new machine.",
 
   "curation": {

@@ -5,7 +5,6 @@ package commands
 
 import (
 	"fmt"
-	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -341,8 +340,8 @@ func TestRunPlanRealizer_SkipsAppsWithNoHostRef(t *testing.T) {
 	if len(fr.lastPlanArgs) != 1 {
 		t.Errorf("Plan received %d installables, want 1 (windows-only app excluded)", len(fr.lastPlanArgs))
 	}
-	if len(fr.lastPlanArgs) == 1 && fr.lastPlanArgs[0].Ref != nixApp1.Refs[runtime.GOOS] {
-		t.Errorf("Plan installable ref = %q, want %q", fr.lastPlanArgs[0].Ref, nixApp1.Refs[runtime.GOOS])
+	if len(fr.lastPlanArgs) == 1 && fr.lastPlanArgs[0].Ref != nixApp1.Refs[hostOSFn()] {
+		t.Errorf("Plan installable ref = %q, want %q", fr.lastPlanArgs[0].Ref, nixApp1.Refs[hostOSFn()])
 	}
 }
 

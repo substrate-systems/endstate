@@ -16,10 +16,25 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
-// hostGOOSFn is the OS that apps and config entries are placed on. An empty
-// value turns placement off; the command tests default to it because their
-// fixtures rely on a driver reading any ref on any host.
-var hostGOOSFn = func() string { return runtime.GOOS }
+// hostOSFn is the engine's one source of the host OS: apply, verify, plan and
+// rollback read host refs, pick backends and place apps through it, so a test
+// that sets it moves every lane together.
+var hostOSFn = func() string { return runtime.GOOS }
+
+// hostPlacementOff turns placement on the host OS off. Validation mode and the
+// command test fixtures set it, because their driver reads any ref on any host.
+// It is a switch apart from hostOSFn, so turning placement off never changes the
+// host OS that other lanes read.
+var hostPlacementOff bool
+
+// placementGOOS is the OS that apps and config entries are placed on, or ""
+// when placement is off.
+func placementGOOS() string {
+	if hostPlacementOff {
+		return ""
+	}
+	return hostOSFn()
+}
 
 // Warning codes for placing a manifest captured on another OS.
 const (
@@ -66,7 +81,7 @@ func needsHostResolution(mf *manifest.Manifest, goos string, includeInventory bo
 // includeInventory adds the source inventory's mapped packages; a subset run
 // (--only) leaves it out, since its ids name manifest apps only.
 func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, includeInventory bool) *hostPlacement {
-	goos := hostGOOSFn()
+	goos := placementGOOS()
 	if !needsHostResolution(mf, goos, includeInventory) {
 		return nil
 	}
@@ -110,7 +125,9 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 	notes := map[string]string{}
 	for _, r := range p.mapped {
 		if r.Class == modules.ClassLossy && r.Note != "" {
-			// Lane item events are keyed by the host ref.
+			// Lane item events are keyed by the host ref. Resolution always
+			// gives a mapped app one, so brewEventID's app-ID fallback never
+			// applies to it and its filtered and missing events carry the note.
 			notes[r.Ref] = "lossy on " + p.goos + ": " + r.Note
 		}
 	}
@@ -200,26 +217,26 @@ func (p *hostPlacement) decorate(result interface{}) {
 // needsHostConfigProjection reports whether the manifest's config entries
 // must be projected for a non-Windows host.
 func needsHostConfigProjection(mf *manifest.Manifest) bool {
-	goos := hostGOOSFn()
+	goos := placementGOOS()
 	return goos != "" && goos != modules.PlatformWindows && len(mf.Restore)+len(mf.Verify) > 0
 }
 
 // projectHostConfig rewrites the manifest's config entries for the host OS
 // and returns a warning for what it could not carry.
 func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module) []CommandWarning {
-	report := bundle.ProjectConfigForHost(mf, catalog, hostGOOSFn())
+	report := bundle.ProjectConfigForHost(mf, catalog, placementGOOS())
 	var warnings []CommandWarning
 	if len(report.NotCarried) > 0 {
 		warnings = append(warnings, CommandWarning{
 			Code: WarningConfigNotCarried,
 			Message: fmt.Sprintf("Settings of %s have no restore entries for %s and are not restored",
-				strings.Join(report.NotCarried, ", "), hostGOOSFn()),
+				strings.Join(report.NotCarried, ", "), placementGOOS()),
 		})
 	}
 	if report.DroppedEntries > 0 {
 		warnings = append(warnings, CommandWarning{
 			Code:    WarningConfigNotCarried,
-			Message: fmt.Sprintf("%d config entries name a Windows path and are skipped on %s", report.DroppedEntries, hostGOOSFn()),
+			Message: fmt.Sprintf("%d config entries name a Windows path and are skipped on %s", report.DroppedEntries, placementGOOS()),
 		})
 	}
 	return warnings

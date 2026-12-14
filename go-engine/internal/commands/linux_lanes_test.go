@@ -42,20 +42,20 @@ func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[strin
 // withLinuxLanes makes the Linux-only lanes run on any CI host.
 func withLinuxLanes(t *testing.T, flatpakFn func() (driver.Driver, error), host hostPackages) {
 	t.Helper()
-	origGOOS, origFlatpak, origHost := linuxLanesGOOSFn, newFlatpakDriverFn, newHostPackagesFn
-	linuxLanesGOOSFn = func() string { return "linux" }
+	origGOOS, origFlatpak, origHost := hostOSFn, newFlatpakDriverFn, newHostPackagesFn
+	hostOSFn = func() string { return "linux" }
 	newFlatpakDriverFn = flatpakFn
 	newHostPackagesFn = func() hostPackages { return host }
 	t.Cleanup(func() {
-		linuxLanesGOOSFn, newFlatpakDriverFn, newHostPackagesFn = origGOOS, origFlatpak, origHost
+		hostOSFn, newFlatpakDriverFn, newHostPackagesFn = origGOOS, origFlatpak, origHost
 	})
 }
 
 const linuxLanesManifest = `{
   "version": 1, "name": "linux-lanes",
   "apps": [
-    { "id": "ripgrep", "displayName": "ripgrep", "refs": { "GOOS": "nixpkgs#ripgrep" }, "equivalents": { "apt": ["ripgrep"] } },
-    { "id": "jq", "displayName": "jq", "refs": { "GOOS": "nixpkgs#jq" } },
+    { "id": "ripgrep", "displayName": "ripgrep", "refs": { "linux": "nixpkgs#ripgrep" }, "equivalents": { "apt": ["ripgrep"] } },
+    { "id": "jq", "displayName": "jq", "refs": { "linux": "nixpkgs#jq" } },
     { "id": "code", "displayName": "VS Code", "driver": "flatpak", "refs": { "linux": "com.visualstudio.code" } }
   ]
 }`
@@ -79,7 +79,7 @@ func plannedIDs(fr *fakeRealizer) []string {
 // A host-provided app must leave the Nix desired set, and a Flatpak app must
 // install through its own lane with its own generation.
 func TestRunApply_Linux_HostProvidedAndFlatpakLane(t *testing.T) {
-	mfPath := writeTempManifest(t, replaceGOOS(linuxLanesManifest))
+	mfPath := writeTempManifest(t, linuxLanesManifest)
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	fp := &fakeBrewDriver{installed: map[string]bool{}}
 	withLinuxLanes(t, func() (driver.Driver, error) { return fp, nil },
@@ -121,7 +121,7 @@ func TestRunApply_Linux_HostProvidedAndFlatpakLane(t *testing.T) {
 // A missing Flatpak binary skips the Flatpak apps visibly, names the distro's
 // install command, and leaves the Nix lane running.
 func TestRunApply_Linux_FlatpakMissingSkipsVisibly(t *testing.T) {
-	mfPath := writeTempManifest(t, replaceGOOS(linuxLanesManifest))
+	mfPath := writeTempManifest(t, linuxLanesManifest)
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	withLinuxLanes(t, func() (driver.Driver, error) { return nil, flatpak.ErrFlatpakNotAvailable },
 		fakeHostPackages{manager: distro.DNF})
@@ -153,7 +153,7 @@ func TestRunApply_Linux_FlatpakMissingSkipsVisibly(t *testing.T) {
 
 // An unknown distribution warns in the envelope and installs through Nix.
 func TestRunApply_Linux_UnknownDistroWarnsAndContinues(t *testing.T) {
-	mfPath := writeTempManifest(t, replaceGOOS(linuxLanesManifest))
+	mfPath := writeTempManifest(t, linuxLanesManifest)
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
 		fakeHostPackages{managerErr: distro.ErrUnavailable})
@@ -183,7 +183,7 @@ func TestRunApply_Linux_UnknownDistroWarnsAndContinues(t *testing.T) {
 
 // Verify reports a host-provided app as passing, not missing.
 func TestRunVerify_Linux_HostProvidedPasses(t *testing.T) {
-	mfPath := writeTempManifest(t, replaceGOOS(linuxLanesManifest))
+	mfPath := writeTempManifest(t, linuxLanesManifest)
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	withLinuxLanes(t, func() (driver.Driver, error) {
 		return &fakeBrewDriver{installed: map[string]bool{"com.visualstudio.code": true}}, nil

@@ -82,6 +82,44 @@
     "restorer": "warn-only"
   },
   
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
+      "install": { "ref": "com.vscodium.codium", "driver": "flatpak" },
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscodium/settings.json",
+          "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscodium/keybindings.json",
+          "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscodium/snippets",
+          "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/vscodium/tasks.json",
+          "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json",
+          "backup": true,
+          "optional": true
+        }
+      ]
+    }
+  },
+
   "notes": "Captures VSCodium user configuration (settings, keybindings, snippets, tasks). VSCodium has NO built-in settings sync (unlike VS Code), making config restoration especially valuable. Extension list is captured via extensions.json manifest; to reinstall extensions on a fresh machine: codium --install-extension <id> for each line from `codium --list-extensions`. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\VSCodium\\User\\, extensions at %USERPROFILE%\\.vscode-oss\\extensions\\.",
   
   "curation": {

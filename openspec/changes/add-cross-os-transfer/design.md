@@ -105,8 +105,26 @@ only.**
   name and type) and removed. A Windows `command-exists code` does not
   survive on Linux.
 - Only schema-v1 config entries are projected: the `restore` and `verify`
-  lists, including schema-v2 legacy lanes. Schema-v2 generation config sets
-  (`configCaptures`) are not projected yet (task 5.4).
+  lists, including schema-v2 legacy lanes.
+- Schema-v2 generation config sets (`configCaptures`) are not projected, by
+  decision (task 5.4). Three facts in the code rule it out:
+  - A v2 capture holds no restore entries to replace. Restore reads the
+    entries of the matched generation from the catalogue module, after the
+    compatibility resolver has picked that generation for a target instance.
+  - A generation chain records one OS's on-disk layout history, and its
+    migrations move payloads between that OS's layouts. A Windows
+    `%LOCALAPPDATA%` to `%APPDATA%` move has no Linux meaning.
+  - The module's `instanceDetectors` find the target instance on the host.
+    Their paths are Windows paths, and on a realizer host the package
+    detector reads only the Nix set.
+- Carrying a v2 set to another OS therefore needs a per-OS generation chain
+  and per-OS detectors. That is a module schema change, not catalogue data,
+  and is left to a later change.
+- A v2 set from another OS stays safe without projection. Restore plans it
+  only against an instance that the module's detectors find on the host. A
+  generation target that does not resolve to an absolute host path, such as
+  a literal `%APPDATA%` path on Linux, fails the existing host-path check
+  (`unsafe_path`), so nothing is written.
 - Every Windows-only entry is dropped on a non-Windows host: a registry
   restore or verify type, or a Windows `%VAR%` path. Both type sets are
   closed, fixed by the manifest schema. A module left with no entries carries no settings, and
@@ -138,8 +156,9 @@ only.**
   - Detect: any installation.
   - Install: `--user --noninteractive` from Flathub, adding the Flathub
     remote `--user` when it is missing.
-  - Uninstall: `--user`. Mixed-backend rollback does not call it yet: rollback
-    composes only the Brew lane beside Nix, and Flatpak joins it in task 2.4.
+  - Uninstall: `--user`. Rollback composes the Flatpak lane beside Nix the
+    same way as the Brew lane: one list of side lanes, each reverted through
+    its own driver from its own recorded generations.
   - Enumerate: user and system installations. No installation field is
     recorded: install is always `--user`, and detect checks every
     installation.

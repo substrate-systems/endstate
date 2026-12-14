@@ -105,8 +105,8 @@ func TestMain(m *testing.M) {
 
 	// Placing a manifest on the host OS is off by default: most fixtures give
 	// apps only a Windows ref and run the driver lanes on any host. Tests of
-	// cross-OS placement set hostGOOSFn locally.
-	hostGOOSFn = func() string { return "" }
+	// cross-OS placement turn it on with placeOnHostOS.
+	hostPlacementOff = true
 
 	code := m.Run()
 	cleanup()

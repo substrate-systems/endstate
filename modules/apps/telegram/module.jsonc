@@ -27,5 +27,13 @@
     "restorer": "block"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.telegram.desktop", "driver": "flatpak" },
+      "equivalents": { "dnf": ["telegram-desktop"] }
+    }
+  },
+
   "notes": "Install-only. Telegram session data and encryption keys excluded per security guardrails. Settings sync via account."
 }

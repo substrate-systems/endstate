@@ -405,13 +405,13 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	// Phase 1b': Place apps on this OS. An app without a ref for this host
 	// takes its install from the catalogue, or is reported skipped. Runs after
 	// --only so a subset places only the selected apps.
-	if needsHostResolution(mf, hostGOOSFn(), flags.Only == "") {
+	if needsHostResolution(mf, placementGOOS(), flags.Only == "") {
 		catalog = hostCatalog(catalog, repoRoot)
 	}
 	placement := placeOnHost(mf, catalog, flags.Only == "")
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
-			placement = &hostPlacement{goos: hostGOOSFn()}
+			placement = &hostPlacement{goos: placementGOOS()}
 		}
 		placement.warnings = append(placement.warnings, placementWarnings...)
 		placement.emit(emitter, "plan")
