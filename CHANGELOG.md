@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.33.0](https://github.com/substrate-systems/endstate/compare/v2.32.1...v2.33.0) (2026-12-13)
+
+
+### Features
+
+* **engine:** apply a manifest on any OS through per-OS catalogue entries ([#250](https://github.com/substrate-systems/endstate/issues/250)) ([3455bce](https://github.com/substrate-systems/endstate/commit/3455bce52e846d6aaa72ab10c725970797c5873d))
+
 ## [2.32.1](https://github.com/Artexis10/endstate/compare/v2.32.0...v2.32.1) (2026-10-24)
 
 
