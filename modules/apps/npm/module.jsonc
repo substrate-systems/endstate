@@ -58,9 +58,10 @@
 
   "platforms": {
     "linux": {
-      "class": "exact",
+      "class": "lossy",
+      "note": "from Windows only ~/.npmrc carries; a Windows Node.js install matches no module, so Node.js needs its own module to carry",
       "install": { "ref": "nodejs" },
-      "equivalents": { "apt": ["nodejs", "npm"] },
+      "equivalents": { "apt": ["nodejs", "npm"], "dnf": ["nodejs", "npm"], "pacman": ["nodejs", "npm"] },
       "restore": [
         {
           "type": "copy",

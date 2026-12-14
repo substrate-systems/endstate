@@ -82,7 +82,7 @@
       "class": "lossy",
       "note": "Windows PowerShell 5 profiles have no Linux host and are not restored; PowerShell 7 profiles that name Windows paths need editing",
       "install": { "ref": "powershell" },
-      "equivalents": { "apt": ["powershell"] },
+      "equivalents": { "apt": ["powershell"], "dnf": ["powershell"] },
       "restore": [
         {
           "type": "copy",

@@ -49,7 +49,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "gh" },
-      "equivalents": { "apt": ["gh"] },
+      "equivalents": { "apt": ["gh"], "dnf": ["gh"], "pacman": ["github-cli"] },
       "restore": [
         {
           "type": "copy",

@@ -82,6 +82,7 @@
       "class": "lossy",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
       "install": { "ref": "com.visualstudio.code", "driver": "flatpak" },
+      "equivalents": { "apt": ["code"], "dnf": ["code"] },
       "restore": [
         {
           "type": "copy",

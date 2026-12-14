@@ -55,7 +55,8 @@
 
   "platforms": {
     "linux": {
-      "class": "exact",
+      "class": "lossy",
+      "note": "the captured settings.xml is not restored on any OS; copy it back by hand after review",
       "install": { "ref": "maven" },
       "equivalents": { "apt": ["maven"] },
       "verify": [

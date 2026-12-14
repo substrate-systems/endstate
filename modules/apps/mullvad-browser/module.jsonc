@@ -86,7 +86,8 @@
 
   "platforms": {
     "linux": {
-      "class": "exact",
+      "class": "lossy",
+      "note": "the captured profile preferences are not restored on any OS",
       "install": { "ref": "net.mullvad.MullvadBrowser", "driver": "flatpak" }
     }
   },

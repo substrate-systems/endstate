@@ -30,7 +30,8 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "org.signal.Signal", "driver": "flatpak" }
+      "install": { "ref": "org.signal.Signal", "driver": "flatpak" },
+      "equivalents": { "apt": ["signal-desktop"] }
     }
   },
 
