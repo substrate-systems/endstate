@@ -110,7 +110,9 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 	notes := map[string]string{}
 	for _, r := range p.mapped {
 		if r.Class == modules.ClassLossy && r.Note != "" {
-			// Lane item events are keyed by the host ref.
+			// Lane item events are keyed by the host ref. Resolution always
+			// gives a mapped app one, so brewEventID's app-ID fallback never
+			// applies to it and its filtered and missing events carry the note.
 			notes[r.Ref] = "lossy on " + p.goos + ": " + r.Note
 		}
 	}

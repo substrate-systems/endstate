@@ -5,6 +5,8 @@ package commands
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -199,5 +201,70 @@ func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("jq missing from verify results %+v", result.(*VerifyResult).Results)
+	}
+}
+
+// The lossy note must reach every item event of a lossy app, not only the
+// install events: a verify that finds the app missing, or a lane that skips
+// it as filtered, is where a person most needs to know settings stay behind.
+func TestRunVerify_LossyNoteOnMissingAndFilteredEvents(t *testing.T) {
+	mfPath := writeTempManifest(t, `{
+  "version": 1, "name": "from-windows",
+  "apps": [
+    { "id": "obsidian", "displayName": "Obsidian", "refs": { "windows": "Obsidian.Obsidian" } },
+    { "id": "gh", "displayName": "GitHub CLI", "refs": { "windows": "GitHub.cli" } }
+  ]
+}`)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	// No Flatpak driver: the Flatpak lane skips obsidian as filtered.
+	withLinuxLanes(t, func() (driver.Driver, error) { return nil, errors.New("flatpak missing") },
+		fakeHostPackages{manager: distro.DNF})
+
+	origGOOS, origCatalog := hostGOOSFn, loadModuleCatalogFn
+	hostGOOSFn = func() string { return "linux" }
+	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{
+			"apps.obsidian": {
+				ID: "apps.obsidian", DisplayName: "Obsidian",
+				Matches: modules.MatchCriteria{Winget: []string{"Obsidian.Obsidian"}},
+				Platforms: map[string]*modules.PlatformDef{"linux": {
+					Class: modules.ClassLossy, Note: "plugins stay behind",
+					Install: &modules.PlatformInstall{Ref: "md.obsidian.Obsidian", Driver: "flatpak"},
+				}},
+			},
+			"apps.gh": {
+				ID: "apps.gh", DisplayName: "GitHub CLI",
+				Matches: modules.MatchCriteria{Winget: []string{"GitHub.cli"}},
+				Platforms: map[string]*modules.PlatformDef{"linux": {
+					Class: modules.ClassLossy, Note: "login stays behind",
+					Install: &modules.PlatformInstall{Ref: "gh"},
+				}},
+			},
+		}, nil
+	}
+	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn = origGOOS, origCatalog })
+
+	var stream bytes.Buffer
+	restore := events.ActivateDefaultWriter(&stream)
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+		if _, e := RunVerify(VerifyFlags{Manifest: mfPath, Events: "jsonl"}); e != nil {
+			t.Fatalf("RunVerify error: %v", e)
+		}
+	})
+	restore()
+
+	seen := map[string]string{}
+	for _, event := range parseEvents(&stream) {
+		if event["event"] == "item" {
+			id, _ := event["id"].(string)
+			message, _ := event["message"].(string)
+			seen[id] = fmt.Sprintf("%v/%v: %s", event["status"], event["reason"], message)
+		}
+	}
+	if got := seen["md.obsidian.Obsidian"]; !strings.Contains(got, "filtered") || !strings.Contains(got, "plugins stay behind") {
+		t.Errorf("filtered obsidian event = %q, want the lossy note", got)
+	}
+	if got := seen["gh"]; !strings.Contains(got, "missing") || !strings.Contains(got, "login stays behind") {
+		t.Errorf("missing gh event = %q, want the lossy note", got)
 	}
 }
