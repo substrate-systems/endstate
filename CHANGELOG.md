@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.34.0](https://github.com/substrate-systems/endstate/compare/v2.33.0...v2.34.0) (2026-12-14)
+
+
+### Features
+
+* **engine:** complete cross-OS transfer with Flatpak rollback and Linux catalogue data ([#252](https://github.com/substrate-systems/endstate/issues/252)) ([cdc2b32](https://github.com/substrate-systems/endstate/commit/cdc2b32ed0c041068dd9fc26e6a852a1ad94ded9))
+
+
+### Bug Fixes
+
+* **nix:** write git settings with the current home-manager option ([#254](https://github.com/substrate-systems/endstate/issues/254)) ([f432551](https://github.com/substrate-systems/endstate/commit/f432551e51689dc4e00ff9b8a5c61de6b4dc05c0))
+
 ## [2.33.0](https://github.com/substrate-systems/endstate/compare/v2.32.1...v2.33.0) (2026-12-13)
 
 
