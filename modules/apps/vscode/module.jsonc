@@ -80,9 +80,8 @@
   "platforms": {
     "linux": {
       "class": "lossy",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled; a vendor-installed VS Code is not detected, so the Flatpak copy installs beside it",
       "install": { "ref": "com.visualstudio.code", "driver": "flatpak" },
-      "equivalents": { "apt": ["code"], "dnf": ["code"] },
       "restore": [
         {
           "type": "copy",

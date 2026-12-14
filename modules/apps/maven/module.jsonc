@@ -58,7 +58,7 @@
       "class": "lossy",
       "note": "the captured settings.xml is not restored on any OS; copy it back by hand after review",
       "install": { "ref": "maven" },
-      "equivalents": { "apt": ["maven"] },
+      "equivalents": { "apt": ["maven"], "dnf": ["maven"] },
       "verify": [
         { "type": "command-exists", "command": "mvn" }
       ]
