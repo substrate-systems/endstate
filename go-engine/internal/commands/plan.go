@@ -52,7 +52,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
-	if needsHostResolution(mf, hostGOOSFn(), true) {
+	if needsHostResolution(mf, placementGOOS(), true) {
 		placement := placeOnHost(mf, hostCatalog(nil, resolveRepoRootFn()), true)
 		placement.emit(emitter, "plan")
 		defer func() { placement.decorate(result) }()

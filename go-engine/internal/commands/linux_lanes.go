@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -32,14 +31,10 @@ const WarningHostCheckUnavailable = "host_check_unavailable"
 // driver at all.
 var errNoFlatpakDriver = errors.New("flatpak driver unavailable on this host")
 
-// linuxLanesGOOSFn reports the host OS for the Linux-only lanes. Tests replace
-// it so the Linux behaviour runs on every CI host.
-var linuxLanesGOOSFn = func() string { return runtime.GOOS }
-
 // newFlatpakDriverFn resolves the Flatpak driver: errNoFlatpakDriver off
 // Linux, flatpak.ErrFlatpakNotAvailable when the binary is missing.
 var newFlatpakDriverFn = func() (driver.Driver, error) {
-	d, err := platformBackendsFor(linuxLanesGOOSFn()).ResolveDriver("flatpak")
+	d, err := platformBackendsFor(hostOSFn()).ResolveDriver("flatpak")
 	if err != nil {
 		return nil, errNoFlatpakDriver
 	}
@@ -87,7 +82,7 @@ func partitionFlatpakApps(apps []manifest.App) (flatpakApps, rest []manifest.App
 // routes Flatpak apps to a lane that skips them visibly.
 func resolveLinuxSideLanes(apps []manifest.App) (sideLanes, []manifest.App, []CommandWarning) {
 	flatpakApps, rest := partitionFlatpakApps(apps)
-	linux := linuxLanesGOOSFn() == "linux"
+	linux := hostOSFn() == "linux"
 
 	var flatpakDrv driver.Driver
 	unavailable := errNoFlatpakDriver.Error()

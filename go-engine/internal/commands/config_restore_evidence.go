@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -378,7 +377,7 @@ func newNixConfigRestoreEvidenceSource(
 			app := &detected[index]
 			app.Installed = false
 			app.InstalledVersion = ""
-			ref := app.Refs[runtime.GOOS]
+			ref := app.Refs[hostOSFn()]
 			if ref == "" {
 				continue
 			}

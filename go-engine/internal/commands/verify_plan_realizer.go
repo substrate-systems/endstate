@@ -5,7 +5,6 @@ package commands
 
 import (
 	"fmt"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -36,7 +35,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	var results []VerifyItem
 	pass, fail := 0, 0
 	for _, app := range mf.Apps {
-		ref := app.Refs[runtime.GOOS] // strict host ref
+		ref := app.Refs[hostOSFn()] // strict host ref
 		name := realizerItemName(app)
 		switch {
 		case ref != "":
@@ -268,7 +267,7 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	var desired []realizer.Installable
 	nameByID := map[string]string{}
 	for _, app := range mf.Apps {
-		ref := app.Refs[runtime.GOOS]
+		ref := app.Refs[hostOSFn()]
 		if ref == "" {
 			continue
 		}

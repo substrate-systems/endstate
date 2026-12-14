@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -189,7 +188,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	var desired []realizer.Installable
 	names := map[string]string{}
 	for _, app := range mf.Apps {
-		ref := app.Refs[runtime.GOOS] // STRICT: no fallback to a non-host (e.g. winget) ref
+		ref := app.Refs[hostOSFn()] // STRICT: no fallback to a non-host (e.g. winget) ref
 		name := realizerItemName(app)
 		names[app.ID] = name
 		switch {

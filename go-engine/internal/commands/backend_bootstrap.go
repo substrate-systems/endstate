@@ -6,7 +6,6 @@ package commands
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -88,11 +87,11 @@ var newBootstrapperFn = bootstrap.New
 
 // bootstrapGOOSFn reports the host OS used to decide which backends are
 // bootstrappable (brew → darwin, nix → linux/darwin, chocolatey → Windows). It
-// defaults to runtime.GOOS and is a test seam (mirroring captureGOOSFn) so the
+// defaults to hostOSFn and is a test seam (mirroring captureGOOSFn) so the
 // realEnsureBackends branch tests run host-independently on every CI OS — without
 // it, those tests short-circuit on a Windows runner where no backend is
 // bootstrappable.
-var bootstrapGOOSFn = func() string { return runtime.GOOS }
+var bootstrapGOOSFn = func() string { return hostOSFn() }
 
 // resolveReadOnlyBrewDriver probes Brew without installing or requesting
 // consent, then constructs the driver only when the backend is actually

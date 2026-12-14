@@ -6,7 +6,6 @@ package commands
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +26,7 @@ const untrackedDepsWarning = "Package-manager-pulled transitive dependencies and
 // rollback target has been resolved. Keeping it lazy means dry-run can preview
 // recorded generations even when one of their package managers is unavailable.
 var rollbackDriverFn = func(name string) (driver.Driver, error) {
-	return selectDriver(runtime.GOOS, name)
+	return selectDriver(hostOSFn(), name)
 }
 
 // RollbackFlags holds the parsed CLI flags for the rollback command.

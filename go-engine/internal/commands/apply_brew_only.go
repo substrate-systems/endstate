@@ -6,7 +6,6 @@ package commands
 import (
 	"context"
 	"fmt"
-	"runtime"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -49,7 +48,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	}
 	var entries []restEntry
 	for _, app := range restApps {
-		ref := app.Refs[runtime.GOOS]
+		ref := app.Refs[hostOSFn()]
 		name := realizerItemName(app)
 		switch {
 		case ref != "":

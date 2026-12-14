@@ -88,7 +88,7 @@
   "platforms": {
     "linux": {
       "class": "lossy",
-      "note": "settings that name Windows paths or shells need editing on Linux",
+      "note": "settings that name Windows paths or shells need editing on Linux; a vendor-installed Zed is not detected, so the Flatpak copy installs beside it",
       "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
       "restore": [
         {

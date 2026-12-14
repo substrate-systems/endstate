@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
@@ -22,24 +21,24 @@ import (
 )
 
 // newDriverFn is the factory used to create the package-manager backend for the
-// host platform. It defaults to selectBackend(runtime.GOOS) and can be replaced
+// host platform. It defaults to selectBackend(hostOSFn()) and can be replaced
 // in tests to inject a mock. It returns an error when no backend exists for the
 // host OS (non-Windows, until a platform backend is added).
 var newDriverFn func() (driver.Driver, error) = func() (driver.Driver, error) {
-	return selectBackend(runtime.GOOS)
+	return selectBackend(hostOSFn())
 }
 
 // newRealizerFn is the factory for the host's whole-set package realizer (Nix on
-// linux/darwin). It defaults to selectRealizer(runtime.GOOS) and can be replaced
+// linux/darwin). It defaults to selectRealizer(hostOSFn()) and can be replaced
 // in tests to inject a fake. It returns ErrNoRealizer when the host has no
 // realizer (e.g. Windows, which uses newDriverFn instead). Shared by apply/
 // verify/plan so exactly one of newDriverFn/newRealizerFn drives a given host.
 var newRealizerFn func() (realizer.Realizer, error) = func() (realizer.Realizer, error) {
-	return selectRealizer(runtime.GOOS)
+	return selectRealizer(hostOSFn())
 }
 
 // newBrewDriverFn is the factory for the host's Homebrew driver (darwin only).
-// It defaults to selectBrewDriver(runtime.GOOS) and can be replaced in tests. It
+// It defaults to selectBrewDriver(hostOSFn()) and can be replaced in tests. It
 // is ADDITIVE to newRealizerFn (the realizer remains the darwin default; the
 // brew driver runs the explicit driver:"brew" lane alongside it in the same
 // apply/capture/verify/plan run). It returns ErrNoBrewDriver on every non-darwin
@@ -47,7 +46,7 @@ var newRealizerFn func() (realizer.Realizer, error) = func() (realizer.Realizer,
 // path tests default this to a fail-if-called fake (see commands_test.go) so an
 // unrelated realizer test never spawns a real brew process.
 var newBrewDriverFn func() (driver.Driver, error) = func() (driver.Driver, error) {
-	return selectBrewDriver(runtime.GOOS)
+	return selectBrewDriver(hostOSFn())
 }
 
 // newApplyEmitterFn is the factory RunApply uses to construct its event emitter.
@@ -170,7 +169,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	placement := placeOnHost(mf, catalog, true)
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
-			placement = &hostPlacement{goos: hostGOOSFn()}
+			placement = &hostPlacement{goos: placementGOOS()}
 		}
 		placement.warnings = append(placement.warnings, placementWarnings...)
 		placement.emit(emitter, "verify")
@@ -402,7 +401,7 @@ func annotateVerifyPackageDrivers(raw interface{}, realizerApps, brewApps []mani
 	driverByID := make(map[string]string, len(realizerApps)+len(brewApps))
 	for _, app := range realizerApps {
 		switch {
-		case app.Refs[runtime.GOOS] != "":
+		case app.Refs[hostOSFn()] != "":
 			driverByID[app.ID] = realizerDriver
 		case app.Manual != nil && app.Manual.VerifyPath != "":
 			driverByID[app.ID] = "manual"
@@ -489,7 +488,7 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 // resolveAppRef returns the package ref for an app on the host platform via the
 // shared manifest.ResolveRef resolver (prefers refs[GOOS], else first non-empty).
 func resolveAppRef(app manifest.App) string {
-	return manifest.ResolveRef(app, runtime.GOOS)
+	return manifest.ResolveRef(app, hostOSFn())
 }
 
 // buildRunID constructs the run identifier that a command uses for its

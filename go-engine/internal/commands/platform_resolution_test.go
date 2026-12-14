@@ -31,8 +31,8 @@ func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
 	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
 		fakeHostPackages{manager: distro.DNF})
 
-	origGOOS, origCatalog, origEmitter := hostGOOSFn, loadModuleCatalogFn, newApplyEmitterFn
-	hostGOOSFn = func() string { return "linux" }
+	placeOnHostOS(t, "linux")
+	origCatalog, origEmitter := loadModuleCatalogFn, newApplyEmitterFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
 		return map[string]*modules.Module{"apps.obsidian": {
 			ID: "apps.obsidian", DisplayName: "Obsidian",
@@ -45,7 +45,7 @@ func TestRunApply_DryRunPlacesWindowsCaptureOnLinux(t *testing.T) {
 	}
 	var stream bytes.Buffer
 	newApplyEmitterFn = func(string, bool) *events.Emitter { return events.NewEmitterWithWriter("apply-fixed", true, &stream) }
-	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn, newApplyEmitterFn = origGOOS, origCatalog, origEmitter })
+	t.Cleanup(func() { loadModuleCatalogFn, newApplyEmitterFn = origCatalog, origEmitter })
 
 	var result interface{}
 	withRealizerOnly(&fakeRealizer{}, func() {
@@ -118,12 +118,10 @@ func TestRunApply_WindowsHostKeepsWindowsManifest(t *testing.T) {
     { "id": "arp-tool", "displayName": "ARP Tool" }
   ]
 }`)
-	origGOOS := hostGOOSFn
-	t.Cleanup(func() { hostGOOSFn = origGOOS })
 	run := func(goos, manifestPath string) *ApplyResult {
 		t.Helper()
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
-		hostGOOSFn = func() string { return goos }
+		placeOnHostOS(t, goos)
 		var result *ApplyResult
 		withMockDriver(&mockDriver{installed: map[string]bool{"Microsoft.VisualStudioCode": true}}, func() {
 			r, e := RunApply(ApplyFlags{Manifest: manifestPath, DryRun: true})
@@ -164,9 +162,8 @@ func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
   ]
 }`)
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	origGOOS, origCatalog, origLanesGOOS := hostGOOSFn, loadModuleCatalogFn, linuxLanesGOOSFn
-	hostGOOSFn = func() string { return "darwin" }
-	linuxLanesGOOSFn = func() string { return "darwin" }
+	placeOnHostOS(t, "darwin")
+	origCatalog := loadModuleCatalogFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
 		return map[string]*modules.Module{"apps.jq": {
 			ID: "apps.jq", DisplayName: "jq",
@@ -177,7 +174,7 @@ func TestRunVerify_MappedAppCarriesNoVersionPin(t *testing.T) {
 			}},
 		}}, nil
 	}
-	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn, linuxLanesGOOSFn = origGOOS, origCatalog, origLanesGOOS })
+	t.Cleanup(func() { loadModuleCatalogFn = origCatalog })
 
 	var result interface{}
 	brew := &fakeBrewDriver{installed: map[string]bool{"jq": true}, versions: map[string]string{"jq": "1.8.0"}}
@@ -220,8 +217,8 @@ func TestRunVerify_LossyNoteOnMissingAndFilteredEvents(t *testing.T) {
 	withLinuxLanes(t, func() (driver.Driver, error) { return nil, errors.New("flatpak missing") },
 		fakeHostPackages{manager: distro.DNF})
 
-	origGOOS, origCatalog := hostGOOSFn, loadModuleCatalogFn
-	hostGOOSFn = func() string { return "linux" }
+	placeOnHostOS(t, "linux")
+	origCatalog := loadModuleCatalogFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
 		return map[string]*modules.Module{
 			"apps.obsidian": {
@@ -242,7 +239,7 @@ func TestRunVerify_LossyNoteOnMissingAndFilteredEvents(t *testing.T) {
 			},
 		}, nil
 	}
-	t.Cleanup(func() { hostGOOSFn, loadModuleCatalogFn = origGOOS, origCatalog })
+	t.Cleanup(func() { loadModuleCatalogFn = origCatalog })
 
 	var stream bytes.Buffer
 	restore := events.ActivateDefaultWriter(&stream)
@@ -267,4 +264,13 @@ func TestRunVerify_LossyNoteOnMissingAndFilteredEvents(t *testing.T) {
 	if got := seen["gh"]; !strings.Contains(got, "missing") || !strings.Contains(got, "login stays behind") {
 		t.Errorf("missing gh event = %q, want the lossy note", got)
 	}
+}
+
+// placeOnHostOS runs every lane as host goos, with placement on, whatever OS
+// runs the test.
+func placeOnHostOS(t *testing.T, goos string) {
+	t.Helper()
+	origOS, origOff := hostOSFn, hostPlacementOff
+	hostOSFn, hostPlacementOff = func() string { return goos }, false
+	t.Cleanup(func() { hostOSFn, hostPlacementOff = origOS, origOff })
 }

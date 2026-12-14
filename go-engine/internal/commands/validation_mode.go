@@ -77,7 +77,7 @@ func ActivateValidationMode(context *validationmode.Context) (*ValidationModeSes
 	originalBootstrap := bootstrapBackendsFn
 	originalCapture := enumerateCapturePackagesFn
 	originalCaptureGOOS := captureGOOSFn
-	originalHostGOOS := hostGOOSFn
+	originalPlacementOff := hostPlacementOff
 	originalRollback := rollbackDriverFn
 	originalStoreDisplayNames := resolveStoreDisplayNamesFn
 	originalContext := currentValidationMode
@@ -135,8 +135,8 @@ func ActivateValidationMode(context *validationmode.Context) (*ValidationModeSes
 	}
 	captureGOOSFn = func() string { return "windows" }
 	// The validation driver serves the manifest's refs as written on any host,
-	// so host placement is off (an empty OS) rather than resolved for this host.
-	hostGOOSFn = func() string { return "" }
+	// so host placement is off rather than resolved for this host.
+	hostPlacementOff = true
 	rollbackDriverFn = matchDriver
 	currentValidationMode = context
 	currentValidationDriver = guarded
@@ -151,7 +151,7 @@ func ActivateValidationMode(context *validationmode.Context) (*ValidationModeSes
 		bootstrapBackendsFn = originalBootstrap
 		enumerateCapturePackagesFn = originalCapture
 		captureGOOSFn = originalCaptureGOOS
-		hostGOOSFn = originalHostGOOS
+		hostPlacementOff = originalPlacementOff
 		rollbackDriverFn = originalRollback
 		resolveStoreDisplayNamesFn = originalStoreDisplayNames
 		currentValidationMode = originalContext

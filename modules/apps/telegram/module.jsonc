@@ -30,7 +30,8 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "org.telegram.desktop", "driver": "flatpak" }
+      "install": { "ref": "org.telegram.desktop", "driver": "flatpak" },
+      "equivalents": { "dnf": ["telegram-desktop"] }
     }
   },
 

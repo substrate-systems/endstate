@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -483,11 +482,11 @@ func TestRunApply_BrewLane_NonDarwinHost_VisibleSkip(t *testing.T) {
 // test helpers
 // ---------------------------------------------------------------------------
 
-// replaceGOOS substitutes the literal "GOOS" ref key with the current host OS so
-// a fixture's nix app resolves on whatever OS the test runs on (linux/darwin/
-// windows CI — the realizer functions are invoked directly by these unit tests).
+// replaceGOOS substitutes the literal "GOOS" ref key with the engine's host OS
+// (hostOSFn) so a fixture's nix app resolves on whatever OS the test runs on or
+// sets. Call it after any seam that sets the host OS.
 func replaceGOOS(s string) string {
-	return replaceAll(s, "GOOS", runtime.GOOS)
+	return replaceAll(s, "GOOS", hostOSFn())
 }
 
 func replaceAll(s, old, new string) string {

@@ -6,7 +6,6 @@ package commands
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -138,8 +137,8 @@ func (f *fakeRealizer) Realize(toAdd []realizer.Installable) (realizer.Result, e
 // Test helpers
 // ---------------------------------------------------------------------------
 
-// nixApp returns an App whose package ref is keyed by the CURRENT host OS
-// (runtime.GOOS). The realizer path resolves app.Refs[runtime.GOOS] strictly,
+// nixApp returns an App whose package ref is keyed by the engine's host OS
+// (hostOSFn). The realizer path resolves app.Refs[hostOSFn()] strictly,
 // so keying by the host makes these fixtures exercise the nix path on whatever
 // OS the test runs on — linux, darwin, OR windows CI (where the realizer
 // functions are still invoked directly by these unit tests).
@@ -147,7 +146,7 @@ func nixApp(id, ref string) manifest.App {
 	return manifest.App{
 		ID:          id,
 		DisplayName: id,
-		Refs:        map[string]string{runtime.GOOS: ref},
+		Refs:        map[string]string{hostOSFn(): ref},
 	}
 }
 
@@ -156,16 +155,16 @@ func nixApp(id, ref string) manifest.App {
 // no-host-ref skip behavior deterministically on any OS.
 func foreignRefApp(id, ref string) manifest.App {
 	foreign := "windows"
-	if runtime.GOOS == "windows" {
+	if hostOSFn() == "windows" {
 		foreign = "linux"
 	}
 	return manifest.App{ID: id, Refs: map[string]string{foreign: ref}}
 }
 
 // hostRef returns the flakeref for the current GOOS from an app, matching
-// the strict host-only lookup in apply_realizer.go (app.Refs[runtime.GOOS]).
+// the strict host-only lookup in apply_realizer.go (app.Refs[hostOSFn()]).
 func hostRef(app manifest.App) string {
-	return app.Refs[runtime.GOOS]
+	return app.Refs[hostOSFn()]
 }
 
 // nixManifest builds an in-memory Manifest from the given apps (each typically
