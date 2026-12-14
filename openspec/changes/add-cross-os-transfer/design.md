@@ -138,8 +138,9 @@ only.**
   - Detect: any installation.
   - Install: `--user --noninteractive` from Flathub, adding the Flathub
     remote `--user` when it is missing.
-  - Uninstall: `--user`. Mixed-backend rollback does not call it yet: rollback
-    composes only the Brew lane beside Nix, and Flatpak joins it in task 2.4.
+  - Uninstall: `--user`. Rollback composes the Flatpak lane beside Nix the
+    same way as the Brew lane: one list of side lanes, each reverted through
+    its own driver from its own recorded generations.
   - Enumerate: user and system installations. No installation field is
     recorded: install is always `--user`, and detect checks every
     installation.

@@ -23,7 +23,7 @@ The engine SHALL model the current platform as one optional whole-set realizer, 
 
 ### Requirement: Flatpak supports the package lifecycle on Linux
 
-The Flatpak driver SHALL detect an app in any Flatpak installation, install and uninstall per user from Flathub, and enumerate user and system installations for capture. Apps whose driver is `flatpak` SHALL be partitioned out before the Nix lane, and neither lane's failure SHALL roll back the other.
+The Flatpak driver SHALL detect an app in any Flatpak installation, install and uninstall per user from Flathub, and enumerate user and system installations for capture. Apps whose driver is `flatpak` SHALL be partitioned out before the Nix lane, and neither lane's failure SHALL roll back the other. Rollback SHALL uninstall, per user, the Flatpak apps that the reverted runs added, beside the Nix rollback.
 
 #### Scenario: A Flatpak app installs beside the Nix set
 - **WHEN** `apply` runs on Linux with one `flatpak` app and other apps with Nix refs
@@ -33,6 +33,12 @@ The Flatpak driver SHALL detect an app in any Flatpak installation, install and 
 #### Scenario: A Flatpak failure leaves the Nix generation alone
 - **WHEN** the Flatpak install fails and the Nix set succeeds
 - **THEN** the Nix generation SHALL advance and the Flatpak app SHALL be reported `failed`
+
+#### Scenario: Bare rollback reverts a run's Flatpak installs
+- **WHEN** the newest apply wrote a Nix generation and a Flatpak generation with the same `runId`, and rollback has no `--to`
+- **THEN** rollback SHALL step the Nix profile back and SHALL uninstall that run's Flatpak apps from the user installation
+- **AND** it SHALL record a `flatpak` rollback generation and report the backend `mixed`
+- **AND** a Flatpak uninstall failure SHALL leave the Nix rollback in place and mark the result partial
 
 ### Requirement: A missing Flatpak binary is never a silent skip
 

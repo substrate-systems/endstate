@@ -6,7 +6,7 @@
 - [x] 2.1 `internal/driver/flatpak`: Detect (any installation), Install/Uninstall (`--user`), enumerate (user and system); Flathub remote `--user`
 - [x] 2.2 Register in the Linux registry; partition flatpak apps before the Nix lane; missing binary is a visible skip with a remediation (no root, an exception to bootstrap consent)
 - [x] 2.3 Read-only host check, used by apply and by verify, of `equivalents` (rpm/dpkg/pacman by os-release) and Flatpak installations -> `present`/`host_provided`
-- [ ] 2.4 Mixed-backend rollback: remove the Flatpak apps a run added, beside the Nix rollback (today rollback composes only the Brew lane)
+- [x] 2.4 Mixed-backend rollback: remove the Flatpak apps a run added, beside the Nix rollback (today rollback composes only the Brew lane)
 
 ## 3. Nix pre-switch filter
 - [x] 3.1 One evaluation of the attributes to add; report unavailable ones as `failed` with the reason; realize the rest atomically

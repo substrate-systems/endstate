@@ -194,22 +194,24 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 		}
 	}
 
-	// Brew best-effort lane (composed with native rollback). Explicit rollback
-	// removes Brew additions after the numbered boundary. Bare rollback removes
-	// only Brew additions from the newest non-rollback runId group, matching the
-	// native "previous" step when that apply also committed a Nix generation.
-	var brewRemoveRefs []string
+	// Per-package side lanes (Brew, Flatpak), composed with native rollback.
+	// Explicit rollback removes their additions after the numbered boundary.
+	// Bare rollback removes only the additions of the newest non-rollback runId
+	// group, matching the native "previous" step when that apply also committed
+	// a Nix generation.
+	sideGens := bareRunGenerations
 	if explicitTarget {
-		brewRemoveRefs = brewRollbackRefs(targetGen)
-	} else {
-		brewRemoveRefs = brewRollbackRefsFromGenerations(bareRunGenerations)
+		sideGens = generationsAfter(targetGen)
 	}
+	sideLanes := sideRollbackLanes(sideGens)
+	sideRefs := sideRollbackRefs(sideLanes)
 
 	// Nothing to roll back: a target generation with no native anchor, no eligible
-	// config rollback, AND no brew refs to uninstall. Preserves the package-only "no
-	// native anchor" rejection while letting a config-only generation be reverted
-	// under --enable-restore and a brew-only target uninstall its later brew refs.
-	if !hasPackageTarget && homeRef == nil && len(brewRemoveRefs) == 0 {
+	// config rollback, AND no side-lane refs to uninstall. Preserves the
+	// package-only "no native anchor" rejection while letting a config-only
+	// generation be reverted under --enable-restore and a side-lane-only target
+	// uninstall its later refs.
+	if !hasPackageTarget && homeRef == nil && len(sideRefs) == 0 {
 		return nil, envelope.NewError(envelope.ErrGenerationNotFound,
 			fmt.Sprintf("Generation %d has no native rollback anchor.", targetGen)).
 			WithRemediation("Only generations committed by a native-rollback backend can be rolled back to.")
@@ -234,7 +236,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 	if flags.DryRun {
 		res := &RollbackResult{
 			DryRun:           true,
-			Backend:          realizerRollbackBackend(r.Name(), hasPackageTarget, brewRemoveRefs),
+			Backend:          realizerRollbackBackend(r.Name(), hasPackageTarget, sideLanes),
 			TargetGeneration: targetGen,
 			FromNative:       fromNative,
 			ToNative:         toNative,
@@ -246,8 +248,8 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 				Config:           homeRef.Config,
 			}
 		}
-		if len(brewRemoveRefs) > 0 {
-			res.RemovedRefs = brewRemoveRefs // would-uninstall preview
+		if len(sideRefs) > 0 {
+			res.RemovedRefs = sideRefs // would-uninstall preview
 			res.Warning = untrackedDepsWarning
 		}
 		return res, nil
@@ -297,30 +299,38 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 		native = strconv.Itoa(cur.Generation)
 	}
 	// Append the native rollback generation only when the native lane actually
-	// rolled back packages or re-activated config. A brew-only rollback (no native
-	// anchor, no config) records ONLY its backend:"brew" generation below, never an
-	// empty backend:"nix" one.
+	// rolled back packages or re-activated config. A side-lane-only rollback (no
+	// native anchor, no config) records ONLY its side-lane generations below, never
+	// an empty backend:"nix" one.
 	rollbackRunID := buildRunID("rollback")
 	newGen := 0
 	if hasPackageTarget || newHomeRef != nil {
 		newGen = appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef)
 	}
 
-	// Brew best-effort uninstall lane, composed with the native rollback. Runs AFTER
-	// the native package + config rollback; per-package and failure-tolerant — a brew
-	// failure never unwinds the (already committed) native rollback. Records a
-	// separate backend:"brew" rollback generation.
+	// Side-lane best-effort uninstalls, composed with the native rollback. They
+	// run AFTER the native package + config rollback; per-package and
+	// failure-tolerant — a side-lane failure never unwinds the (already
+	// committed) native rollback. Each lane records its own rollback generation.
 	res := &RollbackResult{
 		DryRun:           false,
-		Backend:          realizerRollbackBackend(r.Name(), hasPackageTarget, brewRemoveRefs),
+		Backend:          realizerRollbackBackend(r.Name(), hasPackageTarget, sideLanes),
 		TargetGeneration: targetGen,
 		FromNative:       fromNative,
 		ToNative:         native,
 		NewGeneration:    newGen,
 		HomeManager:      homeResult,
 	}
-	if len(brewRemoveRefs) > 0 {
-		removed, failed, brewGen := runBrewRollbackLane(rollbackRunID, brewRemoveRefs)
+	if len(sideRefs) > 0 {
+		var removed, failed []string
+		for _, lane := range sideLanes {
+			laneRemoved, laneFailed, laneGen := runSideRollbackLane(rollbackRunID, lane)
+			removed = append(removed, laneRemoved...)
+			failed = append(failed, laneFailed...)
+			if laneGen > res.NewGeneration {
+				res.NewGeneration = laneGen
+			}
+		}
 		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
 			return nil, envelope.NewError(envelope.ErrRollbackFailed,
 				"Rollback failed: no packages could be uninstalled.").
@@ -331,9 +341,6 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 		res.FailedRefs = failed
 		res.Partial = len(failed) > 0
 		res.Warning = untrackedDepsWarning
-		if brewGen > res.NewGeneration {
-			res.NewGeneration = brewGen
-		}
 	}
 	return res, nil
 }
@@ -365,79 +372,108 @@ func newestNonRollbackRun(gens []*provision.Generation) []*provision.Generation 
 	return selected
 }
 
-func brewRollbackRefsFromGenerations(gens []*provision.Generation) []string {
-	seen := map[string]bool{}
-	var refs []string
-	for _, g := range gens {
-		if !strings.EqualFold(strings.TrimSpace(g.Backend), "brew") {
-			continue
-		}
-		for _, ref := range g.AddedRefs {
-			if ref == "" || seen[ref] {
+// sideRollbackBackends are the per-package lanes apply runs beside the
+// realizer: Brew on macOS, Flatpak on Linux. Each records its own
+// backend-scoped generations, and rollback reverts each through its own driver.
+// The factories are read at call time so tests can replace the seams.
+var sideRollbackBackends = []struct {
+	backend  string
+	driverFn func() (driver.Driver, error)
+}{
+	{backend: "brew", driverFn: func() (driver.Driver, error) { return newBrewDriverFn() }},
+	{backend: "flatpak", driverFn: func() (driver.Driver, error) { return newFlatpakDriverFn() }},
+}
+
+// sideRollbackLane is one side lane's de-duplicated refs to uninstall.
+type sideRollbackLane struct {
+	backend  string
+	driverFn func() (driver.Driver, error)
+	refs     []string
+}
+
+// sideRollbackLanes collects, per side backend, the refs the given generations
+// added. Nix and winget generations are ignored: the native lane owns them.
+// Lanes with nothing to remove are dropped. Ref order follows gens.
+func sideRollbackLanes(gens []*provision.Generation) []sideRollbackLane {
+	var lanes []sideRollbackLane
+	for _, side := range sideRollbackBackends {
+		seen := map[string]bool{}
+		lane := sideRollbackLane{backend: side.backend, driverFn: side.driverFn}
+		for _, g := range gens {
+			if !strings.EqualFold(strings.TrimSpace(g.Backend), side.backend) {
 				continue
 			}
-			seen[ref] = true
-			refs = append(refs, ref)
+			for _, ref := range g.AddedRefs {
+				if ref == "" || seen[ref] {
+					continue
+				}
+				seen[ref] = true
+				lane.refs = append(lane.refs, ref)
+			}
 		}
+		if len(lane.refs) > 0 {
+			lanes = append(lanes, lane)
+		}
+	}
+	return lanes
+}
+
+func sideRollbackRefs(lanes []sideRollbackLane) []string {
+	var refs []string
+	for _, lane := range lanes {
+		refs = append(refs, lane.refs...)
 	}
 	return refs
 }
 
-func realizerRollbackBackend(realizerName string, nativeSelected bool, brewRefs []string) string {
-	if len(brewRefs) == 0 {
-		return realizerName
-	}
-	if nativeSelected {
-		return "mixed"
-	}
-	return "brew"
-}
-
-// brewRollbackRefs returns the de-duplicated union of the AddedRefs of every
-// backend:"brew" Provisioning Generation numbered greater than targetGen — the
-// brew packages a best-effort rollback to targetGen must uninstall. nix and winget
-// generations are ignored (the native lane owns those). Order follows provision.List.
-func brewRollbackRefs(targetGen int) []string {
+// generationsAfter returns the generations numbered greater than
+// targetGen: the additions an explicit rollback to targetGen must revert.
+func generationsAfter(targetGen int) []*provision.Generation {
 	gens, err := provision.List()
 	if err != nil {
 		return nil
 	}
-	seen := map[string]bool{}
-	var refs []string
+	var after []*provision.Generation
 	for _, g := range gens {
-		if g.Backend != "brew" || g.Number <= targetGen {
-			continue
-		}
-		for _, ref := range g.AddedRefs {
-			if ref != "" && !seen[ref] {
-				seen[ref] = true
-				refs = append(refs, ref)
-			}
+		if g.Number > targetGen {
+			after = append(after, g)
 		}
 	}
-	return refs
+	return after
 }
 
-// runBrewRollbackLane uninstalls the given brew refs best-effort via the host's
-// brew driver and records a backend:"brew" rollback generation. It mirrors
-// runDriverRollback's per-ref, failure-tolerant loop, scoped to brew and composed
-// with native rollback when that lane is selected. Because any native rollback has
-// already committed when this runs, an unavailable brew driver or a per-ref
-// infrastructure error is tolerated (the refs are reported failed) rather than
-// aborting. Cask uninstalls are non-destructive (the brew driver
-// never passes --zap). A generation is recorded only when at least one ref was
-// actually removed (an all-failed lane records none, matching the winget path's
-// "nothing removed → no generation").
-func runBrewRollbackLane(runID string, refs []string) (removed, failed []string, newGeneration int) {
-	d, derr := newBrewDriverFn()
+// realizerRollbackBackend names the rollback's backend: the realizer alone,
+// one side lane alone, or "mixed" when more than one lane reverts.
+func realizerRollbackBackend(realizerName string, nativeSelected bool, lanes []sideRollbackLane) string {
+	switch {
+	case len(lanes) == 0:
+		return realizerName
+	case nativeSelected || len(lanes) > 1:
+		return "mixed"
+	default:
+		return lanes[0].backend
+	}
+}
+
+// runSideRollbackLane uninstalls one side lane's refs best-effort through its
+// driver and records a rollback generation under the lane's backend. It mirrors
+// runDriverRollback's per-ref, failure-tolerant loop. Because any native
+// rollback has already committed when this runs, an unavailable driver or a
+// per-ref infrastructure error is tolerated (the refs are reported failed)
+// rather than aborting. Uninstalls are non-destructive (Brew never passes
+// --zap; Flatpak touches only the user installation). A generation is recorded
+// only when at least one ref was actually removed (an all-failed lane records
+// none, matching the winget path's "nothing removed → no generation").
+func runSideRollbackLane(runID string, lane sideRollbackLane) (removed, failed []string, newGeneration int) {
+	d, derr := lane.driverFn()
 	if derr != nil {
-		return nil, refs, 0
+		return nil, lane.refs, 0
 	}
 	un, ok := d.(driver.Uninstaller)
 	if !ok {
-		return nil, refs, 0
+		return nil, lane.refs, 0
 	}
-	for _, ref := range refs {
+	for _, ref := range lane.refs {
 		res, uerr := un.Uninstall(ref)
 		if uerr != nil || res == nil {
 			failed = append(failed, ref)
@@ -451,7 +487,7 @@ func runBrewRollbackLane(runID string, refs []string) (removed, failed []string,
 		}
 	}
 	if len(removed) > 0 {
-		newGeneration = appendRollbackGenerationRemoved(runID, "brew", removed, len(failed) > 0)
+		newGeneration = appendRollbackGenerationRemoved(runID, lane.backend, removed, len(failed) > 0)
 	}
 	return removed, failed, newGeneration
 }
