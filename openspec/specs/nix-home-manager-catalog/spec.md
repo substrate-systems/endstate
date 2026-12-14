@@ -220,7 +220,7 @@ same name as a curated concept SHALL be a clear error rather than a Nix double d
 The engine SHALL render every uniform curated concept (every concept that owns a `programs.<name>`
 entry and maps to a bare `enable` plus at most one stable second field) from a single descriptor
 table via one generic emit loop, rather than a bespoke per-concept emit block. The genuinely
-non-uniform concepts `git` (nested `user`/`init` via `extraConfig`) and `shell` (which maps to
+non-uniform concepts `git` (nested `user`/`init` via `settings`) and `shell` (which maps to
 `home.*`, not a `programs.<name>` entry) MAY remain bespoke. The raw-overlap guard set SHALL be
 derived from the same descriptor table so that registering a curated program automatically
 registers its conflict with an overlapping raw passthrough.

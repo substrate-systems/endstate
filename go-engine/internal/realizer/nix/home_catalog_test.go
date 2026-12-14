@@ -49,7 +49,7 @@ func TestNixValue_EscapesInterpolation(t *testing.T) {
 }
 
 // TestCompileHomeNix_CuratedAndRaw: curated concepts map to home-manager options
-// (git via the stable extraConfig, shell to home.*, direnv toggle) and the raw
+// (git via programs.git.settings, shell to home.*, direnv toggle) and the raw
 // programs block is forwarded verbatim.
 func TestCompileHomeNix_CuratedAndRaw(t *testing.T) {
 	s := &manifest.HomeManagerSettings{
@@ -68,6 +68,7 @@ func TestCompileHomeNix_CuratedAndRaw(t *testing.T) {
 	out := string(home)
 	for _, w := range []string{
 		"programs.git.enable = true;",
+		"programs.git.settings = ",
 		`"name" = "Hugo"`,
 		`"email" = "h@x.com"`,
 		`"defaultBranch" = "main"`,

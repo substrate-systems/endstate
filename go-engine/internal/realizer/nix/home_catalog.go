@@ -257,8 +257,8 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 		}
 	}
 
-	// git → the STABLE programs.git.extraConfig (insulates the user from
-	// home-manager option renames — the moat the curated layer buys).
+	// git → programs.git.settings (home-manager renamed extraConfig to settings and
+	// now rejects extraConfig; the curated layer absorbs the rename).
 	if s.Git != nil {
 		stmts = append(stmts, "programs.git.enable = true;")
 		extra := map[string]any{}
@@ -276,7 +276,7 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 			extra["init"] = map[string]any{"defaultBranch": s.Git.DefaultBranch}
 		}
 		if len(extra) > 0 {
-			stmts = append(stmts, "programs.git.extraConfig = "+nixValue(extra)+";")
+			stmts = append(stmts, "programs.git.settings = "+nixValue(extra)+";")
 		}
 	}
 

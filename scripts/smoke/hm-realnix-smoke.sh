@@ -133,7 +133,7 @@ echo "    apply output written to ${APPLY_OUT}"
 # ---------------------------------------------------------------------------
 # Phase 4: Assertions
 #
-# home-manager with programs.git.enable + extraConfig writes the git identity
+# home-manager with programs.git.enable + settings writes the git identity
 # into $XDG_CONFIG_HOME/git/config (XDG path) or ~/.config/git/config.
 # We check both canonical locations.
 # ---------------------------------------------------------------------------
