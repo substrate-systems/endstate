@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.yubikey-manager-cli",
+  "moduleRevision": "e8b0d3202be210c57b80de341e4d1a58e75cfd35beb65253b099520e5834318a",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

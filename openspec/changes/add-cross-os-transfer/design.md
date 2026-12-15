@@ -61,13 +61,14 @@ Validation rules:
 only.**
 - A captured bundle or manifest is applied as-is on any OS. There is no
   conversion command and no target bundle.
-- On host OS X, an app with `refs[X]` uses it unchanged. Every other app is
+- An authored manifest can specify a direct host reference. A foreign capture supplies only its source identity. Every other app is
   matched to a module through its winget ref, its Chocolatey ref, another
   OS's `platforms.<os>.install` ref, or its `sourceInventory` package names
   against any `platforms.<os>.equivalents`. The inventory was written on the
   source OS, so its names are matched against that OS's equivalents.
-- A module whose `platforms.X` is `exact` or `lossy` and declares `install`
-  gives the run's ref and driver. The bundle is never rewritten.
+- Apply installs exact matches by default. A lossy port needs consent.
+  A different app needs its catalogue option ID in the destination profile.
+  A choice names a source package and cannot inject a command or package.
 - The matcher never reads the host's disk, so `pathExists` takes no part.
 - On Windows, a module with no `platforms.windows.install` installs its one
   `matches.winget` package, because the module's own entries are its Windows
@@ -95,47 +96,26 @@ only.**
 - Each module's data decides the channel through `install.driver`. There is
   no code-level guard, because every module carries `matches.exe`.
 
-**D4. Host config replaces Windows config at run time.**
-- On a non-Windows host X, apply and verify replace the captured restore and
-  verify entries of each module that declares `platforms.X` with its
-  `platforms.X.restore` and `verify` entries. They read the payload the
-  bundle already carries, under the captured payload layout.
-- The module's own verify entries are written into the manifest without a
-  module mark, so they are found by content (type, command, path, value
-  name and type) and removed. A Windows `command-exists code` does not
-  survive on Linux.
-- Only schema-v1 config entries are projected: the `restore` and `verify`
-  lists, including schema-v2 legacy lanes.
-- Schema-v2 generation config sets (`configCaptures`) are not projected, by
-  decision (task 5.4). Three facts in the code rule it out:
-  - A v2 capture holds no restore entries to replace. Restore reads the
-    entries of the matched generation from the catalogue module, after the
-    compatibility resolver has picked that generation for a target instance.
-  - A generation chain records one OS's on-disk layout history, and its
-    migrations move payloads between that OS's layouts. A Windows
-    `%LOCALAPPDATA%` to `%APPDATA%` move has no Linux meaning.
-  - The module's `instanceDetectors` find the target instance on the host.
-    Their paths are Windows paths, and on a realizer host the package
-    detector reads only the Nix set.
-- Carrying a v2 set to another OS therefore needs a per-OS generation chain
-  and per-OS detectors. That is a module schema change, not catalogue data,
-  and is left to a later change.
-- A v2 set from another OS stays safe without projection. Restore plans it
-  only against an instance that the module's detectors find on the host. A
-  generation target that does not resolve to an absolute host path, such as
-  a literal `%APPDATA%` path on Linux, fails the existing host-path check
-  (`unsafe_path`), so nothing is written.
-- Every Windows-only entry is dropped on a non-Windows host: a registry
-  restore or verify type, or a Windows `%VAR%` path. Both type sets are
-  closed, fixed by the manifest schema. A module left with no entries carries no settings, and
-  apply warns `config_not_carried` with the module's name.
-- The config expander follows the same rule through
-  `Module.PlatformEntries`.
-- Restore keeps backup-before-overwrite and stays opt-in
-  (`--enable-restore`).
-- One app or a few move with `apply --only <id[,id...]>`, as change
-  `apply-app-subset` specifies. Source inventory is not resolved under
-  `--only`, because its ids name manifest apps.
+**D4. Transfer only declared preferences between operating systems.**
+
+A capture identifies its source OS. For a different destination, retain package identities and bounded setting values.
+Drop source commands, paths, manual checks, pinned versions, raw payload operations and Home Manager activation.
+Report omitted configuration. Leave same-system restore and legacy authored manifest projection available.
+An incomplete capture and any cross-system projection are additive. Neither describes everything the destination should keep.
+
+A local module owns both the package identity and the setting target. A replacement application cannot inherit the original application's preferences.
+Record each previous value or its absence before the first write.
+An undo checks the saved digest, binding and current values before package removal.
+Only the latest outstanding apply run can be undone by ID. Serialize writers to preserve that order.
+
+For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.
+On Linux, retain the previous handler order privately and compare the effective desktop choice after writing.
+On Windows, leave changes to protected defaults in the system UI.
+
+For direct playback, keep the ALSA endpoint in destination choices and the previous route in the local journal.
+Use the card ID and playback device number. Read the device list again before writing.
+The catalogue names the output selector and device key. Update both in one file replacement.
+Verify application preferences independently of physical signal quality.
 
 **D5. Apply on Linux honours what the host already has.**
 - Each target app carries `equivalents` copied from its module.
@@ -204,6 +184,26 @@ matters.**
   capture proceeds.
 - An installed Nix that fails stays a top-level error. A silent empty Nix set
   could later prune the managed profile.
+
+**D9. Use the existing installers and keep user state separate.**
+
+Windows and Unix release archives include the executable and versioned catalogue resources.
+Store writable state in the user state directory. Link managed executables into the user bin directory.
+Record link ownership to preserve pre-existing commands and later replacements.
+Record the previous profile generation even when a run both adds and prunes packages.
+
+PackageKit supplies a single native transaction interface. It cannot map identities across distributions.
+Catalogue data must specify the package, release and architecture. Show unresolved packages and transaction effects before any administrative action.
+The caller must distinguish an unavailable backend from a missing package.
+PackageKit cannot bind a write to its simulation. A separate native command uses DNF5 replay or the distribution's Python bindings to APT.
+A user apply never elevates. The administrator reviews one transaction with all dependencies, then approves the exact digest.
+A system-owned receipt limits undo to newly installed packages at their recorded versions.
+On APT systems, use the system package cache under its package lock. Check the entire change set against the preview before committing that cache.
+Require trusted origins and SHA-256 package digests. List residual configurations in the approval. Keep them on removal and accept them on reinstallation only at the same version.
+Check the installed package version, installation file identity and automatic status before undo.
+When a candidate needs an upgrade, replacement or additional removal, replay stops. The user keeps the existing system.
+The caller must resolve such package conflicts outside this transaction.
+System package scripts, mutable service state and installer history are outside package rollback.
 
 ## Deferred
 

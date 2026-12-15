@@ -46,6 +46,21 @@ var (
 	}
 )
 
+// WritePreference changes a single application preference after the caller
+// has checked the binding and recorded its prior value in the run journal.
+func WritePreference(key, name, kind, data string, remove bool) error {
+	if err := ValidateRegistryTarget(key); err != nil {
+		return err
+	}
+	if name == "" || (kind != "REG_DWORD" && kind != "REG_SZ") {
+		return fmt.Errorf("invalid named preference")
+	}
+	if remove {
+		return registrySetDeleteNative(key, name)
+	}
+	return registrySetWriteNative(key, name, kind, data)
+}
+
 // RestoreRegistrySet implements the value-level registry-set restore strategy.
 // It sets a single named value (entry.ValueName of entry.ValueType to
 // entry.Data) under the HKCU key entry.Key.

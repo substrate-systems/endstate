@@ -11,6 +11,9 @@ import (
 )
 
 func TestRunDoctor_ReturnsChecks(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	stateDir := t.TempDir()
+	t.Setenv("ENDSTATE_STATE_ROOT", stateDir)
 	result, err := RunDoctor(DoctorFlags{})
 	if err != nil {
 		t.Fatalf("RunDoctor failed: %v", err)
@@ -24,6 +27,20 @@ func TestRunDoctor_ReturnsChecks(t *testing.T) {
 	if len(dr.Checks) == 0 {
 		t.Error("expected at least one check")
 	}
+	var sawWritableState bool
+	for _, check := range dr.Checks {
+		switch check.Name {
+		case "state-dir":
+			sawWritableState = check.Status == "pass" && check.Detail == stateDir
+		case "winget", "winget-version", "powershell":
+			if runtime.GOOS != "windows" {
+				t.Errorf("unexpected Windows check on %s: %s", runtime.GOOS, check.Name)
+			}
+		}
+	}
+	if !sawWritableState {
+		t.Errorf("expected writable state directory %q in checks, got %+v", stateDir, dr.Checks)
+	}
 
 	// Verify summary matches checks
 	expectedTotal := dr.Summary.Pass + dr.Summary.Fail + dr.Summary.Warn
@@ -33,6 +50,7 @@ func TestRunDoctor_ReturnsChecks(t *testing.T) {
 }
 
 func TestRunDoctor_SummaryComputation(t *testing.T) {
+	t.Setenv("ENDSTATE_STATE_ROOT", t.TempDir())
 	// Test that summary correctly counts pass/fail/warn
 	result, _ := RunDoctor(DoctorFlags{})
 	dr := result.(*DoctorResult)
@@ -88,6 +106,7 @@ func TestDoctorCheck_ProfilesDir(t *testing.T) {
 }
 
 func TestDoctorCheck_StateDir(t *testing.T) {
+	t.Setenv("ENDSTATE_STATE_ROOT", t.TempDir())
 	check := checkStateDir()
 	if check.Name != "state-dir" {
 		t.Errorf("expected name=state-dir, got %q", check.Name)
@@ -165,6 +184,7 @@ func TestCheckWinget_WithMockFailure(t *testing.T) {
 }
 
 func TestRunDoctor_AllChecksHaveValidStatus(t *testing.T) {
+	t.Setenv("ENDSTATE_STATE_ROOT", t.TempDir())
 	result, err := RunDoctor(DoctorFlags{})
 	if err != nil {
 		t.Fatalf("RunDoctor failed: %v", err)

@@ -9,7 +9,9 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
@@ -31,15 +33,25 @@ func (loader configRestoreCatalogLoader) LoadConfigRestoreCatalog(
 
 // loadConfigRestoreCatalogFn is the single injectable disk-read seam for a
 // command-scoped config restore runtime.
-var loadConfigRestoreCatalogFn configRestoreCatalogLoader = modules.GetCatalogWithDiagnostics
+var loadConfigRestoreCatalogFn configRestoreCatalogLoader = func(repoRoot string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+	catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(repoRoot)
+	if err != nil {
+		return nil, diagnostics, err
+	}
+	return modules.FilterCatalogForPlatform(catalog, captureGOOSFn()), diagnostics, nil
+}
 
 // configCatalogSnapshot owns one trusted in-memory catalog for a command. Its
 // module declarations are never exposed directly: command consumers receive
 // defensive copies while compatibility resolution uses the same pinned facts.
 type configCatalogSnapshot struct {
-	modules     map[string]*modules.Module
-	resolver    *planner.CompatibilityResolver
-	diagnostics []modules.CatalogDiagnostic
+	modules         map[string]*modules.Module
+	resolver        *planner.CompatibilityResolver
+	diagnostics     []modules.CatalogDiagnostic
+	homeAuthorities map[string]hmregistry.Authority
+	// homeAuthorityErr records an unreadable registry or package catalog: the
+	// writer's availability is unknown, which differs from a writer that is absent.
+	homeAuthorityErr error
 }
 
 type configRestoreRuntime struct {
@@ -76,7 +88,9 @@ func newConfigRestoreRuntimeWithCatalogSource(
 			WithDetail(map[string]string{"reason": err.Error()}).
 			WithRemediation("Verify the Endstate repository root and module catalog, then retry.")
 	}
-	return newConfigRestoreRuntimeFromInputs(inputs, newConfigCatalogSnapshot(catalog, diagnostics)), nil
+	snapshot := newConfigCatalogSnapshot(catalog, diagnostics)
+	snapshot.pinHomeAuthorities(request.RepoRoot)
+	return newConfigRestoreRuntimeFromInputs(inputs, snapshot), nil
 }
 
 // newConfigRestoreRuntimeWithCatalogSnapshot prepares config planning from a
@@ -95,6 +109,7 @@ func newConfigRestoreRuntimeWithCatalogSnapshot(
 		return nil, envelope.NewError(envelope.ErrInternalError, "Configuration module catalog is not prepared.").
 			WithRemediation("Prepare one trusted catalog snapshot before configuration planning.")
 	}
+	catalog.pinHomeAuthorities(request.RepoRoot)
 	return newConfigRestoreRuntimeFromInputs(inputs, catalog), nil
 }
 
@@ -108,13 +123,19 @@ func markInvalidConfigCaptureSnapshots(request configRestoreBuildRequest, inputs
 	}
 	bundleRoot := filepath.Dir(request.ManifestPath)
 	invalidCaptureIDs := make(map[string]struct{})
+	linkedCaptureIDs := make(map[string]bool)
 	for _, capture := range request.Manifest.ConfigCaptures {
-		if err := bundle.VerifyModuleSnapshot(bundleRoot, capture); err != nil {
+		linked, err := bundle.VerifyModuleSnapshotLink(bundleRoot, capture)
+		linkedCaptureIDs[capture.CaptureID] = linked
+		if err != nil {
 			invalidCaptureIDs[capture.CaptureID] = struct{}{}
 		}
 	}
 	for index := range inputs.generationSources {
-		if _, invalid := invalidCaptureIDs[inputs.generationSources[index].source.CaptureID]; invalid {
+		inputs.generationSources[index].source.SourceSnapshotLinked = linkedCaptureIDs[inputs.generationSources[index].source.CaptureID]
+		inputs.generationSources[index].source.SourcePayloadVerified = bundle.VerifyPayloadManifest(inputs.generationSources[index].payloadRoot, inputs.generationSources[index].payloadManifest) == nil
+		_, invalidSnapshot := invalidCaptureIDs[inputs.generationSources[index].source.CaptureID]
+		if invalidSnapshot || !inputs.generationSources[index].source.SourcePayloadVerified {
 			inputs.generationSources[index].source.PayloadIntegrityFailed = true
 		}
 	}
@@ -217,9 +238,11 @@ func cloneConfigModule(value *modules.Module) *modules.Module {
 		secrets := *value.Secrets
 		secrets.Files = cloneConfigSlice(value.Secrets.Files)
 		secrets.RegistryKeys = cloneConfigSlice(value.Secrets.RegistryKeys)
+		secrets.RegistryValues = cloneConfigSlice(value.Secrets.RegistryValues)
 		cloned.Secrets = &secrets
 	}
 	cloned.Config = cloneConfigModuleConfigDef(value.Config)
+	cloned.Mappings = modules.ClonePlatformMappings(value.Mappings)
 	if value.Curation != nil {
 		curation := *value.Curation
 		curation.SnapshotRoots = cloneConfigSlice(value.Curation.SnapshotRoots)
@@ -249,6 +272,12 @@ func cloneConfigModuleConfigDef(value *modules.ConfigDef) *modules.ConfigDef {
 	}
 	cloned := *value
 	cloned.InstanceDetectors = cloneConfigSlice(value.InstanceDetectors)
+	for index := range cloned.InstanceDetectors {
+		if target := value.InstanceDetectors[index].Desktop; target != nil {
+			copy := *target
+			cloned.InstanceDetectors[index].Desktop = &copy
+		}
+	}
 	cloned.Sets = nil
 	if value.Sets != nil {
 		cloned.Sets = make([]modules.ConfigSetDef, len(value.Sets))
@@ -290,6 +319,10 @@ func cloneConfigModuleRestoreDefs(values []modules.RestoreDef) []modules.Restore
 	cloned := cloneConfigSlice(values)
 	for index := range cloned {
 		cloned[index].Exclude = cloneConfigSlice(values[index].Exclude)
+		if values[index].Desktop != nil {
+			target := *values[index].Desktop
+			cloned[index].Desktop = &target
+		}
 	}
 	return cloned
 }
@@ -300,6 +333,7 @@ func cloneConfigModuleCaptureDef(value *modules.CaptureDef) *modules.CaptureDef 
 	}
 	cloned := *value
 	cloned.Files = cloneConfigSlice(value.Files)
+	cloned.DesktopValues = cloneConfigSlice(value.DesktopValues)
 	cloned.RegistryKeys = cloneConfigSlice(value.RegistryKeys)
 	cloned.RegistryValues = cloneConfigSlice(value.RegistryValues)
 	cloned.ExcludeGlobs = cloneConfigSlice(value.ExcludeGlobs)
@@ -332,4 +366,77 @@ func cloneConfigModuleJSONValue(value any) any {
 	default:
 		return value
 	}
+}
+
+func (runtime *configRestoreRuntime) sourceForCapture(captureID string) (configRestoreSource, bool) {
+	for _, source := range runtime.inputs.generationSources {
+		if source.source.CaptureID == captureID {
+			return source, true
+		}
+	}
+	return configRestoreSource{}, false
+}
+
+func (runtime *configRestoreRuntime) processPatterns(moduleID string) []string {
+	if runtime.catalog.resolver == nil {
+		return []string{}
+	}
+	return runtime.catalog.resolver.ProcessPatterns(moduleID)
+}
+
+// pinHomeAuthorities reuses the reviewed join against current trusted catalog
+// bytes. An unreadable registry leaves only the Home Manager consumer unusable.
+func (snapshot *configCatalogSnapshot) pinHomeAuthorities(repoRoot string) {
+	if snapshot.homeAuthorities != nil {
+		return
+	}
+	snapshot.homeAuthorities = map[string]hmregistry.Authority{}
+	registry, err := hmregistry.Load(filepath.Join(repoRoot, "catalog", "home-manager", "registry.jsonc"))
+	if err != nil {
+		snapshot.homeAuthorityErr = err
+		return
+	}
+	packages, err := packagecatalog.Load(filepath.Join(repoRoot, "catalog", "packages"))
+	if err != nil {
+		snapshot.homeAuthorityErr = err
+		return
+	}
+	authored := map[string]*modules.Module{}
+	for id, mod := range snapshot.modules {
+		if mod.SourceSchemaVersion != 3 || mod.Realization != modules.RealizationHomeManager {
+			continue
+		}
+		current, err := modules.ParseModuleJSON(mod.CanonicalSnapshot())
+		if err == nil {
+			authored[id] = current
+		}
+	}
+	for _, authority := range hmregistry.Join(registry, authored, packages.Entries()) {
+		if authority.Supports(hmregistry.Restore) {
+			snapshot.homeAuthorities[authority.ModuleID] = authority
+		}
+	}
+}
+
+// currentHomeAuthority returns a set's reviewed authority only when it binds the
+// set's target configuration set and generation.
+func (snapshot *configCatalogSnapshot) currentHomeAuthority(set planner.PlanSet) (hmregistry.Authority, bool) {
+	authority, ok := snapshot.homeAuthorities[set.Source.ModuleID]
+	if !ok || authority.ConfigSetID != planner.TargetConfigSetID(set) || authority.GenerationID != set.Resolution.TargetGeneration {
+		return hmregistry.Authority{}, false
+	}
+	return authority, true
+}
+
+func (runtime *configRestoreRuntime) hasHomeManagerSources() bool {
+	if runtime == nil {
+		return false
+	}
+	for _, source := range runtime.inputs.generationSources {
+		mod := runtime.catalog.modules[source.source.ModuleID]
+		if source.selected && mod != nil && mod.Realization == modules.RealizationHomeManager {
+			return true
+		}
+	}
+	return false
 }

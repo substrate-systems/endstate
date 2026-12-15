@@ -14,23 +14,23 @@ func resolveCatalog() map[string]*Module {
 	return map[string]*Module{
 		"apps.ripgrep": {ID: "apps.ripgrep", DisplayName: "ripgrep",
 			Matches: MatchCriteria{Winget: []string{"BurntSushi.ripgrep.MSVC"}},
-			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("ripgrep", ""),
+			Platforms: map[string]PlatformVariant{"linux": {Class: ClassExact, Install: install("ripgrep", ""),
 				Equivalents: map[string][]string{"dnf": {"ripgrep"}}}}},
 		"apps.obsidian": {ID: "apps.obsidian", DisplayName: "Obsidian",
 			Matches: MatchCriteria{Winget: []string{"Obsidian.Obsidian"}},
-			Platforms: map[string]*PlatformDef{
+			Platforms: map[string]PlatformVariant{
 				"linux":   {Class: ClassLossy, Note: "plugins stay behind", Install: install("md.obsidian.Obsidian", "flatpak")},
 				"windows": {Class: ClassExact, Install: install("Obsidian.Obsidian", "winget")},
 			}},
 		"apps.office": {ID: "apps.office", DisplayName: "Office",
 			Matches:   MatchCriteria{Winget: []string{"Microsoft.Office"}},
-			Platforms: map[string]*PlatformDef{"linux": {Class: ClassUnsupported, Note: "no Linux build"}}},
+			Platforms: map[string]PlatformVariant{"linux": {Class: ClassUnsupported, Note: "no Linux build"}}},
 		"apps.git": {ID: "apps.git", DisplayName: "Git", Matches: MatchCriteria{Winget: []string{"Git.Git"}}},
 		// Two installers that disagree: the catalogue, not run time, must decide.
 		"apps.editor-a": {ID: "apps.editor-a", DisplayName: "A", Matches: MatchCriteria{Winget: []string{"Same.Editor"}},
-			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("editor-a", "")}}},
+			Platforms: map[string]PlatformVariant{"linux": {Class: ClassExact, Install: install("editor-a", "")}}},
 		"apps.editor-b": {ID: "apps.editor-b", DisplayName: "B", Matches: MatchCriteria{Winget: []string{"Same.Editor"}},
-			Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: install("editor-b", "")}}},
+			Platforms: map[string]PlatformVariant{"linux": {Class: ClassExact, Install: install("editor-b", "")}}},
 	}
 }
 
@@ -44,7 +44,7 @@ func TestResolveAppsForHost(t *testing.T) {
 		{ID: "jq", Refs: map[string]string{"windows": "jqlang.jq", "linux": "jq"}},
 		{ID: "editor", Refs: map[string]string{"windows": "Same.Editor"}},
 	}
-	got := ResolveAppsForHost(resolveCatalog(), apps, map[string][]string{"dnf": {"ripgrep", "htop"}}, "linux")
+	got := ResolveWithPreferences(resolveCatalog(), apps, map[string][]string{"dnf": {"ripgrep", "htop"}}, "linux", Preferences{Choices: map[string]Choice{"winget:Obsidian.Obsidian": {AllowLossy: true}}})
 
 	placed := map[string]manifest.App{}
 	for _, app := range got.Apps {
@@ -108,6 +108,18 @@ func TestResolveAppsForHost_LinuxCaptureOnWindows(t *testing.T) {
 	}
 }
 
+func TestWindowsMatchesReleasePinnedLinuxCaptureButNotIndependentFlake(t *testing.T) {
+	const revision = "abcd1234abcd1234abcd1234abcd1234abcd1234"
+	apps := []manifest.App{
+		{ID: "packaged", Refs: map[string]string{"linux": "github:NixOS/nixpkgs/" + revision + "#ripgrep"}},
+		{ID: "independent", Refs: map[string]string{"linux": "github:example/other/" + revision + "#ripgrep"}},
+	}
+	got := ResolveAppsForHost(resolveCatalog(), apps, nil, "windows")
+	if len(got.Apps) != 1 || got.Apps[0].ID != "packaged" || got.Apps[0].Refs["windows"] != "BurntSushi.ripgrep.MSVC" || len(got.Skipped) != 1 || got.Skipped[0].AppID != "independent" {
+		t.Fatalf("unexpected placement: %+v", got)
+	}
+}
+
 // A Linux capture applied on Windows: a module without platforms.windows
 // installs its one winget package, and a module listing several winget
 // packages is skipped rather than guessed.
@@ -115,7 +127,7 @@ func TestResolveAppsForHost_WindowsFallsBackToSingleWinget(t *testing.T) {
 	catalog := resolveCatalog()
 	catalog["apps.python"] = &Module{ID: "apps.python", DisplayName: "Python",
 		Matches:   MatchCriteria{Winget: []string{"Python.Python.3.12", "Python.Python.3.13"}},
-		Platforms: map[string]*PlatformDef{"linux": {Class: ClassExact, Install: &PlatformInstall{Ref: "python3"}}}}
+		Platforms: map[string]PlatformVariant{"linux": {Class: ClassExact, Install: &PlatformInstall{Ref: "python3"}}}}
 	apps := []manifest.App{
 		{ID: "ripgrep", Version: "14.1.1", Refs: map[string]string{"linux": "ripgrep"}},
 		{ID: "python3", Refs: map[string]string{"linux": "python3"}},
@@ -130,5 +142,51 @@ func TestResolveAppsForHost_WindowsFallsBackToSingleWinget(t *testing.T) {
 	}
 	if len(got.Skipped) != 1 || got.Skipped[0].AppID != "python3" || got.Skipped[0].Reason != ReasonAmbiguousInstall {
 		t.Errorf("skipped = %+v, want python3 with %s", got.Skipped, ReasonAmbiguousInstall)
+	}
+}
+
+func TestDestinationChoicesCannotCrossSourcesOrInstallUnlistedRefs(t *testing.T) {
+	a := manifest.App{ID: "first", Refs: map[string]string{"windows": "Example.App"}}
+	b := manifest.App{ID: "other", Driver: "chocolatey", Refs: a.Refs}
+	option := Alternative{ID: "viewer", Name: "Viewer", Install: &PlatformInstall{Ref: "viewer"}}
+	const source = "winget:Example.App"
+	prefs := Preferences{Alternatives: map[string][]Alternative{source: {option}}}
+	planned := ResolveWithPreferences(nil, []manifest.App{a, b}, nil, "linux", prefs)
+	if len(planned.Apps) != 0 || len(planned.Skipped) != 2 || len(planned.Skipped[0].Suggestions) != 1 || len(planned.Skipped[1].Suggestions) != 0 {
+		t.Fatalf("unapproved substitute: %+v", planned)
+	}
+	prefs.Choices = map[string]Choice{source: {Alternative: "viewer"}}
+	planned = ResolveWithPreferences(nil, []manifest.App{a, b}, nil, "linux", prefs)
+	if len(planned.Apps) != 1 || !planned.Apps[0].Substitute || planned.Mapped[0].Mapping().SourceID != source || planned.Apps[0].Refs["linux"] != "viewer" {
+		t.Fatalf("approved alternative: %+v", planned)
+	}
+	prefs.Choices[source] = Choice{Alternative: "unlisted"}
+	planned = ResolveWithPreferences(nil, []manifest.App{a}, nil, "linux", prefs)
+	if len(planned.Apps) != 0 || len(planned.Skipped) != 1 || planned.Skipped[0].Reason != ReasonUnknownChoice {
+		t.Fatalf("unexpected substitute: %+v", planned)
+	}
+}
+
+func TestLossyApprovalCannotGrantNonFreeConsent(t *testing.T) {
+	catalog := resolveCatalog()
+	def := catalog["apps.obsidian"].Platforms["linux"]
+	def.Install = &PlatformInstall{Ref: "example", RequiresUnfree: true}
+	catalog["apps.obsidian"].Platforms["linux"] = def
+	const id = "winget:Obsidian.Obsidian"
+	apps := []manifest.App{{ID: "notes", Refs: map[string]string{"windows": "Obsidian.Obsidian"}}}
+	for _, tc := range []struct {
+		choice Choice
+		reason string
+	}{{Choice{}, ReasonNeedsConsent}, {Choice{AllowLossy: true}, ReasonNeedsUnfree}, {Choice{AllowLossy: true, AllowUnfree: true}, ""}} {
+		p := ResolveWithPreferences(catalog, apps, nil, "linux", Preferences{Choices: map[string]Choice{id: tc.choice}})
+		if tc.reason == "" {
+			if len(p.Apps) != 1 || !p.Apps[0].AllowUnfree {
+				t.Fatalf("explicit consent missing: %+v", p)
+			}
+			continue
+		}
+		if len(p.Apps) != 0 || len(p.Skipped) != 1 || p.Skipped[0].Mapping().Reason != tc.reason {
+			t.Fatalf("unexpected consent: %+v", p)
+		}
 	}
 }

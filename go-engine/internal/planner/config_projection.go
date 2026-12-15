@@ -15,6 +15,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		projected.CaptureID = set.Source.CaptureID
 		projected.ModuleID = set.Source.ModuleID
 		projected.ConfigSetID = set.Source.ConfigSetID
+		projected.SourcePlatform = sourceCapturePlatform(set.Source)
 		projected.SourceGeneration = set.Source.Generation
 		projected.SourceGenerationFingerprint = set.Source.GenerationFingerprint
 		projected.CaptureModuleRevision = set.Source.ModuleRevision
@@ -39,6 +40,8 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		projected.SourceInstanceID = ""
 		projected.TargetInstanceID = ""
 		projected.TargetCandidates = []TargetInstance{}
+		projected.SourcePlatform = ""
+		projected.TargetPlatform = ""
 		projected.SourceGeneration = ""
 		projected.SourceGenerationFingerprint = ""
 		projected.TargetGeneration = ""
@@ -53,6 +56,15 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 
 	projected.Label = resolutionLabel(projected.Resolution)
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
+	if set.DetectionDetail != "" && projected.Reason != nil && *projected.Reason == ReasonTargetDetectionFailed {
+		projected.Message += " Cause: " + set.DetectionDetail
+	}
+	if set.ExecutionDetail != "" && projected.Reason != nil && *projected.Reason == ReasonSettingsStrategyUnavailable {
+		projected.Message += " " + set.ExecutionDetail
+	}
+	if set.ExecutionRemediation != "" {
+		projected.Remediation = presentationRemediation(set.ExecutionRemediation)
+	}
 	return projected
 }
 
@@ -121,6 +133,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonDowngradeUnsupported:
 		message = "Settings cannot be restored to an older configuration generation."
 		remediation = "Choose a target with the same or a newer supported configuration generation."
+	case ReasonPlatformMappingMissing:
+		message = "No supported mapping exists between the source and target platforms."
+		remediation = "Restore on the source platform or add a reviewed cross-platform mapping."
 	case ReasonMigrationPathMissing:
 		message = "No supported migration path exists between the source and target generations."
 		remediation = "Choose a compatible target version or add a reviewed forward migration to the module catalog."
@@ -190,6 +205,12 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonJournalCompletionFailed:
 		message = "The restore journal could not record transaction completion."
 		remediation = "Review the journal storage failure before retrying."
+	case ReasonSettingsStrategyUnavailable:
+		message = "The declared settings writer is unavailable for this config set."
+		remediation = "Use apply or rebuild with a supported Home Manager backend and file placement."
+	case ReasonHomeManagerImportRequired:
+		message = "These captured settings require an import into the declared Home Manager configuration."
+		remediation = "Import the generated module into that configuration, then activate it."
 	case ReasonAlreadyUpToDate:
 		return "The target already has the desired settings.", nil, true
 	default:

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "architectures": {
+    "dnf": {"amd64":"x86_64","arm64":"aarch64"},
+    "zypper": {"amd64":"x86_64","arm64":"aarch64"},
+    "apt": {"amd64":"amd64","arm64":"arm64"},
+    "pacman": {"amd64":"x86_64","arm64":"aarch64"}
+  },
+  "variants": [
+    {"ref":"kubectl","distribution":"fedora","release":"45","package":"kubernetes1.37-client"},
+    {"ref":"ffmpeg","distribution":"fedora","release":"45","package":"ffmpeg","replaces":["ffmpeg-free"]},
+    {"ref":"qdigidoc","distribution":"fedora","release":"45","package":"qdigidoc"}
+  ]
+}

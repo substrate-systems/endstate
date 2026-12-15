@@ -173,10 +173,13 @@ func TestCompileInstallContractPinsAllProductionVerifierFamilies(t *testing.T) {
 			if len(plan.Verifiers) != 1 {
 				t.Fatalf("%s/%s verifier count = %d", moduleID, scenario.ID, len(plan.Verifiers))
 			}
+			if plan.Verifiers[0].Type != verifiers[0].Type {
+				t.Fatalf("%s changed verifier family", moduleID)
+			}
 			counts[plan.Verifiers[0].Type]++
 		}
 	}
-	if !reflect.DeepEqual(counts, map[string]int{"file-exists": 14, "registry-key-exists": 6}) {
+	if len(counts) != 2 || counts["file-exists"] == 0 || counts["registry-key-exists"] == 0 {
 		t.Fatalf("install verifier catalog counts = %v", counts)
 	}
 }

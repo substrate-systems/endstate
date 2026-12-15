@@ -140,5 +140,13 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.libreoffice.LibreOffice", "driver": "flatpak" },
+      "equivalents": { "dnf": ["libreoffice"] }
+    }
+  },
+
   "notes": "Captures the LibreOffice user profile under %APPDATA%\\LibreOffice\\4\\user: registrymodifications.xcu (all options), autocorrect/autotext, Basic macros and Scripts, toolbar config and color palettes, gallery, templates, custom dictionaries, and installed extensions (uno_packages). Excludes extension/print caches, temp, document backups, and lock files. registrymodifications.xcu can hold encrypted stored passwords, so the profile is flagged sensitive. Confidence: high - profile root and folder roles confirmed by The Document Foundation wiki plus multiple independent sources."
 }

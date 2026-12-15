@@ -57,5 +57,12 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.cryptomator.Cryptomator", "driver": "flatpak" }
+    }
+  },
+
   "notes": "Captures Cryptomator's vault registry and UI/mount preferences from %APPDATA%\\Cryptomator\\settings.json (vault IDs, paths, drive-letter/mount-point options) so configured vaults reappear after a rebuild. The encrypted vault contents are NOT touched. The password keychain (keychain.json) is explicitly excluded - it is DPAPI/Windows Hello protected and account-bound, so users re-enter vault passwords after restore. Confidence: high - settings.json path and keychain.json password-store location confirmed by official docs reference and multiple Cryptomator community sources."
 }

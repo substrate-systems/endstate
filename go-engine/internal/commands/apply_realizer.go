@@ -5,14 +5,21 @@ package commands
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/migration"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
@@ -71,6 +78,11 @@ func leafAttr(s string) string {
 
 // presentInSet reports whether ref's leaf attribute matches an installed element.
 func presentInSet(set realizer.Set, ref string) bool {
+	for _, element := range set.Elements {
+		if element.ID != "" && element.RequestedRef == ref {
+			return true
+		}
+	}
 	leaf := leafAttr(ref)
 	if leaf == "" {
 		return false
@@ -79,7 +91,7 @@ func presentInSet(set realizer.Set, ref string) bool {
 		return true
 	}
 	for _, e := range set.Elements {
-		if e.Name == leaf || leafAttr(e.AttrPath) == leaf {
+		if e.ID == "" && (e.Name == leaf || leafAttr(e.AttrPath) == leaf) {
 			return true
 		}
 	}
@@ -91,19 +103,25 @@ func presentInSet(set realizer.Set, ref string) bool {
 // attributes (the inverse of presentInSet) so e.g. "nixpkgs#ripgrep" matches an
 // element named "ripgrep".
 func computeDrift(current realizer.Set, desired []realizer.Installable) []string {
-	want := map[string]bool{}
-	for _, d := range desired {
-		if leaf := leafAttr(d.Ref); leaf != "" {
-			want[leaf] = true
-		}
-	}
 	var drift []string
-	for name, el := range current.Elements {
-		if want[leafAttr(name)] || (el.AttrPath != "" && want[leafAttr(el.AttrPath)]) {
-			continue
+	for name, element := range current.Elements {
+		keep := false
+		for _, item := range desired {
+			if element.ID != "" {
+				keep = realizer.Matches(element, item)
+			} else {
+				leaf := leafAttr(item.Ref)
+				keep = leaf != "" && (leafAttr(name) == leaf || leafAttr(element.AttrPath) == leaf)
+			}
+			if keep {
+				break
+			}
 		}
-		drift = append(drift, name)
+		if !keep {
+			drift = append(drift, name)
+		}
 	}
+	sort.Strings(drift)
 	return drift
 }
 
@@ -164,14 +182,158 @@ func resolveHomeFlake(flags ApplyFlags, mf *manifest.Manifest) (flake string, ge
 	return "", false, nil
 }
 
+type preparedHomeManager struct {
+	flake                    string
+	generated                bool
+	ownershipAction          *HomeManagerOwnershipAction
+	previousHome             *provision.HomeGenRef
+	resolution               *realizer.InputResolution
+	flatTargets              []string
+	fileExpectations         *provision.HomeFileExpectations
+	prepareCaptured          func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
+	capturedStages           []*migration.StageResult
+	capturedFiles            map[string]*provision.HomeFileExpectations
+	capturedPreparationError error
+	forceBlock               planner.ResolutionReason
+	// explicitProjected and definedOutside come from the explicit configuration's
+	// own preparation, never from the combined one: the combined module defines
+	// the typed programs itself.
+	explicitProjected   bool
+	definedOutside      []string
+	activationAttempted bool
+	leafReads           map[*realizer.InputResolution]builtHomeLeavesRead
+	leafError           error
+	// checkIncomplete is set when evaluation alone cannot list every target:
+	// a recursive declaration, or no parent configuration metadata.
+	checkIncomplete bool
+}
+
+func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer) (*preparedHomeManager, *envelope.Error) {
+	if _, ok := r.(realizer.HomeActivator); !ok {
+		return nil, nil
+	}
+	flake, generated, err := resolveHomeFlake(flags, mf)
+	if err != nil || flake == "" {
+		return nil, err
+	}
+	home := &preparedHomeManager{flake: flake, generated: generated}
+	if ownershipErr := home.observeOwnership(r); ownershipErr != nil {
+		return nil, homeOwnershipError(ownershipErr)
+	}
+	if preparer, ok := r.(realizer.HomePreparer); ok && home.ownershipAction == nil {
+		preparation, prepareErr := preparer.PrepareHome(flake, !flags.DryRun)
+		if prepareErr != nil {
+			return nil, inputResolutionError(prepareErr)
+		}
+		home.adoptPreparation(preparation)
+		home.explicitProjected, home.definedOutside = true, preparation.DefinedOutside
+		if !flags.DryRun && mf.HomeManager.Settings != nil {
+			// Missing evidence would make a new generated activation unverifiable.
+			// Refuse before package mutation; the caller can repair and retry apply.
+			home.fileExpectations, prepareErr = readHomeFileExpectations(preparation.Resolution)
+			if prepareErr != nil {
+				return nil, inputResolutionError(prepareErr)
+			}
+		}
+	}
+	return home, nil
+}
+
+func (home *preparedHomeManager) adoptPreparation(preparation *realizer.HomePreparation) {
+	home.resolution, home.flatTargets = preparation.Resolution, preparation.FlatTargets
+	home.checkIncomplete = preparation.FlatTargets == nil || preparation.RecursiveDeclarations
+}
+
+func (home *preparedHomeManager) observeOwnership(r realizer.Realizer) error {
+	action, previous, err := externalHomeManagerAction(r, home.flake, home.generated)
+	if err != nil {
+		if home.generated {
+			return err
+		}
+		// A directly declared flake already has explicit activation consent.
+		// Keep any known historical completion evidence without requiring ownership.
+		return nil
+	}
+	home.ownershipAction, home.previousHome = action, previous
+	return nil
+}
+
+func externalHomeManagerAction(r realizer.Realizer, flake string, generated bool) (*HomeManagerOwnershipAction, *provision.HomeGenRef, error) {
+	reader, ok := r.(realizer.HomeObserver)
+	if !ok {
+		return nil, nil, fmt.Errorf("the backend cannot observe Home Manager ownership")
+	}
+	active, err := reader.ObserveHome()
+	if err != nil {
+		return nil, nil, err
+	}
+	if !active.Present {
+		return nil, nil, nil
+	}
+	generations, err := listGenerationsFn()
+	if err != nil {
+		return nil, nil, err
+	}
+	if matching, outputHistory := matchingHomeManagerReference(generations, active.ActivationOutput, 0); outputHistory {
+		if matching != nil {
+			return nil, matching, nil
+		}
+	} else {
+		for _, generation := range generations {
+			if generation != nil && homeManagerOwnsActive(generation.HomeManager, active) {
+				return nil, generation.HomeManager, nil
+			}
+		}
+	}
+	if !generated {
+		return nil, nil, nil
+	}
+	return &HomeManagerOwnershipAction{
+		Owner: "external", Action: "import_generated_module", Required: true,
+		ActiveGeneration: active.Generation, ModulePath: generatedHomeModulePath(flake),
+		Message: "An existing Home Manager configuration owns this home. Endstate generated an importable module and left the active configuration unchanged.",
+	}, nil, nil
+}
+
+func homeOwnershipError(err error) *envelope.Error {
+	code := realizer.ErrInputProvenanceUnresolved
+	raw := err.Error()
+	stage := "eval"
+	if failure, ok := err.(*realizer.Error); ok {
+		raw = failure.Raw
+		if failure.Stage != "" {
+			stage = failure.Stage
+		}
+		if isSystemic(failure.Code) {
+			code = failure.Code
+		}
+	}
+	if stage == "commit" {
+		return envelope.NewError(code, "Home Manager activation ran, but its native identity could not be verified.").
+			WithDetail(map[string]interface{}{"subcode": "home-ownership", "stage": stage, "raw": raw, "committed": true})
+	}
+	return envelope.NewError(code, "Home Manager ownership could not be established; settings activation stopped.").
+		WithDetail(map[string]string{"subcode": "home-ownership", "stage": stage, "raw": raw})
+}
+
+func generatedHomeModulePath(flake string) string {
+	location, _, _ := strings.Cut(flake, "#")
+	location = strings.TrimPrefix(location, "path:")
+	return filepath.Join(filepath.FromSlash(location), nix.HomeImportModule)
+}
+
 // runApplyRealizer is the whole-set apply path for a realizer backend (Nix). It
 // computes one plan over the declared package set, performs ONE atomic
 // generation switch, and fans the single result back into the per-item event
 // stream so the event contract is preserved. Package install ONLY — config and
 // verify stages keep their own concerns. Raw backend text is confined to
 // error.detail.
-func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer, emitter *events.Emitter, runID string, configModuleMap map[string]string, packageModuleMap map[string][]string, restoreScope *restoreModuleScope, brewApps []manifest.App, brewDrv driver.Driver, unsupportedApps ...[]manifest.App) (interface{}, *envelope.Error) {
+func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer, emitter *events.Emitter, runID string, configModuleMap map[string]string, packageModuleMap map[string][]string, restoreScope *restoreModuleScope, brewApps []manifest.App, brewDrv driver.Driver, unsupportedApps ...[]manifest.App) (result interface{}, resultErr *envelope.Error) {
 	driverName := r.Name()
+	preparationCommitted := false
+	if finalizer, ok := r.(realizer.PreparationFinalizer); ok {
+		defer func() { finalizer.FinalizePreparation(preparationCommitted) }()
+	}
 
 	// Brew lane (driver:"brew" apps) runs interleaved INSIDE the realizer's
 	// plan/apply/verify phases — one event stream, one summary per phase. Counts
@@ -193,7 +355,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		names[app.ID] = name
 		switch {
 		case ref != "":
-			ins := realizer.Installable{ID: app.ID, Ref: ref}
+			ins := realizer.Installable{ID: app.ID, Ref: ref, AllowUnfree: app.AllowUnfree}
 			entries = append(entries, realizerEntry{app: app, ins: ins, isNix: true, name: name})
 			desired = append(desired, ins)
 		case app.Manual != nil && app.Manual.VerifyPath != "":
@@ -215,7 +377,17 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	// Read the current set once so we can extract installed versions for
 	// already-present packages (best-effort; ignored on error).
-	curSet, _ := r.Current()
+	curSet, inventoryErr := r.Current()
+	if inventoryErr != nil && (flags.Prune || len(desired) > 0) {
+		return nil, envelope.NewError(envelope.ErrRealizerUnavailable, "Cannot read the installed package set before apply.")
+	}
+	if len(desired) > 0 || flags.Prune {
+		defer func() {
+			if v, ok := result.(*ApplyResult); ok && v != nil {
+				v.Warnings = append(v.Warnings, profileWarnings(r, flags.DryRun)...)
+			}
+		}()
+	}
 
 	present := map[string]bool{} // app.ID -> already present
 	for _, ins := range diff.Present {
@@ -247,11 +419,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			actions = append(actions, a)
 		case e.isNix:
 			ref := e.ins.Ref
-			a := ApplyAction{ID: e.app.ID, Ref: stringPtr(ref), Driver: driverName, Name: e.name}
+			a := ApplyAction{ID: e.app.ID, Ref: stringPtr(ref), Driver: driverName, Name: e.name, Resolution: e.ins.Resolution}
 			if present[e.app.ID] {
 				a.Status, a.Reason = "present", "already_installed"
 				// Best-effort: parse the installed version from the current set.
-				if el, ok := curSet.Elements[e.app.ID]; ok {
+				if el, ok := installedElement(curSet, e.ins); ok {
+					a.Resolution = el.Resolution
 					a.Version = nix.StorePathVersion(el.Name, el.StorePaths)
 				}
 				emitter.EmitItem(ref, driverName, "present", "already_installed", "Already installed", e.name)
@@ -287,12 +460,22 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		return nil, configSessionErr
 	}
 	var configFields *ConfigResultFields
+	var homeBlocked planner.ResolutionReason
+	preparedHome, homePreparationErr := prepareApplyHomeManager(flags, mf, r, configSession)
+	if homePreparationErr != nil {
+		return nil, homePreparationErr
+	}
 
+	defer closeCapturedHomeStages(preparedHome)
 	if flags.DryRun {
 		var configErr *envelope.Error
-		configFields, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession,
+		configFields, homeBlocked, configErr = executePreparedApplyConfigRestore(
+			context.Background(), flags, runID, emitter, configSession, preparedHome,
 		)
+		var previewWarnings []CommandWarning
+		if preparedHome != nil && preparedHome.ownershipAction == nil && preparedHome.checkIncomplete {
+			previewWarnings = append(previewWarnings, homeManagerCheckIncompleteWarning())
+		}
 		if configErr != nil {
 			dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 			dryActions = append(dryActions, unsupportedActions...)
@@ -301,7 +484,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				Summary:         ApplySummary{Total: totalApps, Skipped: presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 				Actions:         dryActions,
 				ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
-				ConfigResultFields: configFields,
+				Warnings: previewWarnings, ConfigResultFields: configFields,
 			}, configErr
 		}
 		// --prune --dry-run previews the prune set without mutating anything and
@@ -318,15 +501,18 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		// Config stage preview (home-manager, realizer-only): generate the
 		// inspectable flake and REVEAL what would activate; activate nothing.
 		var hmPreview *ApplyHomeManager
-		if _, ok := r.(realizer.HomeActivator); ok {
-			flake, generated, herr := resolveHomeFlake(flags, mf)
-			if herr != nil {
-				return nil, herr
+		if preparedHome != nil && preparedHome.flake != "" {
+			emitter.EmitPhase("config")
+			if preparedHome.ownershipAction != nil {
+				emitter.EmitItem(preparedHome.flake, driverName, "action_required", "external_home_manager", preparedHome.ownershipAction.Message, "home-manager")
+			} else if homeBlocked != "" {
+				emitter.EmitItem(preparedHome.flake, driverName, "failed", homeBlocked.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			} else {
+				emitter.EmitItem(preparedHome.flake, driverName, "would_configure", "dry_run", "Would activate home-manager configuration", "home-manager")
 			}
-			if flake != "" {
-				emitter.EmitPhase("config")
-				emitter.EmitItem(flake, driverName, "would_configure", "dry_run", "Would activate home-manager configuration", "home-manager")
-				hmPreview = &ApplyHomeManager{Flake: flake, Generated: generated, Activated: false}
+			hmPreview = &ApplyHomeManager{
+				Flake: preparedHome.flake, Generated: preparedHome.generated, Activated: false,
+				OwnershipAction: preparedHome.ownershipAction,
 			}
 		}
 
@@ -343,8 +529,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			RestoreModulesAvailable: restoreScope.modules(),
 			Pruned:                  pruned,
 			HomeManager:             hmPreview,
+			Warnings:                previewWarnings,
 			ConfigResultFields:      configFields,
-		}, nil
+		}, homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
 	}
 
 	// --- Phase 2: Apply (one atomic generation switch over diff.ToAdd) ---
@@ -369,8 +556,63 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// Track whether each mutating phase advanced a generation and to which
 	// number, so the single Provisioning Generation below records the converged
 	// set with the final advancing op's native generation.
-	installAdvanced := false
-	installGen := 0
+	installAdvanced, pruneAdvanced := false, false
+	installGen, pruneGen := 0, 0
+	var removed []string
+	var homeRef *provision.HomeGenRef
+	defer func() {
+		native := ""
+		if installAdvanced {
+			native = fmt.Sprint(installGen)
+		}
+		if pruneAdvanced {
+			native = fmt.Sprint(pruneGen)
+		}
+
+		if cur, err := r.Current(); err == nil {
+			// Missing inventory provenance must not erase an observed realization.
+			for i := range actions {
+				if el, ok := installedElement(cur, realizer.Installable{ID: actions[i].ID, Ref: derefRef(actions[i].Ref)}); ok && el.Resolution != nil {
+					actions[i].Resolution = el.Resolution
+				}
+			}
+		}
+		activated := homeRef != nil && !homeRef.ActivationFailed
+		if preparedHome != nil && preparedHome.prepareCaptured != nil {
+			fields, contentErr := finalizeCapturedHomeManager(configSession, preparedHome, activated, homeBlocked, emitter)
+			if fields != nil {
+				configFields = fields
+			}
+			if contentErr != nil {
+				resultErr = contentErr
+				if homeRef != nil {
+					homeRef.ActivationFailed = true
+				}
+			}
+			if current, ok := result.(*ApplyResult); ok {
+				current.ConfigResultFields = configFields
+			} else if resultErr != nil && configSession.lastExecution != nil {
+				// The summary counts brew and unsupported apps, so the list names them too.
+				lateActions := append(append(append([]ApplyAction{}, actions...), brew.laneActions()...), unsupportedActions...)
+				result = &ApplyResult{
+					Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Actions: lateActions,
+					Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
+					ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
+					ConfigResultFields: configFields,
+				}
+			}
+		}
+		var persistErr error
+		if installAdvanced || pruneAdvanced || homeRef != nil {
+			persistErr = writeProvisioningGeneration(runID, driverName, actions, removed, native, failedCount > 0 || resultErr != nil, homeRef, previousProfile(r, curSet))
+		}
+		if err := brew.writeGeneration(runID); err != nil && persistErr == nil {
+			persistErr = err
+		}
+		if persistErr != nil {
+			resultErr = provenanceWriteError(persistErr)
+		}
+	}()
 	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, diff.ToAdd)
 	for _, ins := range unavailable {
 		reason := ins.reason
@@ -382,10 +624,38 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		failedCount++
 	}
 	if len(toAdd) > 0 {
+		// Resolve only the installable subset. Missing attributes must not
+		// abort an independent package or make an inventory-only plan fetch inputs.
+		if resolver, ok := r.(realizer.InputResolver); ok {
+			var err error
+			toAdd, err = resolver.Prepare(toAdd)
+			if err != nil {
+				return nil, inputResolutionError(err)
+			}
+			for _, ins := range toAdd {
+				actions[idx[ins.ID]].Resolution = ins.Resolution
+			}
+		}
 		for _, ins := range toAdd {
 			emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), names[ins.ID])
 		}
-		res, _ := r.Realize(toAdd)
+		res, realizeErr := r.Realize(toAdd)
+		if realizeErr != nil {
+			return nil, inputResolutionError(realizeErr)
+		}
+		if res.Advanced {
+			preparationCommitted = true
+			installAdvanced = true
+			installGen = res.ToGeneration
+		}
+		if res.Err != nil && res.Advanced {
+			for _, ins := range toAdd {
+				if i, ok := idx[ins.ID]; ok {
+					actions[i].Status = "installed"
+				}
+			}
+			return nil, inputResolutionError(res.Err)
+		}
 		if res.Err != nil {
 			if isSystemic(res.Err.Code) {
 				// Whole-run infra failure: top-level error, stream truncates here.
@@ -409,15 +679,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				if i, ok := idx[ins.ID]; ok {
 					actions[i].Status, actions[i].Reason = "installed", ""
 					// Best-effort: parse the installed version from the post-realize set.
-					if el, ok := res.After.Elements[ins.ID]; ok {
+					if el, ok := installedElement(res.After, ins); ok {
+						actions[i].Resolution = el.Resolution
 						actions[i].Version = nix.StorePathVersion(el.Name, el.StorePaths)
 					}
 				}
 				successCount++
-			}
-			if res.Advanced {
-				installAdvanced = true
-				installGen = res.ToGeneration
 			}
 		}
 	}
@@ -426,9 +693,6 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// After install, optionally remove installed-but-undeclared drift from the
 	// engine-managed set. Realizer-only and gated behind --confirm. Element names
 	// removed this run are recorded in the Provisioning Generation below.
-	var removed []string
-	pruneAdvanced := false
-	pruneGen := 0
 	if flags.Prune {
 		pruner, perr := requirePruner(r)
 		if perr != nil {
@@ -441,20 +705,27 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				"convergence (--prune) requires --confirm (it uninstalls undeclared packages)").
 				WithRemediation("Re-run with --prune --confirm, or use --prune --dry-run to preview.")
 		}
-		cur, _ := r.Current()
+		cur, readErr := r.Current()
+		if readErr != nil {
+			return nil, envelope.NewError(envelope.ErrRealizerUnavailable, "Cannot determine package drift. Nothing was pruned.")
+		}
 		if drift := computeDrift(cur, desired); len(drift) > 0 {
-			pres, _ := pruner.Remove(drift)
+			pres, removeErr := pruner.Remove(drift)
+			if removeErr != nil {
+				return nil, inputResolutionError(removeErr)
+			}
+			if pres.Advanced {
+				preparationCommitted = true
+				removed = drift
+				pruneAdvanced = true
+				pruneGen = pres.ToGeneration
+			}
 			if pres.Err != nil {
 				if isSystemic(pres.Err.Code) {
 					return nil, realizerEnvelopeError(pres.Err)
 				}
 				return nil, envelope.NewError(envelope.ErrInstallFailed, "Convergence (prune) failed.").
 					WithDetail(map[string]string{"subcode": pres.Err.Subcode, "stage": pres.Err.Stage, "raw": pres.Err.Raw})
-			}
-			removed = drift
-			if pres.Advanced {
-				pruneAdvanced = true
-				pruneGen = pres.ToGeneration
 			}
 		}
 	}
@@ -474,19 +745,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 	var configErr *envelope.Error
-	configFields, configErr = executePreparedApplyConfigRestore(
-		context.Background(), flags, runID, emitter, configSession,
+	configFields, homeBlocked, configErr = executePreparedApplyConfigRestore(
+		context.Background(), flags, runID, emitter, configSession, preparedHome,
 	)
 	if configErr != nil {
-		if installAdvanced || pruneAdvanced {
-			finalGen := installGen
-			if pruneAdvanced {
-				finalGen = pruneGen
-			}
-			writeProvisioningGeneration(runID, driverName, actions, removed, fmt.Sprintf("%d", finalGen), failedCount > 0, nil)
-		}
+
 		brewActions := brew.laneActions()
-		brew.writeGeneration(runID)
 		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
 		resultActions = append(resultActions, unsupportedActions...)
 		return &ApplyResult{
@@ -517,7 +781,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				verifyFail++
 			}
 		case e.isNix:
-			if presentInSet(cur, e.ins.Ref) {
+			if _, present := installedElement(cur, e.ins); present {
 				emitter.EmitItem(e.ins.Ref, driverName, "present", "", "Verified installed", e.name)
 				verifyPass++
 			} else {
@@ -545,43 +809,74 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// the stage mirrors the prune precedent: a systemic failure becomes a top-level
 	// envelope error, anything else INSTALL_FAILED with raw text confined to
 	// error.detail (the moat).
-	var homeRef *provision.HomeGenRef
 	var homeResult *ApplyHomeManager
-	if activator, ok := r.(realizer.HomeActivator); ok {
-		// resolveHomeFlake returns "" unless --enable-restore and a home-manager
-		// input are set; for homeManager.config it generates the wrapper flake here.
-		flake, generated, herr := resolveHomeFlake(flags, mf)
-		if herr != nil {
-			return nil, herr
+	if activator, ok := r.(realizer.HomeActivator); ok && preparedHome != nil && preparedHome.flake != "" {
+		flake, generated := preparedHome.flake, preparedHome.generated
+		if preparedHome.ownershipAction == nil {
+			if ownershipErr := preparedHome.observeOwnership(r); ownershipErr != nil {
+				return nil, homeOwnershipError(ownershipErr)
+			}
 		}
-		if flake != "" {
+		if preparedHome.ownershipAction != nil {
+			emitter.EmitPhase("config")
+			emitter.EmitItem(flake, driverName, "action_required", "external_home_manager", preparedHome.ownershipAction.Message, "home-manager")
+			emitter.EmitSummary("config", 1, 0, 1, 0)
+			homeResult = &ApplyHomeManager{
+				Flake: flake, Generated: generated, Activated: false,
+				OwnershipAction: preparedHome.ownershipAction,
+			}
+		} else if homeBlocked != "" {
+			emitter.EmitPhase("config")
+			emitter.EmitItem(flake, driverName, "failed", homeBlocked.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			emitter.EmitSummary("config", 1, 0, 0, 1)
+			homeResult = &ApplyHomeManager{Flake: flake, Generated: generated, Activated: false}
+		} else {
 			emitter.EmitPhase("config")
 			emitter.EmitItem(flake, driverName, "configuring", "", "Activating home-manager configuration", "home-manager")
-			hmGen, aerr := activator.ActivateHome(flake)
+			preparedHome.activationAttempted = true
+			var hmGen int
+			var aerr error
+			if preparer, ok := r.(realizer.HomePreparer); ok && preparedHome.resolution != nil {
+				hmGen, aerr = preparer.ActivatePreparedHome(preparedHome.resolution)
+			} else {
+				hmGen, aerr = activator.ActivateHome(flake)
+			}
+			if hmGen > 0 {
+				preparationCommitted = true
+				homeRef = homeGenerationReference(flags, mf, preparedHome, hmGen)
+				homeRef.ActivationFailed = aerr != nil
+				if failure, ok := aerr.(*realizer.Error); ok && failure.Stage == "activation" {
+					homeRef = preserveHomeManagerRetryIdentity(homeRef)
+				}
+			}
 			if aerr != nil {
 				rerr, ok := aerr.(*realizer.Error)
 				if !ok || rerr == nil {
 					rerr = &realizer.Error{Code: envelope.ErrInstallFailed, Raw: aerr.Error()}
 				}
+				if rerr.Stage == "commit" {
+					preparationCommitted = true
+					if homeRef == nil && preparedHome.previousHome != nil && preparedHome.previousHome.Generation > 0 {
+						// Invalidate historical completion without claiming that its
+						// generation is the unobserved post-state.
+						copyRef := *preparedHome.previousHome
+						copyRef.ActivationFailed = true
+						homeRef = &copyRef
+					}
+				}
 				emitter.EmitItem(flake, driverName, "failed", "install_failed", "Home-manager configuration activation failed", "home-manager")
 				emitter.EmitSummary("config", 1, 0, 0, 1)
+				if rerr.Subcode == "home-ownership" {
+					return nil, homeOwnershipError(rerr)
+				}
 				if isSystemic(rerr.Code) {
 					return nil, realizerEnvelopeError(rerr)
 				}
+				if rerr.Code == realizer.ErrInputProvenanceUnresolved {
+					return nil, inputResolutionError(rerr)
+				}
 				return nil, envelope.NewError(envelope.ErrInstallFailed, "Home-manager configuration activation failed.").
 					WithDetail(map[string]string{"subcode": rerr.Subcode, "stage": rerr.Stage, "raw": rerr.Raw})
-			}
-			homeRef = &provision.HomeGenRef{Flake: flake, Generation: hmGen}
-			if generated {
-				// flake is the engine-generated, machine-local wrapper; record the
-				// user's declared input (config path OR catalog settings) so capture
-				// can round-trip it. Exactly one of Config/Settings is set.
-				homeRef.Config = mf.HomeManager.Config
-				homeRef.Settings = mf.HomeManager.Settings
-				// Phase-1 documented-boundary secret REFERENCES compose with the
-				// generated modes; record them (references only, never material) so
-				// capture round-trips them alongside config/settings.
-				homeRef.Secrets = mf.HomeManager.Secrets
 			}
 			homeResult = &ApplyHomeManager{Flake: flake, Generated: generated, Activated: true}
 			emitter.EmitItem(flake, driverName, "configured", "", fmt.Sprintf("Activated home-manager generation %d", hmGen), "home-manager")
@@ -589,33 +884,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 	}
 
-	// Record one Provisioning Generation reflecting the converged set: refs added
-	// this run, refs removed (pruned) this run, and any home-manager config
-	// activated this run. Native = the final advancing package op's generation
-	// (prune's if it advanced, else install's), empty for a config-only apply.
-	// Write when a mutating package phase advanced a generation OR a config was
-	// activated; an idempotent re-run (no install, no prune, no config) records
-	// nothing.
-	if installAdvanced || pruneAdvanced || homeRef != nil {
-		native := ""
-		if installAdvanced || pruneAdvanced {
-			finalGen := installGen
-			if pruneAdvanced {
-				finalGen = pruneGen
-			}
-			native = fmt.Sprintf("%d", finalGen)
-		}
-		// The nix generation records ONLY the realizer actions — brew items are
-		// recorded in their own Backend:"brew" generation below, never merged here.
-		writeProvisioningGeneration(runID, driverName, actions, removed, native, failedCount > 0, homeRef)
-	}
+	// Finalization records backend changes together, including later failures.
 
-	// Brew writes a SEPARATE generation (Backend:"brew") AFTER the nix one. It is
-	// best-effort and append-only; writeProvisioningGeneration no-ops when nothing
-	// was installed (so a no-brew apply records exactly ONE nix generation — the
-	// non-regression guarantee). brewFailed>0 marks it Partial.
 	brewActions := brew.laneActions()
-	brew.writeGeneration(runID)
 
 	// Append the brew actions to the realizer actions for the result envelope.
 	actions = append(actions, brewActions...)
@@ -633,7 +904,145 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		HomeManager:             homeResult,
 		ConfigResultFields:      configFields,
 		Warnings:                availabilityWarnings,
-	}, nil
+	}, homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
+}
+
+// homeManagerBlockMessage and homeManagerBlockError report why the selected Home
+// Manager activation did not run: a known overlap, or a built tree that could not
+// be checked. Both name the stable reason; the raw read error stays in error.detail.
+func homeManagerBlockMessage(reason planner.ResolutionReason) string {
+	if reason == planner.ReasonTargetDetectionFailed {
+		return "Home-manager targets could not be checked against another selected settings writer"
+	}
+	return "Home-manager targets overlap another selected settings writer"
+}
+
+func homeManagerBlockError(reason planner.ResolutionReason, diagnostic string) *envelope.Error {
+	if reason == "" {
+		return nil
+	}
+	message := "Selected settings writers have overlapping targets."
+	detail := map[string]string{"reason": reason.String()}
+	if reason == planner.ReasonTargetDetectionFailed {
+		message = "The Home Manager activation could not be checked against other selected settings writers."
+		if diagnostic != "" {
+			detail["diagnostic"] = diagnostic
+		}
+	}
+	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(detail)
+}
+
+func inputResolutionError(err error) *envelope.Error {
+	code := realizer.ErrInputProvenanceUnresolved
+	detail := map[string]string{"raw": err.Error()}
+	if rerr, ok := err.(*realizer.Error); ok {
+		code = rerr.Code
+		detail = map[string]string{"raw": rerr.Raw, "stage": rerr.Stage, "subcode": rerr.Subcode}
+		if rerr.Stage == "commit" {
+			return envelope.NewError(code, "State committed, but its native identity could not be verified.").WithDetail(map[string]interface{}{"committed": true, "raw": rerr.Raw})
+		}
+	}
+	return envelope.NewError(code, "The requested input could not be frozen before mutation.").WithDetail(detail)
+}
+
+func installedElement(set realizer.Set, item realizer.Installable) (realizer.Element, bool) {
+	for _, element := range set.Elements {
+		if realizer.Matches(element, item) {
+			return element, true
+		}
+	}
+	for key, element := range set.Elements {
+		if element.ID == "" && (key == leafAttr(item.Ref) || leafAttr(element.AttrPath) == leafAttr(item.Ref)) {
+			return element, true
+		}
+	}
+	return realizer.Element{}, false
+}
+
+func homeManagerOwnsActive(home *provision.HomeGenRef, active realizer.HomeObservation) bool {
+	if home == nil || !active.Present {
+		return false
+	}
+	if !hasHomeOutputIdentity(home) {
+		return home.Generation == active.Generation
+	}
+	return home.ActivationOutput != "" && active.ActivationOutput == home.ActivationOutput
+}
+
+func hasHomeOutputIdentity(home *provision.HomeGenRef) bool {
+	return home.Kind != "" || home.ActivationOutput != ""
+}
+
+// New provenance uses the active output. Once it exists, legacy generation-only
+// records cannot grant ownership to an unmatched native output. A positive
+// nativeGeneration also selects that exact historical generation for retries.
+func matchingHomeManagerReference(generations []*provision.Generation, activeOutput string, nativeGeneration int) (*provision.HomeGenRef, bool) {
+	outputHistory := false
+	for _, generation := range generations {
+		if generation == nil || generation.HomeManager == nil || !hasHomeOutputIdentity(generation.HomeManager) {
+			continue
+		}
+		outputHistory = true
+		home := generation.HomeManager
+		if nativeGeneration > 0 && home.Generation != nativeGeneration {
+			continue
+		}
+		if home.ActivationOutput != "" && home.ActivationOutput == activeOutput {
+			return home, true
+		}
+	}
+	return nil, outputHistory
+}
+
+// An unchanged profile keeps its known source identity. A failed retry must not
+// attribute freshly evaluated, unused inputs to that already-active output.
+func preserveHomeManagerRetryIdentity(home *provision.HomeGenRef) *provision.HomeGenRef {
+	if generations, err := listGenerationsFn(); err == nil {
+		if previous, _ := matchingHomeManagerReference(generations, home.ActivationOutput, home.Generation); previous != nil {
+			copyRef := *previous
+			copyRef.ActivationFailed = home.ActivationFailed
+			return &copyRef
+		}
+	}
+	// Without exact history, only the observed native identity is proved. Losing
+	// source recovery costs a warning; inventing it could restore unused inputs.
+	return &provision.HomeGenRef{
+		Generation:       home.Generation,
+		ActivationOutput: home.ActivationOutput,
+		ActivationFailed: home.ActivationFailed,
+	}
+}
+
+func settingsDigest(settings *manifest.HomeManagerSettings) string {
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func homeGenerationReference(flags ApplyFlags, mf *manifest.Manifest, home *preparedHomeManager, generation int) *provision.HomeGenRef {
+	_, name, _ := strings.Cut(home.flake, "#")
+	result := &provision.HomeGenRef{Flake: home.flake, Generation: generation, Generated: home.generated, Platform: runtime.GOOS, System: nix.System(), ConfigIdentity: name, Resolution: home.resolution, Kind: "flake"}
+	result.FileExpectations = home.fileExpectations
+	if home.resolution != nil && len(home.resolution.Outputs) == 1 {
+		result.ActivationOutput = home.resolution.OutputPaths[home.resolution.Outputs[0]]
+	}
+	if home.generated {
+		result.Kind = "config"
+		// Captured placements are disposable: a composed record keeps only the explicit declaration, if any.
+		if mf.HomeManager != nil {
+			result.Config = mf.HomeManager.Config
+			result.Secrets = mf.HomeManager.Secrets
+		}
+		if mf.HomeManager != nil && mf.HomeManager.Settings != nil {
+			result.Kind = "settings"
+			result.SourceManifest, _ = filepath.Abs(flags.Manifest)
+			result.SettingsDigest = settingsDigest(mf.HomeManager.Settings)
+		}
+	}
+	return result
 }
 
 // WarningAvailabilityCheckFailed reports that the pre-switch availability

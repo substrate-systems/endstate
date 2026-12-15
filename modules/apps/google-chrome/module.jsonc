@@ -1,0 +1,72 @@
+{
+  "id": "apps.google-chrome",
+  "displayName": "Google Chrome",
+  "sensitivity": "none",
+  "matches": {
+    "winget": [
+      "Google.Chrome"
+    ],
+    "exe": [
+      "chrome.exe"
+    ]
+  },
+  "restore": [],
+  "capture": {
+    "files": []
+  },
+  "portableSettings": {
+    "default.http": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/http",
+          "handler": "com.google.Chrome.desktop"
+        },
+        "windows": {
+          "format": "url-choice",
+          "key": "http",
+          "handler": "ChromeHTML"
+        }
+      }
+    },
+    "default.https": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/https",
+          "handler": "com.google.Chrome.desktop"
+        },
+        "windows": {
+          "format": "url-choice",
+          "key": "https",
+          "handler": "ChromeHTML"
+        }
+      }
+    }
+  },
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": {
+        "ref": "com.google.Chrome",
+        "driver": "flatpak"
+      },
+      "equivalents": {
+        "apt": [
+          "google-chrome-stable"
+        ],
+        "dnf": [
+          "google-chrome-stable"
+        ]
+      }
+    }
+  },
+  "verify": [
+    {
+      "type": "file-exists",
+      "path": "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"
+    }
+  ]
+}

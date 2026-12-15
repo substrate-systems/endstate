@@ -63,5 +63,13 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The nonfree command-line archiver omits the Windows interface and does not transfer a licence.",
+      "install": { "ref": "rar", "requiresUnfree": true }
+    }
+  },
+
   "notes": "Captures WinRAR settings from HKCU\\Software\\WinRAR (compression profiles, options, toolbar, file associations) plus custom interface themes under %APPDATA%\\WinRAR\\Themes. The rarreg.key license file is explicitly excluded. Confidence: high - registry location and themes folder confirmed by official WinRAR documentation."
 }

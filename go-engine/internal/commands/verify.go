@@ -59,6 +59,9 @@ var newApplyEmitterFn func(runID string, jsonl bool) *events.Emitter = events.Ne
 
 // VerifyFlags holds the parsed CLI flags for the verify command.
 type VerifyFlags struct {
+	Only     string
+	bundleOS *string
+	Choices  string
 	// Manifest is the path to the .jsonc manifest file.
 	Manifest string
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
@@ -68,6 +71,9 @@ type VerifyFlags struct {
 	restoredRegistryValues []registryValueIdentity
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
+	// Rebuild retains its selected configuration scope for the fresh comparison.
+	restoreFilter  string
+	restoreTargets []string
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -142,7 +148,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 
 	// --- 1. Load manifest ---
-	mf, envelopeErr := loadValidationCommandManifest(flags.Manifest)
+	mf, envelopeErr := loadCommandInput(flags.Manifest, flags.bundleOS)
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
@@ -153,7 +159,12 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// --- 1b. Synthesize manual apps from configModules (non-fatal) ---
 	repoRoot := config.ResolveRepoRoot()
 	var catalog map[string]*modules.Module
-	if repoRoot != "" {
+	var placementCatalog map[string]*modules.Module
+	if flags.Choices != "" || len(mf.Settings) > 0 || needsHostConfigProjection(mf) || needsHostResolution(mf, placementGOOS(), true) {
+		placementCatalog = hostCatalog(nil, repoRoot)
+		catalog = modules.FilterCatalogForPlatform(placementCatalog, captureGOOSFn())
+		modules.SynthesizeAppsFromModules(mf, catalog)
+	} else if repoRoot != "" {
 		loadedCatalog, catalogErr := loadModuleCatalogFn(repoRoot)
 		if catalogErr == nil && len(loadedCatalog) > 0 {
 			catalog = loadedCatalog
@@ -161,12 +172,31 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		}
 	}
 
+	if flags.Only != "" {
+		selected, e := validateOnly(ApplyFlags{Only: flags.Only}, mf)
+		if e != nil {
+			return nil, e
+		}
+		mf.Apps = selected
+		mf.SourceInventory = nil
+		mf.Settings = selectedSettings(selected, mf.Settings)
+	}
 	// --- 1c. Place apps and config entries on this OS ---
 	var placementWarnings []CommandWarning
 	if needsHostConfigProjection(mf) {
-		placementWarnings = projectHostConfig(mf, catalog)
+		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
-	placement := placeOnHost(mf, catalog, true)
+	placement, choiceErr := placeOnHost(mf, placementCatalog, true, flags.Choices, false)
+	if choiceErr != nil {
+		return nil, choiceErr
+	}
+	if len(mf.Settings) > 0 {
+		defer func() {
+			if v, ok := result.(*VerifyResult); ok {
+				verifyPortable(v, inspectPortable(mf, placementCatalog))
+			}
+		}()
+	}
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
 			placement = &hostPlacement{goos: placementGOOS()}
@@ -226,9 +256,6 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 
 	var results []VerifyItem
-	passCount := 0
-	failCount := 0
-	skipCount := 0
 
 	for appIndex, app := range mf.Apps {
 		route, ok := routedByIndex[appIndex]
@@ -252,13 +279,11 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 				item.Status = "pass"
 				item.Message = fmt.Sprintf("Verified at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "present", "", item.Message, app.DisplayName)
-				passCount++
 			} else {
 				item.Status = "fail"
 				item.Reason = driver.ReasonMissing
 				item.Message = fmt.Sprintf("Missing at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "failed", driver.ReasonMissing, item.Message, app.DisplayName)
-				failCount++
 			}
 			results = append(results, item)
 			continue
@@ -278,7 +303,6 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Reason = driver.ReasonFiltered
 			item.Message = route.err.Error()
 			emitter.EmitItem(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
-			skipCount++
 			results = append(results, item)
 			continue
 		}
@@ -315,7 +339,6 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Reason = driver.ReasonInstallFailed
 			item.Message = detectErr.Error()
 			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
-			failCount++
 		} else if got, want := presence.Version, strings.TrimSpace(app.Version); presence.Present && want != "" && got != "" && got != want {
 			// Installed, but at a version different from the one the manifest
 			// declares: version drift (a failure distinct from "missing"). Only
@@ -326,18 +349,15 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Expected = want
 			item.Message = fmt.Sprintf("installed %s, want %s", got, want)
 			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
-			failCount++
 		} else if presence.Present {
 			item.Status = "pass"
 			item.Version = presence.Version
 			emitter.EmitItem(ref, route.driverName, "present", "", "Verified installed", itemName)
-			passCount++
 		} else {
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
 			item.Message = "Missing - not installed"
 			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
-			failCount++
 		}
 
 		results = append(results, item)
@@ -358,32 +378,28 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			}
 			if vr.Pass {
 				item.Status = "pass"
-				passCount++
-			} else {
-				failCount++
 			}
 			results = append(results, item)
 		}
 	}
-	skipCount += len(notRestored)
 	results = append(results, notRestored...)
 
-	total := passCount + failCount + skipCount
+	configResults, configErr := verifyCapturedConfigurations(flags, mf, emitter)
+	if configErr != nil {
+		return nil, configErr
+	}
+	results = append(results, configResults...)
+	summary := summarizeVerifyItems(results)
 
 	// --- 5. Summary event (last event in stream per event-contract.md) ---
-	emitter.EmitSummary("verify", total, passCount, skipCount, failCount)
+	emitter.EmitSummary("verify", summary.Total, summary.Pass, summary.Skipped, summary.Fail)
 
 	return &VerifyResult{
 		Manifest: VerifyManifestRef{
 			Path: flags.Manifest,
 			Name: mf.Name,
 		},
-		Summary: VerifySummary{
-			Total:   total,
-			Pass:    passCount,
-			Fail:    failCount,
-			Skipped: skipCount,
-		},
+		Summary:  summary,
 		Results:  results,
 		Warnings: warnings,
 	}, nil
@@ -445,6 +461,9 @@ func loadManifest(path string) (*manifest.Manifest, *envelope.Error) {
 // entrypoints. Shared commands such as export-config must always retain normal
 // authored-manifest validation, even while validation mode is active.
 func loadValidationCommandManifest(path string) (*manifest.Manifest, *envelope.Error) {
+	return loadCommandInput(path, nil)
+}
+func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envelope.Error) {
 	if _, statErr := os.Stat(path); errors.Is(statErr, os.ErrNotExist) {
 		return nil, envelope.NewError(
 			envelope.ErrManifestNotFound,
@@ -460,6 +479,8 @@ func loadValidationCommandManifest(path string) (*manifest.Manifest, *envelope.E
 			ID: inventory.AppID, Refs: map[string]string{"windows": inventory.Ref},
 			Driver: inventory.Driver, Source: inventory.Source, DisplayName: inventory.DisplayName,
 		})
+	} else if bundleOS != nil {
+		mf, err = manifest.LoadExtractedCapture(path, *bundleOS)
 	} else {
 		mf, err = manifest.LoadManifestOrBundle(path)
 	}
@@ -482,6 +503,7 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 			WithRemediation("Ensure the manifest is valid JSONC.")
 	}
 
+	projectTransfer(mf, placementGOOS())
 	return mf, nil
 }
 

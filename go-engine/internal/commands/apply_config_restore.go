@@ -8,6 +8,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
 func prepareApplyConfigRestore(
@@ -31,17 +32,28 @@ func executePreparedApplyConfigRestore(
 	runID string,
 	emitter *events.Emitter,
 	session *configRestoreExecutionSession,
-) (*ConfigResultFields, *envelope.Error) {
+	home *preparedHomeManager,
+) (*ConfigResultFields, planner.ResolutionReason, *envelope.Error) {
 	if session == nil || flags.configRestoreRuntime == nil {
-		return nil, nil
+		return nil, "", nil
 	}
 	inputs := flags.configRestoreRuntime.inputs
-	execution, envErr := session.Execute(
-		ctx,
-		applyConfigRestoreExecutionOptions(flags, runID, flags.configRestoreRepoRoot, emitter),
-	)
-	if !inputs.hasConfigPayloads {
-		return nil, envErr
+	options := applyConfigRestoreExecutionOptions(flags, runID, flags.configRestoreRepoRoot, emitter)
+	if home != nil {
+		options.PrepareHomeManager = home.prepareCaptured
+		if home.ownershipAction == nil && flags.DryRun {
+			options.HomeManagerTargets = home.flatTargets
+		} else if home.ownershipAction == nil {
+			// Preview does not build; only a real apply can list the exact leaves, and they take precedence.
+			options.HomeManagerLeaves = home.builtLeafClaims
+		}
 	}
-	return NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems), envErr
+	execution, envErr := session.Execute(ctx, options)
+	if home != nil && execution.HomeManagerBlock == "" {
+		execution.HomeManagerBlock = home.forceBlock
+	}
+	if !inputs.hasConfigPayloads {
+		return nil, execution.HomeManagerBlock, envErr
+	}
+	return NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems), execution.HomeManagerBlock, envErr
 }

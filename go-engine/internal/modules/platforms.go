@@ -11,6 +11,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 // Mapping classes for a module's cross-OS mapping (platforms.<os>.class).
@@ -47,32 +48,24 @@ const DiagnosticInvalidPlatform = "invalid_platform"
 // identity with different install refs for one OS.
 const DiagnosticConflictingInstallClaim = "conflicting_install_claim"
 
-// PlatformDef is one module's mapping onto another operating system: the
-// identity to install there, how faithful the move is, the host packages that
-// already provide the app, and the config entries that replace the module's
-// Windows entries on that OS.
-type PlatformDef struct {
-	Class       string              `json:"class"`
-	Install     *PlatformInstall    `json:"install,omitempty"`
-	Equivalents map[string][]string `json:"equivalents,omitempty"`
-	Note        string              `json:"note,omitempty"`
-	Restore     []RestoreDef        `json:"restore,omitempty"`
-	Verify      []VerifyDef         `json:"verify,omitempty"`
-}
-
 // PlatformInstall is the package identity on the target OS: a nixpkgs
 // attribute by default, or a Flathub application ID with driver "flatpak".
 type PlatformInstall struct {
-	Ref    string `json:"ref"`
-	Driver string `json:"driver,omitempty"`
+	RequiresUnfree bool   `json:"requiresUnfree,omitempty"`
+	Ref            string `json:"ref"`
+	Driver         string `json:"driver,omitempty"`
 }
 
-// Platform returns the module's mapping for goos, or nil.
-func (m *Module) Platform(goos string) *PlatformDef {
+// PlatformFor returns the module's mapping for goos, or nil.
+func (m *Module) PlatformFor(goos string) *PlatformVariant {
 	if m == nil || m.Platforms == nil {
 		return nil
 	}
-	return m.Platforms[goos]
+	p, ok := m.Platforms[goos]
+	if !ok {
+		return nil
+	}
+	return &p
 }
 
 // PlatformEntries returns the restore and verify entries that apply on goos.
@@ -87,7 +80,7 @@ func (m *Module) PlatformEntries(goos string) ([]RestoreDef, []VerifyDef) {
 	if goos == PlatformWindows {
 		return m.Restore, m.Verify
 	}
-	if p := m.Platform(goos); p != nil {
+	if p := m.PlatformFor(goos); p != nil {
 		return p.Restore, p.Verify
 	}
 	var restores []RestoreDef
@@ -138,12 +131,12 @@ func validatePlatforms(mod *Module, filePath string) error {
 		if !isPlatformOS(goos) {
 			return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s: unsupported target OS (supported: %s)", goos, strings.Join(PlatformOSes(), ", "))
 		}
-		if p == nil {
-			return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s: must be an object", goos)
+		if mod.EffectiveSchemaVersion() == 3 && p.Install == nil && p.Class == "" && len(p.Equivalents) == 0 {
+			continue
 		}
 		// The module's own restore and verify entries are its Windows entries,
 		// so a second Windows list would make the expander pick between two.
-		if goos == PlatformWindows && (len(p.Restore) > 0 || len(p.Verify) > 0) {
+		if mod.EffectiveSchemaVersion() != 3 && goos == PlatformWindows && (len(p.Restore) > 0 || len(p.Verify) > 0) {
 			return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.windows: restore and verify belong in the module's own restore and verify")
 		}
 		switch p.Class {
@@ -163,8 +156,12 @@ func validatePlatforms(mod *Module, filePath string) error {
 			}
 			// A mapping to a driver its OS cannot run could only ever skip.
 			canonical, known := manifest.NormalizeAppDriver(p.Install.Driver)
-			if !known || canonical != "" && manifest.AppDriverOS(canonical) != goos {
+			// Only installed catalogue entries can request a native transaction.
+			if !(goos == PlatformLinux && canonical == NativeDriver) && (!known || canonical != "" && manifest.AppDriverOS(canonical) != goos) {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: unsupported driver %q", goos, p.Install.Driver)
+			}
+			if p.Install.RequiresUnfree && (canonical != "" || goos == PlatformWindows) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "requiresUnfree needs a Nix target")
 			}
 			p.Install.Driver = canonical
 			// Nix capture records bare attribute names and apply expands them
@@ -178,8 +175,12 @@ func validatePlatforms(mod *Module, filePath string) error {
 		}
 		for manager := range p.Equivalents {
 			if !distro.IsManager(manager) {
-				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.equivalents: unsupported package manager %q (apt, dnf or pacman)", goos, manager)
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.equivalents: unsupported package manager %q (apt, dnf, pacman or zypper)", goos, manager)
 			}
+		}
+		// Schema-v3 settings use engine coordinates and their own platform path validator.
+		if mod.EffectiveSchemaVersion() == 3 {
+			continue
 		}
 		optionalTargets := map[string]bool{}
 		for _, r := range p.Restore {
@@ -220,6 +221,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 func PackageIdentity(goos, driver, ref string) string {
 	ref = strings.TrimSpace(ref)
 	canonical, known := manifest.NormalizeAppDriver(driver)
+	if goos == PlatformLinux && driver == NativeDriver && ref != "" {
+		return goos + ":" + driver + ":" + ref
+	}
 	if ref == "" || !known || !isPlatformOS(goos) {
 		return ""
 	}
@@ -237,6 +241,11 @@ func PackageIdentity(goos, driver, ref string) string {
 	if canonical == "winget" || canonical == "chocolatey" {
 		canonical = ""
 	}
+	if canonical == "" {
+		if attr, ok := releaseinputs.NixpkgsAttribute(ref); ok {
+			ref = attr
+		}
+	}
 	return goos + ":" + canonical + ":" + ref
 }
 
@@ -249,14 +258,18 @@ func (m *Module) SourceIdentities() []string {
 		return nil
 	}
 	var ids []string
-	for _, ref := range m.Matches.Winget {
+	if m.linuxPackageIdentity != "" {
+		ids = append(ids, m.linuxPackageIdentity)
+	}
+	matches := m.windowsMatches()
+	for _, ref := range matches.Winget {
 		ids = append(ids, PackageIdentity(PlatformWindows, "winget", ref))
 	}
-	for _, ref := range m.Matches.Chocolatey {
+	for _, ref := range matches.Chocolatey {
 		ids = append(ids, PackageIdentity(PlatformWindows, "chocolatey", ref))
 	}
 	for _, goos := range PlatformOSes() {
-		p := m.Platform(goos)
+		p := m.PlatformFor(goos)
 		if p == nil {
 			continue
 		}
@@ -303,7 +316,7 @@ func PlatformClaimConflicts(catalog map[string]*Module) []CatalogDiagnostic {
 		claims := map[string]claim{}
 		for _, id := range ids {
 			mod := catalog[id]
-			p := mod.Platform(goos)
+			p := mod.PlatformFor(goos)
 			if p == nil || p.Install == nil {
 				continue
 			}
@@ -327,4 +340,11 @@ func PlatformClaimConflicts(catalog map[string]*Module) []CatalogDiagnostic {
 		}
 	}
 	return diagnostics
+}
+
+func (m *Module) windowsMatches() MatchCriteria {
+	if m.EffectiveSchemaVersion() == 3 {
+		return m.Platforms[PlatformWindows].Matches
+	}
+	return m.Matches
 }

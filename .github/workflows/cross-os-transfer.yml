@@ -1,0 +1,125 @@
+name: Cross-OS transfer
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 0'
+  pull_request:
+    paths:
+      - .github/workflows/cross-os-transfer.yml
+      - go-engine/internal/portable/**
+      - go-engine/internal/modules/portable.go
+      - go-engine/internal/modules/resolve.go
+      - go-engine/internal/commands/*portable*.go
+      - go-engine/internal/commands/native*.go
+      - go-engine/internal/driver/apt/**
+      - go-engine/internal/driver/native/**
+      - modules/apps/vscodium/module.jsonc
+      - scripts/package-unix.sh
+      - scripts/package-windows.ps1
+      - scripts/smoke/cross-os-transfer.ps1
+      - scripts/smoke/apt-transaction.sh
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - &setup
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - &windows
+        name: Prepare Windows distribution and WinGet
+        shell: pwsh
+        run: |
+          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -AllUsers
+          }
+          winget --version
+          go build -C go-engine -o ../endstate.exe ./cmd/endstate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/package-windows.ps1
+          Expand-Archive endstate-windows-amd64.zip "$env:RUNNER_TEMP/distribution"
+      - shell: pwsh
+        run: ./scripts/smoke/cross-os-transfer.ps1 source
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: from-windows
+          path: ${{ runner.temp }}/outbound.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  apt:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install distribution tools inside the test container
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates python3-apt jq
+      - *checkout
+      - *setup
+      - name: Exercise the installed native transaction
+        shell: bash
+        run: |
+          # Checkout configures its own temporary home. The container runs as a different user from the runner.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          CGO_ENABLED=0 go build -C go-engine -o "$RUNNER_TEMP/endstate" ./cmd/endstate
+          bash scripts/package-unix.sh "$RUNNER_TEMP/endstate"
+          bash scripts/smoke/apt-transaction.sh "$RUNNER_TEMP/endstate.tar.gz"
+
+  relay:
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: from-windows
+          path: ${{ runner.temp }}
+      - name: Prepare Linux distribution and Flatpak
+        run: |
+          mv "$RUNNER_TEMP/outbound.endstate" "$RUNNER_TEMP/inbound.endstate"
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flatpak
+          CGO_ENABLED=0 go build -C go-engine -o "$RUNNER_TEMP/endstate" ./cmd/endstate
+          bash scripts/package-unix.sh "$RUNNER_TEMP/endstate"
+          mkdir "$RUNNER_TEMP/distribution"
+          tar -xzf "$RUNNER_TEMP/endstate.tar.gz" -C "$RUNNER_TEMP/distribution"
+      - shell: pwsh
+        run: ./scripts/smoke/cross-os-transfer.ps1 relay
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: from-linux
+          path: ${{ runner.temp }}/outbound.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  return:
+    needs: relay
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: from-linux
+          path: ${{ runner.temp }}
+      - shell: pwsh
+        run: |
+          Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
+          ./scripts/smoke/cross-os-transfer.ps1 return

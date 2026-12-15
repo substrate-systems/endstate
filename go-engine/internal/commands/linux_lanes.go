@@ -15,6 +15,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver/flatpak"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
@@ -103,6 +104,15 @@ func resolveLinuxSideLanes(apps []manifest.App) (sideLanes, []manifest.App, []Co
 		var provided []hostProvidedApp
 		provided, flatpakApps, rest, warnings = checkHostProvided(flatpakApps, rest, flatpakDrv)
 		side.hostProvided = provided
+		pending := rest[:0]
+		for _, app := range rest {
+			if app.Driver == modules.NativeDriver {
+				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: modules.NativeDriver})
+			} else {
+				pending = append(pending, app)
+			}
+		}
+		rest = pending
 	}
 	if len(flatpakApps) > 0 {
 		side.packages = append(side.packages, packageLaneSpec{
@@ -245,7 +255,7 @@ func (l *hostLane) verify() (pass, fail, skipped int) {
 
 func (l *hostLane) laneActions() []ApplyAction { return l.actions }
 
-func (l *hostLane) writeGeneration(string) {}
+func (l *hostLane) writeGeneration(string) error { return nil }
 
 // verifySideLanes runs standalone verify over the side lanes. Host-provided
 // apps pass with reason host_provided.

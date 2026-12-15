@@ -13,6 +13,10 @@ import (
 // Reasons an app gets no install on the host OS. unsupported_on_<os> is built
 // by UnsupportedOnReason so each OS spells it the same way.
 const (
+	ReasonNeedsUnfree             = "unfree_consent_required"
+	ReasonExcluded                = "excluded_by_profile"
+	ReasonNeedsConsent            = "consent_required"
+	ReasonUnknownChoice           = "alternative_not_available"
 	ReasonNoPackageIdentity       = "no_package_identity"
 	ReasonConflictingInstallClaim = DiagnosticConflictingInstallClaim
 	ReasonDuplicatePackage        = "duplicate_package"
@@ -28,16 +32,27 @@ func UnsupportedOnReason(goos string) string { return "unsupported_on_" + goos }
 // PlatformMapping is how the catalogue placed an app on the host OS. Command
 // results carry it only on apps that had no ref for the host and got one.
 type PlatformMapping struct {
-	Class    string `json:"class"`
-	ModuleID string `json:"moduleId"`
-	Note     string `json:"note,omitempty"`
+	Native         *NativeReport `json:"native,omitempty"`
+	RequiresUnfree bool          `json:"requiresUnfree,omitempty"`
+	SourceID       string        `json:"sourceId,omitempty"`
+	Reason         string        `json:"reason,omitempty"`
+	Alternative    string        `json:"alternative,omitempty"`
+	Suggestions    []Alternative `json:"suggestions,omitempty"`
+	Class          string        `json:"class"`
+	ModuleID       string        `json:"moduleId"`
+	Note           string        `json:"note,omitempty"`
 }
 
 // AppResolution records how the catalogue placed one app on the host OS.
 type AppResolution struct {
-	AppID    string
-	Name     string
-	ModuleID string
+	Native         *NativeReport
+	RequiresUnfree bool
+	SourceID       string
+	Suggestions    []Alternative
+	Alternative    string
+	AppID          string
+	Name           string
+	ModuleID       string
 	// Class is exact or lossy for a mapped app, and empty for a skipped one.
 	Class  string
 	Note   string
@@ -71,6 +86,10 @@ type HostApps struct {
 // modules that declare an install disagree, the app is skipped: the
 // catalogue decides the winner, run time never does.
 func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, inventory map[string][]string, goos string) HostApps {
+	return ResolveWithPreferences(catalog, apps, inventory, goos, Preferences{})
+}
+
+func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inventory map[string][]string, goos string, prefs Preferences) HostApps {
 	byIdentity := indexInstallClaims(catalog)
 	var out HostApps
 	hostPackages := map[string]string{} // host package identity -> app ID
@@ -92,7 +111,19 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 	}
 	var mapped []mappedApp
 	for _, app := range apps {
+		ids := appIdentities(app)
+		choice, options := prefs.forApp(app)
+		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName, Suggestions: options}
+		if len(ids) == 1 {
+			resolution.SourceID = ids[0]
+		}
+		if choice.Skip {
+			resolution.Reason = ReasonExcluded
+			out.Skipped = append(out.Skipped, resolution)
+			continue
+		}
 		if strings.TrimSpace(app.Refs[goos]) != "" {
+			app.PlaybackDevice = choice.PlaybackDevice
 			claim(app)
 			out.Apps = append(out.Apps, app)
 			continue
@@ -101,18 +132,49 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 			out.Apps = append(out.Apps, app)
 			continue
 		}
-		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName}
-		mod, reason := pickInstaller(byIdentity, appIdentities(app), goos)
+
+		if choice.Alternative != "" {
+			selected := false
+			for _, option := range options {
+				if option.ID != choice.Alternative {
+					continue
+				}
+				replacement := manifest.App{Substitute: true, ID: app.ID, DisplayName: option.Name, Driver: option.Install.Driver, Refs: map[string]string{goos: option.Install.Ref}}
+				resolution.ModuleID, resolution.Alternative, resolution.Class, resolution.Note = option.ModuleID, option.ID, ClassLossy, option.Note
+				resolution.Ref, resolution.Driver = option.Install.Ref, option.Install.Driver
+				mapped = append(mapped, mappedApp{app: replacement, resolution: resolution})
+				selected = true
+				break
+			}
+			if !selected {
+				resolution.Reason = ReasonUnknownChoice
+				out.Skipped = append(out.Skipped, resolution)
+			}
+			continue
+		}
+		mod, reason := pickInstaller(byIdentity, ids, goos)
 		if mod == nil {
 			resolution.Reason = reason
 			if reason == UnsupportedOnReason(goos) || reason == ReasonAmbiguousInstall {
-				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, appIdentities(app), goos)
+				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, ids, goos)
 			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
 		target := hostApp(app, mod, goos)
 		fillResolution(&resolution, mod, target, goos)
+		if resolution.Class == ClassLossy && !choice.AllowLossy {
+			resolution.Reason = ReasonNeedsConsent
+			out.Skipped = append(out.Skipped, resolution)
+			continue
+		}
+		if resolution.RequiresUnfree && !choice.AllowUnfree {
+			resolution.Reason = ReasonNeedsUnfree
+			out.Skipped = append(out.Skipped, resolution)
+			continue
+		}
+		target.PlaybackDevice = choice.PlaybackDevice
+		target.AllowUnfree = resolution.RequiresUnfree && choice.AllowUnfree
 		mapped = append(mapped, mappedApp{app: target, resolution: resolution})
 	}
 	// Mapped apps claim host packages after the apps that name them directly,
@@ -137,7 +199,7 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 		for _, name := range inventory[manager] {
 			identity := InventoryIdentity(manager, name)
 			mod, _ := pickInstaller(byIdentity, []string{identity}, goos)
-			if mod == nil {
+			if mod == nil || prefs.Choices[identity].Skip || hostPlatform(mod, goos).Install.RequiresUnfree && !prefs.Choices[identity].AllowUnfree || hostPlatform(mod, goos).Class == ClassLossy && !prefs.Choices[identity].AllowLossy {
 				out.UnmappedInventory = append(out.UnmappedInventory, identity)
 				continue
 			}
@@ -146,8 +208,9 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 			if _, taken := claim(target); taken {
 				continue
 			}
-			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName}
+			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity}
 			fillResolution(&resolution, mod, target, goos)
+			target.AllowUnfree = resolution.RequiresUnfree && prefs.Choices[identity].AllowUnfree
 			out.Apps = append(out.Apps, target)
 			out.Mapped = append(out.Mapped, resolution)
 		}
@@ -158,6 +221,7 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 func fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
 	p := hostPlatform(mod, goos)
 	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note
+	resolution.RequiresUnfree = p.Install.RequiresUnfree
 	resolution.Ref, resolution.Driver = target.Refs[goos], target.Driver
 }
 
@@ -192,19 +256,19 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 // platforms.windows install falls back to its one matches.winget package,
 // since a module's own entries are its Windows entries. A module listing
 // several winget packages gets no install here: picking one would be a guess.
-func hostPlatform(mod *Module, goos string) *PlatformDef {
-	p := mod.Platform(goos)
+func hostPlatform(mod *Module, goos string) *PlatformVariant {
+	p := mod.PlatformFor(goos)
 	if goos != PlatformWindows || (p != nil && (p.Install != nil || p.Class == ClassUnsupported)) {
 		return p
 	}
-	if len(mod.Matches.Winget) != 1 {
+	if len(mod.windowsMatches().Winget) != 1 {
 		return p
 	}
-	fallback := PlatformDef{Class: ClassExact}
+	fallback := PlatformVariant{Class: ClassExact}
 	if p != nil {
 		fallback = *p
 	}
-	fallback.Install = &PlatformInstall{Ref: mod.Matches.Winget[0], Driver: "winget"}
+	fallback.Install = &PlatformInstall{Ref: mod.windowsMatches().Winget[0], Driver: "winget"}
 	return &fallback
 }
 
@@ -220,7 +284,7 @@ func pickInstaller(byIdentity map[string][]*Module, identities []string, goos st
 		for _, mod := range byIdentity[identity] {
 			p := hostPlatform(mod, goos)
 			if p == nil || p.Install == nil {
-				ambiguous = ambiguous || goos == PlatformWindows && len(mod.Matches.Winget) > 1
+				ambiguous = ambiguous || goos == PlatformWindows && len(mod.windowsMatches().Winget) > 1
 				continue
 			}
 			install := p.Install
@@ -249,7 +313,7 @@ func firstMatchedModule(byIdentity map[string][]*Module, identities []string, go
 	first := ""
 	for _, identity := range identities {
 		for _, mod := range byIdentity[identity] {
-			if p := mod.Platform(goos); p != nil && p.Class == ClassUnsupported {
+			if p := mod.PlatformFor(goos); p != nil && p.Class == ClassUnsupported {
 				return mod.ID, p.Note
 			}
 			if first == "" {
@@ -282,7 +346,12 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 func appIdentities(app manifest.App) []string {
 	var ids []string
 	for _, goos := range PlatformOSes() {
-		if id := PackageIdentity(goos, app.Driver, app.Refs[goos]); id != "" {
+		driver := app.Driver
+		// On multi-system declarations a Unix installer cannot qualify the Windows ref.
+		if goos == PlatformWindows && len(app.Refs) > 1 && (driver == "flatpak" || driver == "brew" || driver == "nix") {
+			driver = ""
+		}
+		if id := PackageIdentity(goos, driver, app.Refs[goos]); id != "" {
 			ids = append(ids, id)
 		}
 	}
@@ -290,3 +359,14 @@ func appIdentities(app manifest.App) []string {
 }
 
 func moduleDirID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
+
+func (r AppResolution) Mapping() *PlatformMapping {
+	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" {
+		return nil
+	}
+	class := r.Class
+	if class == "" {
+		class = ClassUnsupported
+	}
+	return &PlatformMapping{Native: r.Native, RequiresUnfree: r.RequiresUnfree, SourceID: r.SourceID, Reason: r.Reason, Class: class, ModuleID: r.ModuleID, Note: r.Note, Alternative: r.Alternative, Suggestions: r.Suggestions}
+}

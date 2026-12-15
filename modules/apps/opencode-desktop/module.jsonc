@@ -1,0 +1,24 @@
+{
+  "id": "apps.opencode-desktop",
+  "displayName": "OpenCode Desktop",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Anomaly.OpenCode.Desktop"]
+  },
+
+  "verify": [
+    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\d074f30d-5f88-5885-b075-be1348cc7676" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      // The community Flatpak packages the vendor Desktop release.
+      "install": { "ref": "ai.opencode.opencode", "driver": "flatpak" }
+    }
+  }
+}

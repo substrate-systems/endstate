@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "alternatives": [
+    {
+      "id": "krita", "name": "Krita", "platform": "linux",
+      "from": ["winget:Adobe.CreativeCloud"],
+      "moduleId": "apps.krita",
+      "note": "Digital painting only. Suite apps, fonts and cloud projects stay behind."
+    },
+    {
+      "id": "gimp", "name": "GIMP", "platform": "linux",
+      "from": ["winget:Adobe.CreativeCloud"],
+      "moduleId": "apps.gimp-3",
+      "note": "Edit raster images. Projects may lose layers, effects or plugin data."
+    },
+    {
+      "id": "darktable", "name": "darktable", "platform": "linux",
+      "from": ["winget:Adobe.CreativeCloud"],
+      "moduleId": "apps.darktable",
+      "note": "Process raw photos. The source library and edits do not transfer."
+    },
+    {
+      "id": "scarlett-controls", "name": "ALSA Scarlett GUI", "platform": "linux",
+      "from": ["winget:FocusriteAudioEngineeringLtd.FocusriteControl"],
+      "install": {"ref": "alsa-scarlett-gui"},
+      "note": "Manage supported Scarlett interfaces. Hardware support depends on the device and kernel. Mixer settings stay local."
+    },
+    {
+      "id": "mangohud", "name": "MangoHud", "platform": "linux",
+      "from": ["winget:SpecialK.SpecialK", "winget:Guru3D.RTSS"],
+      "install": {"ref": "mangohud"},
+      "note": "Performance overlay only. Configure each game separately. Game patches and graphics presets do not transfer."
+    },
+    {
+      "id": "gamescope", "name": "Gamescope", "platform": "linux",
+      "from": ["winget:SpecialK.SpecialK"],
+      "install": {"ref": "gamescope"},
+      "note": "Game scaling and presentation only. Set launch options separately for each game."
+    },
+    {
+      "id": "bottles", "name": "Bottles", "platform": "linux",
+      "from": ["winget:Notepad++.Notepad++", "winget:IrfanSkiljan.IrfanView", "winget:PeterPawlowski.foobar2000"],
+      "install": {"driver": "flatpak", "ref": "com.usebottles.bottles"},
+      "note": "Installs a Wine environment manager. Install the Windows app separately inside a bottle. Compatibility varies."
+    },
+    {
+      "id": "spectacle", "name": "Spectacle", "platform": "linux",
+      "from": ["winget:ShareX.ShareX"],
+      "install": {"driver": "packagekit", "ref": "spectacle"},
+      "note": "Screen capture uses desktop services. Upload workflows do not transfer."
+    },
+    {
+      "id": "krunner", "name": "KRunner", "platform": "linux",
+      "from": ["winget:Microsoft.PowerToys", "winget:XP89DCGQ3K6VLD"],
+      "install": {"driver": "packagekit", "ref": "plasma-workspace"},
+      "note": "KRunner provides search on Plasma. Use KWin for tiling and window rules. The rest of the utilities do not transfer."
+    },
+    {
+      "id": "k3b", "name": "K3b", "platform": "linux",
+      "from": ["winget:LIGHTNINGUK.ImgBurn"],
+      "install": {"driver": "packagekit", "ref": "k3b"},
+      "note": "Disc authoring requires a compatible drive. Projects and preferences do not transfer."
+    },
+    {
+      "id": "heroic", "name": "Heroic Games Launcher", "platform": "linux",
+      "from": ["winget:EpicGames.EpicGamesLauncher", "winget:GOG.Galaxy"],
+      "install": {"driver": "flatpak", "ref": "com.heroicgameslauncher.hgl"},
+      "note": "Sign in again. Game compatibility varies."
+    },
+    {
+      "id": "minigalaxy", "name": "Minigalaxy", "platform": "linux",
+      "from": ["winget:GOG.Galaxy"],
+      "install": {"driver": "flatpak", "ref": "io.github.sharkwouter.Minigalaxy"},
+      "note": "This client focuses on the GOG library."
+    },
+    {
+      "id": "kate", "name": "Kate", "platform": "linux",
+      "from": ["winget:Notepad++.Notepad++"],
+      "install": {"driver": "flatpak", "ref": "org.kde.kate"},
+      "note": "The original editor's plugins and settings stay behind."
+    },
+    {
+      "id": "konsole", "name": "Konsole", "platform": "linux",
+      "from": ["winget:Microsoft.WindowsTerminal"],
+      "install": {"driver": "flatpak", "ref": "org.kde.konsole"},
+      "note": "Terminal profiles and key bindings need setup."
+    },
+    {
+      "id": "flameshot", "name": "Flameshot", "platform": "linux",
+      "from": ["winget:ShareX.ShareX"],
+      "install": {"driver": "flatpak", "ref": "org.flameshot.Flameshot"},
+      "note": "Captures screenshots. Upload workflows stay behind."
+    },
+    {
+      "id": "kdenlive", "name": "Kdenlive", "platform": "linux",
+      "from": ["winget:ByteDance.CapCut"],
+      "install": {"driver": "flatpak", "ref": "org.kde.kdenlive"},
+      "note": "Edit exported media. Project formats differ."
+    },
+    {
+      "id": "gwenview", "name": "Gwenview", "platform": "linux",
+      "from": ["winget:IrfanSkiljan.IrfanView"],
+      "install": {"driver": "flatpak", "ref": "org.kde.gwenview"},
+      "note": "View images. Plugins stay behind."
+    },
+    {
+      "id": "filelight", "name": "Filelight", "platform": "linux",
+      "from": ["winget:JAMSoftware.TreeSize.Free"],
+      "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
+      "note": "Disk usage depends on the folders the app can access."
+    },
+    {
+      "id": "mission-center", "name": "Mission Center", "platform": "linux",
+      "from": ["winget:REALiX.HWiNFO", "winget:TechPowerUp.GPU-Z"],
+      "install": {"driver": "flatpak", "ref": "io.missioncenter.MissionCenter"},
+      "note": "System monitoring covers a different set of sensors."
+    },
+    {
+      "id": "kdiskmark", "name": "KDiskMark", "platform": "linux",
+      "from": ["winget:CrystalDewWorld.CrystalDiskMark"],
+      "install": {"driver": "flatpak", "ref": "io.github.jonmagon.kdiskmark"},
+      "note": "Use the target's own benchmark settings."
+    },
+    {
+      "id": "smartmontools", "name": "smartmontools", "platform": "linux",
+      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools"],
+      "moduleId": "apps.smartmontools",
+      "note": "Command-line drive reporting may require device permissions."
+    },
+    {
+      "id": "strawberry", "name": "Strawberry Music Player", "platform": "linux",
+      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz"],
+      "moduleId": "apps.strawberry",
+      "note": "The library, plugins and playback settings stay behind. Streaming services require separate sign-in."
+    },
+    {
+      "id": "thunderbird", "name": "Thunderbird", "platform": "linux",
+      "from": ["winget:Microsoft.Outlook"],
+      "moduleId": "apps.thunderbird",
+      "note": "Add mail accounts separately."
+    },
+    {
+      "id": "rclone", "name": "rclone", "platform": "linux",
+      "from": ["winget:Google.GoogleDrive"],
+      "moduleId": "apps.rclone",
+      "note": "Set up remotes separately. The command-line tool does not start synchronization automatically."
+    }
+  ]
+}

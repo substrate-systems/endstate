@@ -78,5 +78,13 @@
     "restorer": "block"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.mozilla.thunderbird", "driver": "flatpak" },
+      "equivalents": { "dnf": ["thunderbird"] }
+    }
+  },
+
   "notes": "Captures Thunderbird user preferences, message filters, and extensions. Mail data, credential stores, and certificates excluded per security guardrails. Config at %APPDATA%\\Thunderbird\\Profiles\\<profile>\\."
 }

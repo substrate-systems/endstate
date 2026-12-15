@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "syncthing",
+  "displayName": "Syncthing",
+  "nix": { "attribute": "syncthing" },
+  "aliases": {
+    "executable": ["syncthing"]
+  }
+}

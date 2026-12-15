@@ -4,4 +4,5 @@
 # byte-identical across Windows, macOS, and Linux checkouts.
 modules/apps/**/seed.ps1 text eol=lf
 modules/apps/**/validation-fixtures/** text eol=lf
+modules/apps/**/validation-fixture-*.jsonc text eol=lf
 go-engine/internal/validationharness/testdata/restore-contract/** text eol=lf

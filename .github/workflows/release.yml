@@ -2,8 +2,9 @@ name: Release
 
 # Builds the platform binaries + .sha256 checksums and attaches them to the
 # GitHub Release:
-#   - publish-artifacts        (windows-latest): endstate.exe
+#   - publish-artifacts        (windows-latest): endstate.exe and the Windows catalogue archive
 #   - publish-unix-artifacts   (ubuntu-latest):  endstate-{linux,darwin}-{amd64,arm64}
+#                                                and matching .tar.gz distributions
 # All artifacts share the same ldflags version-embedding scheme (version from
 # the release tag, schemaVersion from SCHEMA_VERSION).
 #
@@ -55,6 +56,15 @@ jobs:
             -o ../endstate.exe `
             ./cmd/endstate
 
+      - name: Build Windows catalogue archive
+        shell: pwsh
+        run: |
+          ./scripts/package-windows.ps1
+          Expand-Archive -LiteralPath endstate-windows-amd64.zip -DestinationPath $env:RUNNER_TEMP/installed-source
+          Set-Location $env:RUNNER_TEMP/installed-source
+          $result = & ./endstate.exe bootstrap --json | ConvertFrom-Json
+          if (!$result.success -or 'catalog' -notin $result.data.catalogInstalled) { throw 'Missing runtime catalogue' }
+
       - name: Generate SHA256 checksum
         shell: pwsh
         run: |
@@ -68,6 +78,8 @@ jobs:
           files: |
             endstate.exe
             endstate.exe.sha256
+            endstate-windows-amd64.zip
+            endstate-windows-amd64.zip.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -82,14 +94,17 @@ jobs:
           $missing = @()
           if ('endstate.exe' -notin $names) { $missing += 'endstate.exe' }
           if ('endstate.exe.sha256' -notin $names) { $missing += 'endstate.exe.sha256' }
+          foreach ($asset in 'endstate-windows-amd64.zip', 'endstate-windows-amd64.zip.sha256') {
+            if ($asset -notin $names) { $missing += $asset }
+          }
           if ($missing.Count -gt 0) {
             Write-Error "Missing release assets: $($missing -join ', ')"
             exit 1
           }
-          Write-Host "Verified: endstate.exe and endstate.exe.sha256 are present on release $tag"
+          Write-Host "Verified Windows executable, distribution and checksums for $tag"
 
   publish-unix-artifacts:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.goos == 'linux' && matrix.goarch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: write
     strategy:
@@ -141,6 +156,18 @@ jobs:
           artifact="endstate-${GOOS}-${GOARCH}"
           sha256sum "$artifact" | cut -d ' ' -f 1 | tr -d '\n' > "$artifact.sha256"
 
+      - name: Package Unix distribution
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          artifact="endstate-${GOOS}-${GOARCH}"
+          bash scripts/package-unix.sh "$artifact"
+
+      - name: Check Linux bootstrap and capture from the release archive
+        if: matrix.goos == 'linux'
+        run: bash scripts/smoke/linux-distribution.sh "endstate-linux-${{ matrix.goarch }}.tar.gz"
+
       - name: Upload release assets
         uses: softprops/action-gh-release@v3
         with:
@@ -148,6 +175,8 @@ jobs:
           files: |
             endstate-${{ matrix.goos }}-${{ matrix.goarch }}
             endstate-${{ matrix.goos }}-${{ matrix.goarch }}.sha256
+            endstate-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz
+            endstate-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -161,10 +190,11 @@ jobs:
           artifact="endstate-${GOOS}-${GOARCH}"
           names="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
           missing=()
-          if ! grep -qx "$artifact" <<< "$names"; then missing+=("$artifact"); fi
-          if ! grep -qx "$artifact.sha256" <<< "$names"; then missing+=("$artifact.sha256"); fi
+          for name in "$artifact" "$artifact.sha256" "$artifact.tar.gz" "$artifact.tar.gz.sha256"; do
+            if ! grep -Fqx "$name" <<< "$names"; then missing+=("$name"); fi
+          done
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "Missing release assets: ${missing[*]}" >&2
             exit 1
           fi
-          echo "Verified: $artifact and $artifact.sha256 are present on release $TAG"
+          echo "Verified: $artifact, its distribution, and both checksums are present on release $TAG"

@@ -1,0 +1,26 @@
+{
+  // GIMP 2 preferences use a different config directory and format.
+
+  "id": "apps.gimp-3",
+  "displayName": "GIMP 3",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["GIMP.GIMP.3"],
+    "exe": ["gimp-3.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\GIMP 3\\bin\\gimp-3.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.gimp.GIMP", "driver": "flatpak" }
+    }
+  }
+}

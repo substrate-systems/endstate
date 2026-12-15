@@ -1,0 +1,25 @@
+{
+  "id": "apps.smartmontools",
+  "displayName": "smartmontools",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["smartmontools.smartmontools"],
+    "exe": ["smartctl.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\smartmontools\\bin\\smartctl.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "smartmontools" },
+      "equivalents": { "dnf": ["smartmontools"] }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "apps.python-3-14",
+  "displayName": "Python 3.14",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Python.Python.3.14"],
+    "exe": ["python.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\Python\\Python314\\python.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "python314" },
+      "equivalents": { "dnf": ["python3.14"] }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.microsoft-edge",
+  "moduleRevision": "3ead47f0debe5e8b8e24fc6714a6b4549f6418ff83166b88b771c8f543699fb0",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

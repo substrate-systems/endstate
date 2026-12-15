@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.slack",
+  "moduleRevision": "e0b0e9eff5afb1fcd757bc9b07d62997fac30a8da126b63314b8ec31cad44dfc",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

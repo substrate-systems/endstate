@@ -28,10 +28,11 @@ const (
 	APT    Manager = "apt"
 	DNF    Manager = "dnf"
 	Pacman Manager = "pacman"
+	Zypper Manager = "zypper"
 )
 
 // Managers returns the supported managers in a stable order.
-func Managers() []Manager { return []Manager{APT, DNF, Pacman} }
+func Managers() []Manager { return []Manager{APT, DNF, Pacman, Zypper} }
 
 // IsManager reports whether name is a supported manager key.
 func IsManager(name string) bool {
@@ -51,6 +52,7 @@ var familyManagers = map[string]Manager{
 	"debian": APT, "ubuntu": APT,
 	"fedora": DNF, "rhel": DNF, "centos": DNF,
 	"arch": Pacman,
+	"suse": Zypper, "opensuse": Zypper, "opensuse-leap": Zypper, "opensuse-tumbleweed": Zypper, "sles": Zypper,
 }
 
 // ErrUnavailable means the host has no supported manager: the distribution is
@@ -69,10 +71,12 @@ type Host struct {
 // New returns a Host backed by the real file system and exec.Command.
 func New() *Host { return &Host{ReadFile: os.ReadFile, ExecCommand: exec.Command} }
 
-// ManagerFromOSRelease resolves the manager from os-release content: ID first,
-// then each ID_LIKE token in order. It returns "" for an unsupported
-// distribution.
-func ManagerFromOSRelease(content []byte) Manager {
+type Release struct {
+	ID, Version string
+	Manager     Manager
+}
+
+func ParseRelease(content []byte) Release {
 	fields := map[string]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 	for scanner.Scan() {
@@ -86,29 +90,36 @@ func ManagerFromOSRelease(content []byte) Manager {
 		}
 		fields[key] = strings.ToLower(strings.Trim(strings.TrimSpace(value), `"'`))
 	}
+	release := Release{ID: fields["ID"], Version: fields["VERSION_ID"]}
 	candidates := append([]string{fields["ID"]}, strings.Fields(fields["ID_LIKE"])...)
 	for _, id := range candidates {
 		if m, ok := familyManagers[id]; ok {
-			return m
+			release.Manager = m
+			break
 		}
 	}
-	return ""
+	return release
 }
 
 // Manager reads os-release (the /etc copy, then the /usr/lib fallback the
 // specification names) and returns the host's manager, or ErrUnavailable.
 func (h *Host) Manager() (Manager, error) {
+	release, err := h.Release()
+	return release.Manager, err
+}
+
+func (h *Host) Release() (Release, error) {
 	for _, path := range []string{"/etc/os-release", "/usr/lib/os-release"} {
 		data, err := h.ReadFile(path)
 		if err != nil {
 			continue
 		}
-		if m := ManagerFromOSRelease(data); m != "" {
-			return m, nil
+		if release := ParseRelease(data); release.Manager != "" {
+			return release, nil
 		}
-		return "", ErrUnavailable
+		break
 	}
-	return "", ErrUnavailable
+	return Release{}, ErrUnavailable
 }
 
 // Installed reports which of names the host manager holds as installed. One
@@ -124,11 +135,11 @@ func (h *Host) Installed(m Manager, names []string) (map[string]bool, error) {
 	case APT:
 		// db:Status-Status separates "installed" from "config-files" (removed,
 		// configuration kept), which dpkg-query -W alone also lists.
-		name, args = "dpkg-query", append([]string{"-W", "-f", "${Package}\t${db:Status-Status}\n"}, names...)
-	case DNF:
-		name, args = "rpm", append([]string{"-q", "--qf", "%{NAME}\n"}, names...)
+		name, args = "dpkg-query", append([]string{"-W", "-f", "${Package}\t${db:Status-Status}\n", "--"}, names...)
+	case DNF, Zypper:
+		name, args = "rpm", append([]string{"-q", "--qf", "%{NAME}\n", "--"}, names...)
 	case Pacman:
-		name, args = "pacman", append([]string{"-Q"}, names...)
+		name, args = "pacman", append([]string{"-Q", "--"}, names...)
 	default:
 		return nil, ErrUnavailable
 	}
@@ -200,6 +211,8 @@ func FlatpakInstallHint(m Manager) string {
 		return "sudo dnf install flatpak"
 	case Pacman:
 		return "sudo pacman -S flatpak"
+	case Zypper:
+		return "sudo zypper install flatpak"
 	default:
 		return "Install Flatpak with your distribution's package manager"
 	}

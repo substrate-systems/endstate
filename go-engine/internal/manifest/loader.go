@@ -75,6 +75,11 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 		return nil, fmt.Errorf("manifest: cannot read %q: %w", absPath, err)
 	}
 
+	return parseManifest(data, absPath, visited, inheritedVersion, root, validationCapture, allowValidationProjection, nil)
+}
+
+// Captures are self-contained. Never resolve a bundle include against the recipient's filesystem.
+func parseManifest(data []byte, absPath string, visited map[string]bool, inheritedVersion int, root bool, validationCapture *App, allowValidationProjection bool, bundleOS *string) (*Manifest, error) {
 	clean := StripJsoncComments(data)
 
 	// Dispatch on the raw version before unmarshalling into the typed Manifest.
@@ -100,6 +105,20 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 		return nil, fmt.Errorf("manifest: JSON parse error in %q: %w", absPath, err)
 	}
 	m.Version = version
+	if bundleOS != nil {
+		if len(m.Includes) != 0 {
+			return nil, fmt.Errorf("%w: a capture bundle cannot include external manifests", ErrValidation)
+		}
+		if *bundleOS != "" {
+			if m.CaptureOS != "" && m.CaptureOS != *bundleOS {
+				return nil, fmt.Errorf("%w: conflicting capture systems", ErrValidation)
+			}
+			m.CaptureOS = *bundleOS
+		}
+	}
+	if m.CaptureOS != "" && m.CaptureOS != "windows" && m.CaptureOS != "linux" && m.CaptureOS != "darwin" {
+		return nil, fmt.Errorf("%w: unknown capture system", ErrValidation)
+	}
 	if root && validationCapture != nil && len(m.Includes) > 0 {
 		return nil, fmt.Errorf("manifest: validation error in %q: %w: private validation capture manifests must not declare includes", absPath, ErrValidation)
 	}
@@ -129,6 +148,14 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 	}
 	if root {
 		m.Apps = excludeApps(m.Apps, m.Exclude)
+		seen := make(map[[2]string]bool)
+		for _, s := range m.Settings {
+			key := [2]string{s.ModuleID, s.ID}
+			if seen[key] || s.ID == "" || s.AppID == "" || s.ModuleID == "" || s.SourceOS == "" || m.CaptureOS != "" && m.CaptureOS != s.SourceOS {
+				return nil, fmt.Errorf("%w: missing, inconsistent or duplicate setting identity", ErrValidation)
+			}
+			seen[key] = true
+		}
 	}
 
 	if version == 2 {
@@ -189,8 +216,13 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 			return fmt.Errorf("manifest: failed to load include %q: %w", inc, err)
 		}
 
+		if included.CaptureOS != "" && included.CaptureOS != m.CaptureOS {
+			return fmt.Errorf("%w: use a different system capture as its own input", ErrValidation)
+		}
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
+		m.Settings = append(m.Settings, included.Settings...)
+		m.AdditiveOnly = m.AdditiveOnly || included.AdditiveOnly
 
 		// Merge restore and verify entries as well (matching PS Resolve-ManifestIncludes).
 		m.Restore = append(m.Restore, included.Restore...)

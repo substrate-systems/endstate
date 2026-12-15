@@ -1,0 +1,25 @@
+{
+  "id": "apps.ollama",
+  "displayName": "Ollama",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Ollama.Ollama"],
+    "exe": ["ollama.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "ollama" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "ollama" },
+      "equivalents": { "dnf": ["ollama"] }
+    }
+  }
+}

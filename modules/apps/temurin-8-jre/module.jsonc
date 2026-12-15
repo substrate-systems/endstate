@@ -1,0 +1,24 @@
+{
+  "id": "apps.temurin-8-jre",
+  "displayName": "Eclipse Temurin 8 JRE",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["EclipseAdoptium.Temurin.8.JRE"],
+    "exe": ["java.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "java" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "temurin-jre-bin-8" }
+    }
+  }
+}

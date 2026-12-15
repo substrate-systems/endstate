@@ -9,7 +9,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": [],
+    "winget": ["Microsoft.PowerShell"],
     "exe": ["pwsh.exe", "powershell.exe"],
     "uninstallDisplayName": [],
     // PowerShell is always present on Windows, so the executable proves nothing.
@@ -79,7 +79,7 @@
 
   "platforms": {
     "linux": {
-      "class": "lossy",
+      "class": "exact",
       "note": "Windows PowerShell 5 profiles have no Linux host and are not restored; PowerShell 7 profiles that name Windows paths need editing",
       "install": { "ref": "powershell" },
       "equivalents": { "apt": ["powershell"], "dnf": ["powershell"] },

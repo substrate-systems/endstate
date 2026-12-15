@@ -4,11 +4,15 @@
 package nix
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -16,75 +20,115 @@ import (
 // the apply path can discover home-manager config support by type-assertion.
 var _ realizer.HomeActivator = (*Backend)(nil)
 
-// compile-time assertion: the Nix backend implements realizer.HomeGenerationReader,
-// so the verify path can discover home-manager generation reading by type-assertion.
-var _ realizer.HomeGenerationReader = (*Backend)(nil)
+var _ realizer.HomeObserver = (*Backend)(nil)
 
-// ActiveHomeGeneration returns the active home-manager generation number by
-// delegating to homeGen(), which reads the profile symlink (or the injected
-// homeGenFn in tests). Returns 0 when no home-manager generation is active.
-func (b *Backend) ActiveHomeGeneration() int { return b.homeGen() }
-
-// ActivateHome activates a declared home-manager configuration as the realizer's
-// config stage of apply. The engine owns the invocation — it runs the
-// home-manager CLI via `nix run <HomePin> -- switch --flake <flake> -b
-// endstate-backup` so the user never installs or learns home-manager (the moat).
-// `-b endstate-backup` makes home-manager move any pre-existing file it would
-// replace to `<file>.endstate-backup` instead of failing (honors
-// backup-before-overwrite — confirmed against real home-manager).
-//
-// On success it returns the resulting home-manager generation number (read from
-// the home-manager profile symlink, the same way the package generation is
-// read). On failure it returns a classified *realizer.Error through the existing
-// anchor path: spawn/daemon → REALIZER_UNAVAILABLE, permission →
-// PERMISSION_DENIED, anything else → INSTALL_FAILED (the config-activation
-// failure class), with raw home-manager/Nix text confined to Error.Raw (destined
-// only for envelope error.detail). home-manager's switch output is plain text
-// (not nix internal-json), so classification anchors against the raw stderr.
-func (b *Backend) ActivateHome(flake string) (int, error) {
-	pin := b.HomePin
-	if pin == "" {
-		pin = defaultHomePin()
-	}
-	// `--` separates nix's args from the home-manager program's args; the runner
-	// inserts the experimental-features flag before it (see nixArgs).
-	args := []string{"run", pin, "--", "switch", "--flake", flake, "-b", "endstate-backup"}
-
-	_, stderr, exit, err := b.Run(args...)
-	if err != nil { // spawn failure (nix missing/unrunnable)
-		return 0, classify(-1, parsePlainLog(stderr), false)
-	}
-	if exit != 0 {
-		return 0, classify(exit, parsePlainLog(stderr), false)
-	}
-	return b.homeGen(), nil
-}
-
-// homeGen returns the active home-manager generation number, via homeGenFn when
-// set (tests) else by reading the home-manager profile symlink.
-func (b *Backend) homeGen() int {
-	if b.homeGenFn != nil {
-		return b.homeGenFn()
-	}
-	return homeGeneration()
-}
-
-// homeGeneration reads the active home-manager generation number from the
-// home-manager nix-profile symlink (<...>/nix/profiles/home-manager ->
-// home-manager-<N>-link). Returns 0 when the profile does not exist. The path
-// and `-<N>-link` naming were confirmed against real home-manager.
-func homeGeneration() int {
-	target, err := os.Readlink(homeProfilePath())
+// ActivateHome prepares an exact native activation for direct callers. The
+// command path prepares it before package mutation and reuses that built output.
+func (b *Backend) ActivateHome(flake string) (generation int, resultErr error) {
+	defer func() {
+		committed := generation > 0 || resultErr == nil
+		if failure, ok := resultErr.(*realizer.Error); ok && failure.Stage == "commit" {
+			committed = true
+		}
+		b.FinalizePreparation(committed)
+	}()
+	r, err := b.PrepareHome(flake, true)
 	if err != nil {
-		return 0
+		return 0, err
 	}
-	base := strings.TrimSuffix(filepath.Base(target), "-link")
-	if i := strings.LastIndex(base, "-"); i >= 0 {
-		if n, err := strconv.Atoi(base[i+1:]); err == nil {
-			return n
+	return b.ActivatePreparedHome(r.Resolution)
+}
+
+// normalizeHomeFlakeRef makes generated absolute directories explicit path
+// references. Nix 3 otherwise searches for a containing Git repository and
+// rejects an Endstate state directory that correctly lives outside one.
+func normalizeHomeFlakeRef(flake string) string {
+	if strings.HasPrefix(flake, "path:") {
+		return flake
+	}
+	location, fragment, hasFragment := strings.Cut(flake, "#")
+	normalizedPath, absolute := portableAbsoluteHomePath(location)
+	if !absolute {
+		return flake
+	}
+	normalized := "path:" + normalizedPath
+	if hasFragment {
+		normalized += "#" + fragment
+	}
+	return normalized
+}
+
+func portableAbsoluteHomePath(value string) (string, bool) {
+	// Generated flakes use POSIX paths on Linux and Darwin. Recognise them
+	// independently of the host compiling or testing the reference.
+	if strings.HasPrefix(value, "/") {
+		return strings.ReplaceAll(value, "\\", "/"), true
+	}
+	if filepath.IsAbs(value) {
+		return filepath.ToSlash(value), true
+	}
+	// Keep drive-letter paths deterministic when manifests or tests cross an
+	// OS boundary; filepath.IsAbs intentionally follows only the current host.
+	if len(value) >= 3 && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= 'a' && value[0] <= 'z')) &&
+		value[1] == ':' && (value[2] == '/' || value[2] == '\\') {
+		return strings.ReplaceAll(value, "\\", "/"), true
+	}
+	return "", false
+}
+
+// ObserveHome inspects the selected generation link, then checks that the
+// profile still selects it. This detects changes without claiming a native lock.
+func (b *Backend) ObserveHome() (realizer.HomeObservation, error) {
+	profile := homeProfilePath()
+	target, err := os.Readlink(profile)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return realizer.HomeObservation{}, nil
+		}
+		return realizer.HomeObservation{}, homeObservationError(err)
+	}
+	// Native profiles select a sibling home-manager-<positive generation>-link.
+	base := filepath.Base(target)
+	number := strings.TrimSuffix(strings.TrimPrefix(base, "home-manager-"), "-link")
+	generation, parseErr := strconv.Atoi(number)
+	link := filepath.Join(filepath.Dir(profile), base)
+	if parseErr != nil || generation <= 0 || base != "home-manager-"+strconv.Itoa(generation)+"-link" ||
+		(target != base && target != link) {
+		return realizer.HomeObservation{}, homeObservationError(fmt.Errorf("invalid Home Manager profile link %q", target))
+	}
+	// A single native opaque path has one canonical result. Plain path output
+	// avoids versioned JSON shapes and never evaluates user configuration.
+	data, err := b.native("path-info", link)
+	if err != nil {
+		return realizer.HomeObservation{}, homeObservationError(err)
+	}
+	output := strings.TrimSpace(string(data))
+	if !storePath(output) {
+		return realizer.HomeObservation{}, homeObservationError(fmt.Errorf("current Home Manager activation output is unavailable"))
+	}
+	after, err := os.Readlink(profile)
+	if err != nil {
+		return realizer.HomeObservation{}, homeObservationError(err)
+	}
+	if after != target {
+		return realizer.HomeObservation{}, homeObservationError(fmt.Errorf("active Home Manager profile changed during observation"))
+	}
+	return realizer.HomeObservation{Present: true, Generation: generation, ActivationOutput: output}, nil
+}
+
+func homeObservationError(err error) *realizer.Error {
+	code := realizer.ErrInputProvenanceUnresolved
+	raw := err.Error()
+	if os.IsPermission(err) {
+		code = envelope.ErrPermissionDenied
+	}
+	if failure, ok := err.(*realizer.Error); ok {
+		raw = failure.Raw
+		if failure.Code == envelope.ErrPermissionDenied || failure.Code == envelope.ErrRealizerUnavailable {
+			code = failure.Code
 		}
 	}
-	return 0
+	return &realizer.Error{Code: code, Subcode: "home-ownership", Stage: "eval", Raw: raw}
 }
 
 // homeProfilePath returns the home-manager nix-profile path under the XDG state
@@ -92,12 +136,7 @@ func homeGeneration() int {
 // ~/.local/state/nix/profiles/home-manager), following the same XDG convention
 // as DefaultProfile rather than a hardcoded absolute path.
 func homeProfilePath() string {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(base, "nix", "profiles", "home-manager")
+	return filepath.Join(profileStateHome(), "nix", "profiles", "home-manager")
 }
 
 // parsePlainLog builds a parsedLog from home-manager's PLAIN-TEXT switch stderr
@@ -122,4 +161,96 @@ func parsePlainLog(stderr []byte) parsedLog {
 	}
 	p.blob = sb.String()
 	return p
+}
+
+// PrepareHome uses native installable selection, then builds only the frozen
+// activation derivation. The out-link retains the output through finalization.
+func (b *Backend) PrepareHome(flake string, build bool) (*realizer.HomePreparation, error) {
+	normalized := normalizeHomeFlakeRef(flake)
+	root, name, ok := strings.Cut(normalized, "#")
+	if !ok || name == "" {
+		return nil, unresolved(fmt.Errorf("home configuration name is required"))
+	}
+	target := root + "#homeConfigurations." + name + ".activationPackage"
+	r, err := b.resolve(target, nil)
+	if err != nil {
+		return nil, err
+	}
+	projection, err := b.projectHomeTargets(r, name)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(b.Profile), "activation-root-")
+	if err == nil {
+		b.rootDirs = append(b.rootDirs, dir)
+	}
+	if err != nil {
+		return nil, unresolved(err)
+	}
+	if build {
+		value, err := b.native("build", "--json", "--out-link", filepath.Join(dir, "activation"), r.MutationRef)
+		if err != nil {
+			return nil, unresolved(err)
+		}
+		var built []struct {
+			DrvPath string            `json:"drvPath"`
+			Outputs map[string]string `json:"outputs"`
+		}
+		if json.Unmarshal(value, &built) != nil || len(built) != 1 || built[0].DrvPath != r.Derivation {
+			return nil, unresolved(fmt.Errorf("frozen activation build changed its derivation"))
+		}
+		for _, name := range r.Outputs {
+			path := built[0].Outputs[name]
+			if !storePath(path) {
+				return nil, unresolved(fmt.Errorf("activation output unavailable"))
+			}
+			r.OutputPaths[name] = path
+		}
+	}
+	return &realizer.HomePreparation{Resolution: r, FlatTargets: projection.targets, RecursiveDeclarations: projection.recursive, DefinedOutside: projection.definedOutside}, nil
+}
+
+func (b *Backend) ActivatePreparedHome(r *realizer.InputResolution) (int, error) {
+	if r == nil || len(r.Outputs) != 1 || r.OutputPaths[r.Outputs[0]] == "" {
+		return 0, unresolved(fmt.Errorf("activation has no single frozen output"))
+	}
+	output := r.OutputPaths[r.Outputs[0]]
+	if !storePath(output) {
+		return 0, unresolved(fmt.Errorf("invalid activation output"))
+	}
+	return b.activateHomeOutput(output)
+}
+
+// Failed settings attempts invalidate completion even if the intended output
+// was already active. Observe advancement separately from that active identity.
+func (b *Backend) activateHomeOutput(output string) (int, error) {
+	before, err := b.ObserveHome()
+	if err != nil {
+		return 0, err
+	}
+	_, stderr, exit, err := b.execScript(path.Join(output, "activate"))
+	if err != nil {
+		return 0, classify(-1, parsePlainLog(stderr), false)
+	}
+	after, observeErr := b.ObserveHome()
+	if observeErr != nil {
+		failure := homeObservationError(observeErr)
+		failure.Stage = "commit"
+		return 0, failure
+	}
+	if exit != 0 {
+		failure := classify(exit, parsePlainLog(stderr), false)
+		if after.Present && after.ActivationOutput == output {
+			failure.Stage = "activation"
+			if after != before {
+				failure.Stage = "commit"
+			}
+			return after.Generation, failure
+		}
+		return 0, failure
+	}
+	if !after.Present || after.ActivationOutput != output {
+		return 0, &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "activation-provenance", Stage: "commit", Raw: "activation did not commit the prepared output"}
+	}
+	return after.Generation, nil
 }

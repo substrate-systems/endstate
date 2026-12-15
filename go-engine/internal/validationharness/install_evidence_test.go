@@ -199,6 +199,7 @@ func installEvidenceRuntime(t *testing.T) *scenarioRuntime {
 func validInstallApplyPayload(runtime *scenarioRuntime) map[string]any {
 	return map[string]any{
 		"dryRun":   true,
+		"outcome":  "preview",
 		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": ""},
 		"summary":  map[string]any{"total": 1, "success": 0, "skipped": 1, "failed": 0},
 		"actions": []any{map[string]any{

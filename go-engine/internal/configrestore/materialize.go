@@ -16,6 +16,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/configvalidate"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -58,7 +59,7 @@ func Materialize(ctx context.Context, request Request) (*MaterializedSet, error)
 	instance := targetConfigInstance(target)
 	resolved := make([]resolvedRestore, 0, len(generation.Restore))
 	for index, definition := range generation.Restore {
-		entry, err := resolveDefinition(request.Stage.Root, definition, instance, request.Boundary, index)
+		entry, err := resolveDefinition(request.Stage.Root, definition, instance, request.Boundary, index, false)
 		if err != nil {
 			return nil, err
 		}
@@ -68,6 +69,16 @@ func Materialize(ctx context.Context, request Request) (*MaterializedSet, error)
 		return nil, err
 	}
 
+	var members []transferredMember
+	if request.Plan.Mapping != nil {
+		members, err = mappedTransferMembers(resolved)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkMappedTargetPolicy(request, instance, members, resolved); err != nil {
+			return nil, err
+		}
+	}
 	actions := make([]Action, 0, len(resolved))
 	for index, entry := range resolved {
 		concrete, err := materializeOne(entry, index)
@@ -76,10 +87,28 @@ func Materialize(ctx context.Context, request Request) (*MaterializedSet, error)
 		}
 		for actionIndex := range concrete {
 			concrete[actionIndex].Label = entry.definition.Reason
+			if request.Plan.Mapping != nil {
+				for _, member := range members {
+					if member.actionIndex == index {
+						relative, err := filepath.Rel(entry.target, member.target)
+						if err != nil {
+							return nil, newError(CodeUnsafePath, index, member.target, err)
+						}
+						concrete[actionIndex].transferredPaths = append(concrete[actionIndex].transferredPaths, filepath.ToSlash(relative))
+					}
+				}
+			}
 		}
 		actions = append(actions, concrete...)
 	}
-	validations, err := resolveValidations(generation.Validate, resolved)
+	definitions := append([]modules.ValidationDef(nil), generation.Validate...)
+	var validations []configvalidate.ResolvedValidation
+	if request.Plan.Mapping != nil {
+		definitions = append(definitions, request.Plan.Mapping.Validate...)
+		validations, err = resolveMappedValidations(definitions, members)
+	} else {
+		validations, err = resolveValidations(definitions, resolved)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -170,9 +199,21 @@ func resolveDefinition(
 	instance modules.ConfigInstance,
 	boundary HostBoundary,
 	index int,
+	allowHomeManagerLeaf bool,
 ) (resolvedRestore, error) {
 	entry := resolvedRestore{definition: definition, boundary: boundary}
 	switch definition.Type {
+	case "desktop-value":
+		if definition.Desktop == nil {
+			return entry, newError(CodeUnsupportedRestore, index, "", fmt.Errorf("desktop target is missing"))
+		}
+		if err := definition.Desktop.Validate(); err != nil {
+			return entry, newError(CodeUnsupportedRestore, index, "", err)
+		}
+		entry.target = definition.Desktop.Identity()
+		entry.targetIdentity = entry.target
+		entry.canonical = entry.target
+
 	case "copy", "merge-json", "merge-ini", "append", "delete-glob":
 		var target string
 		var err error
@@ -187,11 +228,15 @@ func resolveDefinition(
 		if err := validateConcreteHostPath(target); err != nil {
 			return entry, newError(CodeUnsafePath, index, target, err)
 		}
-		if err := rejectExistingTargetLinks(target); err != nil {
+		validatedTarget := target
+		if allowHomeManagerLeaf {
+			validatedTarget = filepath.Dir(target)
+		}
+		if err := rejectExistingTargetLinks(validatedTarget); err != nil {
 			return entry, newError(CodeUnsafePath, index, target, err)
 		}
 		if boundary != nil {
-			if err := boundary.ValidateFilesystemTarget(target); err != nil {
+			if err := boundary.ValidateFilesystemTarget(validatedTarget); err != nil {
 				return entry, newError(CodeUnsafePath, index, definition.Target, err)
 			}
 		}
@@ -287,11 +332,13 @@ func validateConcreteHostPath(target string) error {
 func rejectOverlappingTargets(entries []resolvedRestore) error {
 	for left := 0; left < len(entries); left++ {
 		for right := left + 1; right < len(entries); right++ {
-			if entries[left].registryClaim != entries[right].registryClaim {
+			leftDesktop := entries[left].definition.Type == "desktop-value"
+			rightDesktop := entries[right].definition.Type == "desktop-value"
+			if leftDesktop != rightDesktop || entries[left].registryClaim != entries[right].registryClaim {
 				continue
 			}
 			overlaps := entries[left].canonical == entries[right].canonical
-			if !entries[left].registryClaim {
+			if !entries[left].registryClaim && !leftDesktop {
 				overlaps = filesystemTargetsOverlap(entries[left].canonical, entries[right].canonical)
 			}
 			if overlaps {
@@ -323,6 +370,17 @@ func materializeOne(entry resolvedRestore, index int) ([]Action, error) {
 		return []Action{}, nil
 	}
 	switch entry.definition.Type {
+	case "desktop-value":
+		data, _, err := safepath.ReadRegularFileBounded(entry.source, desktopsettings.MaxPayloadBytes)
+		if err != nil {
+			return nil, newError(CodeMaterialization, index, entry.target, err)
+		}
+		value, err := desktopsettings.Decode(data)
+		if err != nil {
+			return nil, newError(CodeMaterialization, index, entry.target, err)
+		}
+		target := *entry.definition.Desktop
+		return []Action{{Kind: ActionDesktopValue, Strategy: "desktop-value", Source: entry.sourceIdentity, Target: target.Identity(), DesktopTarget: &target, DesktopValue: &value, SnapshotRequired: true}}, nil
 	case "copy":
 		return []Action{{
 			Kind: ActionCopy, Strategy: "copy", Source: entry.sourceIdentity, Target: entry.targetIdentity,
@@ -654,7 +712,12 @@ func resolveValidations(definitions []modules.ValidationDef, entries []resolvedR
 	resolved := make([]configvalidate.ResolvedValidation, 0, len(definitions))
 	for index, definition := range definitions {
 		mappings := make([]string, 0, 1)
+		optionalMissing := 0
 		for _, entry := range entries {
+			if entry.sourceMissing && definition.Type == "settings-codec" && definition.Optional && entry.definition.Optional && canonicalPortablePath(definition.Path) == canonicalPortablePath(entry.definition.Source) {
+				optionalMissing++
+				continue
+			}
 			if entry.sourceMissing || entry.source == "" || entry.registryClaim || entry.definition.Type == "delete-glob" {
 				continue
 			}
@@ -669,12 +732,16 @@ func resolveValidations(definitions []modules.ValidationDef, entries []resolvedR
 				mappings = append(mappings, hostPath)
 			}
 		}
+		if len(mappings) == 0 && optionalMissing == 1 {
+			continue
+		}
 		if len(mappings) != 1 {
 			return nil, &Error{
 				Code: CodeValidationMapping, ActionIndex: -1, ValidationIndex: index, MappingCount: len(mappings),
 				Err: fmt.Errorf("validation path %q must map through exactly one restore source", definition.Path),
 			}
 		}
+		definition.Optional = false // Every transferred file must pass committed validation.
 		resolved = append(resolved, configvalidate.ResolvedValidation{Definition: definition, HostPath: mappings[0]})
 	}
 	return resolved, nil

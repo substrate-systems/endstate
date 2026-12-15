@@ -20,9 +20,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
+	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/migration"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -54,37 +56,49 @@ var materializeConfigRestoreSetFn = configrestore.Materialize
 var executeLiveConfigRestoreSetFn = executeLiveConfigRestoreSet
 
 type configRestoreExecutionSession struct {
-	runtime     *configRestoreRuntime
-	coordinator configRestoreCoordinator
+	runtime       *configRestoreRuntime
+	coordinator   configRestoreCoordinator
+	lastExecution *configRestoreExecutionResult
 }
 
 type configRestoreDetectionFailureProvider interface {
 	DetectionFailures() []configRestoreDetectionFailure
 }
 
+// configRestoreExecutionOptions carries two Home Manager claim sources. Preview
+// claims HomeManagerTargets, the evaluated flat targets. A real apply sets
+// HomeManagerLeaves, which takes precedence: it returns the file claims of the
+// built activation and the check calls it only when another selected owner has
+// a file or desktop claim.
 type configRestoreExecutionOptions struct {
-	RestoreEnabled    bool
-	DryRun            bool
-	RunID             string
-	StateDir          string
-	ManifestPath      string
-	ManifestDir       string
-	ExportRoot        string
-	BackupDir         string
-	JournalLogsDir    string
-	Emitter           *events.Emitter
-	Registry          configrestore.RegistryMutator
-	ProcessObserver   configrestore.ProcessObserver
-	ValidationContext *validationmode.Context
-	HostBoundary      configrestore.HostBoundary
+	RestoreEnabled     bool
+	DryRun             bool
+	RunID              string
+	StateDir           string
+	ManifestPath       string
+	ManifestDir        string
+	ExportRoot         string
+	BackupDir          string
+	JournalLogsDir     string
+	Emitter            *events.Emitter
+	Registry           configrestore.RegistryMutator
+	ProcessObserver    configrestore.ProcessObserver
+	ValidationContext  *validationmode.Context
+	HostBoundary       configrestore.HostBoundary
+	HomeManagerTargets []string
+	HomeManagerLeaves  func() ([]string, error)
+	PrepareHomeManager func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
 }
 
+// HomeManagerBlock is the reason the selected Home Manager activation must not
+// run; it is empty when the activation is not blocked.
 type configRestoreExecutionResult struct {
-	Plan         planner.ConfigPlan
-	RestoreItems []restore.RestoreResult
-	Results      []restore.RestoreResult
-	EventResults []restore.RestoreResult
-	JournalPath  string
+	Plan             planner.ConfigPlan
+	RestoreItems     []restore.RestoreResult
+	Results          []restore.RestoreResult
+	EventResults     []restore.RestoreResult
+	JournalPath      string
+	HomeManagerBlock planner.ResolutionReason
 }
 
 type preparedConfigRestoreExecution struct {
@@ -92,6 +106,8 @@ type preparedConfigRestoreExecution struct {
 	stage           *migration.StageResult
 	materialized    *configrestore.MaterializedSet
 	transactionRoot string
+	home            bool
+	homeFiles       []configrestore.HomeFile
 }
 
 func newConfigRestoreExecutionSession(
@@ -114,6 +130,10 @@ func (session *configRestoreExecutionSession) Execute(
 	ctx context.Context,
 	options configRestoreExecutionOptions,
 ) (result configRestoreExecutionResult, envErr *envelope.Error) {
+	ctx = desktopSettingsContext(ctx)
+	if session != nil {
+		session.lastExecution = &result
+	}
 	result = configRestoreExecutionResult{
 		Plan: emptyConfigRestorePlan(), RestoreItems: []restore.RestoreResult{}, Results: []restore.RestoreResult{},
 		EventResults: []restore.RestoreResult{},
@@ -152,7 +172,19 @@ func (session *configRestoreExecutionSession) Execute(
 	if options.DryRun {
 		prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 		defer closePreparedConfigRestoreExecutions(prepared)
+		if options.PrepareHomeManager != nil {
+			options.HomeManagerTargets = options.PrepareHomeManager(&result.Plan, prepared)
+		}
+		consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
+		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options)
+		result.HomeManagerBlock = collisions.homeManagerBlock
+		if collisions.homeManagerBlock != "" {
+			// Preview reports the row outcome that apply would, before it emits the resolutions.
+			for index := range consumerOwned {
+				markConfigRestoreFailure(&result.Plan.Sets[index], collisions.homeManagerBlock, planner.StatusFailed)
+			}
+		}
 		applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		dryRunOutcomes := make(map[int]configRestoreSetOutcome, len(prepared))
@@ -225,7 +257,14 @@ func (session *configRestoreExecutionSession) Execute(
 	// merge and append strategies may read the live target to derive desired bytes.
 	prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 	defer closePreparedConfigRestoreExecutions(prepared)
+	if options.PrepareHomeManager != nil {
+		options.HomeManagerTargets = options.PrepareHomeManager(&result.Plan, prepared)
+	}
+	// The Home Manager consumer emits the one final resolution for each set it accepted.
+	consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
+	prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options)
+	result.HomeManagerBlock = collisions.homeManagerBlock
 	applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
 	earlyItems := make(map[int][]restore.RestoreResult, len(prepared))
 	for index := range prepared {
@@ -358,7 +397,7 @@ func (session *configRestoreExecutionSession) Execute(
 		}
 	}
 	for index, set := range result.Plan.Sets {
-		if !emittedResolutions[index] {
+		if !emittedResolutions[index] && !consumerOwned[index] {
 			emitGenerationConfigResolution(options.Emitter, set)
 		}
 	}
@@ -557,7 +596,9 @@ func markSelectedConfigRestoreSetsPlanned(plan *planner.ConfigPlan) {
 
 func closePreparedConfigRestoreExecutions(prepared []preparedConfigRestoreExecution) {
 	for _, item := range prepared {
-		_ = item.stage.Close()
+		if !item.home {
+			_ = item.stage.Close()
+		}
 	}
 }
 
@@ -570,31 +611,46 @@ func selectedGenerationConfigRestoreExists(plan planner.ConfigPlan) bool {
 	return false
 }
 
+func configStageParent(stateDir string, validation *validationmode.Context) (string, error) {
+	if validation == nil {
+		return "", nil
+	}
+	parent := filepath.Join(stateDir, "config-staging")
+	if err := validation.ValidateSandboxPath(parent); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return "", err
+	}
+	return parent, validation.ValidateSandboxPath(parent)
+}
+
 func (session *configRestoreExecutionSession) stageAndMaterialize(
 	ctx context.Context,
 	plan *planner.ConfigPlan,
 	options configRestoreExecutionOptions,
 ) []preparedConfigRestoreExecution {
 	prepared := make([]preparedConfigRestoreExecution, 0, len(plan.Sets))
-	stageParent := ""
-	stageParentReady := true
-	if options.ValidationContext != nil {
-		stageParent = filepath.Join(options.StateDir, "config-staging")
-		if options.ValidationContext.ValidateSandboxPath(stageParent) != nil || os.MkdirAll(stageParent, 0o700) != nil ||
-			options.ValidationContext.ValidateSandboxPath(stageParent) != nil {
-			stageParentReady = false
-		}
-	}
+	stageParent, stageErr := configStageParent(options.StateDir, options.ValidationContext)
 	for index := range plan.Sets {
 		set := &plan.Sets[index]
 		if !selectedConfigRestorePlanSet(*set) {
 			continue
 		}
-		if !stageParentReady {
+		// The planner pins the current trusted strategy on every resolved set; a missing or unknown one never means direct copying.
+		if set.SettingsStrategy != modules.RealizationEndstateRestore && set.SettingsStrategy != modules.RealizationHomeManager {
+			markConfigRestoreFailure(set, planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)
+			continue
+		}
+		if set.SettingsStrategy == modules.RealizationHomeManager && options.PrepareHomeManager == nil {
+			markConfigRestoreFailure(set, planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)
+			continue
+		}
+		if stageErr != nil {
 			markConfigRestoreFailure(set, planner.ReasonStagingValidationFailed, planner.StatusFailed)
 			continue
 		}
-		source, ok := session.sourceForCapture(set.Source.CaptureID)
+		source, ok := session.runtime.sourceForCapture(set.Source.CaptureID)
 		if !ok {
 			markConfigRestoreFailure(set, planner.ReasonStagingValidationFailed, planner.StatusFailed)
 			continue
@@ -602,7 +658,7 @@ func (session *configRestoreExecutionSession) stageAndMaterialize(
 		stage, err := stageConfigRestoreSetFn(ctx, migration.StageRequest{
 			CaptureID: set.Source.CaptureID, PayloadRoot: source.payloadRoot,
 			PayloadManifest: source.payloadManifest, SourceGeneration: set.Source.Generation,
-			TargetGeneration: set.TargetGenerationDef, MigrationEdges: set.MigrationEdges,
+			TargetGeneration: set.TargetGenerationDef, MigrationEdges: set.MigrationEdges, Mapping: set.Mapping,
 			TempParent: stageParent,
 			Observer:   events.NewMigrationStageObserver(options.Emitter, set.Source.ConfigSetID),
 		})
@@ -614,9 +670,26 @@ func (session *configRestoreExecutionSession) stageAndMaterialize(
 			markConfigRestoreFailure(set, reason, planner.StatusFailed)
 			continue
 		}
+		if set.SettingsStrategy == modules.RealizationHomeManager {
+			files, resolveErr := configrestore.ResolveHomeFiles(ctx, configrestore.Request{
+				Stage: stage, Plan: *set, ProcessPatterns: session.runtime.processPatterns(set.Source.ModuleID),
+				ProcessObserver: options.ProcessObserver, Boundary: options.HostBoundary,
+			})
+			if resolveErr != nil {
+				_ = stage.Close()
+				reason := planner.ReasonSettingsStrategyUnavailable
+				if configrestore.CodeOf(resolveErr) == configrestore.CodeTargetOverlap {
+					reason = planner.ReasonTargetCollision
+				}
+				markConfigRestoreFailure(set, reason, planner.StatusSkipped)
+				continue
+			}
+			prepared = append(prepared, preparedConfigRestoreExecution{setIndex: index, stage: stage, home: true, homeFiles: files})
+			continue
+		}
 		materialized, err := materializeConfigRestoreSetFn(ctx, configrestore.Request{
 			Stage: stage, Plan: *set,
-			ProcessPatterns: session.processPatterns(set.Source.ModuleID), ProcessObserver: options.ProcessObserver,
+			ProcessPatterns: session.runtime.processPatterns(set.Source.ModuleID), ProcessObserver: options.ProcessObserver,
 			Boundary: options.HostBoundary,
 		})
 		if err != nil {
@@ -638,22 +711,6 @@ func (session *configRestoreExecutionSession) stageAndMaterialize(
 	return prepared
 }
 
-func (session *configRestoreExecutionSession) sourceForCapture(captureID string) (configRestoreSource, bool) {
-	for _, source := range session.runtime.inputs.generationSources {
-		if source.source.CaptureID == captureID {
-			return source, true
-		}
-	}
-	return configRestoreSource{}, false
-}
-
-func (session *configRestoreExecutionSession) processPatterns(moduleID string) []string {
-	if session.runtime.catalog.resolver == nil {
-		return []string{}
-	}
-	return session.runtime.catalog.resolver.ProcessPatterns(moduleID)
-}
-
 func selectedConfigRestorePlanSet(set planner.PlanSet) bool {
 	return set.Resolution.Status == planner.StatusPlanned &&
 		(set.Resolution.Resolution == planner.ResolutionDirect || set.Resolution.Resolution == planner.ResolutionMigrate) &&
@@ -666,11 +723,22 @@ func executablePreparedConfigRestoreSets(
 ) []preparedConfigRestoreExecution {
 	result := make([]preparedConfigRestoreExecution, 0, len(prepared))
 	for _, item := range prepared {
-		if selectedConfigRestorePlanSet(plan.Sets[item.setIndex]) {
+		if !item.home && selectedConfigRestorePlanSet(plan.Sets[item.setIndex]) {
 			result = append(result, item)
 		}
 	}
 	return result
+}
+
+// homeManagerConsumerSets lists the sets that the Home Manager consumer accepted.
+func homeManagerConsumerSets(plan planner.ConfigPlan, prepared []preparedConfigRestoreExecution) map[int]bool {
+	owned := map[int]bool{}
+	for _, item := range prepared {
+		if item.home && selectedConfigRestorePlanSet(plan.Sets[item.setIndex]) {
+			owned[item.setIndex] = true
+		}
+	}
+	return owned
 }
 
 func inspectDryRunConfigRestoreSet(
@@ -738,6 +806,8 @@ func configRestoreJournalLineage(runID string, set planner.PlanSet) configrestor
 	return configrestore.JournalLineage{
 		RunID: runID, CaptureID: set.Source.CaptureID, ModuleID: set.Source.ModuleID,
 		ConfigSetID: set.Source.ConfigSetID, TargetInstanceID: set.Resolution.TargetInstanceID,
+		TargetConfigSetID: set.Resolution.TargetConfigSetID, MappingID: set.Resolution.MappingID,
+		SourcePlatform: set.Resolution.SourcePlatform, TargetPlatform: set.Resolution.TargetPlatform,
 		SourceGeneration: set.Source.Generation, TargetGeneration: set.Resolution.TargetGeneration,
 		MigrationPath:               append([]string{}, set.Resolution.MigrationPath...),
 		SourceGenerationFingerprint: set.Source.GenerationFingerprint,
@@ -797,9 +867,11 @@ func configRestoreResultsForSet(
 	return results
 }
 
+// homeManagerBlock is empty unless the selected Home Manager activation must not run.
 type configRestoreCollisionState struct {
-	legacyCaptures  map[string]planner.ResolutionReason
-	ordinaryActions map[int]planner.ResolutionReason
+	legacyCaptures   map[string]planner.ResolutionReason
+	ordinaryActions  map[int]planner.ResolutionReason
+	homeManagerBlock planner.ResolutionReason
 }
 
 type ownedConfigRestoreClaim struct {
@@ -872,7 +944,23 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "ordinary", actionIndex: index})
 		}
 	}
+	homeClaims, homeErr := homeManagerConfigRestoreClaims(claims, options)
+	if homeErr != nil {
+		// Without the built leaves no overlap is known, but the activation must not
+		// run unchecked; every other owner proceeds because nothing proves a conflict.
+		state.homeManagerBlock = planner.ReasonTargetDetectionFailed
+	}
 	blockedGeneration := make(map[int]bool)
+	blockOwner := func(owner ownedConfigRestoreClaim) {
+		switch owner.kind {
+		case "generation":
+			blockedGeneration[owner.setIndex] = true
+		case "legacy":
+			state.legacyCaptures[owner.captureID] = planner.ReasonTargetCollision
+		case "ordinary":
+			state.ordinaryActions[owner.actionIndex] = planner.ReasonTargetCollision
+		}
+	}
 	for left := 0; left < len(claims); left++ {
 		for right := left + 1; right < len(claims); right++ {
 			if !concreteConfigRestoreClaimsOverlap(claims[left].claim, claims[right].claim) {
@@ -885,16 +973,16 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			if claims[left].ownerKey() == claims[right].ownerKey() && claims[left].claim == claims[right].claim {
 				continue
 			}
-			for _, owner := range []ownedConfigRestoreClaim{claims[left], claims[right]} {
-				switch owner.kind {
-				case "generation":
-					blockedGeneration[owner.setIndex] = true
-				case "legacy":
-					state.legacyCaptures[owner.captureID] = planner.ReasonTargetCollision
-				case "ordinary":
-					state.ordinaryActions[owner.actionIndex] = planner.ReasonTargetCollision
-				}
-			}
+			blockOwner(claims[left])
+			blockOwner(claims[right])
+		}
+	}
+	// Home Manager handles overlaps within its own atomic activation, so its
+	// claims meet only the other owners' claims and never each other.
+	for _, owner := range claims {
+		if anyClaimOverlaps(homeClaims, owner.claim) {
+			blockOwner(owner)
+			state.homeManagerBlock = planner.ReasonTargetCollision
 		}
 	}
 	for index := range blockedGeneration {
@@ -902,6 +990,25 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	recomputeConfigPlanSummary(plan)
 	return state
+}
+
+// homeManagerConfigRestoreClaims returns the Home Manager file claims that the
+// collision check compares with the other owners.
+func homeManagerConfigRestoreClaims(others []ownedConfigRestoreClaim, options configRestoreExecutionOptions) ([]string, error) {
+	if options.HomeManagerLeaves != nil {
+		for _, other := range others {
+			// A registry claim never overlaps a file leaf; every other claim kind may.
+			if !isRegistryConfigRestoreClaim(other.claim) {
+				return options.HomeManagerLeaves()
+			}
+		}
+		return nil, nil
+	}
+	var claims []string
+	for _, target := range options.HomeManagerTargets {
+		claims = append(claims, homeTargetClaims(target)...)
+	}
+	return claims, nil
 }
 
 func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state configRestoreCollisionState) {
@@ -914,6 +1021,9 @@ func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state 
 }
 
 func concreteConfigRestoreClaim(action configrestore.Action) string {
+	if action.Kind == configrestore.ActionDesktopValue && action.DesktopTarget != nil {
+		return "desktop\x00" + action.DesktopTarget.Identity()
+	}
 	if action.Kind == configrestore.ActionRegistrySet && action.RegistryValue != nil {
 		return "registry-value\x00" + normalizeConfigRestoreRegistryKey(action.RegistryValue.Key) + "\x00" + strings.ToLower(action.RegistryValue.ValueName)
 	}
@@ -928,13 +1038,30 @@ func concreteConfigRestoreClaim(action configrestore.Action) string {
 	return "file\x00" + strings.TrimSuffix(claim, "/")
 }
 
+func isRegistryConfigRestoreClaim(claim string) bool { return strings.HasPrefix(claim, "registry-") }
+
 func concreteConfigRestoreClaimsOverlap(left, right string) bool {
-	if strings.HasPrefix(left, "registry-") || strings.HasPrefix(right, "registry-") {
+	if strings.HasPrefix(left, "desktop\x00") || strings.HasPrefix(right, "desktop\x00") {
+		return left == right || desktopClaimCoversDatabase(left, right) || desktopClaimCoversDatabase(right, left)
+	}
+	if isRegistryConfigRestoreClaim(left) || isRegistryConfigRestoreClaim(right) {
 		return registryConfigRestoreClaimsOverlap(left, right)
 	}
 	left = strings.TrimPrefix(left, "file\x00")
 	right = strings.TrimPrefix(right, "file\x00")
 	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
+}
+
+// desktopClaimCoversDatabase applies the shared dconf database rule to concrete
+// claims: a file claim that covers the user database conflicts with every value.
+func desktopClaimCoversDatabase(desktop, file string) bool {
+	if !strings.HasPrefix(desktop, "desktop\x00") || !strings.HasPrefix(file, "file\x00") {
+		return false
+	}
+	return configtarget.ClaimsOverlap(
+		configtarget.Claim{Kind: configtarget.Desktop, Canonical: desktop},
+		configtarget.Claim{Kind: configtarget.Filesystem, Canonical: configtarget.CanonicalFilesystem(strings.TrimPrefix(file, "file\x00"))},
+	)
 }
 
 func concreteLegacyRestoreClaim(action restore.RestoreAction, options restore.RestoreOptions) (string, error) {

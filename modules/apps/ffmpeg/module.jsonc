@@ -1,0 +1,25 @@
+{
+  "id": "apps.ffmpeg",
+  "displayName": "FFmpeg",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["yt-dlp.FFmpeg"],
+    "exe": ["ffmpeg.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "ffmpeg" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "ffmpeg" },
+      "equivalents": { "dnf": ["ffmpeg"] }
+    }
+  }
+}

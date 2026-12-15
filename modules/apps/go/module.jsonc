@@ -1,0 +1,25 @@
+{
+  "id": "apps.go",
+  "displayName": "Go",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["GoLang.Go"],
+    "exe": ["go.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "go" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "go" },
+      "equivalents": { "dnf": ["golang"] }
+    }
+  }
+}

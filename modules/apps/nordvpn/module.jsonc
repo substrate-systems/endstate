@@ -1,0 +1,23 @@
+{
+  "id": "apps.nordvpn",
+  "displayName": "NordVPN",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["NordSecurity.NordVPN"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\NordVPN\\NordVPN.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "NordVPN distributes its Linux desktop app through its package repository and Snap. Endstate has no install mapping for either source."
+    }
+  }
+}

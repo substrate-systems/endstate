@@ -1,0 +1,24 @@
+{
+  "id": "apps.bitwarden",
+  "displayName": "Bitwarden",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Bitwarden.Bitwarden"],
+    "exe": ["Bitwarden.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\Bitwarden\\Bitwarden.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.bitwarden.desktop", "driver": "flatpak" }
+    }
+  }
+}

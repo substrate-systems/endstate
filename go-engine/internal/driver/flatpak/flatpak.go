@@ -88,11 +88,12 @@ func (d *Driver) DetectBatch(refs []string) (map[string]driver.DetectResult, err
 // Install installs ref per user from Flathub. An app already present in any
 // installation is reported present and not installed again.
 func (d *Driver) Install(ref string) (*driver.InstallResult, error) {
-	present, _, err := d.Detect(ref)
+	// An info failure alone does not prove that a later addition is ours.
+	installed, err := d.list()
 	if err != nil {
 		return nil, err
 	}
-	if present {
+	if _, present := installed[ref]; present {
 		return &driver.InstallResult{Status: driver.StatusPresent, Reason: driver.ReasonAlreadyInstalled, Message: "Already installed"}, nil
 	}
 	if exitCode, output, err := d.run("remote-add", "--user", "--if-not-exists", FlathubRemote, FlathubRepo); err != nil {
@@ -101,11 +102,18 @@ func (d *Driver) Install(ref string) (*driver.InstallResult, error) {
 		return failed(fmt.Sprintf("adding the Flathub remote failed (exit %d): %s", exitCode, output)), nil
 	}
 	exitCode, output, err := d.run("install", "--user", "--noninteractive", "--", FlathubRemote, ref)
-	if err != nil {
-		return nil, err
-	}
-	if exitCode != 0 {
-		return failed(fmt.Sprintf("flatpak install exited with code %d: %s", exitCode, output)), nil
+	if err != nil || exitCode != 0 {
+		// Flatpak can deploy the app and then fail on an unrelated runtime.
+		// Keep the failure visible and retain undo for a new user deployment.
+		failure := failed(fmt.Sprintf("flatpak install exited with code %d: %s", exitCode, output))
+		if err != nil {
+			failure.Message = err.Error()
+		}
+		if code, origin, probe := d.run("info", "--user", "--show-origin", "--", ref); probe == nil && code == 0 && strings.TrimSpace(origin) == FlathubRemote {
+			failure.AddedOnFailure = true
+			failure.Message = "The app was added and can be rolled back. " + failure.Message
+		}
+		return failure, nil
 	}
 	return &driver.InstallResult{Status: driver.StatusInstalled, Message: "Installed successfully"}, nil
 }

@@ -49,6 +49,7 @@ const (
 	ReasonAmbiguousGeneration               ResolutionReason = "ambiguous_generation"
 	ReasonDowngradeUnsupported              ResolutionReason = "downgrade_unsupported"
 	ReasonMigrationPathMissing              ResolutionReason = "migration_path_missing"
+	ReasonPlatformMappingMissing            ResolutionReason = "platform_mapping_missing"
 	ReasonAmbiguousTargetInstance           ResolutionReason = "ambiguous_target_instance"
 	ReasonTargetNotDetected                 ResolutionReason = "target_not_detected"
 	ReasonMappedTargetNotDetected           ResolutionReason = "mapped_target_not_detected"
@@ -71,6 +72,8 @@ const (
 	ReasonCommitFailed                      ResolutionReason = "commit_failed"
 	ReasonTargetValidationFailed            ResolutionReason = "target_validation_failed"
 	ReasonJournalCompletionFailed           ResolutionReason = "journal_completion_failed"
+	ReasonSettingsStrategyUnavailable       ResolutionReason = "settings_strategy_unavailable"
+	ReasonHomeManagerImportRequired         ResolutionReason = "home_manager_import_required"
 	ReasonAlreadyUpToDate                   ResolutionReason = "already_up_to_date"
 )
 
@@ -105,6 +108,7 @@ type SourceCapture struct {
 	ModuleID              string         `json:"moduleId"`
 	ConfigSetID           string         `json:"configSetId"`
 	Instance              SourceInstance `json:"sourceInstance"`
+	SourcePlatform        string         `json:"sourcePlatform,omitempty"`
 	Generation            string         `json:"sourceGeneration"`
 	GenerationFingerprint string         `json:"sourceGenerationFingerprint"`
 	ModuleRevision        string         `json:"captureModuleRevision"`
@@ -113,6 +117,8 @@ type SourceCapture struct {
 	// bundle facts used during planning; they are not additional envelope data.
 	CaptureModuleSchemaVersion int  `json:"-"`
 	PayloadIntegrityFailed     bool `json:"-"`
+	SourceSnapshotLinked       bool `json:"-"`
+	SourcePayloadVerified      bool `json:"-"`
 }
 
 // TargetInstance is a current-catalog target candidate for one config set.
@@ -137,6 +143,8 @@ type TargetInstance struct {
 // ConfigResolution is the stable envelope-facing result for one captured
 // config set. Resolution and Status are intentionally independent axes.
 type ConfigResolution struct {
+	TargetConfigSetID           string            `json:"targetConfigSetId,omitempty"`
+	MappingID                   string            `json:"mappingId,omitempty"`
 	CaptureID                   string            `json:"captureId"`
 	ModuleID                    string            `json:"moduleId"`
 	ConfigSetID                 string            `json:"configSetId"`
@@ -144,6 +152,8 @@ type ConfigResolution struct {
 	SourceInstanceID            string            `json:"sourceInstanceId,omitempty"`
 	TargetInstanceID            string            `json:"targetInstanceId,omitempty"`
 	TargetCandidates            []TargetInstance  `json:"targetCandidates"`
+	SourcePlatform              string            `json:"sourcePlatform,omitempty"`
+	TargetPlatform              string            `json:"targetPlatform,omitempty"`
 	SourceGeneration            string            `json:"sourceGeneration,omitempty"`
 	SourceGenerationFingerprint string            `json:"sourceGenerationFingerprint,omitempty"`
 	TargetGeneration            string            `json:"targetGeneration,omitempty"`
@@ -231,12 +241,18 @@ func SummarizeConfigResolutions(resolutions []ConfigResolution) ConfigResolution
 // PlanSet is one independently planned captured config set and its current
 // target candidates.
 type PlanSet struct {
-	Source          SourceCapture    `json:"source"`
-	TargetInstances []TargetInstance `json:"targetInstances"`
-	Resolution      ConfigResolution `json:"resolution"`
+	SettingsStrategy     string           `json:"-"`
+	ExecutionRemediation string           `json:"-"`
+	DetectionDetail      string           `json:"-"` // sanitized cause of a target-detection failure; shown only in the resolution message
+	ExecutionDetail      string           `json:"-"` // names what withheld a settings writer; shown only in the resolution message
+	Source               SourceCapture    `json:"source"`
+	TargetInstances      []TargetInstance `json:"targetInstances"`
+	Resolution           ConfigResolution `json:"resolution"`
 
 	// TargetGenerationDef and MigrationEdges are pinned declarative data for
 	// later staging. They are internal because modules remain data, not output.
-	TargetGenerationDef *modules.GenerationDef     `json:"-"`
-	MigrationEdges      []modules.MigrationEdgeDef `json:"-"`
+	TargetGenerationDef *modules.GenerationDef      `json:"-"`
+	MigrationEdges      []modules.MigrationEdgeDef  `json:"-"`
+	Mapping             *modules.PlatformMappingDef `json:"-"`
+	TargetSecrets       *modules.SecretsDef         `json:"-"`
 }

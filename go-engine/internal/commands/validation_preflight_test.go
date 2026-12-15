@@ -80,6 +80,54 @@ func TestPreflightValidationProductionModuleRequiresCatalogAuthority(t *testing.
 	}
 }
 
+func TestPreflightValidationProductionModuleReprojectsPinnedSchemaV3Authority(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*modules.Module)
+		wantErr bool
+	}{
+		{name: "exact Windows projection"},
+		{name: "mutated Windows projection", wantErr: true, mutate: func(mod *modules.Module) {
+			mod.Config.Sets[0].Generations[0].Restore[0].Target = `${windows.appdata}/ripgrep/forged`
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			authored, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+			if err != nil {
+				t.Fatal(err)
+			}
+			catalog := modules.FilterCatalogForPlatform(authored, "windows")
+			candidate := catalog["apps.ripgrep"]
+			if candidate == nil || candidate.SourceSchemaVersion != 3 || candidate.Platform != "windows" {
+				t.Fatalf("production ripgrep Windows projection = %+v", candidate)
+			}
+			if tt.mutate != nil {
+				tt.mutate(candidate)
+			}
+
+			if got := validationModuleAuthorityIsPinned(candidate); got == tt.wantErr {
+				t.Fatalf("pinned schema-v3 authority = %v, want %v", got, !tt.wantErr)
+			}
+			if !tt.wantErr {
+				return
+			}
+			context, session := validationPreflightSessionFor(t, "ripgrep")
+			err = preflightValidationProductionModule(validationProductionModulePreflight{
+				Context: context, Session: session, Catalog: catalog, Modules: []*modules.Module{candidate},
+				Manifest: manifestForValidationModule(candidate), PortableRoot: context.Root(),
+			})
+			if !errors.Is(err, validationmode.ErrUnsafePath) {
+				t.Fatalf("error = %v, want unsafe path", err)
+			}
+			if got := session.IsolationError(); got == nil || !strings.Contains(got.Error(), "coordinate=modules") {
+				t.Fatalf("isolation = %v", got)
+			}
+		})
+	}
+}
+
 func TestPreflightValidationProductionModuleAcceptsEstablishedCaptureProjection(t *testing.T) {
 	mod := loadValidationProductionModule(t, "notepad-plus-plus")
 	for _, test := range []struct {
@@ -1306,4 +1354,38 @@ func validationPreflightSessionWithInventory(t *testing.T, shortID string, inven
 	// RegistryGuard itself has dedicated native-boundary coverage.
 	session.registryGuard = &countingRegistryIsolationGuard{}
 	return context, session
+}
+
+func TestPreflightValidationFlatPlatformGenerationUsesContainedHomeDetector(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	literalTemp := filepath.Join(t.TempDir(), "validation[set]")
+	if err := os.MkdirAll(literalTemp, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, literalTemp)
+	}
+
+	authored, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := modules.ProjectModuleForPlatform(authored["apps.ripgrep"], "windows")
+	catalog := map[string]*modules.Module{candidate.ID: candidate}
+	context, session := validationPreflightSessionFor(t, "ripgrep")
+	planning := planCaptureConfigWithValidation(catalog, nil, nil, context, captureSelection{})
+	if len(planning.GenerationPlans) != 1 {
+		t.Fatalf("contained shorthand discovery failed: %+v", planning.PreplanningDiagnostics)
+	}
+	projected, err := bundle.ProjectCapturePlanningManifest(nil, nil, planning.GenerationPlans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preparation := &captureConfigPreparation{Catalog: catalog, Planning: planning}
+	plans, instances := validationCapturePlanningFacts(preparation)
+	if err := preflightValidationProductionModule(validationProductionModulePreflight{Context: context, Session: session, Catalog: catalog, Modules: planning.Modules, Manifest: projected, PortableRoot: context.Root(), ConfigPlans: plans, Instances: instances}); err != nil {
+		t.Fatalf("flat schema-v3 capture preflight: %v", err)
+	}
 }

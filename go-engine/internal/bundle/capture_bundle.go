@@ -52,13 +52,17 @@ type CaptureBundleRequest struct {
 	Modules         []*modules.Module
 	GenerationPlans []ConfigSetCapturePlan
 	OnStage         func(Stage)
+	// RequireUsefulPayload rejects a settings-only capture when every selected
+	// file was unavailable. It costs an empty capture, never a useful payload.
+	RequireUsefulPayload bool
 	// PreplanningDiagnostics carries deterministic catalog/discovery/generation
 	// refusals that produced no executable collection plan. They are reported
 	// and persisted exactly like collection-time diagnostics.
 	PreplanningDiagnostics []CaptureBundleDiagnostic
 	// Share marks this bundle as produced for sharing rather than self-rebuild.
 	// It makes restore entries merge-preferring and blanks the machine name.
-	Share bool
+	Share           bool
+	OmitMachineName bool
 	// Name is the human label for the bundle (--name), recorded in metadata.
 	Name string
 	// ValidationContext virtualizes capture-side host I/O only. Nil preserves
@@ -357,6 +361,15 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, err
 	}
+	if request.RequireUsefulPayload && len(configCaptures) == 0 {
+		useful := false
+		for _, module := range legacy.modules {
+			useful = useful || module.Status == LegacyCaptureStatusCaptured && module.FilesCaptured > 0
+		}
+		if !useful {
+			return nil, fmt.Errorf("capture bundle: no supported configuration files were captured; no setup was saved")
+		}
+	}
 
 	verifiedModules := append([]*modules.Module(nil), legacy.capturedModules...)
 	verifiedModules = append(verifiedModules, successfulGenerationModules...)
@@ -426,7 +439,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	}
 	sort.Strings(captureWarnings)
 	machineName := captureHostname()
-	if request.Share {
+	if request.Share || request.OmitMachineName {
 		// The hostname is an identifier of the sender, and a share bundle is
 		// handed to someone else.
 		machineName = ""
@@ -553,9 +566,10 @@ func collectGenerationCapture(plan ConfigSetCapturePlan, stagingRoot string, con
 func projectConfigCapture(plan ConfigSetCapturePlan, payloadRoot string, payloadManifest []manifest.PayloadManifestEntry, snapshot ModuleSnapshot) manifest.ConfigCapture {
 	evidence := plan.Instance.Evidence
 	return manifest.ConfigCapture{
-		CaptureID:   CaptureID(plan.Module.ID, plan.Set.ID, plan.Instance.ID),
-		ModuleID:    plan.Module.ID,
-		ConfigSetID: plan.Set.ID,
+		CaptureID:      CaptureID(plan.Module.ID, plan.Set.ID, plan.Instance.ID),
+		ModuleID:       plan.Module.ID,
+		ConfigSetID:    plan.Set.ID,
+		SourcePlatform: plan.Module.Platform,
 		SourceInstance: manifest.ConfigSourceInstance{
 			ID:                plan.Instance.ID,
 			DetectorID:        plan.Instance.DetectorID,
@@ -569,7 +583,7 @@ func projectConfigCapture(plan ConfigSetCapturePlan, payloadRoot string, payload
 		SourceGeneration:            plan.Generation.ID,
 		SourceGenerationFingerprint: plan.Generation.Fingerprint,
 		CaptureModule: manifest.CaptureModuleProvenance{
-			SchemaVersion: plan.Module.EffectiveSchemaVersion(), ContentHash: snapshot.ContentHash, SnapshotPath: snapshot.Path,
+			SchemaVersion: plan.Module.AuthoredSchemaVersion(), ContentHash: snapshot.ContentHash, SnapshotPath: snapshot.Path,
 		},
 		PayloadRoot:     payloadRoot,
 		PayloadManifest: payloadManifest,

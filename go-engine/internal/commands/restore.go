@@ -13,7 +13,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
-	"github.com/Artexis10/endstate/go-engine/internal/state"
 )
 
 // RestoreFlags holds the parsed CLI flags for the restore command.
@@ -162,15 +161,7 @@ func restoreConfigRestoreExecutionOptions(
 	if flags.Export != "" {
 		exportRoot, _ = filepath.Abs(flags.Export)
 	}
-	stateDir := state.StateDir()
-	if repoRoot != "" {
-		stateDir = filepath.Join(repoRoot, "state")
-	}
-	stateDir, _ = filepath.Abs(stateDir)
-	logsDir := ""
-	if repoRoot != "" {
-		logsDir = filepath.Join(repoRoot, "logs")
-	}
+	stateDir, logsDir := restoreDirectories(repoRoot)
 	options := configRestoreExecutionOptions{
 		RestoreEnabled: flags.EnableRestore, DryRun: flags.DryRun,
 		RunID: runID, StateDir: stateDir, ManifestPath: flags.Manifest,

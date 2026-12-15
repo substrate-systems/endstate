@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.deno",
+  "moduleRevision": "6cef13b29aaa604dc99b302e10f523e0d96bdf8e1e7fa8f953749acb4b765ffc",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

@@ -107,9 +107,10 @@ When `success` is `false`, the `error` field contains:
 | `ROLLBACK_FAILED` | The backend rollback failed (non-systemic). Raw backend text is confined to `error.detail`. Additive in schema 1.x. |
 | `CONVERGENCE_UNSUPPORTED` | `apply --prune` was requested on package-driver lanes that cannot safely remove installed-but-undeclared packages, or on a host with no realizer. Nothing is removed. Additive in schema 1.x. |
 | `CONFIRMATION_REQUIRED` | `rebuild` was invoked for a live run (restore on, not `--dry-run`) without `--confirm`. Raised before any mutation, so the refusal has no side effects. Additive in schema 1.x. |
-| `NOT_SUPPORTED` | The requested operation is not supported on the current platform (e.g. `schedule enable` on non-Windows), or the input mode is unsupported (e.g. `rebuild --from <URL>`, or `import --from <source>` for an unrecognised source). Additive in schema 1.x. |
-| `TASK_REGISTRATION_FAILED` | `schedule enable` could not register the Windows Scheduled Task via `schtasks.exe`. Additive in schema 1.x. |
+| `NOT_SUPPORTED` | The requested operation is not supported on the current platform (e.g. schedule registration without a usable native backend), or the input mode is unsupported (e.g. `rebuild --from <URL>`, or `import --from <source>` for an unrecognised source). Additive in schema 1.x. |
+| `TASK_REGISTRATION_FAILED` | Native schedule registration or cleanup failed; detail identifies the stable phase and reason. Additive in schema 1.x. |
 | `BACKUP_SETUP_REQUIRED` | Scheduled backup needs an existing Cloud backup row; save the first version manually before automatic delivery can start. Additive in schema 1.x. |
+| `ARTIFACT_VERSION_MISMATCH` | Unix bootstrap detected an incomplete or mismatched release. Extract the matching executable and catalogue together. |
 | `BACKUP_UPLOAD_UNCERTAIN` | A legacy scheduled create may have reached Cloud but lacks a safe replay key; automatic retry is suppressed. Check Cloud versions, then run `endstate schedule discard-upload --artifact-sha256 <sha> --confirm` to remove that uncertain retry record while retaining its local capture. Additive in schema 1.x. |
 
 ### Internal disposable validation mode
@@ -159,6 +160,7 @@ The defined warning codes are:
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
+- `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
@@ -392,6 +394,13 @@ Actions are in authored membership order. `actionCount` equals `membershipCount`
 ## Command: `capture`
 
 Captures current machine state into a zip bundle profile.
+
+Use `capture --portable` to move apps and declared preferences between your machines.
+The bundle carries package identities and typed values. It omits the machine name, installation fingerprints, Home Manager configuration and file payloads.
+The capture result lists the included preference keys in `appsIncluded[].settingIds` without their values.
+A missing catalogue produces a warning and an apps-only bundle.
+Use a new capture for each transfer. The option conflicts with `--update`, `--share` and `--sanitize`.
+Review the app inventory and preference values before sending the bundle anywhere.
 
 ```powershell
 endstate capture --profile "My-Desktop" --json
@@ -724,7 +733,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 
 `sourceInstance` and every `targetCandidates[]` member carry portable, non-secret identity and version evidence. Host-local target roots and locators are internal engine data and never appear in command results. `targetCandidates[]`, `migrationPath[]`, `resolvedTargets[]`, and `restoreItems[]` are non-null arrays. The engine authors each row's distilled `label`, `message`, nullable `remediation`, and technical details. GUIs render those values verbatim and do not reconstruct them from versions, candidates, modules, or bundle data.
 
-`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, and `already_up_to_date`.
+`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, and `already_up_to_date`.
 
 `status` is independent from `resolution` and is terminal in the envelope. It is exactly:
 
@@ -740,6 +749,53 @@ When restore-capable input contains configuration payloads, apply, standalone re
 For `failed`, `rolled_back`, and `rollback_failed`, `reason` retains the primary execution failure. Rollback outcome is carried by `status`; it never overwrites that cause. `configResolutionSummary.selected` counts `planned`, `restored`, `failed`, `rolled_back`, and `rollback_failed`; `skipped` counts `skipped`; `failed` counts `failed`, `rolled_back`, and `rollback_failed`.
 
 Legacy manifest/bundle v1 payloads are represented as `legacy_unverified` with unknown generation fields omitted. Every explicit schema-v1 module lane uses `configSetId: "legacy"` and the deterministic, domain-separated capture ID returned by `bundle.LegacyCaptureID(moduleId)`. Anonymous inline restore actions without a module-lane association remain ordinary `restoreItems[]`; the engine does not fabricate config-resolution rows, instances, versions, or generations for them. Legacy lanes retain explicit restore consent, conflict handling, backup, journal, and revert. Invalid manifest-v2 generation provenance never becomes `legacy_unverified` and never falls back to a flat restore path.
+
+Schema-v3 config captures add `sourcePlatform` and retain `captureModule.schemaVersion: 3` for the authored snapshot. Source platform is required and must match instance evidence when present. Legacy schema-v2 captures remain Windows-scoped. Generation IDs remain local; module, platform, config set, and generation qualify their identity.
+
+Schema-v3 Linux generations can declare a `desktop` instance detector and
+`capture.desktopValues` entries. Each entry contains `target` and `dest`.
+A `desktop-value` restore declares `source` and `desktop`.
+The trusted target contains `schema`, the backing directory `path`, `key`, and
+`type: "boolean"`. Its identity is `gsettings:<path><key>`, preserving case.
+Different schemas that name the same backing key have conflicting ownership.
+
+The portable payload contains only desired user state. Its canonical JSON is
+`{"type":"boolean","present":false}` or
+`{"type":"boolean","present":true,"value":false}`, with the boolean value
+as captured and one final newline. The maximum payload size is 1024 bytes.
+Unknown fields, other types, duplicate fields, trailing data, and contradictory
+presence are invalid. Inherited defaults remain outside the portable payload.
+
+Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"`, and
+`platform: "linux"`, without package identity or private runtime scope.
+Standalone content verification compares the captured user override or absence.
+Desktop-bearing private journal intents use version 2 and bind prior and desired
+state to the resolved runtime scope. Existing intents retain version 1 unchanged.
+Desktop production detection remains unavailable until its native acceptance gates pass.
+
+The GNOME backend reads, writes, and resets values through the `dconf` command and
+checks the schema with `gsettings`. A desktop refusal keeps the existing stable
+reasons: capture reports `instance_discovery_failed`, and apply and verify report
+`target_detection_failed`. Capture names the cause in diagnostic `detail`; apply and
+verify append `Cause: <sanitized error>` to the resolution `message`. The cause
+names an unavailable session, an unsupported profile, an unproven writer scope, an
+unavailable database, or an unsupported stored value, by schema and key rather than
+host path. That text is not a stable machine reason; consumers render it and do not
+branch on it. Any `target_detection_failed` resolution may carry the same suffix. An unsupported
+stored value is never reported as absence. The resolved runtime scope is private
+journal data and never appears in results or events.
+
+Generation resolution data and `config-resolution` events add optional `sourcePlatform`, `targetPlatform`, `mappingId`, and `targetConfigSetId`.
+`configSetId` retains source identity; `targetConfigSetId` identifies a mapped target set and otherwise defaults to the source set.
+A different target platform requires an authored one-step mapping from the current target catalog, including explicit source-fingerprint acceptance and target validation.
+Explicit target-instance selection supplies no mapping authority.
+Missing acceptance returns `platform_mapping_missing` and writes no target configuration.
+Snapshots supply verified source evidence; the trusted current catalog supplies executable mappings and restore declarations.
+
+Mapped sets report `resolution: "migrate"`, including when both platforms use the same local generation ID.
+Their journals record both platforms, the mapping ID, the target set, and the transferred members that committed validations check.
+Older journals retain their existing meaning and remain readable.
+Target restore exclusions, secrets, and scoped capture exclusions apply before backups or target writes.
 
 Concrete `restoreItems[]` retain all existing fields. Items produced from a generation-aware config set add optional `captureId`, `configSetId`, `targetInstanceId`, `sourceGeneration`, and `targetGeneration` fields so actions remain traceable to the resolution plan.
 
@@ -807,9 +863,103 @@ Under an active selection, a config module attaches only when **(a)** a selected
 
 Counts keep their existing meaning: `totalFound` reports what was detected on the machine (pre-filter), deselected apps are counted in `skipped`, and `totalFound == included + skipped` continues to hold.
 
-On a host using a platform realizer (Nix/brew), `--only` filters the captured app set the same way. That path attaches no config modules by design, so module tokens select nothing there.
+On Linux, ordinary discovery also accepts detected settings with a supported
+capture action. A selected settings capture can produce an artifact without a
+package when the artifact contains useful configuration payload. Presence-only
+settings remain visible but cannot satisfy a capture selection.
 
 > **Note.** `data.appsIncluded[].id` carries the package *reference* (e.g. `Git.Git`), which is not the token `--only` matches. Each entry additionally carries `manifestId` (e.g. `git-git`) — the app's id in the written manifest, and the value to pass to `capture --only`, `apply --only`, and `rebuild --only`. Clients building a selection UI should use `manifestId`. The field is additive; `id` is unchanged.
+
+### Linux Discovery Source Health
+
+Each `data.discovery.sources[]` row reports `id`, `state`, `discovered`, and
+`ignored`, with optional `retries`, `reason`, `message`, and `diagnostic`.
+The source state is `succeeded`, `failed`, or `not_available`.
+
+`discovered` and `ignored` count accepted normalized observations. When a source
+fails or is unavailable, coverage is unknown or unavailable. The integer fields
+remain for compatibility. Clients show the state and suppress inventory count
+labels unless `state` is `succeeded`.
+
+Optional `diagnostic` contains only typed technical facts:
+
+| `code` | Additional fields | Meaning |
+|--------|-------------------|---------|
+| `command_failed` | `exitCode` integer | A command reported a recognized process exit. |
+| `output_limit_exceeded` | `limit` integer, in bytes | A source exceeded its reviewed output bound. |
+| `source_failed` | None | The source failed without recognized technical metadata. |
+
+Primary messages use product language. Diagnostics never contain arbitrary error
+text, stdout, stderr, or host command paths.
+
+`retries` counts additional source-specific fallback queries attempted after the
+first query. Zero is omitted. RPM attempts at most `dnf5`, then `dnf`: first
+success reports zero; fallback reports one, including when `dnf5` is unavailable.
+Exhausting both queries also reports one. Cancellation, an output-limit failure,
+or malformed output stops before fallback. No other adapter adds a retry here.
+This count measures query attempts, not process starts or inventory rows.
+
+All-source failure retains source statuses and warnings. A fatal capture error
+uses product language and puts the normalized discovery object in `error.detail`.
+Managed-profile fallback retains failed discovery health in `data.discovery` and
+adds `ordinary_discovery_failed`. The `endstate-profile` source reports `not_available`
+when the Nix executable cannot be started, whether it is missing or cannot run.
+Other profile read failures stay `failed`. When `endstate-profile` is
+`not_available`, capture uses neither the profile-only path nor the managed-profile
+fallback. A machine without Nix whose discovery yields nothing capturable gets the
+zero-useful-state `CAPTURE_FAILED` error, never `REALIZER_UNAVAILABLE`. All-failed and fallback aggregate discovery
+counts describe incomplete coverage, never a complete empty machine inventory.
+
+The additive schema-v1 `discovery-source` and `discovery-item` events project the
+same normalized rows. Their exact wire shape appears in `event-contract.md`.
+
+### Linux Discovery Counts
+
+Linux capture retains the complete `data.discovery` inventory when `--only`
+selects a subset. Selection scopes captured packages and private file plans;
+it does not remove unselected public inventory or change raw source counts.
+
+Linux capture scopes recovered Home Manager declarations before writing its
+intermediate manifest. `--only` keeps typed or raw program declarations through
+the registry's exact program, package, and module associations. Retained update
+apps do not enlarge this scope. Unassociated settings and secret references
+are omitted from selected capture. Sanitized capture omits the entire Home
+Manager block. Share capture omits historical inline declarations because its
+redaction pipeline processes captured files only.
+
+Historical file source paths never authorize collection. Portable file entries
+come from selected, authorized payload staging. A retained program declaration
+withholds competing live file plans for that program. Unrestricted private
+capture preserves opaque config or flake references and withholds new settings
+beside them. Selected capture omits opaque references that it cannot scope.
+Omissions report `historical_settings_omitted`; preserved opaque ownership may
+report `home_manager_ownership_preserved`. Windows and Darwin retain their
+existing declaration recovery behavior.
+
+Linux settings-only capture requires a payload retained by actual collection.
+An optional file that disappears does not establish useful state. Capture
+stages its intermediate manifest separately and publishes the bundle atomically.
+A failed capture leaves an existing destination unchanged and creates no new
+artifact at that destination.
+
+Each `sources[].discovered` counts that source's normalized observations. These
+observations can overlap. Top-level `counts` uses unique candidates instead:
+
+| Field | Meaning |
+|-------|---------|
+| `discovered` | All unique user-facing candidates after reconciliation. |
+| `resolved` | Candidates with a reviewed portable package intent. |
+| `settings` | Candidates with at least one supported settings action; may overlap `resolved`. |
+| `settingsOnly` | Candidates with supported settings and no resolved package intent. |
+| `unresolved` | Remaining candidates, including presence-only settings. |
+| `selected` | Selected package or capturable settings candidates, counted once each. |
+| `ignored` | Dependency/runtime observations outside the candidate denominator. |
+
+The equations are `discovered = resolved + settingsOnly + unresolved`,
+`settingsOnly <= settings <= discovered`, and `selected <= discovered`.
+Only an explicit reviewed settings `packageId` joins a package candidate.
+An unrelated settings ID with equal text stays a distinct candidate.
+Unmapped observations retain their source-qualified identity.
 
 ### Share Mode (`capture --share`)
 
@@ -849,7 +999,48 @@ Three layers apply:
 
 ### Cross-OS Bundles
 
-`rebuild` refuses a bundle whose recorded `metadata.os` differs from the host, with `NOT_SUPPORTED` naming both operating systems. Config modules carry no non-Windows package identity and their paths are OS-specific, so a cross-OS apply would install nothing and restore to paths that do not exist. A bundle with no recorded `os` predates the field and is accepted.
+The engine reads `captureOs` on a manifest and `os` in bundle metadata. They must agree when both exist.
+A foreign capture supplies source package identities and declared preferences. The engine skips foreign paths, version pins, payloads and local checks.
+It reports omitted configuration as `config_not_carried`. A bundle cannot include external manifests.
+Legacy manifests without a source OS retain their existing handling.
+
+`plan`, `apply`, `verify` and `rebuild` accept `--choices <path>`. This file belongs to the destination.
+The following example excludes an application and selects a listed alternative for another.
+
+```json
+{"version":1,"target":"linux","apps":{"winget:Example.One":{"skip":true},"winget:Example.Two":{"alternative":"editor"}}}
+```
+
+A choice may instead specify `{"allowLossy":true}`. If `mapping.requiresUnfree` is true, the choice also needs `allowUnfree: true` to install the approved Nix attribute.
+This permission covers only that package. A skip or alternative excludes both permissions.
+Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
+The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
+An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
+The engine reports unresolved items under driver `catalog`.
+The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager.
+A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
+Warnings include `source_inventory_unmapped`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed` and `capture_source_unavailable`.
+Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.
+
+Plan and apply return `settings[]` with `appId`, `moduleId`, `id`, `class`, `status` and optional `reason`.
+Portable web defaults carry only a boolean ownership claim for each URL scheme.
+On Linux, Endstate checks the desktop entry, writes the selected XDG association and verifies the effective handler.
+The previous local handler list stays in the undo record.
+A missing desktop entry reports `handler_unavailable`. Competing claims report `conflicting_handlers`.
+An ineffective association reports `handler_overridden` during verification.
+Windows reads matching URL choices and reports `choose_in_system_settings` when Windows requires the user to select a default.
+A direct playback preference carries a boolean. The source device identifier stays local.
+On Linux, preview reports the setting's `sourceId` and available `playbackDevices`.
+Set `playbackDevice` to a listed ID in that source's destination choice.
+Without a choice, Endstate reports `choose_playback_device`. A missing output reports `playback_unavailable`.
+Endstate verifies the app's routing settings. This check neither plays audio nor measures the signal.
+Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
+Rebuild enables restore unless the caller specifies `--no-restore`.
+The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
+A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
+Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
+Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
+A changed preference or catalogue target blocks undo before package removal. Driver rollback may leave dependencies installed.
 
 ### Convergence (`--prune`)
 
@@ -908,7 +1099,7 @@ A converged app is recorded `installed` at the declared version in the Provision
 
 ### Configuration stage (home-manager, realizer-only)
 
-When the manifest declares a `homeManager` block and `apply` runs with `--enable-restore` on the Nix realizer, `apply` activates a [home-manager](https://github.com/nix-community/home-manager) configuration as a **configuration stage** after the package phases. This is the realizer's config story (the winget driver path uses the restore-module layer instead).
+On the Nix realizer, `apply --enable-restore` runs the Home Manager configuration stage after the package phases. An explicit `homeManager` input or trusted captured sets declaring `home-manager` can supply its configuration. The driver path does not activate Home Manager.
 
 ```jsonc
 {
@@ -920,15 +1111,61 @@ When the manifest declares a `homeManager` block and `apply` runs with `--enable
 - `homeManager.config` is a path (resolved relative to the manifest) to a `home.nix` the engine **wraps in a generated flake** before activating it through this same stage — so the user supplies only their configuration, never the flake, inputs, pinning, identity, or activation wiring.
 - `homeManager.settings` is a **declarative, Endstate-native config block** the engine compiles into a `home.nix` (then wrapped exactly like `homeManager.config`) — so the user declares configuration in Endstate's own format and never writes Nix at all. See *Declarative catalog* below.
 - `settings`, `config`, and `flake` are **mutually exclusive** (exactly one home-manager input); a manifest declaring more than one fails to load with a clear validation error.
-- **Engine-owned and gated.** The engine itself runs the activation (`nix run <pinned home-manager> -- switch --flake <ref> -b endstate-backup`); the user does not install or run home-manager. The home-manager version is pinned by the engine (overridable via `ENDSTATE_HOME_MANAGER_PIN`, mirroring `ENDSTATE_NIXPKGS_PIN`). The stage runs **only** when both `--enable-restore` is set and `homeManager.flake` is non-empty; otherwise apply is byte-identical to a package-only apply.
+- **Engine-owned and consented.** The stage requires `--enable-restore` and declared Home Manager authority. The engine prepares explicit inputs before package mutation. Captured sets use final post-install detection; the engine stages them and freezes the combined activation before any settings writer runs. A real apply builds the frozen derivation, then runs its store `activate` script without arguments. The process inherits the native environment and sets `HOME_MANAGER_BACKUP_EXT=endstate-backup`. A dry run prepares without building or activating.
 - **Backup-on-clobber.** `-b endstate-backup` makes home-manager move any pre-existing file it would replace to `<file>.endstate-backup` instead of failing (honors *backup-before-overwrite*).
 - **Recorded.** A successful activation is recorded in the Provisioning Generation under `homeManager` (the activated flakeref and the resulting home-manager generation number). A config-only apply (no package changed) still records a generation.
 - **Realizer-only.** The winget/driver path never activates home-manager (a declared `homeManager` block is ignored there).
 - **Errors (the moat).** A systemic failure (daemon unavailable → `REALIZER_UNAVAILABLE`, permission → `PERMISSION_DENIED`) surfaces as a top-level envelope error; any other activation failure surfaces as `INSTALL_FAILED`. Raw home-manager / Nix output appears only in `error.detail`, never in `error.message`.
 
+#### Captured settings with a declared Home Manager writer
+
+The current trusted Linux module selects the writer after shared compatibility
+resolution and staging. Its capture snapshot cannot select executable behavior.
+The first bridge supports regular-file copies; unsupported operations report
+`settings_strategy_unavailable` on their set without direct mutation.
+
+The engine composes captured placements with explicit settings or a configuration
+wrapper. It keeps target paths and staged sources distinct, validates native
+placement, and rejects duplicate ownership before combining declarations.
+Home Manager reapply accepts its existing symlink leaves; direct restore keeps
+its stricter symlink policy.
+
+An explicit flake activates independently. Captured sets require a separate
+generated import module and report `status: "skipped"` with
+`reason: "home_manager_import_required"`. Their `direct` or `migrate`
+compatibility remains unchanged. Existing per-set remediation carries the stable
+module reference. It is neither a target path nor the explicit flake's external
+ownership action. Independent activation does not complete those captured sets.
+
+Standalone restore skips Home Manager sets with apply/rebuild remediation.
+An unavailable backend never selects direct copying. Preview makes no activation
+or content-success claim. A captured row reports restored only after its own
+activation and content checks complete.
+
+An external Home Manager owner found by the check just before activation also
+makes captured sets report `home_manager_import_required`. An unreadable Home
+Manager ownership state or settings registry fails the captured set with
+`status: "failed"` and `reason: "target_detection_failed"`; independent direct
+and package results still complete. When a run stops with a top-level error
+before a captured set is attempted, that row stays `status: "planned"`.
+
+In apply, the engine lists the files of the built activation before any settings
+writer runs, when another selected owner claims a file or desktop target. These
+files replace the evaluated targets for the collision check and for captured
+placement confirmation, so recursive declarations and activation-only flakes are
+covered. A direct restore or captured placement on one of these files reports
+`target_collision`, and the activation does not run. An unreadable built tree, or
+one above the engine's entry bound, fails the Home Manager item and its captured
+sets with `status: "failed"` and `reason: "target_detection_failed"`. The command
+then returns `RESTORE_FAILED` with `detail.reason` set to that reason and
+`detail.diagnostic` holding the engine's explanation. `detail.diagnostic` is
+diagnostic text, not a stable machine reason. Direct restores and package results
+still complete. Preview reports a blocked captured set with the same status and
+reason as apply, without building or activating.
+
 #### Generated flake (the `homeManager.config` wrapper)
 
-When the manifest uses `homeManager.config`, the engine generates the surrounding flake itself and feeds the resulting flakeref to the **same** activation (no new activation path, classification, backup, or recording):
+When the manifest uses `homeManager.config`, the engine generates a wrapper flake and prepares its frozen activation through the same native resolution path:
 
 ```jsonc
 {
@@ -937,11 +1174,47 @@ When the manifest uses `homeManager.config`, the engine generates the surroundin
 ```
 
 - **Engine-generated and pinned.** The engine renders a `flake.nix` that pins `nixpkgs` (`ENDSTATE_NIXPKGS_PIN`) and `home-manager` (`ENDSTATE_HOME_MANAGER_PIN`, with `nixpkgs` following), pins `pkgs` to the host system, and injects the machine identity — `home.username`, `home.homeDirectory`, and `home.stateVersion` (the last overridable via `ENDSTATE_HM_STATE_VERSION`) — so the user's `home.nix` never hardcodes machine-specific values.
-- **Inspectable + ejectable.** The generated flake is written in plain, commented form to a stable engine-state location (`state/home-manager/<name>/`, where `<name>` is the current user). The user's `home.nix` is **copied in** beside the generated `flake.nix` and referenced as `./home.nix` (a flake evaluates in pure mode, which forbids an absolute path outside the flake tree), so the directory is a self-contained flake a power user can take over and run by hand (`nix run home-manager -- switch --flake <that dir>`). It persists after the run for inspection; the user's `home.nix` is the source of truth and the flake is regenerated each apply.
+- **Inspectable and importable.** Each generated flake has a distinct persistent directory below `state/home-manager/<name>/`. The engine copies the source configuration into `home.nix`. The shared `default.nix` entry imports that file and any generated secret references. The generated flake and an external owner use that same entry. Later generation preserves earlier modules and staged payloads.
 - **Recorded under the generated flakeref.** A successful activation records the generated `<dir>#<name>` flakeref (and the resulting home-manager generation) in the Provisioning Generation, exactly as a direct `homeManager.flake` is recorded.
 - **`--dry-run` reveals without activating.** On `--dry-run` the engine still generates the inspectable flake and reports it in the apply result (`homeManager.generated: true`, `homeManager.activated: false`), but activates nothing.
 
+Generated directories remain after successful generation, including dry runs and external ownership actions. Retention uses disk space; the engine does not prune imports that an external owner might still use. A failed generation removes only its incomplete directory and returns no import path.
+
+Each fresh directory resolves its own lock. Release defaults use immutable inputs; advanced mutable input overrides resolve again for each artifact. The engine does not copy an earlier lock.
+
+The `modulePath` in an external ownership action identifies `default.nix`. Import that entry to include staged payloads and optional secret references. The owner keeps control of its source graph and activation. Pure owner flakes can declare the generated directory as a non-flake input and import its entry through that input.
+
+The `homeManager.config` wrapper copies one configuration file. It does not relocate that file's relative imports or other source-graph dependencies. This limit does not affect files that `homeManager.settings.files` explicitly stages.
+
 The apply result carries a `homeManager` object when the config stage runs: `{ "flake": "<flakeref>", "generated": <bool>, "activated": <bool> }` — `generated` is `true` for an engine-generated input (`homeManager.settings` or `homeManager.config`) and `false` for a direct `homeManager.flake`; `activated` is `false` on `--dry-run`. (Optional, omitted when no config stage runs; additive in schema 1.x.)
+
+#### Generated activation ownership
+
+Before package mutation, the engine observes the native Home Manager generation
+and its exact activation output together. It checks ownership again immediately
+before generated activation. Only a missing native profile establishes absence.
+Malformed, unreadable, incomplete, or changing profiles produce an error.
+Unreadable provisioning history also leaves ownership unknown.
+
+An exact activation-output match in Endstate history establishes ownership.
+Generation-only matching remains available when all Home Manager history lacks
+output identity. A generation-only record cannot override conflicting output
+history. A failed activation record establishes ownership, but cannot establish
+successful settings completion.
+
+An established external owner receives `homeManager.ownershipAction` with
+`owner: "external"`, `action: "import_generated_module"`, `required: true`,
+`modulePath`, `message`, and the observed `activeGeneration` when present.
+The engine does not activate that generated configuration or edit the owner's
+source graph. Clients present the action without treating it as completed activation.
+
+Unknown ownership returns `INPUT_PROVENANCE_UNRESOLVED` with
+`error.detail.subcode: "home-ownership"`. Native permission and availability
+failures retain `PERMISSION_DENIED` and `REALIZER_UNAVAILABLE`. A late error
+preserves any package work already committed. If activation ran but its resulting
+identity cannot be observed, the error includes `stage: "commit"` and
+`committed: true`; this does not establish a successful activation identity.
+A known process-start failure does not claim that activation ran.
 
 #### Declarative catalog (the `homeManager.settings` input)
 
@@ -966,7 +1239,11 @@ When the manifest uses `homeManager.settings`, the engine compiles the declarati
 - **A raw `programs` entry may not collide with a curated concept** (e.g. raw `programs.git` alongside curated `git`) — that fails to generate with a clear error rather than producing a double definition.
 - **`files` places arbitrary files (text or binary).** Each `target → source` (source resolved relative to the manifest) is **staged into the generated flake directory** (binary-safe; kept inside the flake tree so pure evaluation can read it) and placed via home-manager's `home.file`. This matches the breadth of the Windows module catalog. **Place/restore only**; capturing files back into `settings` is a separate, deferred capability.
 
-> **Rollback of an activated home-manager configuration is not yet supported** (a documented follow-on). home-manager keeps its own numbered generations; re-activating a prior one ships separately.
+Generated file activations include `endstate-home-files.json` in their frozen Nix output. Nix evaluates each declared placement's absolute target and SHA-256 source hash. Apply reads this artifact before settings mutation, with a 1 MiB metadata limit. It persists `homeManager.fileExpectations`: `{ "files": [{ "target": "/home/example/.toolrc", "sha256": "<64 lowercase hexadecimal characters>" }] }`. An empty `files` array proves an empty declared file scope. Absent evidence remains unavailable for legacy records, dry runs, and backends without frozen preparation. Arbitrary configuration modules and direct flakes do not gain inferred file expectations.
+
+Ordinary verification checks activation ownership, activation failures, and these recorded file bytes. It follows Home Manager symlink leaves and reports `missing`, `config_drift`, or `unreadable` as distinct failure reasons. Absent expectations produce `status: "skip"` with `reason: "file_expectations_unavailable"`. Matching bytes do not certify typed settings or file modes.
+
+Opt-in configuration rollback reactivates the recorded frozen activation and checks the prior record's file expectations. Its `homeManager` result adds `verification: "verified"` for matching declared bytes. Legacy records remain reactivatable and report `verification: "unverified"` with `verificationReason: "file_expectations_unavailable"`. Dry runs omit these verification fields. A content mismatch returns `ROLLBACK_FAILED` and retains the committed forward generation as partial history. Current manifests and generated inputs cannot replace the prior expectations.
 
 ---
 
@@ -1090,7 +1367,8 @@ endstate import --from unigetui --path "backup.ubundle" --pin --out ./machine.js
 
 ## Command: `verify`
 
-Verifies current machine state against manifest.
+Verifies the destination against the manifest. Pass the same `--choices` file and `--only` selection as apply.
+A subset omits inventory entries and settings for other applications.
 
 ```powershell
 endstate verify --manifest ./manifest.jsonc --json
@@ -1146,6 +1424,33 @@ endstate verify --manifest ./manifest.jsonc --json
 Every app `VerifyItem` includes its resolved `driver`; non-package verification items omit it. `packageModuleMap` may accompany `configModuleMap` using the same driver-aware and legacy shapes documented under `capture`.
 
 `verify.data.warnings` may include the advisory `possible_duplicate` warning described under **Command Warnings**. Both verification results remain present, and the warning does not affect their statuses or summary counts.
+
+Captured generation-aware configuration adds one `VerifyItem` per captured set with `type: "config"` and `id` equal to its `captureId`.
+The item includes `name`, `status`, `message`, and `reason` when applicable; it omits package driver and version fields.
+Verify resolves the current trusted catalog and target instance, verifies payload integrity, and compares the captured desired content against current targets.
+For a declared Home Manager writer, it checks regular-file placements through
+Home Manager symlink leaves. A target replaced by another file type reports
+`config_drift`. Direct restore retains its stricter target policy.
+It creates no restore snapshots, backups, journals, or target writes.
+Copy checks compare exact file bytes; directory copies retain the restore overlay and exclusions.
+Merge and append checks materialize against current target state, preserving unrelated current values.
+An optional source absent from the capture does not require target absence.
+
+| Configuration outcome | `status` | `reason` |
+|---|---|---|
+| All supported captured content matches | `pass` | Omitted |
+| Checked target content differs | `fail` | `config_drift` |
+| A target for captured content is absent | `fail` | `missing` |
+| Captured payload is missing or altered | `fail` | `payload_integrity_failed` |
+| A target cannot be read safely or changes during comparison | `fail` | `config_read_failed` |
+| Disposable staging or validation fails | `fail` | `staging_validation_failed` |
+| No checkable content exists, or an operation remains unsupported | `skipped` | `config_content_unchecked` |
+| Compatibility or target selection prevents comparison | `skipped`, or `fail` for a planner failure | Existing planner reason |
+
+A known failure takes precedence over unchecked operations; unchecked operations cannot produce a pass.
+Configuration items contribute to the same result counts and final verify summary event as package and manifest checks.
+Standalone verify preserves ambiguous target selection. Rebuild passes its existing configuration filter and explicit target selection to its fresh post-restore comparison.
+These semantics are additive in schema `1.0`; legacy registry verification retains the scope described below.
 
 A manifest verify entry may carry `fromModule`. Capture sets it on a `registry-value-equals` entry whose expected type and data come from the old PC. Such an entry holds only after the same run restored that value, so verify evaluates it only when the run restored it; `rebuild` passes its restore results to its verify step. Otherwise the result item has `status: "skipped"`, `reason: "not_restored"`, and a plain-language `message`, and `summary.skipped` counts it. A standalone `verify` restores nothing, so it skips every such entry. Additive in schema `1.0`.
 
@@ -1255,7 +1560,83 @@ Lists recorded Provisioning Generations, newest first. Read-only. Additive in sc
 }
 ```
 
-`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` is true when a non-atomic driver committed only a subset of the requested set. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
+`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
+
+
+Provisioning records use schema `2.0`; legacy `1.0` records remain readable. This version is independent of the CLI envelope version.
+
+Nix `items[].ref` retains requested intent. Its optional `resolution` records:
+
+| Field | Meaning |
+|-------|---------|
+| `expandedRef` | The requested reference after bare attribute expansion. |
+| `source` | Native root `url`, optional `path` and `locked` metadata, and source strength: `immutable`, `mutable`, or `unknown`. |
+| `lockGraph` | The effective lock graph emitted by native evaluation. |
+| `drvPath` | The frozen native derivation. |
+| `outputs` | Sorted selected output names. |
+| `outputPaths` | Known or observed paths, keyed by output name. Missing paths remain unknown. |
+| `priority` | The native priority for that selected derivation. |
+| `mutationRef` | The exact immutable reference used for mutation. |
+| `wrapperUrl`, `attrPath` | The native metadata source and attribute that bind an installed entry to its original application identity. |
+
+The metadata flake preserves per-package priority in one atomic profile addition. It is machine-local runtime state and never becomes a portable capture reference. A frozen derivation does not make a mutable source a revision pin. Capture omits unavailable portable provenance and reports a warning.
+
+Discovery requires a native locked URL or reviewed mapping. An original floating reference or a missing URL remains unresolved. Legacy stored records and Darwin direct capture remain readable.
+
+New `homeManager` records distinguish `kind` (`settings`, `config`, or `flake`) and `generated`. They retain `platform`, `system`, `configIdentity`, `resolution`, `activationOutput`, and the native `generation`. Optional `activationFailed: true` records a failed settings attempt against the observed active output. That output may already be active; the flag does not claim native profile advancement. Existing native ownership remains known, but capture and verification cannot claim completed settings. An `activation` error stage identifies failure against an unchanged native profile. Without matching history, the record retains only the observed `generation`, `activationOutput`, and `activationFailed`; it omits unproved source and configuration fields.
+
+Settings-generated records add `sourceManifest` and `settingsDigest`; they omit the settings payload. Capture reloads that source through the manifest loader, including its includes. It recovers settings only when their digest and active output match. Legacy embedded settings remain readable.
+
+Missing or changed declarations produce `home_manager_provenance_unavailable`; independent package and live-settings evidence remains usable.
+
+Unavailable native ownership also produces a capture provenance warning.
+Verification distinguishes native absence (`missing`), unavailable observation
+or history (`unreadable`), and conflicting observed identity (`config_drift`).
+An uncertain failed retry can invalidate completion of a previously recorded
+output without claiming that its historical generation is the new native state.
+
+Output identity can establish ownership across native generations. Capture of an
+output-backed declaration requires completion evidence for the observed native
+generation and output. The newest failed record for that output prevents recovery
+of an older success. An uncertain rollback invalidates the known pre-attempt
+completion; its preliminary lookup adds no refusal to explicit rollback.
+
+Apply returns `INPUT_PROVENANCE_UNRESOLVED` before mutation when native evaluation cannot establish an exact target. Committed package state remains recorded when a later configuration stage fails. A provenance write failure returns `PROVENANCE_WRITE_FAILED` with `error.detail.committed: true`; it never reports complete success.
+
+A Flatpak command can deploy an app before an unrelated runtime fails.
+The affected action retains `status: "failed"` and reports `addedOnFailure: true` when the user installation confirms the new app.
+The run retains that addition for rollback.
+
+## Command: `native`
+
+Linux supports a separate administrator transaction for catalogue packages on DNF5 and APT systems.
+APT requires the distribution's Python 3 and `python3-apt` bindings and an existing package index.
+An ordinary apply checks native package presence. It never elevates the engine or changes repositories.
+The engine reports the catalogue reference, distribution, release, package and architecture in `mapping.native`.
+On Linux, `doctor` reports whether the PackageKit backend advertises package lookup. An unavailable backend produces a warning.
+PackageKit can report candidates and simulated effects. These effects do not authorize a transaction.
+A failed inventory read leaves the package state unknown.
+
+1. Run `endstate native --ref <ref[,ref...]> --dry-run --json` on the target.
+2. Inspect every effect, including dependencies, before authorizing an install.
+3. In a trusted administrator installation, repeat the request with `--approve <digest>` instead of `--dry-run`.
+4. Keep the returned `data.stateRunId` for undo.
+5. Preview removal with `endstate native --run-id <stateRunId> --dry-run --json`.
+6. To approve removal, repeat that request with `--approve <digest>` from the removal preview.
+
+The engine accepts new installations only. It uses configured repositories and each manager's trust policy.
+The approval covers package identities, actions, reasons, repositories and payload hashes. A changed preview needs a new decision.
+
+- DNF5 effects include `nevra`. The engine checks staged RPM signatures and replays the stored transaction.
+  Undo checks each recorded RPM database instance and installation transaction.
+- APT effects include `deb` (package name, architecture and version) and, for installations, the archive `sha256`.
+  The engine compares all package selections under APT's system lock before committing the same cache.
+  It rejects already installed packages. A same-version reinstallation with retained configuration reports `residualConfig: true` in the preview.
+  Undo checks the dpkg installation record and APT automatic status before removal. It leaves configuration files in place.
+
+The engine verifies the package database after each change. An uncertain result returns an error and `status: "unknown"`.
+Check system history before retrying. A replacement or new dependent removal prevents undo.
+Package scripts, configuration and history can leave effects outside the package database. Undo cannot reverse those effects.
 
 ## Command: `rollback`
 
@@ -1328,7 +1709,7 @@ With no `--to`, rollback finds the newest non-rollback generation and selects ev
 
 ## Command: `schedule`
 
-Manages the Endstate scheduled drift-check feature via Windows Task Scheduler.
+Manages short-lived drift checks through Windows Task Scheduler or a Linux systemd user timer.
 Five subcommands: `enable`, `disable`, `status`, `run`, `discard-upload`. Additive in schema 1.x.
 
 ```powershell
@@ -1341,7 +1722,15 @@ endstate schedule discard-upload --artifact-sha256 <sha> --confirm [--root <path
 
 ### Platform gating
 
-`schedule enable`, `schedule disable`, and `schedule run` are **Windows-only**. On other platforms they return error code `NOT_SUPPORTED`. `schedule status` works on all platforms (returns the persisted config and last-run).
+Windows and Linux support manual `run`, upload replay, and `discard-upload` independently of native registration. Saved `enabled` intent still governs manual runs.
+`status` reads saved intent, queue state, and results even when native inspection is unavailable. Other hosts retain `NOT_SUPPORTED` for manual operations.
+
+`features.schedule.supported` advertises shared manual operations. `features.schedule.registration` contains `supported`, `backend`, and optional `reason` and `detail`.
+Backends are `windows-task-scheduler` and `systemd-user`. Linux registration requires an existing user bus, user manager, and selected directory in `Manager.UnitPath`.
+Availability never launches a bus or user manager. The engine uses no cron fallback, system unit, sudo, or lingering change.
+
+The systemd executable parser rejects quotes, backslashes, and control characters in executable paths. Enable reports `INVALID_INTENT` before changing configuration or native registration.
+Spaces, dollar signs, and percent signs in executable paths remain literal. Root arguments also preserve quotes, backslashes, and newlines through native escaping.
 
 ### `schedule enable` response
 
@@ -1360,7 +1749,18 @@ endstate schedule discard-upload --artifact-sha256 <sha> --confirm [--root <path
 }
 ```
 
-Registration is idempotent (`schtasks /F`): re-running `enable` re-asserts the task with the current executable path and configuration. The task command line bakes `--root` so scheduled runs and GUI-spawned runs share one state directory.
+Registration is idempotent: `enable` reasserts one task or timer with the current executable and configuration.
+The native argument vector is `schedule run --root R --json`. It reads the manifest from saved configuration, so automatic capture can replace the baseline.
+The CLI propagates the explicit root into nested verification, capture, and backup operations.
+
+Linux generates `endstate-drift-check.service` and `endstate-drift-check.timer` under the selected user unit directory.
+The Linux `taskName` is `endstate-drift-check.timer`; Windows retains `Endstate\DriftCheck`.
+The timer uses `Persistent=true`. A shared namespace lock serializes fixed unit names before the existing root run lock.
+One root owns this registration per user manager. Ownership requires recorded root scope and admitted unit hashes; a marker alone grants no overwrite authority.
+Enable persists disabled intent and per-unit recovery evidence before the first native change.
+It checkpoints each phase, publishes units atomically, reloads, checks effective identity, activates the timer, and commits enabled intent after native confirmation.
+A failed initial configuration write preserves the previous registration. Later failures retain evidence for retry or disable.
+Linux runs wait for the root lock, so an immediate persistent catch-up reads committed intent. Windows retains its existing nonblocking run lock.
 
 ### `schedule disable` response
 
@@ -1374,7 +1774,9 @@ Registration is idempotent (`schtasks /F`): re-running `enable` re-asserts the t
 }
 ```
 
-The task is removed (`schtasks /Delete /F`) and `state/schedule/config.json` is updated with `enabled: false` (file is retained).
+Disable removes the Windows task, or stops and disables the owned Linux timer, removes its generated files, and reloads the user manager.
+The recorded unit directory governs Linux cleanup after environment changes. Cleanup retains the shared namespace lock file.
+Disable retains configuration, last-run history, pending uploads, and replay evidence. Modified, foreign, symlinked, shadowed, or other-root units produce an ownership conflict.
 
 ### `schedule status` response
 
@@ -1426,6 +1828,21 @@ schedule lock but has not reached a terminal write; clients MUST treat it as
 non-healthy rather than reusing prior verification truth. Terminal writes use
 `completed` or `failed`.
 
+`registration` reports native observations separately from saved `enabled` intent:
+
+| Field | Meaning |
+|-------|---------|
+| `supported`, `backend`, `reason?`, `detail?` | Native availability and any unavailable reason |
+| `stateReason?`, `stateDetail?` | Inspection failure, ownership conflict, override, or saved/native mismatch |
+| `enabled?`, `active?`, `nextTriggerUtc?` | Observed timer state and next calendar trigger; absent means unknown |
+| `serviceResult?`, `serviceActiveState?`, `serviceExitStatus?` | Native service outcome, independent of the persisted run result |
+| `units` | Unit-name map containing path, optional presence/ownership/integrity, SHA256, fragment path, and drop-in paths |
+
+Unknown or failed reads never become false observations. `lastRunError` with code `LAST_RUN_READ_FAILED` distinguishes unreadable results from a never-run state.
+The `lastRun` field can be absent when no result exists. A saved run error remains separate from native inspection errors and verification drift.
+Status performs no recovery writes. Benign resource, security, environment, and logging drop-ins remain allowed and visible.
+An override to owned execution or cadence fields reports `REGISTRATION_OVERRIDDEN`; the engine preserves the policy files.
+
 ### `schedule run` response
 
 `schedule run` verifies in-process, writes `state/schedule/last-run.json` atomically, and **exits 0 on drift** (drift is data, not error). When `--json` is passed for manual/debug invocation, the last-run document is returned as the envelope `data`:
@@ -1454,8 +1871,8 @@ No NDJSON events are emitted by `schedule run` (headless; event contract v1 is u
 
 | Code | Trigger |
 |------|---------|
-| `NOT_SUPPORTED` | `schedule enable/disable/run` on non-Windows |
-| `TASK_REGISTRATION_FAILED` | `schtasks.exe` failed; config is not marked enabled |
+| `NOT_SUPPORTED` | Registration backend unavailable, or manual operations unsupported on the host |
+| `TASK_REGISTRATION_FAILED` | Native registration failed; detail contains `phase`, `reason`, and `detail` |
 | `SCHEDULE_DISABLED` | `schedule run` was invoked but no schedule is enabled; run `schedule enable` first |
 | `MANIFEST_NOT_FOUND` | `--manifest` missing or path does not exist |
 
@@ -1463,8 +1880,13 @@ No NDJSON events are emitted by `schedule run` (headless; event contract v1 is u
 
 Both files are written atomically (temp+rename):
 
-- `state/schedule/config.json` — `{schemaVersion, enabled, manifest, interval, time, autoPush, taskName, root, registeredAt, pendingUploads?, fallbackManifest?}`. `pendingUploads` is ordered capture history awaiting Cloud delivery; legacy `pendingArtifact` and `pendingSha256` remain mirrored to its first item during the compatibility window.
+- `state/schedule/config.json` — `{schemaVersion, enabled, manifest, interval, time, autoPush, taskName, root, registeredAt, registration?, pendingUploads?, fallbackManifest?}`. `pendingUploads` is ordered capture history awaiting Cloud delivery; legacy `pendingArtifact` and `pendingSha256` remain mirrored to its first item during the compatibility window.
 - `state/schedule/last-run.json` — `{schemaVersion, runId, timestampUtc, status?, verify, autoBackup, error}`. A `running` status is persisted under `run.lock` before verification, capture, or Cloud work; terminal writes replace it with `completed` or `failed`.
+
+Linux `registration` evidence contains `backend`, `ownerRoot`, `unitDir`, `version`, `executable`, `operation`, `phase`, optional `cleanupPhase`, and per-unit `previous`/`desired` hashes.
+A phase records an attempted operation; it does not prove completion. Recovery checks each file independently against admitted hashes and rejects any third state.
+Stable failure reasons include `INVALID_INTENT`, `CONFIG_WRITE_FAILED`, `OWNERSHIP_CONFLICT`, `REGISTRATION_OVERRIDDEN`, `INSPECTION_FAILED`, and `NATIVE_OPERATION_FAILED`.
+Unavailable reasons include `USER_MANAGER_UNAVAILABLE`, `UNIT_NAMESPACE_UNAVAILABLE`, `SCHEDULER_UNAVAILABLE`, and `PLATFORM_UNSUPPORTED`.
 
 If a legacy singular pending artifact was also the configured local baseline and
 is corrupt or absent, the scheduler quarantines it, publishes a fresh local

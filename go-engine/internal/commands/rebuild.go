@@ -6,10 +6,8 @@ package commands
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
@@ -19,6 +17,7 @@ import (
 
 // RebuildFlags holds the parsed CLI flags for the rebuild command.
 type RebuildFlags struct {
+	Choices string
 	// From is the required input: a local .endstate (or legacy .zip) capture bundle or a .jsonc
 	// manifest path. URL input is rejected in v0.
 	From string
@@ -132,6 +131,7 @@ func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
 	// --- 3. Resolve the manifest: extract a bundle, or use a bare manifest ---
 	manifestPath := from
 	var bundleInfo *RebuildBundleInfo
+	var sourceOS *string
 	if bundle.IsBundle(from) {
 		var extractedManifest string
 		var extractErr error
@@ -164,15 +164,14 @@ func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
 		}
 
 		bundleInfo = &RebuildBundleInfo{Extracted: true}
+		sourceOS = new(string)
 		if md, ok := readBundleMetadata(filepath.Dir(manifestPath)); ok {
 			bundleInfo.SchemaVersion = md.SchemaVersion
 			bundleInfo.CapturedAt = md.CapturedAt
 			bundleInfo.MachineName = md.MachineName
 			bundleInfo.EndstateVersion = md.EndstateVersion
 			bundleInfo.ConfigModulesIncluded = md.ConfigModulesIncluded
-			if refusal := refuseCrossOSBundle(md.OS, rebuildGOOSFn()); refusal != nil {
-				return nil, refusal
-			}
+			*sourceOS = md.OS
 		}
 	}
 
@@ -181,7 +180,9 @@ func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
 	if flags.NoRestore {
 		restoreState = "disabled"
 	}
-	applyResult, applyErr := RunApply(rebuildApplyFlags(flags, manifestPath))
+	applyFlags := rebuildApplyFlags(flags, manifestPath)
+	applyFlags.bundleOS = sourceOS
+	applyResult, applyErr := RunApply(applyFlags)
 	if applyErr != nil {
 		var configFields *ConfigResultFields
 		if applied, ok := applyResult.(*ApplyResult); ok {
@@ -203,10 +204,12 @@ func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
 		if applied, ok := applyResult.(*ApplyResult); ok && applied.ConfigResultFields != nil {
 			restored = restoredRegistryValues(applied.RestoreItems)
 		}
-		vr, verifyErr := RunVerify(VerifyFlags{
+		vr, verifyErr := RunVerify(VerifyFlags{Choices: flags.Choices, bundleOS: sourceOS, Only: flags.Only,
 			Manifest:               manifestPath,
 			Events:                 flags.Events,
 			restoredRegistryValues: restored,
+			restoreFilter:          flags.RestoreFilter,
+			restoreTargets:         append([]string(nil), flags.RestoreTargets...),
 		})
 		if verifyErr != nil {
 			return nil, verifyErr
@@ -235,7 +238,7 @@ var extractRebuildBundleWithValidationFn = bundle.ExtractBundleWithValidation
 var removeRebuildBundleWithValidationFn = bundle.RemoveExtractedBundleWithValidation
 
 func rebuildApplyFlags(flags RebuildFlags, manifestPath string) ApplyFlags {
-	return ApplyFlags{
+	return ApplyFlags{Choices: flags.Choices,
 		Manifest:          manifestPath,
 		DryRun:            flags.DryRun,
 		EnableRestore:     !flags.NoRestore,
@@ -247,29 +250,6 @@ func rebuildApplyFlags(flags RebuildFlags, manifestPath string) ApplyFlags {
 		Only:              flags.Only,
 		validationRebuild: true,
 	}
-}
-
-// rebuildGOOSFn reports the host OS for the cross-OS bundle check. Replaced in
-// tests so the refusal can be exercised from any host.
-var rebuildGOOSFn = func() string { return runtime.GOOS }
-
-// refuseCrossOSBundle rejects applying a bundle captured on a different OS.
-//
-// The refusal is honest rather than conservative: the module catalog carries no
-// non-Windows package identity (MatchCriteria has winget/chocolatey only) and
-// module paths are Windows-shaped, so a cross-OS apply would install nothing and
-// restore config to paths that do not exist. A report of "3 of 47 applied", with
-// every skip reading "wrong OS", is worse than saying so up front.
-//
-// A bundle with no recorded OS predates the field and is accepted.
-func refuseCrossOSBundle(bundleOS, hostOS string) *envelope.Error {
-	if bundleOS == "" || bundleOS == hostOS {
-		return nil
-	}
-	return envelope.NewError(
-		envelope.ErrNotSupported,
-		fmt.Sprintf("this bundle was captured on %s and cannot be applied on %s: app references and configuration paths are OS-specific, so almost nothing in it would transfer", bundleOS, hostOS)).
-		WithRemediation(fmt.Sprintf("Apply this bundle on %s, or capture a new one on %s.", bundleOS, hostOS))
 }
 
 // readBundleMetadata best-effort reads metadata.json from an extracted bundle

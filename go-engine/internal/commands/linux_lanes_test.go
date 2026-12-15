@@ -299,3 +299,22 @@ func TestRunApply_AvailabilityCheckFailureIsFailOpen(t *testing.T) {
 		t.Errorf("expected a %s warning", WarningAvailabilityCheckFailed)
 	}
 }
+
+func TestFlatpakOnlyProfileWithoutNix(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	path := writeTempManifest(t, `{"version":1,"name":"editor","apps":[{"id":"editor","driver":"flatpak","refs":{"linux":"com.visualstudio.code"}}]}`)
+	withLinuxLanes(t, func() (driver.Driver, error) {
+		return &fakeBrewDriver{installed: map[string]bool{"com.visualstudio.code": true}}, nil
+	}, fakeHostPackages{manager: distro.APT})
+	offline := &realizer.Error{Code: "REALIZER_UNAVAILABLE", Subcode: realizer.SubcodeSpawn}
+	withRealizerOnly(&fakeRealizer{planErr: offline, currentErr: offline}, func() {
+		plan, err := RunPlan(PlanFlags{Manifest: path})
+		if err != nil || plan.(*PlanResult).Plan.AlreadyPresent != 1 {
+			t.Errorf("installed Flatpak plan: %v, %v", plan, err)
+		}
+		verified, err := RunVerify(VerifyFlags{Manifest: path})
+		if err != nil || len(verified.(*VerifyResult).Results) != 1 || verified.(*VerifyResult).Results[0].Status != "pass" {
+			t.Errorf("installed Flatpak verify: %v, %v", verified, err)
+		}
+	})
+}

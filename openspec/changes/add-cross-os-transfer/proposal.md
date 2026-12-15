@@ -22,14 +22,13 @@ host driver. So desktop applications go through Flatpak.
   identity only. A mapped app takes the module's install ref and driver for
   that run. An unmapped app is reported `skipped` with reason
   `unsupported_on_<os>` or `no_package_identity`, never guessed. A lossy app
-  carries the module's note. `apply --dry-run` on the target is the preview.
+  requires explicit approval. The preview shows the module's note and available alternatives. `apply --dry-run` on the target is the preview.
   `apply --only <id[,id...]>` (change `apply-app-subset`) moves one app or a
   few.
 - **Cross-OS mapping as catalogue data.** A module may declare a `platforms`
   block, keyed by `windows`, `linux` or `darwin`. Each entry gives the install
   ref there (for Linux, a nixpkgs attribute or a Flathub application ID with
-  `driver: "flatpak"`), the mapping class, and the restore and verify entries
-  for the captured payloads. The mapping lives in
+  `driver: "flatpak"`), the mapping class, and any portable settings. Each setting declares the permitted values and local target for each supported system. The mapping lives in
   `modules/apps/<id>/module.jsonc`, not in code. This change fills Linux data
   only.
 - **New Flatpak driver on Linux.** It is an additive per-package lane beside the
@@ -53,10 +52,14 @@ host driver. So desktop applications go through Flatpak.
   own settings first. It reports each failure as a visible `failed` item, and
   realizes the rest in one generation.
 
+- **Reversible preferences.** A capture carries selected values with package ownership.
+  Apply records previous values or absence before writing. Verify reports drift and rollback checks for later edits.
+- **Native packages.** The installed catalogue selects a distribution package.
+  PackageKit checks availability and previews the transaction. An application choice grants no administrative permission.
+
 ## Out of scope
 
-- Distribution package managers as apply drivers. Distribution packages are
-  source inventory only.
+- Unattended administrative changes and automatic adoption of vendor repositories.
 - Translating settings between different applications, for example Lightroom
   presets to another raw editor. Such an app is `unsupported`, or `lossy` with
   the reason stated.
@@ -82,9 +85,7 @@ host driver. So desktop applications go through Flatpak.
     host-OS resolver.
   - `internal/bundle`: the host config projection.
   - The catalogue data under `modules/apps`.
-- CLI JSON contract (`docs/contracts/`). These additions are not yet written
-  into the protected contract docs; task 5.5 applies them in one edit once
-  approved:
+- CLI JSON contract additions in `docs/contracts/`
   - Drivers on item events and actions: `catalog` (an app the catalogue
     could not place on the host), `flatpak`, and `apt`, `dnf` or `pacman`
     for a host-provided app.
@@ -102,5 +103,4 @@ host driver. So desktop applications go through Flatpak.
     `FLATPAK_DRIVER_REQUIRES_LINUX_REF` and `UNSUPPORTED_PACKAGE_MANAGER`.
   - Catalogue diagnostics: `invalid_platform` and
     `conflicting_install_claim`.
-- GUI: none in this change. The GUI can show each action's `mapping` in a
-  later change.
+- The desktop client reads engine results and saves destination choices in a dependent delivery.

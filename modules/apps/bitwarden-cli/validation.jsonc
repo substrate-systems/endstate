@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.bitwarden-cli",
+  "moduleRevision": "ba9f57f2bdcf599679be863d39f98d490cf4e1e61aefb3247f53637f4ea6b818",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

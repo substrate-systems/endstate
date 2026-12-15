@@ -171,6 +171,21 @@ endstate rebuild --from MyProfile.zip --confirm
 
 Overwritten files are backed up first and can be undone with `endstate revert`. Use `--no-restore` to install and verify without touching configuration.
 
+### Move a setup between operating systems
+
+1. Run `endstate capture --portable --out setup.endstate` to save apps and supported preferences.
+2. Copy `setup.endstate` to the destination.
+3. Run `endstate plan --manifest setup.endstate --json` to see matches and skipped items.
+4. Save any [destination choices](docs/contracts/cli-json-contract.md#cross-os-bundles) in a local JSON file.
+5. Run `endstate rebuild --from setup.endstate --choices choices.json --dry-run --json` to preview those choices.
+6. Replace `--dry-run` with `--confirm` to install, restore supported preferences and verify the result.
+
+Omit `--choices choices.json` for exact matches only. Endstate leaves unsupported settings and source-specific files behind.
+If a preference requires local hardware, choose a listed device on the destination.
+The rebuild result includes the run ID at `data.apply.stateRunId`. Check the item results for partial or skipped work.
+Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.
+Replace `--dry-run` with `--confirm` to undo that run.
+
 ### Inspect an extracted profile
 
 To view the saved app and settings inventory without evaluating or changing the current machine, inspect an extracted manifest only — bundles and directories are not accepted:
@@ -203,6 +218,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 |---------|-------------|
 | `bootstrap` | Install endstate command to user PATH for global access |
 | `capture` | Capture current machine state into a manifest |
+| `native` | Preview a DNF5 or APT transaction or undo its recorded additions. Changes require approval of the preview digest. APT needs the distribution's `python3-apt` package. |
 | `catalog-plan` | Resolve one tracked catalog bundle into read-only module actions (no package installation or manifest composition) |
 | `plan` | Generate execution plan from manifest without applying |
 | `apply` | Execute the plan (with optional `-DryRun`) |
@@ -215,8 +231,29 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `verify` | Check current state against manifest without modifying |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `report` | Show history of previous runs and their outcomes |
+| `schedule` | Configure drift checks, inspect registration and results, run checks, or discard an uncertain upload |
 | `profile inspect <manifest-path> --json` | Read an extracted profile inventory without machine evaluation |
 | `state` | Manage endstate state (subcommands: reset, export, import) |
+
+### Scheduled drift checks
+
+Windows and Linux share manual drift checks and the durable upload queue.
+Native registration uses Windows Task Scheduler or a Linux systemd user timer with a usable existing user manager.
+Manual `run` and `discard-upload` do not require native registration to be available.
+A manual run still requires saved `enabled` intent.
+
+`status` reports saved intent, native registration observations, and the last run separately.
+`disable` retains the configuration, run history, and pending uploads.
+For example, register the tracked developer manifest, inspect the schedule, run a check, and disable registration:
+
+```bash
+endstate schedule enable --manifest manifests/examples/example-developer-workstation.jsonc --interval daily --time 09:00
+endstate schedule status --json
+endstate schedule run --json
+endstate schedule disable
+```
+
+The [CLI contract](docs/contracts/cli-json-contract.md#command-schedule) describes availability, recovery, and result fields.
 
 ---
 
@@ -420,6 +457,20 @@ with the public naming.
 ---
 
 ## Testing
+
+The release-only `endstate-hm-registry` tool checks the frozen Home Manager
+registry against pinned source and option metadata. Each pure target evaluation
+has a two-minute deadline. Set `--probe-timeout` to a positive Go duration, such
+as `5m`, for a slower environment. Interrupt or termination cancels the active
+evaluation. A failed or cancelled refresh does not write the registry.
+Runtime capture reads the frozen registry without running this tool or Nix
+evaluation. Checks report confirmed metadata changes without accepting review
+fingerprints. Reports show at most 128 change rows and 256 bytes per displayed
+value, with explicit omission and shortening notices. Incomplete refreshes retain
+observed changes and identify where observation stopped; failed reads do not
+mean removal. The registry does not track every upstream option, so docs hash
+drift can include additions that the report cannot localize. Only a complete
+refresh with `--write --accept-reviews` validates and publishes new fingerprints.
 
 Endstate uses Go's standard `testing` package for deterministic, offline-capable testing.
 

@@ -542,13 +542,21 @@ func validateV2VerifyEventSegments(events []map[string]any, runtime *scenarioRun
 			continue
 		}
 		segments++
-		wantSuccess := 1 + len(runtime.Module.Verify)
-		if embedded && segments == 1 {
-			wantSuccess = 1
+		wantSuccess, summary := 1, index+2
+		if !embedded || segments > 1 {
+			wantSuccess += len(runtime.Module.Verify)
 		}
-		if index+2 >= len(events) || events[index+1]["event"] != "item" || events[index+2]["event"] != "summary" ||
+		if runtime.V2Plan != nil && (!embedded || segments > 1) {
+			if summary >= len(events) || events[summary]["event"] != "item" || events[summary]["id"] != runtime.V2Plan.CaptureID ||
+				events[summary]["driver"] != "config" || events[summary]["status"] != "present" {
+				return fail(CodeEventContract, "verify", "verify.config", "missing or foreign captured settings event")
+			}
+			summary++
+			wantSuccess++
+		}
+		if summary >= len(events) || events[index+1]["event"] != "item" || events[summary]["event"] != "summary" ||
 			events[index+1]["id"] != runtime.Inventory.Ref || events[index+1]["driver"] != runtime.Inventory.Driver ||
-			!v2SummaryEventExact(events[index+2], "verify", wantSuccess, wantSuccess, 0, 0) {
+			!v2SummaryEventExact(events[summary], "verify", wantSuccess, wantSuccess, 0, 0) {
 			return fail(CodeEventContract, "verify", "verify.summary", "verifier event segment or summary differs from exact app/module result set")
 		}
 	}

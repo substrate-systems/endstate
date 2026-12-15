@@ -87,7 +87,7 @@
   
   "platforms": {
     "linux": {
-      "class": "lossy",
+      "class": "exact",
       "note": "a Windows .gitconfig can set credential.helper=manager, core.autocrlf=true and C:/ paths; review them on Linux",
       "install": { "ref": "git" },
       "equivalents": { "apt": ["git"], "dnf": ["git"], "pacman": ["git"] },

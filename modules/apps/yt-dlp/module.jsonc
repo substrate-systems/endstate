@@ -82,5 +82,13 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "yt-dlp" },
+      "equivalents": { "dnf": ["yt-dlp"] }
+    }
+  },
+
   "notes": "Captures yt-dlp's plain-text config file from the supported Windows locations (%APPDATA%\\yt-dlp\\config, %APPDATA%\\yt-dlp.conf, ~/yt-dlp.conf, ~/.yt-dlp/config) holding default format selectors, output templates, and postprocessor options. Excludes the cache directory, logs, partial/temp downloads, and the .netrc credential file. yt-dlp stores no settings in the registry. Confidence: high - config file precedence and paths confirmed by the official yt-dlp README CONFIGURATION section."
 }

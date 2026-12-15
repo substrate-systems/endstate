@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
@@ -31,6 +32,8 @@ var rollbackDriverFn = func(name string) (driver.Driver, error) {
 
 // RollbackFlags holds the parsed CLI flags for the rollback command.
 type RollbackFlags struct {
+	reverting string
+	RunID     string
 	// To is the engine Provisioning Generation number to roll back to. Empty
 	// means roll back to the immediately previous version.
 	To string
@@ -53,9 +56,11 @@ type RollbackFlags struct {
 // The native (realizer) path populates FromNative/ToNative; the best-effort
 // package-driver path populates RemovedRefs/FailedRefs/Partial/Warning.
 type RollbackResult struct {
-	DryRun           bool   `json:"dryRun"`
-	Backend          string `json:"backend"`
-	TargetGeneration int    `json:"targetGeneration,omitempty"` // engine generation resolved from --to; 0 = previous
+	Warnings         []CommandWarning  `json:"warnings,omitempty"`
+	Settings         []portable.Result `json:"settings,omitempty"`
+	DryRun           bool              `json:"dryRun"`
+	Backend          string            `json:"backend"`
+	TargetGeneration int               `json:"targetGeneration,omitempty"` // engine generation resolved from --to; 0 = previous
 	// Native (realizer) rollback fields.
 	FromNative    string `json:"fromNative,omitempty"` // backend-native version before rollback
 	ToNative      string `json:"toNative,omitempty"`   // native version targeted (dry-run) or active after
@@ -75,12 +80,14 @@ type RollbackResult struct {
 // On --dry-run it reports the target (recorded) generation that would be
 // re-activated; on a real run it also reports the new (forward) generation.
 type RollbackHomeResult struct {
-	TargetGeneration int    `json:"targetGeneration"`        // recorded home-manager generation being reverted to
-	NewGeneration    int    `json:"newGeneration,omitempty"` // new forward generation after re-activation (0 on dry-run)
-	Flake            string `json:"flake,omitempty"`         // the config that was/would be re-activated
-	Config           string `json:"config,omitempty"`        // the user's declared home.nix, when the recorded config was engine-generated
-	Reactivated      bool   `json:"reactivated"`             // true when the config was actually re-activated
-	ViaFallback      bool   `json:"viaFallback,omitempty"`   // true when re-activated from the recorded flake because the snapshot was unavailable
+	TargetGeneration   int    `json:"targetGeneration"`        // recorded home-manager generation being reverted to
+	NewGeneration      int    `json:"newGeneration,omitempty"` // new forward generation after re-activation (0 on dry-run)
+	Flake              string `json:"flake,omitempty"`         // the config that was/would be re-activated
+	Config             string `json:"config,omitempty"`        // the user's declared home.nix, when the recorded config was engine-generated
+	Reactivated        bool   `json:"reactivated"`             // true when the config was actually re-activated
+	ViaFallback        bool   `json:"viaFallback,omitempty"`   // true when re-activated from the recorded flake because the snapshot was unavailable
+	Verification       string `json:"verification,omitempty"`  // verified | unverified; declared-file bytes only
+	VerificationReason string `json:"verificationReason,omitempty"`
 }
 
 // RunRollback reverts the installed package set to a prior Provisioning
@@ -100,6 +107,50 @@ type RollbackHomeResult struct {
 // drivers it needs. This lets a named backend roll back independently of the
 // platform default.
 func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
+	if flags.RunID != "" && flags.To != "" {
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Choose either a run or a generation.")
+	}
+	if !flags.DryRun && flags.Confirm && currentValidationMode == nil {
+		unlock, e := lockMachineState()
+		if e != nil {
+			return nil, e
+		}
+		defer unlock()
+	}
+	all, err := provision.List()
+	if err != nil {
+		return nil, envelope.NewError(envelope.ErrInternalError, "Cannot read provisioning history.")
+	}
+	if flags.To == "" {
+		selected := newestNonRollbackRun(all)
+		if len(all) > 0 && len(selected) == 0 {
+			return nil, envelope.NewError(envelope.ErrGenerationNotFound, "There is no outstanding apply run.")
+		}
+		if flags.RunID != "" && (len(selected) == 0 || selected[0].RunID != flags.RunID) {
+			return nil, envelope.NewError(envelope.ErrGenerationNotFound, "Only the newest outstanding apply run can be undone.")
+		}
+		return undoSettings(flags, selected)
+	}
+	target, parseErr := strconv.Atoi(flags.To)
+	if parseErr == nil && target > 0 {
+		done := map[string]bool{}
+		for _, g := range all {
+			if g.Number < target {
+				break
+			}
+			if g.Rollback {
+				done[g.RevertsRunID] = true
+				continue
+			}
+			if g.Backend == settingsBackend && !done[g.RunID] {
+				return nil, envelope.NewError(envelope.ErrConfirmationRequired, "Undo the latest run with --enable-restore before crossing a settings generation.")
+			}
+		}
+	}
+	return rollbackPackages(flags)
+}
+
+func rollbackPackages(flags RollbackFlags) (interface{}, *envelope.Error) {
 	if r, rerr := newRealizerFn(); rerr == nil {
 		return runRealizerRollback(flags, r)
 	}
@@ -109,7 +160,7 @@ func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
 // runRealizerRollback performs a native, atomic rollback via a realizer that
 // advertises native rollback (Nix). The target is identified by engine
 // generation number and mapped to the backend-native anchor.
-func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{}, *envelope.Error) {
+func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result interface{}, resultErr *envelope.Error) {
 	// Native rollback capability is checked only after history routing decides a
 	// native package lane is selected. Brew-only runs do not require it.
 	rb, hasNativeRollbacker := r.(provision.Rollbacker)
@@ -120,6 +171,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 	hasPackageTarget := true                   // false for a config-only target generation (no native anchor)
 	var targetGeneration *provision.Generation // the resolved generation (config rollback reads its HomeManager ref)
 	var bareRunGenerations []*provision.Generation
+	var expectedNative string
 	explicitTarget := strings.TrimSpace(flags.To) != ""
 	if to := strings.TrimSpace(flags.To); explicitTarget {
 		n, err := strconv.Atoi(to)
@@ -160,6 +212,14 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 					native := strings.TrimSpace(g.Native)
 					if _, err := strconv.Atoi(native); native != "" && err == nil {
 						hasPackageTarget = true
+						if g.PreviousNative != "" {
+							n, err := strconv.Atoi(g.PreviousNative)
+							if err != nil || n < 0 {
+								return nil, envelope.NewError(envelope.ErrRollbackFailed, "The previous package generation is invalid.")
+							}
+							expectedNative = native
+							target = n
+						}
 					}
 				}
 			}
@@ -218,15 +278,30 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 
 	// Best-effort current native version for reporting.
 	fromNative := ""
+	var initial []string
 	if hasPackageTarget {
 		if cur, err := r.Current(); err == nil {
 			fromNative = strconv.Itoa(cur.Generation)
+			if target == 0 {
+				for key := range cur.Elements {
+					initial = append(initial, key)
+				}
+			}
+		}
+		if flags.To == "" && len(bareRunGenerations) == 0 && (fromNative == "" || fromNative == "0" || fromNative == "1") {
+			return nil, envelope.NewError(envelope.ErrGenerationNotFound, "No previous package generation could be established.")
+		}
+		if expectedNative != "" && fromNative != expectedNative {
+			return nil, envelope.NewError(envelope.ErrRollbackFailed, "The managed profile changed after this run. No packages were removed.")
 		}
 	}
 
 	toNative := ""
 	if hasPackageTarget {
 		toNative = "previous"
+		if target == 0 {
+			toNative = "empty"
+		}
 		if target > 0 {
 			toNative = strconv.Itoa(target)
 		}
@@ -260,31 +335,154 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 			WithRemediation("Re-run with --confirm, or use --dry-run to preview the target.")
 	}
 
+	rollbackRunID := buildRunID("rollback")
+	nativeCommitted := false
+	var newHomeRef *provision.HomeGenRef
+	defer func() {
+		if !nativeCommitted && newHomeRef == nil {
+			return
+		}
+		cur, readErr := r.Current()
+		native := ""
+		if nativeCommitted && readErr == nil && cur.Generation > 0 {
+			native = strconv.Itoa(cur.Generation)
+		}
+		partial := resultErr != nil
+		if payload, ok := result.(*RollbackResult); ok && payload != nil {
+			partial = partial || payload.Partial
+		}
+		number, err := appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef, partial, flags.reverting)
+		if err != nil {
+			resultErr = provenanceWriteError(err)
+			return
+		}
+		if payload, ok := result.(*RollbackResult); ok && number > payload.NewGeneration {
+			payload.NewGeneration = number
+		}
+	}()
+
 	// Packages first (mirrors apply's package-then-config ordering). Skipped for a
 	// config-only target generation, which has no native package anchor.
 	if hasPackageTarget {
-		if err := rb.Rollback(target); err != nil {
+		// Nix has no generation before its first installation. Remove only
+		// the elements in the unchanged first generation to restore the empty set.
+		if target == 0 {
+			pruner, e := requirePruner(r)
+			if e != nil {
+				return nil, e
+			}
+			if len(initial) == 0 {
+				return nil, envelope.NewError(envelope.ErrRollbackFailed, "The initial package list is unavailable.")
+			}
+			result, err := pruner.Remove(initial)
+			if err != nil || result.Err != nil || !result.Advanced {
+				return nil, envelope.NewError(envelope.ErrRollbackFailed, "Could not restore the empty package profile.")
+			}
+		} else if err := rb.Rollback(target); err != nil {
 			return nil, rollbackError(err)
 		}
+		nativeCommitted = true
+		defer func() {
+			if v, ok := result.(*RollbackResult); ok && v != nil {
+				v.Warnings = append(v.Warnings, profileWarnings(r, false)...)
+			}
+		}()
 	}
 
 	// Config (opt-in): re-activate the home-manager config recorded in the target
 	// generation. Mints a new forward home-manager generation (append-only).
 	var homeResult *RollbackHomeResult
-	var newHomeRef *provision.HomeGenRef
 	if flags.EnableRestore && homeRef != nil {
+		previousHome := homeRef
+		// Recover current historical completion without gating an explicit rollback.
+		if observer, ok := r.(realizer.HomeObserver); ok {
+			if active, err := observer.ObserveHome(); err == nil && active.Present {
+				if history, err := listGenerationsFn(); err == nil {
+					previous, outputHistory := matchingHomeManagerReference(history, active.ActivationOutput, active.Generation)
+					if previous == nil {
+						previous, _ = matchingHomeManagerReference(history, active.ActivationOutput, 0)
+					}
+					if !outputHistory {
+						for _, generation := range history {
+							if generation != nil && homeManagerOwnsActive(generation.HomeManager, active) {
+								previous = generation.HomeManager
+								break
+							}
+						}
+					}
+					if previous != nil {
+						previousHome = previous
+					}
+				}
+			}
+		}
 		newGen, viaFallback, herr := rollbackHomeConfig(r, homeRef)
+		if newGen == 0 && herr != nil && previousHome.Generation > 0 {
+			if detail, ok := herr.Detail.(map[string]interface{}); ok && detail["stage"] == "commit" {
+				// This invalidates the recovered historical completion;
+				// it supplies no new native identity for the unreadable outcome.
+				copyRef := *previousHome
+				copyRef.ActivationFailed = true
+				newHomeRef = &copyRef
+			}
+		}
+		verification, verificationReason := "verified", ""
+		if herr == nil {
+			reason, message := checkHomeFileExpectations(homeRef.FileExpectations)
+			if reason == "file_expectations_unavailable" {
+				verification, verificationReason = "unverified", reason
+			} else if reason != "" {
+				herr = envelope.NewError(envelope.ErrRollbackFailed, "Home Manager reactivated, but its declared files did not verify.").
+					WithDetail(map[string]string{"reason": reason, "message": message, "stage": "verification"})
+			}
+		}
+		if newGen > 0 {
+			copyRef := *homeRef
+			copyRef.Generation = newGen
+			copyRef.ActivationFailed = herr != nil
+			newHomeRef = &copyRef
+			if homeRef.Kind == "" {
+				// The backend proved the forward generation. A later enrichment
+				// read cannot erase it or prove that the old output remains active.
+				newHomeRef.ActivationOutput = ""
+				reader, ok := r.(realizer.HomeObserver)
+				if !ok {
+					newHomeRef.ActivationFailed = true
+					return nil, homeRollbackError(&realizer.Error{Code: realizer.ErrInputProvenanceUnresolved, Subcode: "home-ownership", Stage: "commit", Raw: "the backend cannot observe the reactivated Home Manager profile"})
+				}
+				active, observeErr := reader.ObserveHome()
+				if observeErr != nil {
+					newHomeRef.ActivationFailed = true
+					failure := &realizer.Error{Code: realizer.ErrInputProvenanceUnresolved, Subcode: "home-ownership", Stage: "commit", Raw: observeErr.Error()}
+					if native, ok := observeErr.(*realizer.Error); ok {
+						failure.Code, failure.Raw = native.Code, native.Raw
+					}
+					return nil, homeRollbackError(failure)
+				}
+				if !active.Present || active.Generation != newGen {
+					newHomeRef.ActivationFailed = true
+					return nil, homeRollbackError(&realizer.Error{Code: realizer.ErrInputProvenanceUnresolved, Subcode: "home-ownership", Stage: "commit", Raw: "the reactivated Home Manager profile identity could not be verified"})
+				}
+				newHomeRef.ActivationOutput = active.ActivationOutput
+			}
+			if herr != nil {
+				if detail, ok := herr.Detail.(map[string]string); ok && detail["stage"] == "activation" {
+					newHomeRef = preserveHomeManagerRetryIdentity(newHomeRef)
+				}
+			}
+		}
 		if herr != nil {
 			return nil, herr
 		}
-		newHomeRef = &provision.HomeGenRef{Flake: homeRef.Flake, Config: homeRef.Config, Generation: newGen}
 		homeResult = &RollbackHomeResult{
-			TargetGeneration: homeRef.Generation,
-			NewGeneration:    newGen,
-			Flake:            homeRef.Flake,
-			Config:           homeRef.Config,
-			Reactivated:      true,
-			ViaFallback:      viaFallback,
+			TargetGeneration:   homeRef.Generation,
+			NewGeneration:      newGen,
+			Flake:              homeRef.Flake,
+			Config:             homeRef.Config,
+			Reactivated:        true,
+			ViaFallback:        viaFallback,
+			Verification:       verification,
+			VerificationReason: verificationReason,
 		}
 	}
 
@@ -297,15 +495,6 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 	if hasPackageTarget {
 		native = strconv.Itoa(cur.Generation)
 	}
-	// Append the native rollback generation only when the native lane actually
-	// rolled back packages or re-activated config. A side-lane-only rollback (no
-	// native anchor, no config) records ONLY its side-lane generations below, never
-	// an empty backend:"nix" one.
-	rollbackRunID := buildRunID("rollback")
-	newGen := 0
-	if hasPackageTarget || newHomeRef != nil {
-		newGen = appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef)
-	}
 
 	// Side-lane best-effort uninstalls, composed with the native rollback. They
 	// run AFTER the native package + config rollback; per-package and
@@ -317,13 +506,17 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 		TargetGeneration: targetGen,
 		FromNative:       fromNative,
 		ToNative:         native,
-		NewGeneration:    newGen,
+		NewGeneration:    0,
 		HomeManager:      homeResult,
 	}
 	if len(sideRefs) > 0 {
 		var removed, failed []string
-		for _, lane := range sideLanes {
-			laneRemoved, laneFailed, laneGen := runSideRollbackLane(rollbackRunID, lane)
+		for i, lane := range sideLanes {
+			var reverting string
+			if i == len(sideLanes)-1 && len(failed) == 0 && !nativeCommitted && newHomeRef == nil {
+				reverting = flags.reverting
+			}
+			laneRemoved, laneFailed, laneGen := runSideRollbackLane(rollbackRunID, lane, reverting)
 			removed = append(removed, laneRemoved...)
 			failed = append(failed, laneFailed...)
 			if laneGen > res.NewGeneration {
@@ -349,8 +542,12 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (interface{},
 // empty runId falls back to the single newest generation.
 func newestNonRollbackRun(gens []*provision.Generation) []*provision.Generation {
 	var newest *provision.Generation
+	done := map[string]bool{}
 	for _, g := range gens {
-		if !g.Rollback {
+		if g.Rollback && g.RevertsRunID != "" {
+			done[g.RevertsRunID] = true
+		}
+		if !g.Rollback && !done[g.RunID] {
 			newest = g
 			break
 		}
@@ -463,7 +660,7 @@ func realizerRollbackBackend(realizerName string, nativeSelected bool, lanes []s
 // --zap; Flatpak touches only the user installation). A generation is recorded
 // only when at least one ref was actually removed (an all-failed lane records
 // none, matching the winget path's "nothing removed → no generation").
-func runSideRollbackLane(runID string, lane sideRollbackLane) (removed, failed []string, newGeneration int) {
+func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string) (removed, failed []string, newGeneration int) {
 	d, derr := lane.driverFn()
 	if derr != nil {
 		return nil, lane.refs, 0
@@ -486,7 +683,7 @@ func runSideRollbackLane(runID string, lane sideRollbackLane) (removed, failed [
 		}
 	}
 	if len(removed) > 0 {
-		newGeneration = appendRollbackGenerationRemoved(runID, lane.backend, removed, len(failed) > 0)
+		newGeneration = appendRollbackGenerationRemoved(runID, lane.backend, removed, len(failed) > 0, reverting)
 	}
 	return removed, failed, newGeneration
 }
@@ -500,13 +697,23 @@ func runSideRollbackLane(runID string, lane sideRollbackLane) (removed, failed [
 // activate the wrong config (non-destructive). The caller has already confirmed r
 // is a HomeRollbacker. viaFallback reports whether the fallback path ran.
 func rollbackHomeConfig(r realizer.Realizer, homeRef *provision.HomeGenRef) (newGen int, viaFallback bool, eerr *envelope.Error) {
+	if homeRef.Kind != "" {
+		if frozen, ok := r.(realizer.HomePreparer); ok && homeRef.Resolution != nil && homeRef.ActivationOutput != "" && len(homeRef.Resolution.Outputs) == 1 && homeRef.Resolution.OutputPaths[homeRef.Resolution.Outputs[0]] == homeRef.ActivationOutput {
+			gen, err := frozen.ActivatePreparedHome(homeRef.Resolution)
+			if err != nil {
+				return gen, false, homeRollbackError(err)
+			}
+			return gen, false, nil
+		}
+		return 0, false, envelope.NewError(envelope.ErrRollbackFailed, "The recorded frozen Home Manager activation is unavailable.")
+	}
 	hr := r.(realizer.HomeRollbacker)
 	gen, herr := hr.RollbackHome(homeRef.Generation)
 	if herr == nil {
 		return gen, false, nil
 	}
 	if !errors.Is(herr, realizer.ErrHomeSnapshotMissing) {
-		return 0, false, homeRollbackError(herr)
+		return gen, false, homeRollbackError(herr)
 	}
 
 	// Snapshot garbage-collected. Fall back only when faithful.
@@ -525,7 +732,7 @@ func rollbackHomeConfig(r realizer.Realizer, homeRef *provision.HomeGenRef) (new
 	}
 	gen, aerr := activator.ActivateHome(homeRef.Flake)
 	if aerr != nil {
-		return 0, false, homeRollbackError(aerr)
+		return gen, true, homeRollbackError(aerr)
 	}
 	return gen, true, nil
 }
@@ -540,6 +747,9 @@ func homeRollbackError(err error) *envelope.Error {
 	if !ok {
 		return envelope.NewError(envelope.ErrRollbackFailed, "Home-manager configuration rollback failed.").
 			WithDetail(map[string]string{"raw": err.Error()})
+	}
+	if rerr.Subcode == "home-ownership" {
+		return homeOwnershipError(rerr)
 	}
 	if isSystemic(rerr.Code) {
 		return realizerEnvelopeError(rerr)
@@ -592,29 +802,38 @@ func findGeneration(n int) (*provision.Generation, *envelope.Error) {
 // Separation of concerns: this records package facts plus the engine-owned
 // home-manager config reference — it never touches the config backup directory or
 // the restore revert journal.
-func appendRollbackGeneration(runID, backend string, set realizer.Set, native string, home *provision.HomeGenRef) int {
+func appendRollbackGeneration(runID, backend string, set realizer.Set, native string, home *provision.HomeGenRef, partial bool, reverting string) (int, error) {
+	if partial {
+		reverting = ""
+	}
 	items := make([]provision.ProvItem, 0, len(set.Elements))
 	for name, e := range set.Elements {
 		ref := e.AttrPath
 		if ref == "" {
 			ref = name
 		}
-		items = append(items, provision.ProvItem{ID: name, Ref: ref, Status: "present"})
+		id := name
+		if e.ID != "" {
+			id = e.ID
+			ref = e.RequestedRef
+		}
+		items = append(items, provision.ProvItem{ID: id, Ref: ref, Status: "present", Resolution: e.Resolution})
 	}
 	g := &provision.Generation{
-		RunID:       runID,
-		Timestamp:   time.Now().UTC().Format(time.RFC3339),
-		Backend:     backend,
-		Items:       items,
-		AddedRefs:   []string{},
-		Native:      native,
-		Rollback:    true,
+		RunID:     runID,
+		Timestamp: time.Now().UTC().Format(time.RFC3339),
+		Backend:   backend,
+		Items:     items,
+		AddedRefs: []string{},
+		Native:    native,
+		Rollback:  true, RevertsRunID: reverting,
+		Partial:     partial,
 		HomeManager: home,
 	}
 	if err := provision.Write(g); err != nil {
-		return 0
+		return 0, err
 	}
-	return g.Number
+	return g.Number, nil
 }
 
 type rollbackDriverGroup struct {
@@ -654,23 +873,9 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			}
 		}
 	} else {
-		var newest *provision.Generation
-		for _, g := range gens {
-			if !g.Rollback {
-				newest = g
-				break
-			}
-		}
-		if newest != nil {
-			selected = append(selected, newest)
-			if newest.RunID != "" {
-				for _, g := range gens {
-					if g == newest || g.Rollback || g.RunID != newest.RunID {
-						continue
-					}
-					selected = append(selected, g)
-				}
-			}
+		selected = newestNonRollbackRun(gens)
+		if len(selected) > 0 {
+			newest := selected[0]
 			targetGen = newest.Number - 1
 			for _, g := range selected {
 				if g.Number-1 < targetGen {
@@ -772,7 +977,11 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		removed = append(removed, groupRemoved...)
 		failed = append(failed, groupFailed...)
 		if len(groupRemoved) > 0 {
-			newGen = appendRollbackGenerationRemoved(runID, group.backend, groupRemoved, len(groupFailed) > 0, groupRemovedPackages)
+			var reverting string
+			if group.backend == groups[len(groups)-1].backend && len(failed) == 0 {
+				reverting = flags.reverting
+			}
+			newGen = appendRollbackGenerationRemoved(runID, group.backend, groupRemoved, len(groupFailed) > 0, reverting, groupRemovedPackages)
 		}
 	}
 
@@ -806,6 +1015,9 @@ func groupRollbackGenerations(gens []*provision.Generation) []rollbackDriverGrou
 	seen := map[string]map[string]bool{}
 	var groups []rollbackDriverGroup
 	for _, g := range gens {
+		if g.Backend == settingsBackend {
+			continue
+		}
 		backend := strings.ToLower(strings.TrimSpace(g.Backend))
 		idx, ok := indices[backend]
 		if !ok {
@@ -918,7 +1130,10 @@ func wingetRollbackUnavailable(err error) *envelope.Error {
 // empty; RemovedRefs carries what was removed; Partial is set when any targeted
 // uninstall failed. Best-effort: a write error never fails the rollback. Returns
 // the assigned generation number, or 0 on write failure.
-func appendRollbackGenerationRemoved(runID, backend string, removed []string, partial bool, sourceAware ...[]provision.PackageRecord) int {
+func appendRollbackGenerationRemoved(runID, backend string, removed []string, partial bool, reverting string, sourceAware ...[]provision.PackageRecord) int {
+	if partial {
+		reverting = ""
+	}
 	var removedPackages []provision.PackageRecord
 	if len(sourceAware) > 0 {
 		removedPackages = sourceAware[0]
@@ -931,8 +1146,8 @@ func appendRollbackGenerationRemoved(runID, backend string, removed []string, pa
 		AddedRefs:       []string{},
 		RemovedRefs:     removed,
 		RemovedPackages: removedPackages,
-		Rollback:        true,
-		Partial:         partial,
+		Rollback:        true, RevertsRunID: reverting,
+		Partial: partial,
 	}
 	if err := provision.Write(g); err != nil {
 		return 0

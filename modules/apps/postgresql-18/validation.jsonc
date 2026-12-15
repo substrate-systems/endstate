@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.postgresql-18",
+  "moduleRevision": "2ad90a6bdb1a61d6a7569bd71269d1aa213989bc7339bba6ef2c7753468f848b",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

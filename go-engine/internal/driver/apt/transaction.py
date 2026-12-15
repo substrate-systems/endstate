@@ -1,0 +1,166 @@
+# Copyright 2026 Substrate Systems OÜ
+# SPDX-License-Identifier: Apache-2.0
+
+"""Use the distribution's own APT solver and commit exactly the inspected cache."""
+import contextlib
+import json
+import os
+import subprocess
+import sys
+
+# Keep dpkg and package script output out of the protocol.
+reply = os.fdopen(os.dup(1), "w")
+os.dup2(2, 1)
+
+
+def refuse(message):
+    json.dump({"error": message}, reply)
+    sys.exit(1)
+
+
+try:
+    import apt
+    import apt_pkg
+except ImportError:
+    refuse("The native APT transaction requires the distribution's python3-apt package.")
+
+
+def package_id(pkg, version):
+    # APT expands architecture-independent packages to the host architecture.
+    # dpkg retains their actual archive architecture, "all".
+    return f"{pkg.name}:{version.architecture}={version.version}"
+
+
+def package_name(key):
+    return key.partition("=")[0].removesuffix(":all")
+
+
+def dpkg_rows(identities):
+    fields = "\t".join(("${Package}:${Architecture}", "${binary:Package}", "${db:Status-Abbrev}", "${Version}"))
+    names = [name.removesuffix(":all") for name in identities]
+    output = subprocess.check_output(["/usr/bin/dpkg-query", "-W", "-f=" + fields + "\n", *names], text=True)
+    return [line.split("\t") for line in output.splitlines()]
+
+
+def instances(cache, effects):
+    present = {}
+    for effect in effects:
+        key = effect["deb"]
+        name = package_name(key)
+        pkg = cache[name] if name in cache else None
+        if not (pkg and pkg.is_installed):
+            if effect["action"] != "Remove":
+                refuse("An approved package is missing.")
+            continue
+        if effect["action"] != "Install" or package_id(pkg, pkg.installed) != key:
+            refuse("The installed package version or architecture changed.")
+        present[key.partition("=")[0]] = pkg
+
+    if not present:
+        return {}
+    # Reinstalling the same version replaces the dpkg file list. An operator
+    # can also adopt a dependency without reinstalling it via apt-mark.
+    result = {}
+    for identity, filename, status, version in dpkg_rows(present):
+        pkg = present.get(identity)
+        if pkg is None or status != "ii " or version != pkg.installed.version or filename not in (pkg.name, pkg.fullname):
+            refuse("Cannot confirm the installed dpkg package.")
+        info = os.stat("/var/lib/dpkg/info/" + filename + ".list", follow_symlinks=False)
+        result[package_id(pkg, pkg.installed)] = f"{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}:{int(pkg.is_auto_installed)}"
+    if len(result) != len(effects):
+        refuse("Incomplete dpkg inventory.")
+    return result
+
+
+def plan(cache, names, undo):
+    if cache.broken_count or cache.dpkg_journal_dirty or cache.req_reinstall_pkgs:
+        refuse("Resolve pending package changes before running the native transaction.")
+    if subprocess.check_output(["/usr/bin/dpkg", "--audit"]):
+        refuse("The package database contains unfinished work.")
+    requested = set(names)
+    if not names or len(names) != len(requested):
+        refuse("A native transaction needs distinct packages.")
+    for key in names:
+        name = package_name(key) if undo else key
+        if name not in cache:
+            refuse("No matching package in the system APT cache.")
+        pkg = cache[name]
+        if undo:
+            if not pkg.is_installed or package_id(pkg, pkg.installed) != key or pkg.essential:
+                refuse("The recorded package is missing, changed or essential.")
+            pkg.mark_delete(auto_fix=False, purge=False)
+        else:
+            if name != pkg.name or pkg.is_installed or not pkg.candidate:
+                refuse("Only new packages with an APT candidate can be installed.")
+            pkg.mark_install(auto_fix=False, auto_inst=True, from_user=True)
+
+    effects = []
+    residual = {}
+    for pkg in sorted(cache.get_changes(), key=lambda p: p.fullname):
+        if undo:
+            if not pkg.marked_delete or package_id(pkg, pkg.installed) not in requested:
+                refuse("APT requested removal outside the recorded transaction.")
+            requested.remove(package_id(pkg, pkg.installed))
+            effects.append(dict(deb=package_id(pkg, pkg.installed), action="Remove", reason="User", repository="@System"))
+            continue
+        if not pkg.marked_install or pkg.is_installed or pkg.marked_delete:
+            refuse("The APT plan is not limited to new packages.")
+        version = pkg.candidate
+        # APT adds the local dpkg status file as a non-downloadable "now"
+        # origin when removal retained conffiles. It supplies no archive.
+        origins = [o for o in version.origins if not (
+            pkg.has_config_files and o.archive == o.component == "now" and
+            not o.site and not o.origin and o.not_automatic
+        )]
+        if not origins or not all(o.trusted for o in origins) or len(version.sha256) != 64:
+            refuse("APT needs a trusted source with an archive SHA-256.")
+        direct = pkg.name in requested
+        if direct:
+            requested.remove(pkg.name)
+        elif not pkg.is_auto_installed:
+            refuse("An unrequested package is not an automatic dependency.")
+        sources = sorted({"/".join((o.site, o.origin, o.archive, o.component)) for o in origins})
+        effect = dict(deb=package_id(pkg, version), action="Install",
+                      reason="User" if direct else "Dependency", repository=", ".join(sources),
+                      sha256=version.sha256)
+        if pkg.has_config_files:
+            effect["residualConfig"] = True
+            residual[effect["deb"].partition("=")[0]] = version.version
+        effects.append(effect)
+    # Removal leaves conffiles behind. Reapply can reuse them at the same
+    # version without authorizing a configuration upgrade or purge.
+    if residual:
+        for identity, _, status, version in dpkg_rows(residual):
+            if status != "rc " or residual.pop(identity, None) != version:
+                refuse("A previous configuration belongs to another package version or is held.")
+        if residual:
+            refuse("Cannot establish the previous package configuration version.")
+    if requested or cache.broken_count:
+        refuse("APT cannot resolve exactly the requested changes.")
+    return effects
+
+
+def main():
+    request = json.load(sys.stdin)
+    commit = request.get("commit", False)
+    if commit and (os.geteuid() != 0 or os.path.lexists("/system-update")):
+        refuse("Native changes require an administrator and no pending offline update.")
+    apt_pkg.config.set("APT::Install-Recommends", "false")
+    with apt_pkg.SystemLock() if commit else contextlib.nullcontext():
+        with apt.Cache(memonly=True) as cache:
+            if request.get("verify"):
+                return {"instances": instances(cache, request["effects"])}
+            undo = request.get("previous")
+            if undo and instances(cache, undo["effects"]) != undo["instances"]:
+                refuse("The recorded installation changed. No packages were removed.")
+            effects = plan(cache, request["names"], bool(undo))
+            if commit:
+                if effects != request["effects"]:
+                    refuse("APT selections changed. Preview the transaction again.")
+                # From here, any exception or interrupted helper has an uncertain outcome.
+                if not cache.commit(allow_unauthenticated=False):
+                    sys.exit(2)
+            return {"effects": effects}
+
+
+json.dump(main(), reply)

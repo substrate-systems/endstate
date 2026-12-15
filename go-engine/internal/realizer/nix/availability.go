@@ -14,29 +14,32 @@ import (
 // availabilityExpr evaluates each requested flake attribute and returns
 // { <id> = null | "<reason>"; }. Reasons form a closed set: not_found, unfree,
 // broken, insecure, unavailable (meta.available is false for another reason,
-// such as an unsupported platform) and eval_failed.
+// such as an unsupported platform), eval_failed and unfree_scope.
 //
-// The evaluation needs --impure for builtins.currentSystem and for getFlake
-// on an indirect ref such as "nixpkgs". Impure mode lets NIXPKGS_ALLOW_UNFREE
-// and friends flip meta.available, while `nix profile add` evaluates purely and
-// ignores them. So unfree, broken and insecure are read from meta directly,
-// never from meta.available, which keeps the answer equal to the pure switch.
+// Approved requests run in a separate pure evaluation so only their explicit
+// predicate can authorize unfree evaluation. Ordinary refs may be indirect and
+// need impure evaluation; inspect their explicit policy metadata before checking
+// availability, which may be influenced by the environment.
 const availabilityExpr = `let
   req = builtins.fromJSON "%s";
-  system = builtins.currentSystem;
+  approvedPackage = (%s);
   split = s: builtins.filter builtins.isString (builtins.split "\\." s);
   getPath = set: path: builtins.foldl' (acc: k: if acc != null && builtins.isAttrs acc && builtins.hasAttr k acc then acc.${k} else null) set path;
-  lookup = flake: path:
+  lookup = flake: system: path:
     let hits = builtins.filter (v: v != null) (map (root: if root == null then null else getPath root path)
       [ (flake.packages.${system} or null) (flake.legacyPackages.${system} or null) flake ]);
     in if hits == [] then null else builtins.head hits;
   reasonOf = r:
     let
-      pkg = lookup (builtins.getFlake r.flake) (split r.attr);
+      approved = r.approved or false;
+      system = if approved then "%s" else builtins.currentSystem;
+      flake = builtins.getFlake r.flake;
+      pkg = if approved then approvedPackage { nixpkgs = flake; inherit system; attr = split r.attr; }
+            else lookup flake system (split r.attr);
       meta = if builtins.isAttrs pkg then (pkg.meta or {}) else {};
     in
       if pkg == null then "not_found"
-      else if meta.unfree or false then "unfree"
+      else if !approved && (meta.unfree or false) then "unfree"
       else if meta.broken or false then "broken"
       else if meta.insecure or false then "insecure"
       else if !(meta.available or true) then "unavailable"
@@ -46,50 +49,74 @@ const availabilityExpr = `let
 in builtins.listToAttrs (map (r: { name = r.id; value = safeReason r; }) req)`
 
 type availabilityRequest struct {
-	ID    string `json:"id"`
-	Flake string `json:"flake"`
-	Attr  string `json:"attr"`
+	ID       string `json:"id"`
+	Flake    string `json:"flake"`
+	Attr     string `json:"attr"`
+	Approved bool   `json:"approved,omitempty"`
 }
 
-// Unavailable implements realizer.AvailabilityChecker with one `nix eval` over
-// every flake#attr installable in toAdd. Installables without an attribute
-// fragment (store paths, a flake's default package) are not checked.
+// Unavailable checks original installable requests before Prepare rewrites their
+// native inputs. Store paths and default flake packages have no attribute to check.
 func (b *Backend) Unavailable(toAdd []realizer.Installable) (map[string]string, error) {
-	var reqs []availabilityRequest
+	var ordinary, approved []availabilityRequest
+	out := map[string]string{}
 	for _, ins := range toAdd {
+		if ins.AllowUnfree {
+			approval, err := b.unfreeApproval(ins.Ref)
+			if err != nil {
+				out[ins.ID] = "unfree_scope"
+				continue
+			}
+			approved = append(approved, availabilityRequest{ID: ins.ID, Flake: approval.lockedRef(), Attr: ins.Ref, Approved: true})
+			continue
+		}
 		flake, attr, ok := strings.Cut(b.ResolveInstallable(ins.Ref), "#")
 		if !ok || flake == "" || attr == "" {
 			continue
 		}
 		attr, _, _ = strings.Cut(attr, "^") // drop an output selector such as ^bin
-		reqs = append(reqs, availabilityRequest{ID: ins.ID, Flake: flake, Attr: attr})
+		ordinary = append(ordinary, availabilityRequest{ID: ins.ID, Flake: flake, Attr: attr})
 	}
+	if err := b.checkAvailability(out, ordinary, "--impure"); err != nil {
+		return nil, err
+	}
+	if err := b.checkAvailability(out, approved, pureEvaluationOptions...); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (b *Backend) checkAvailability(out map[string]string, reqs []availabilityRequest, options ...string) error {
 	if len(reqs) == 0 {
-		return map[string]string{}, nil
+		return nil
 	}
 	payload, err := json.Marshal(reqs)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	expr := fmt.Sprintf(availabilityExpr, nixStringEscape(string(payload)))
-	stdout, stderr, exit, err := b.Run("eval", "--json", "--impure", "--expr", expr)
+	expr := fmt.Sprintf(availabilityExpr, nixStringEscape(string(payload)), approvedPackageExpr, nixSystem())
+	args := append([]string{"eval", "--json"}, options...)
+	stdout, stderr, exit, err := b.Run(append(args, "--expr", expr)...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if exit != 0 {
-		return nil, fmt.Errorf("nix eval exited %d: %s", exit, strings.TrimSpace(string(stderr)))
+		return fmt.Errorf("nix eval exited %d: %s", exit, strings.TrimSpace(string(stderr)))
 	}
 	var answers map[string]*string
 	if err := json.Unmarshal(stdout, &answers); err != nil {
-		return nil, fmt.Errorf("parse nix eval output: %w", err)
+		return fmt.Errorf("parse nix eval output: %w", err)
 	}
-	out := map[string]string{}
-	for id, reason := range answers {
+	for _, req := range reqs {
+		reason, exists := answers[req.ID]
+		if !exists {
+			return fmt.Errorf("nix eval returned no availability answer for %q", req.ID)
+		}
 		if reason != nil {
-			out[id] = *reason
+			out[req.ID] = *reason
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // nixStringEscape makes s safe inside a double-quoted Nix string.

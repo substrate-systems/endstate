@@ -14,7 +14,7 @@ func TestValidateManifestApps_CrossOSFields(t *testing.T) {
 		{"flatpak app with a linux ref", Manifest{Apps: []App{{ID: "code", Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}}}}, ""},
 		{"flatpak app without a linux ref", Manifest{Apps: []App{{ID: "code", Driver: "flatpak", Refs: map[string]string{"windows": "Microsoft.VisualStudioCode"}}}}, "FLATPAK_DRIVER_REQUIRES_LINUX_REF"},
 		{"equivalents with an unknown manager", Manifest{Apps: []App{{ID: "rg", Refs: map[string]string{"linux": "ripgrep"}, Equivalents: map[string][]string{"yum": {"ripgrep"}}}}}, "UNSUPPORTED_PACKAGE_MANAGER"},
-		{"sourceInventory with an unknown manager", Manifest{SourceInventory: map[string][]string{"zypper": {"vim"}}}, "UNSUPPORTED_PACKAGE_MANAGER"},
+		{"sourceInventory with an unknown manager", Manifest{SourceInventory: map[string][]string{"unknown": {"vim"}}}, "UNSUPPORTED_PACKAGE_MANAGER"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

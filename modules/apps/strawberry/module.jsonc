@@ -8,7 +8,7 @@
   // That single registry key ALSO holds streaming-service access tokens
   // (Spotify/Tidal/Qobuz/Subsonic), so it cannot be captured without exporting
   // credentials. Endstate registry capture has no subkey-level exclusion, so we
-  // capture nothing and document the sensitive key instead. Capture-only stub.
+  // read only catalogue-approved playback values and never export the key.
 
   "id": "apps.strawberry",
   "displayName": "Strawberry Music Player",
@@ -56,5 +56,42 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Capture-only stub: nothing is captured. On Windows, Strawberry keeps all settings in the registry under HKCU\\Software\\Strawberry\\Strawberry (Qt NativeFormat, confirmed in src/main.cpp), and that single key also contains streaming-service access tokens (Spotify/Tidal/Qobuz/Subsonic). Endstate registry capture cannot exclude individual subkeys, so capturing the settings key would unavoidably export credentials. The collection database and album-cover/moodbar caches under %LOCALAPPDATA%\\Strawberry\\Strawberry are excluded as large machine-specific state. Confidence: medium - settings registry key path and credential storage confirmed by source code and multiple community sources, but treated as non-capturable for safety because tokens share the key."
+  "portableSettings": {
+    "audio.directPlayback": {
+      "type": "direct-playback",
+      "targets": {
+        "linux": {
+          "format": "alsa-device",
+          "file": ".var/app/org.strawberrymusicplayer.strawberry/config/strawberry/strawberry.conf",
+          "section": "Backend",
+          "key": "device",
+          "activateKey": "output",
+          "activateValue": "alsasink"
+        }
+      }
+    },
+    "audio.alsaPlugin": {
+      "type": "integer", "minimum": 1, "maximum": 3,
+      "targets": {
+        "linux": { "format": "ini", "file": ".var/app/org.strawberrymusicplayer.strawberry/config/strawberry/strawberry.conf", "section": "Backend", "key": "alsa_plugin" }
+      }
+    },
+    "audio.fadeout": {
+      "type": "boolean",
+      "targets": {
+        "linux": { "format": "ini", "file": ".var/app/org.strawberrymusicplayer.strawberry/config/strawberry/strawberry.conf", "section": "Backend", "key": "fadeout_enabled" },
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Strawberry\\Strawberry\\Backend", "key": "fadeout_enabled" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.strawberrymusicplayer.strawberry", "driver": "flatpak" },
+      "equivalents": { "dnf": ["strawberry"] }
+    }
+  },
+
+  "notes": "Only the listed playback preferences transfer. Devices, service accounts and the collection database remain local."
 }

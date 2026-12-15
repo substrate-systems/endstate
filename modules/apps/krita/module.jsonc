@@ -82,5 +82,12 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "driver": "flatpak", "ref": "org.kde.krita" }
+    }
+  },
+
   "notes": "Captures Krita preferences (kritarc, kritashortcutsrc, kritadisplayrc) from %LOCALAPPDATA% and the full user resource folder (%APPDATA%\\krita: paintoppresets, brushes, workspaces, palettes, gradients, patterns, bundles). Excludes the regenerable resourcecache.sqlite database, logs, temp, and the kritarc.backup file. No credentials involved. Confidence: high - config and resource folder paths confirmed by official Krita manual (FAQ + Resource Management) and corroborated by Krita Artists community sources."
 }

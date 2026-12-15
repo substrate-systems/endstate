@@ -66,6 +66,14 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.kde.digikam", "driver": "flatpak" },
+      "equivalents": { "dnf": ["digikam"] }
+    }
+  },
+
   "notes": "Captures digiKam configuration using KDE's rc file format (INI-style). Files: digikamrc (main prefs — album settings, icon display, tooltip config, slideshow, color management, metadata read/write settings), digikam_systemrc (system/window config), and digikamstaterc (window state per screen resolution). Photo databases (digikam4.db, thumbnails-digikam.db, recognition.db) are NOT captured — they contain library catalog data tied to the source photo paths on this machine. Tag hierarchies are stored in the database and are not portable via config files alone. Database paths referenced in digikamrc will likely need updating after restore on a machine with different photo library paths. Config at %LOCALAPPDATA%\\digikamrc and %APPDATA%\\digikam\\.",
 
   "curation": {

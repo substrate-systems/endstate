@@ -45,5 +45,13 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.videolan.VLC", "driver": "flatpak" },
+      "equivalents": { "dnf": ["vlc"] }
+    }
+  },
+
   "notes": "Captures VLC preferences (vlcrc) and Qt interface layout (vlc-qt-interface.ini). Art cache and media library excluded. Config at %APPDATA%\\vlc\\."
 }

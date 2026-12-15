@@ -25,11 +25,12 @@ func TestCompatibilityResolverResolveCandidate_Direct(t *testing.T) {
 	)
 
 	want := ConfigResolution{
-		CaptureID:                   "capture-a",
-		ModuleID:                    "apps.example",
-		ConfigSetID:                 "preferences",
-		SourceInstanceID:            "source-a",
-		TargetInstanceID:            "target-a",
+		CaptureID:        "capture-a",
+		ModuleID:         "apps.example",
+		ConfigSetID:      "preferences",
+		SourceInstanceID: "source-a",
+		TargetInstanceID: "target-a",
+		SourcePlatform:   "windows", TargetPlatform: "windows",
 		SourceGeneration:            "g1",
 		SourceGenerationFingerprint: "fingerprint-g1",
 		TargetGeneration:            "g1",
@@ -468,5 +469,55 @@ func compatibilityTestTarget(rawVersion string) TargetInstance {
 		RawVersion:        evidence.Raw,
 		NormalizedVersion: evidence.Normalized,
 		Root:              `C:\Users\example\AppData\Roaming\Example`,
+	}
+}
+
+func TestPlatformGuardPrecedesMissingTargetSelectionAndScopesLegacySources(t *testing.T) {
+	current := compatibilityTestModule(compatibilityTestGeneration("g1", 1, "<2", "same-fingerprint"))
+	current.SourceSchemaVersion, current.Platform = 3, "linux"
+	source := compatibilityTestSource("g1", "same-fingerprint")
+	// A schema-v2 capture remains Windows-scoped even if its evidence claims Linux.
+	source.Instance.Evidence.Platform = "linux"
+	resolver := NewCompatibilityResolver(map[string]*modules.Module{current.ID: current}, nil)
+	for _, explicit := range []bool{false, true} {
+		t.Run(map[bool]string{false: "automatic", true: "explicit"}[explicit], func(t *testing.T) {
+			mapping := map[string]string{}
+			if explicit {
+				mapping[source.CaptureID] = "absent-target"
+			}
+			plan := resolver.ResolveSources([]SourceCapture{source}, nil, mapping)
+			result := plan.Sets[0].Resolution
+			if result.Reason == nil || *result.Reason != ReasonPlatformMappingMissing || result.SourcePlatform != "windows" || result.TargetPlatform != "linux" || result.Status != StatusSkipped {
+				t.Fatalf("cross-platform source lost its refusal before target selection: %+v", result)
+			}
+		})
+	}
+}
+
+// A resolved set carries the writer its current trusted module declares, so a
+// missing declaration can never fall through to direct copying.
+func TestCompatibilityResolverPinsTheCurrentTrustedSettingsStrategy(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		schema      int
+		realization string
+		want        string
+	}{
+		{"legacy schema writes directly", 2, "", "endstate-restore"},
+		{"declared Home Manager writer", 3, "home-manager", "home-manager"},
+		{"schema 3 without a declared writer", 3, "", "unavailable"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			current := compatibilityTestModule(compatibilityTestGeneration("g1", 1, "<2", "fingerprint-g1"))
+			current.SourceSchemaVersion, current.Realization = test.schema, test.realization
+			if test.schema == 3 {
+				current.Platform = "windows"
+			}
+			resolver := NewCompatibilityResolver(map[string]*modules.Module{current.ID: current}, nil)
+			plan := resolver.ResolveCandidate(compatibilityTestSource("g1", "fingerprint-g1"), compatibilityTestTarget("1.5"))
+			if plan.SettingsStrategy != test.want || plan.Resolution.Resolution != ResolutionDirect {
+				t.Fatalf("strategy=%q resolution=%q, want %q and direct", plan.SettingsStrategy, plan.Resolution.Resolution, test.want)
+			}
+		})
 	}
 }

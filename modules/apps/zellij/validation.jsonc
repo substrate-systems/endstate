@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.zellij",
-  "moduleRevision": "365741b037adaba4b447d5427e2e7e1cbaa43321dfbe6d1115823a8b1515e40b",
+  "moduleRevision": "3eab73a1a6c23a1d4dfb14a37e17ebc530028f62d7f0fc35dd4dd2ca18dfa405",
   "synthetic": {
     "scenarios": [
       {
@@ -11,6 +11,6 @@
     ]
   },
   "live": {
-    "mode": "manual"
+    "mode": "candidate"
   }
 }

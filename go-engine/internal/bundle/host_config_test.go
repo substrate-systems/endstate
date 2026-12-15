@@ -17,7 +17,7 @@ import (
 // entry loses its schema-v2 lane so the restore inputs stay valid.
 func TestProjectConfigForHost(t *testing.T) {
 	catalog := map[string]*modules.Module{
-		"apps.vscode": {ID: "apps.vscode", Platforms: map[string]*modules.PlatformDef{"linux": {
+		"apps.vscode": {ID: "apps.vscode", Platforms: map[string]modules.PlatformVariant{"linux": {
 			Class: modules.ClassExact,
 			Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/vscode/settings.json",
 				Target: "~/.var/app/com.visualstudio.code/config/Code/User/settings.json", Backup: true}},
@@ -84,7 +84,7 @@ func TestProjectConfigForHost_ReplacesModuleVerify(t *testing.T) {
 	catalog := map[string]*modules.Module{"apps.vscode": {
 		ID:     "apps.vscode",
 		Verify: []modules.VerifyDef{{Type: "command-exists", Command: "code"}},
-		Platforms: map[string]*modules.PlatformDef{"linux": {
+		Platforms: map[string]modules.PlatformVariant{"linux": {
 			Class:   modules.ClassExact,
 			Install: &modules.PlatformInstall{Ref: "com.visualstudio.code", Driver: "flatpak"},
 			Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/vscode/settings.json",

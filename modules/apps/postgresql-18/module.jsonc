@@ -1,0 +1,24 @@
+{
+  "id": "apps.postgresql-18",
+  "displayName": "PostgreSQL 18",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["PostgreSQL.PostgreSQL.18"],
+    "exe": ["postgres.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\PostgreSQL\\18\\bin\\postgres.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "postgresql_18" }
+    }
+  }
+}

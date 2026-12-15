@@ -1,0 +1,25 @@
+{
+  "id": "apps.mariadb-server",
+  "displayName": "MariaDB Server",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["MariaDB.Server"],
+    "exe": ["mariadbd.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "mariadbd" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "mariadb" },
+      "note": "The package supplies the server. Database contents and service configuration stay on the source machine."
+    }
+  }
+}

@@ -4,17 +4,21 @@
 package commands
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 // ---------------------------------------------------------------------------
@@ -66,7 +70,8 @@ type fakeRealizer struct {
 	lastHomeRollbackArg int
 
 	// --- home-manager generation reading (verify) ---
-	activeHomeGen int // scripted ActiveHomeGeneration return value
+	homeObservation realizer.HomeObservation
+	homeObserveErr  error
 }
 
 // RollbackHome satisfies realizer.HomeRollbacker, recording the requested
@@ -76,14 +81,16 @@ type fakeRealizer struct {
 func (f *fakeRealizer) RollbackHome(generation int) (int, error) {
 	f.homeRollbackCalls++
 	f.lastHomeRollbackArg = generation
+	if f.homeRollbackGen > 0 {
+		f.homeObservation = realizer.HomeObservation{Present: true, Generation: f.homeRollbackGen, ActivationOutput: "/nix/store/fake-home-output"}
+	}
 	return f.homeRollbackGen, f.homeRollbackErr
 }
 
-// ActiveHomeGeneration satisfies realizer.HomeGenerationReader, returning the
-// scripted activeHomeGen value. Its presence makes *fakeRealizer a
-// HomeGenerationReader, so the verify home-manager check is exercised
-// host-independently.
-func (f *fakeRealizer) ActiveHomeGeneration() int { return f.activeHomeGen }
+// ObserveHome returns the scripted native identity or observation failure.
+func (f *fakeRealizer) ObserveHome() (realizer.HomeObservation, error) {
+	return f.homeObservation, f.homeObserveErr
+}
 
 // ActivateHome satisfies realizer.HomeActivator, recording the requested flake
 // and returning the scripted generation/error. Its presence makes *fakeRealizer a
@@ -91,6 +98,9 @@ func (f *fakeRealizer) ActiveHomeGeneration() int { return f.activeHomeGen }
 func (f *fakeRealizer) ActivateHome(flake string) (int, error) {
 	f.activateCalls++
 	f.lastActivateArg = flake
+	if f.homeGenNum > 0 {
+		f.homeObservation = realizer.HomeObservation{Present: true, Generation: f.homeGenNum, ActivationOutput: "/nix/store/fake-home-output"}
+	}
 	return f.homeGenNum, f.homeErr
 }
 
@@ -186,13 +196,32 @@ func nixManifest(apps ...manifest.App) *manifest.Manifest {
 func withFakeRealizer(fr *fakeRealizer, f func()) {
 	orig := newRealizerFn
 	origBrew := newBrewDriverFn
+	origDiscovery := discoverLinuxFn
 	newRealizerFn = func() (realizer.Realizer, error) { return fr, nil }
 	newBrewDriverFn = failBrewDriverFn
+	discoverLinuxFn = discoverTestRealizerOnly
 	defer func() {
 		newRealizerFn = orig
 		newBrewDriverFn = origBrew
+		discoverLinuxFn = origDiscovery
 	}()
 	f()
+}
+
+// discoverTestRealizerOnly keeps command tests hermetic while exercising the
+// same reconciliation contract as production. Host apt/Nix/XDG state is never
+// part of a fake-realizer fixture.
+func discoverTestRealizerOnly(ctx context.Context, request discovery.Request, r realizer.Realizer) (discovery.Result, error) {
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		return discovery.Result{}, err
+	}
+	return (discovery.Orchestrator{
+		Adapters: []discovery.Adapter{discovery.RealizerInventoryAdapter{
+			Realizer: r, DefaultInput: inputs.Nixpkgs.FlakeRef,
+		}},
+		NixpkgsInput: inputs.Nixpkgs.FlakeRef,
+	}).Discover(ctx, request)
 }
 
 // failBrewDriverFn is a newBrewDriverFn stand-in that returns ErrNoBrewDriver so
@@ -895,6 +924,58 @@ func TestRunApplyRealizer_HomeManagerConfig_DryRunRevealsNoActivate(t *testing.T
 	if _, err := os.Stat(filepath.Join(dir, "flake.nix")); err != nil {
 		t.Fatalf("dry-run did not write the inspectable flake: %v", err)
 	}
+}
+
+func TestRunApplyRealizer_ExternalHomeManagerGetsImportActionNotActivation(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	manifestPath, cfgRel := writeHomeNix(t)
+	mf := nixManifest()
+	mf.HomeManager = &manifest.HomeManagerConfig{Config: cfgRel}
+	fr := &fakeRealizer{homeObservation: realizer.HomeObservation{Present: true, Generation: 9, ActivationOutput: "/nix/store/fake-home-output"}, homeGenNum: 10}
+
+	raw, eerr := runApplyRealizer(
+		ApplyFlags{Manifest: manifestPath, EnableRestore: true},
+		mf,
+		fr,
+		noopEmitter(),
+		"run-external-home-manager",
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	if eerr != nil {
+		t.Fatalf("unexpected envelope error: %+v", eerr)
+	}
+	result := raw.(*ApplyResult)
+	if fr.activateCalls != 0 {
+		t.Fatalf("external Home Manager was activated over: calls=%d", fr.activateCalls)
+	}
+	if result.HomeManager == nil || result.HomeManager.OwnershipAction == nil {
+		t.Fatalf("external ownership action missing: %+v", result.HomeManager)
+	}
+	action := result.HomeManager.OwnershipAction
+	if action.Owner != "external" || action.Action != "import_generated_module" || !action.Required {
+		t.Fatalf("ownership action = %+v", action)
+	}
+	if filepath.Base(action.ModulePath) != nix.HomeImportModule {
+		t.Fatalf("importable module path = %q", action.ModulePath)
+	}
+	if _, err := os.Stat(action.ModulePath); err != nil {
+		t.Fatalf("importable module was not generated: %v", err)
+	}
+}
+
+func TestExternalHomeManagerActionRecognizesEndstateOwnedActiveGeneration(t *testing.T) {
+	fr := &fakeRealizer{homeObservation: realizer.HomeObservation{Present: true, Generation: 9, ActivationOutput: "/nix/store/fake-home-output"}}
+	withFakeGenerations([]*provision.Generation{{
+		HomeManager: &provision.HomeGenRef{Flake: "/state/home-manager/me#me", Generation: 9},
+	}}, nil, func() {
+		if action, _, err := externalHomeManagerAction(fr, "/state/home-manager/me#me", true); action != nil || err != nil {
+			t.Fatalf("Endstate-owned active generation was treated as external: %+v", action)
+		}
+	})
 }
 
 // TestRunApply_WingetPath_ConfigNeverGenerates: on the driver (winget) path a
