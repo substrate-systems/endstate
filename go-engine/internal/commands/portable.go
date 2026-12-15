@@ -260,9 +260,11 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	}
 	home, _ := os.UserHomeDir()
 	loaded := hostCatalog(nil, resolveRepoRootFn())
-	if loaded == nil {
+	if len(loaded) == 0 {
 		// Without the catalogue nothing can be checked; refusing keeps the run
-		// open so the same undo works once the catalogue loads again.
+		// open so the same undo works once the catalogue loads again. The module
+		// loader returns an empty map, not an error, for a missing or unreadable
+		// modules directory, and apply needed the module, so empty means unavailable.
 		return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot load the app catalogue to check this run's preferences. No changes were made; run endstate bootstrap, then undo again.")
 	}
 	catalog := portable.Catalog(loaded)

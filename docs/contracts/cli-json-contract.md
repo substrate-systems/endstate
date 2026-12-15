@@ -1063,7 +1063,7 @@ Undo keeps a preference that changed after apply, and reports it as `kept` with 
 A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
 It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
 On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
-Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or a preference cannot be read; it names the preference, and the same undo works once the cause is fixed.
+Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty, or a preference cannot be read; it names the preference, and the same undo works once the cause is fixed.
 Driver rollback may leave dependencies installed.
 
 ### Convergence (`--prune`)

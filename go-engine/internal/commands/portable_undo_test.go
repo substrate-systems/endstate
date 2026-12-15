@@ -31,6 +31,12 @@ func TestUndoKeepsAnEditedPreferenceAndClosesTheRun(t *testing.T) {
 		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
 			t.Fatal("undo closed the run without its catalogue")
 		}
+		// The real loader reports a missing modules directory as an empty catalogue, not an error.
+		emptyRoot := t.TempDir()
+		loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return modules.GetCatalog(emptyRoot) }
+		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
+			t.Fatal("undo closed the run with an empty catalogue")
+		}
 		loadPlacementCatalogFn = loaded
 		edited := strings.Replace(string(data), `"wrap": true`, `"wrap": "soft"`, 1)
 		if edited == string(data) {
