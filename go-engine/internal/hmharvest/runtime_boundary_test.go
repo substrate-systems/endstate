@@ -4,17 +4,14 @@
 package hmharvest
 
 import (
-	"context"
 	"os/exec"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestRuntimeCaptureDoesNotDependOnHarvester(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	output, err := exec.CommandContext(ctx, "go", "list", "-deps", "../../cmd/endstate").CombinedOutput()
+	// The go test deadline bounds this; a fixed cap timed out on loaded runners.
+	output, err := exec.Command("go", "list", "-deps", "../../cmd/endstate").CombinedOutput()
 	if err != nil {
 		t.Fatalf("read actual runtime dependency graph: %v\n%s", err, output)
 	}

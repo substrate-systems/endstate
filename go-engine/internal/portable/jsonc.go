@@ -20,13 +20,20 @@ import (
 
 var errConflict = errors.New("setting changed after observation")
 
-// errOwnerUnavailable means the local catalogue cannot answer for a recorded
-// preference right now. Unlike errConflict it says nothing about the value.
-var errOwnerUnavailable = errors.New("setting owner unavailable")
-
-// IsConflict reports a value, file content or binding that changed after it was
-// recorded. I/O failures and a missing catalogue entry are not conflicts.
+// IsConflict reports a preference that changed after it was recorded: its value,
+// its file (now a link, not a regular file or over the size bound) or its
+// catalogue entry. Only a failed read is not a conflict.
 func IsConflict(err error) bool { return errors.Is(err, errConflict) }
+
+// replacedFile marks a settings file that someone replaced with a link, a
+// non-regular file or an oversized one. Such a change lasts, so undo keeps the
+// preference; treating it as a read failure would strand the run.
+func replacedFile(err error) error {
+	if errors.Is(err, safepath.ErrLinkUnsupported) || errors.Is(err, safepath.ErrUnsafePath) || errors.Is(err, safepath.ErrByteLimit) {
+		return fmt.Errorf("%w: %v", errConflict, err)
+	}
+	return err
+}
 
 const fileLimit = 8 << 20
 
@@ -67,7 +74,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		d := &document{registryType: kind}
 		if found {
 			if val.Type != kind || !def.Accepts(json.RawMessage(val.Data)) {
-				return nil, fmt.Errorf("unexpected registry value")
+				return nil, fmt.Errorf("%w: unexpected registry value", errConflict)
 			}
 			d.value = json.RawMessage(val.Data)
 			d.data = d.value
@@ -76,14 +83,14 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	}
 	path, err := safepath.Resolve(base, target.File)
 	if err != nil {
-		return nil, err
+		return nil, replacedFile(err)
 	}
 	data, mode, err := safepath.ReadRegularFileBounded(path, fileLimit)
 	if errors.Is(err, os.ErrNotExist) {
 		data = nil
 		mode = 0600
 	} else if err != nil {
-		return nil, err
+		return nil, replacedFile(err)
 	}
 	if target.Format == "alsa-device" {
 		r, err := readRoute(data, target)

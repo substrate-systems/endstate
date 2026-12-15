@@ -1059,8 +1059,11 @@ The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside ite
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
-Undo keeps a preference that changed after apply, or whose catalogue target changed, and reports it as `kept` with reason `setting_conflict`.
+Undo keeps a preference that changed after apply, and reports it as `kept` with reason `setting_conflict`.
+A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
 It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
+On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
+Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or a preference cannot be read; it names the preference, and the same undo works once the cause is fixed.
 Driver rollback may leave dependencies installed.
 
 ### Convergence (`--prune`)

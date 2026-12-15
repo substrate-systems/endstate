@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,6 +20,81 @@ import (
 // app the run installed, and it must not strand the run: the other preferences
 // revert and the run closes, so later history stays reachable.
 func TestUndoKeepsAnEditedPreferenceAndClosesTheRun(t *testing.T) {
+	withAppliedEditorRun(t, func(path, run string, flatpak *fakeBrewDriver) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// An unavailable catalogue is not an edit: undo refuses and the run stays open.
+		loaded := loadPlacementCatalogFn
+		loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return nil, errors.New("catalogue unavailable") }
+		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
+			t.Fatal("undo closed the run without its catalogue")
+		}
+		loadPlacementCatalogFn = loaded
+		edited := strings.Replace(string(data), `"wrap": true`, `"wrap": "soft"`, 1)
+		if edited == string(data) {
+			t.Fatalf("apply did not write wrap: %s", data)
+		}
+		if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		raw, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+		if e != nil {
+			t.Fatalf("undo refused after a user edit: %+v", e)
+		}
+		status := map[string]string{}
+		for _, s := range raw.(*RollbackResult).Settings {
+			status[s.ID] = s.Status + "/" + s.Reason
+		}
+		if status["wrap"] != "kept/setting_conflict" || status["ruler"] != "reverted/" {
+			t.Fatalf("undo results = %v", status)
+		}
+		if w := raw.(*RollbackResult).Warnings; len(w) != 1 || w[0].Code != "packages_kept" || !flatpak.installed["org.example.Editor"] {
+			t.Fatalf("undo removed the edited app or hid that it stayed: %+v, installed %v", w, flatpak.installed)
+		}
+		after, _ := os.ReadFile(path)
+		if !strings.Contains(string(after), `"wrap": "soft"`) || !strings.Contains(string(after), `"ruler": false`) {
+			t.Fatalf("undo overwrote the edit or missed the other preference: %s", after)
+		}
+		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
+			t.Fatal("the undone run stayed outstanding")
+		}
+	})
+}
+
+// A dotfile manager often replaces a settings file with a link. That change
+// lasts, so undo must keep the preferences and close the run, not refuse forever.
+func TestUndoKeepsPreferencesWhoseFileBecameALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating a symbolic link needs a privilege the Windows runner may lack")
+	}
+	withAppliedEditorRun(t, func(path, run string, flatpak *fakeBrewDriver) {
+		copyPath := path + ".managed"
+		if err := os.Rename(path, copyPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(copyPath, path); err != nil {
+			t.Fatal(err)
+		}
+		raw, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+		if e != nil {
+			t.Fatalf("undo refused a lasting file change: %+v", e)
+		}
+		for _, s := range raw.(*RollbackResult).Settings {
+			if s.Status != "kept" || s.Reason != "setting_conflict" {
+				t.Fatalf("undo result for %s = %s/%s", s.ID, s.Status, s.Reason)
+			}
+		}
+		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
+			t.Fatal("the undone run stayed outstanding")
+		}
+	})
+}
+
+func withAppliedEditorRun(t *testing.T, body func(path, run string, flatpak *fakeBrewDriver)) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -57,45 +133,6 @@ func TestUndoKeepsAnEditedPreferenceAndClosesTheRun(t *testing.T) {
 		if run == "" {
 			t.Fatalf("apply recorded no undo run: %+v", raw)
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// An unavailable catalogue is not an edit: undo refuses and the run stays open.
-		loaded := loadPlacementCatalogFn
-		loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return nil, errors.New("catalogue unavailable") }
-		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
-			t.Fatal("undo closed the run without its catalogue")
-		}
-		loadPlacementCatalogFn = loaded
-		edited := strings.Replace(string(data), `"wrap": true`, `"wrap": "soft"`, 1)
-		if edited == string(data) {
-			t.Fatalf("apply did not write wrap: %s", data)
-		}
-		if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		raw, e = RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
-		if e != nil {
-			t.Fatalf("undo refused after a user edit: %+v", e)
-		}
-		status := map[string]string{}
-		for _, s := range raw.(*RollbackResult).Settings {
-			status[s.ID] = s.Status + "/" + s.Reason
-		}
-		if status["wrap"] != "kept/setting_conflict" || status["ruler"] != "reverted/" {
-			t.Fatalf("undo results = %v", status)
-		}
-		if w := raw.(*RollbackResult).Warnings; len(w) != 1 || w[0].Code != "packages_kept" || !flatpak.installed["org.example.Editor"] {
-			t.Fatalf("undo removed the edited app or hid that it stayed: %+v, installed %v", w, flatpak.installed)
-		}
-		after, _ := os.ReadFile(path)
-		if !strings.Contains(string(after), `"wrap": "soft"`) || !strings.Contains(string(after), `"ruler": false`) {
-			t.Fatalf("undo overwrote the edit or missed the other preference: %s", after)
-		}
-		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
-			t.Fatal("the undone run stayed outstanding")
-		}
+		body(path, run, flatpak)
 	})
 }

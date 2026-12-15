@@ -259,7 +259,13 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot verify the settings backup.")
 	}
 	home, _ := os.UserHomeDir()
-	catalog := portable.Catalog(hostCatalog(nil, resolveRepoRootFn()))
+	loaded := hostCatalog(nil, resolveRepoRootFn())
+	if loaded == nil {
+		// Without the catalogue nothing can be checked; refusing keeps the run
+		// open so the same undo works once the catalogue loads again.
+		return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot load the app catalogue to check this run's preferences. No changes were made; run endstate bootstrap, then undo again.")
+	}
+	catalog := portable.Catalog(loaded)
 	res := &RollbackResult{Backend: settingsBackend, DryRun: flags.DryRun}
 	flags.EnableRestore = false
 	// A preference edited after apply, or whose catalogue target changed, keeps
@@ -276,9 +282,9 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 			r.Status, r.Reason = "kept", "setting_conflict"
 			kept = true
 		} else if err != nil {
-			// A read failure or missing catalogue entry is not an edit: closing
-			// the run here would make the undo impossible once it recovers.
-			return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot check a recorded preference. No changes were made; try the undo again.")
+			// A failed read is not an edit: closing the run here would make the
+			// undo impossible once the read works again.
+			return nil, envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Cannot read the %s preference %s: %v. No changes were made; fix the cause, then undo again.", s.ModuleID, s.ID, err))
 		} else {
 			revertible[i] = true
 		}
