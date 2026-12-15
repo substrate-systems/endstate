@@ -95,7 +95,7 @@ func (home *preparedHomeManager) builtLeafClaims() ([]string, error) {
 // of its directory. The aliases of each tree directory resolve once, from the
 // identities of its parent. Resolving every directory's full ancestor chain with
 // restore.FilesystemTargetIdentities instead rescanned the same ancestors for each
-// directory and took 17 to 100 seconds for 100,000 leaves in 1,000 directories.
+// directory, which grows with depth times directory count on large trees.
 func (leaves *builtHomeLeaves) claims() []string {
 	identities := map[string][]string{"": homeDirectoryIdentities(leaves.home)}
 	var directory func(dir string) []string

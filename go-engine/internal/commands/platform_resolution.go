@@ -163,7 +163,7 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 	case "native_preview_required":
 		message = "Use native --ref " + r.Ref + " --dry-run to check the separate administrator transaction"
 	case "native_approval_unavailable":
-		message = "The package manager cannot commit the exact preview. No host packages changed."
+		message = "Cannot commit the exact package preview; nothing changed. Preview again with native --ref " + r.Ref + " --dry-run"
 	case "native_missing":
 		message = "No matching package in the configured repositories"
 	case "native_ambiguous":
@@ -270,7 +270,7 @@ func needsHostConfigProjection(mf *manifest.Manifest) bool {
 // and returns a warning for what it could not carry.
 func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module) []CommandWarning {
 	if mf.DroppedConfig {
-		return []CommandWarning{{Code: WarningConfigNotCarried, Message: "Only portable settings transfer between operating systems. Local configuration and checks were skipped."}}
+		return []CommandWarning{{Code: WarningConfigNotCarried, Message: "Local configuration and checks not carried to this system."}}
 	}
 	report := bundle.ProjectConfigForHost(mf, catalog, placementGOOS())
 	var warnings []CommandWarning

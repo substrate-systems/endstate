@@ -262,7 +262,26 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	catalog := portable.Catalog(hostCatalog(nil, resolveRepoRootFn()))
 	res := &RollbackResult{Backend: settingsBackend, DryRun: flags.DryRun}
 	flags.EnableRestore = false
-	if packages {
+	// A preference edited after apply, or whose catalogue target changed, keeps
+	// that value and the run's installed apps; the other preferences revert and
+	// the run still closes. Refusing the whole undo instead would leave the run
+	// outstanding forever and block every later rollback --to behind it.
+	revertible := make([]bool, len(changes))
+	kept := false
+	var results []portable.Result
+	for i, c := range changes {
+		s := c.Setting
+		r := portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: "exact", Status: "planned"}
+		if err := catalog.Execute(home, hostOSFn(), c, true, true); err != nil {
+			r.Status, r.Reason = "kept", "setting_conflict"
+			kept = true
+		} else {
+			revertible[i] = true
+		}
+		results = append(results, r)
+	}
+	removePackages := packages && !kept
+	if removePackages {
 		preview := flags
 		preview.DryRun = true
 		raw, e := rollbackPackages(preview)
@@ -271,22 +290,18 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		}
 		res = raw.(*RollbackResult)
 	}
-	for _, c := range changes {
-		s := c.Setting
-		r := portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: "exact", Status: "planned"}
-		if err := catalog.Execute(home, hostOSFn(), c, true, true); err != nil {
-			r.Status = "failed"
-			r.Reason = "setting_conflict"
-			res.Settings = append(res.Settings, r)
-			return res, envelope.NewError(envelope.ErrRollbackFailed, "A preference or its catalogue binding changed. No changes were made.")
-		}
-		res.Settings = append(res.Settings, r)
+	if packages && kept {
+		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed because a preference changed after setup. Uninstall them yourself if you no longer need them."})
 	}
+	res.Settings = results
 	if flags.DryRun {
 		return res, nil
 	}
 	res.DryRun = false
 	for i := len(changes) - 1; i >= 0; i-- {
+		if !revertible[i] {
+			continue
+		}
 		if err := catalog.Execute(home, hostOSFn(), changes[i], true, false); err != nil {
 			res.Settings[i].Status = "failed"
 			res.Settings[i].Reason = "setting_conflict"
@@ -295,7 +310,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		}
 		res.Settings[i].Status = "reverted"
 	}
-	if packages {
+	if removePackages {
 		raw, e := rollbackPackages(flags)
 		if actual, ok := raw.(*RollbackResult); ok {
 			actual.Settings = res.Settings

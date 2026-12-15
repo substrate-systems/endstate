@@ -119,7 +119,9 @@ func (b *Backend) checkAvailability(out map[string]string, reqs []availabilityRe
 	return nil
 }
 
-// nixStringEscape makes s safe inside a double-quoted Nix string.
+// nixStringEscape makes s safe inside a double-quoted Nix string. It shares
+// nixString's escaping so the two cannot drift apart.
 func nixStringEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "${", `\${`).Replace(s)
+	quoted := nixString(s)
+	return quoted[1 : len(quoted)-1]
 }

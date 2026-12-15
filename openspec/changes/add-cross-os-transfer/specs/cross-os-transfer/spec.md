@@ -132,6 +132,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 #### Scenario: Drift after restore
 - **WHEN** the person edits a managed preference after apply
 - **THEN** verify SHALL report drift and rollback SHALL preserve that edit and the installed package
+- **AND** rollback SHALL revert the run's unchanged preferences, report the kept items and close the run so older runs stay reachable
 
 #### Scenario: A generation is still active
 - **WHEN** the user names an older run while a later apply remains outstanding

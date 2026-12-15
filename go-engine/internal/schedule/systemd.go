@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/godbus/dbus/v5"
 	"github.com/gofrs/flock"
@@ -44,14 +45,13 @@ type SystemdRegistrar struct {
 
 func newSystemdRegistrar() *SystemdRegistrar {
 	env := os.Environ()
-	configHome := os.Getenv("XDG_CONFIG_HOME")
-	if configHome == "" {
-		home, err := os.UserHomeDir()
-		if err == nil {
-			configHome = filepath.Join(home, ".config")
-		}
-	}
-	return &SystemdRegistrar{Manager: newSessionManager(env), UnitDir: filepath.Join(configHome, "systemd", "user")}
+	home, _ := os.UserHomeDir()
+	// The engine's one XDG resolver ignores a relative XDG_CONFIG_HOME, as the
+	// XDG specification and systemd itself do; using it as is wrongly refuses.
+	unitDir, _ := config.ResolveEnginePath("${xdg.config}/systemd/user", config.PathEnvironment{
+		GOOS: "linux", Home: home, Env: map[string]string{"XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")},
+	})
+	return &SystemdRegistrar{Manager: newSessionManager(env), UnitDir: unitDir}
 }
 func (r *SystemdRegistrar) Availability(ctx context.Context, cfg *Config) Availability {
 

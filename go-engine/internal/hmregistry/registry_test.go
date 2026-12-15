@@ -123,7 +123,7 @@ func TestReleaseRegistryIncludesReviewedLinuxBeyondWindowsAdapters(t *testing.T)
 	}
 }
 
-func TestReleaseRegistryUsesCuratedGitCodecForCommonLiveLayouts(t *testing.T) {
+func TestReleaseRegistryExcludesGitSettings(t *testing.T) {
 	registry, err := Load(filepath.Join("..", "..", "..", "catalog", "home-manager", "registry.jsonc"))
 	if err != nil {
 		t.Fatal(err)
@@ -132,23 +132,10 @@ func TestReleaseRegistryUsesCuratedGitCodecForCommonLiveLayouts(t *testing.T) {
 		if entry.ID != "git" {
 			continue
 		}
-		if entry.Disposition != CuratedCodec || entry.Codec != "git-config-safe-v1" {
+		// Git config holds credentials and command hooks; without an allow-list
+		// codec the adapter must stay excluded so no capture carries them.
+		if entry.Disposition != Excluded || entry.Codec != "" || len(entry.Targets) == 0 {
 			t.Fatalf("Git adapter = %+v", entry)
-		}
-		wantTargets := []string{
-			"${home}/.gitattributes",
-			"${home}/.gitconfig",
-			"${xdg.config}/git/attributes",
-			"${xdg.config}/git/config",
-			"${xdg.config}/git/ignore",
-		}
-		for index, target := range entry.Targets {
-			if index >= len(wantTargets) || target.Coordinate != wantTargets[index] {
-				t.Fatalf("Git targets = %+v, want %v", entry.Targets, wantTargets)
-			}
-		}
-		if len(entry.Targets) != len(wantTargets) {
-			t.Fatalf("Git targets = %+v, want %v", entry.Targets, wantTargets)
 		}
 		return
 	}
@@ -222,35 +209,20 @@ func TestValidateRejectsCodecThatHasNoRuntimeImplementation(t *testing.T) {
 	}
 }
 
-func TestValidateAcceptsCuratedGitCodecWithReviewedLiveAliases(t *testing.T) {
+func TestValidateAcceptsCuratedCodecWithReviewedLiveAliases(t *testing.T) {
 	registry := validRegistry(t)
 	entry := &registry.Entries[0]
-	entry.ID = "git"
-	entry.Program = "git"
-	entry.DisplayName = "Git"
-	entry.PackageID = "git"
-	entry.ModuleID = "apps.git"
 	entry.Disposition = CuratedCodec
-	entry.Codec = "git-config-safe-v1"
-	entry.Options = []Option{{
-		Name: "programs.git.settings", Type: "Git settings",
-		Declarations: []string{"modules/programs/git.nix"},
-	}}
-	entry.Probe = &Probe{
-		Values:  map[string]any{"programs.git.settings": map[string]any{"user": map[string]any{"name": "Endstate Probe"}}},
-		Targets: []string{"${xdg.config}/git/config"},
-	}
+	entry.Codec = "ripgrep-portable-arguments-v1"
 	entry.Targets = []Target{
-		{Coordinate: "${home}/.gitconfig", Optional: true},
-		{Coordinate: "${xdg.config}/git/config", Optional: true},
+		{Coordinate: "${home}/.ripgreprc", Optional: true},
+		{Coordinate: "${xdg.config}/ripgrep/ripgreprc", Optional: true},
 	}
-	entry.SourceHashes = map[string]string{"modules/programs/git.nix": strings.Repeat("b", 64)}
-	registry.Programs = []string{"git"}
 	if err := AcceptReviews(&registry); err != nil {
 		t.Fatal(err)
 	}
 	if err := Validate(&registry, testInputs(t)); err != nil {
-		t.Fatalf("curated Git registry was rejected: %v", err)
+		t.Fatalf("curated ripgrep registry was rejected: %v", err)
 	}
 }
 
@@ -258,7 +230,7 @@ func TestValidateRejectsCuratedCodecTargetOutsideItsImplementation(t *testing.T)
 	registry := validRegistry(t)
 	entry := &registry.Entries[0]
 	entry.Disposition = CuratedCodec
-	entry.Codec = "git-config-safe-v1"
+	entry.Codec = "ripgrep-portable-arguments-v1"
 	entry.Targets = []Target{{Coordinate: "${xdg.config}/other/config"}}
 	entry.Probe.Targets = []string{"${xdg.config}/other/config"}
 	if err := AcceptReviews(&registry); err != nil {

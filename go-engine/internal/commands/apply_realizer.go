@@ -292,7 +292,7 @@ func externalHomeManagerAction(r realizer.Realizer, flake string, generated bool
 	return &HomeManagerOwnershipAction{
 		Owner: "external", Action: "import_generated_module", Required: true,
 		ActiveGeneration: active.Generation, ModulePath: generatedHomeModulePath(flake),
-		Message: "An existing Home Manager configuration owns this home. Endstate generated an importable module and left the active configuration unchanged.",
+		Message: "Active Home Manager configuration left unchanged. Import the generated module to apply these settings.",
 	}, nil, nil
 }
 

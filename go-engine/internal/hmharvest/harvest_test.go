@@ -180,7 +180,7 @@ func TestRefreshPreservesCuratedAliasesAndFreezesObservedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	sourceRoot := t.TempDir()
-	declaration := filepath.Join(sourceRoot, "modules", "programs", "git.nix")
+	declaration := filepath.Join(sourceRoot, "modules", "programs", "ripgrep.nix")
 	if err := os.MkdirAll(filepath.Dir(declaration), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -188,37 +188,27 @@ func TestRefreshPreservesCuratedAliasesAndFreezesObservedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	docs := []byte(`{
-  "programs.git.attributes":{"type":"list of string","declarations":[{"name":"<home-manager/modules/programs/git.nix>"}]},
-  "programs.git.enable":{"type":"boolean","declarations":[{"name":"<home-manager/modules/programs/git.nix>"}]},
-  "programs.git.ignores":{"type":"list of string","declarations":[{"name":"<home-manager/modules/programs/git.nix>"}]},
-  "programs.git.settings":{"type":"Git settings","declarations":[{"name":"<home-manager/modules/programs/git.nix>"}]}
+  "programs.ripgrep.arguments":{"type":"list of string","declarations":[{"name":"<home-manager/modules/programs/ripgrep.nix>"}]},
+  "programs.ripgrep.enable":{"type":"boolean","declarations":[{"name":"<home-manager/modules/programs/ripgrep.nix>"}]}
 }`)
 	registry := &hmregistry.Registry{Entries: []hmregistry.Entry{{
-		ID: "git", Program: "git", DisplayName: "Git", PackageID: "git", ModuleID: "apps.git",
-		Disposition: hmregistry.CuratedCodec, Codec: "git-config-safe-v1",
+		ID: "ripgrep", Program: "ripgrep", DisplayName: "ripgrep", PackageID: "ripgrep", ModuleID: "apps.ripgrep",
+		Disposition: hmregistry.CuratedCodec, Codec: "ripgrep-portable-arguments-v1",
 		Probe: &hmregistry.Probe{Values: map[string]any{
-			"programs.git.attributes": []any{"*.pdf diff=pdf"},
-			"programs.git.ignores":    []any{"*.tmp"},
-			"programs.git.settings":   map[string]any{"user": map[string]any{"name": "Endstate Probe"}},
+			"programs.ripgrep.arguments": []any{"--hidden"},
 		}},
 		Options: []hmregistry.Option{
-			{Name: "programs.git.attributes"},
-			{Name: "programs.git.ignores"},
-			{Name: "programs.git.settings"},
+			{Name: "programs.ripgrep.arguments"},
 		},
 		Targets: []hmregistry.Target{
-			{Coordinate: "${home}/.gitattributes", Optional: true},
-			{Coordinate: "${home}/.gitconfig", Optional: true},
-			{Coordinate: "${xdg.config}/git/attributes", Optional: true},
-			{Coordinate: "${xdg.config}/git/config", Optional: true},
-			{Coordinate: "${xdg.config}/git/ignore", Optional: true},
+			{Coordinate: "${home}/.ripgreprc", Optional: true},
+			{Coordinate: "${xdg.config}/ripgrep/config", Optional: true},
+			{Coordinate: "${xdg.config}/ripgrep/ripgreprc", Optional: true},
 		},
 	}}}
 	prober := fakeTargetProber{targets: map[string][]string{
-		"git": {
-			"/home/endstate-probe/.config/git/config",
-			"/home/endstate-probe/.config/git/ignore",
-			"/home/endstate-probe/.config/git/attributes",
+		"ripgrep": {
+			"/home/endstate-probe/.config/ripgrep/ripgreprc",
 		},
 	}}
 
@@ -227,14 +217,10 @@ func TestRefreshPreservesCuratedAliasesAndFreezesObservedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry = result.Candidate
-	if got := registry.Entries[0].Targets; len(got) != 5 || got[0].Coordinate != "${home}/.gitattributes" {
+	if got := registry.Entries[0].Targets; len(got) != 3 || got[0].Coordinate != "${home}/.ripgreprc" {
 		t.Fatalf("curated aliases were replaced: %#v", got)
 	}
-	wantProbeTargets := []string{
-		"${xdg.config}/git/attributes",
-		"${xdg.config}/git/config",
-		"${xdg.config}/git/ignore",
-	}
+	wantProbeTargets := []string{"${xdg.config}/ripgrep/ripgreprc"}
 	if got := registry.Entries[0].Probe.Targets; !reflect.DeepEqual(got, wantProbeTargets) {
 		t.Fatalf("probe targets = %#v, want %#v", got, wantProbeTargets)
 	}

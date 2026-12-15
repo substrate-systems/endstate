@@ -150,7 +150,7 @@ func (adapter HomeManagerAdapter) Inventory(ctx context.Context) (AdapterInvento
 			}
 		}
 		if authority.Reason != "" {
-			result.Warnings = append(result.Warnings, Warning{Code: authority.Reason, Source: HomeManagerSettingsSource, ItemID: entry.ID, Message: "This settings candidate is unavailable for automatic capture and restore under the current adapter authority."})
+			result.Warnings = append(result.Warnings, Warning{Code: authority.Reason, Source: HomeManagerSettingsSource, ItemID: entry.ID, Message: "Settings not captured for this app."})
 		}
 		result.Settings = append(result.Settings, SettingsCandidate{
 			ID: candidateID, ModuleID: entry.ModuleID, DisplayName: entry.DisplayName + " settings",

@@ -763,28 +763,8 @@
       "displayName": "Git",
       "packageId": "git",
       "moduleId": "apps.git",
-      "disposition": "curated-codec",
-      "codec": "git-config-safe-v1",
-      "probe": {
-        "values": {
-          "programs.git.attributes": [
-            "*.pdf diff=pdf"
-          ],
-          "programs.git.ignores": [
-            "*.tmp"
-          ],
-          "programs.git.settings": {
-            "user": {
-              "name": "Endstate Probe"
-            }
-          }
-        },
-        "targets": [
-          "${xdg.config}/git/attributes",
-          "${xdg.config}/git/config",
-          "${xdg.config}/git/ignore"
-        ]
-      },
+      "disposition": "excluded",
+      "exclusionReason": "Git config can hold credentials, tokens in URLs and keys that run commands; a portable-key allow-list codec is required",
       "options": [
         {
           "name": "programs.git.attributes",
@@ -833,7 +813,7 @@
       "sourceHashes": {
         "modules/programs/git.nix": "d6bd012795457bda5cc1672ea229124f88ad2944e96fd9b87d723f42841a06b8"
       },
-      "reviewFingerprint": "4192a7a9af103afc1603cff0ae593f60190ee8c8567305c42f9cc7c685fab8ca"
+      "reviewFingerprint": "5af600a0d4b7178a5830c3a994dee8113c070a46d585fb5efec3725db74f6b87"
     },
     {
       "id": "helix",

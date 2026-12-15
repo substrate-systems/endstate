@@ -16,9 +16,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
@@ -127,15 +127,15 @@ func renderProbeExpression(inputs releaseinputs.Inputs, system, program string, 
 		fmt.Fprintf(&assignments, "    %s = %s;\n", name, value)
 	}
 
-	nixpkgsRef, err := renderNixString(inputs.Nixpkgs.FlakeRef)
+	nixpkgsRef, err := nix.QuoteString(inputs.Nixpkgs.FlakeRef)
 	if err != nil {
 		return "", err
 	}
-	homeManagerRef, err := renderNixString(inputs.HomeManager.FlakeRef)
+	homeManagerRef, err := nix.QuoteString(inputs.HomeManager.FlakeRef)
 	if err != nil {
 		return "", err
 	}
-	nixSystem, err := renderNixString(system)
+	nixSystem, err := nix.QuoteString(system)
 	if err != nil {
 		return "", err
 	}
@@ -169,7 +169,7 @@ func renderNixValue(value any) (string, error) {
 	case bool:
 		return strconv.FormatBool(typed), nil
 	case string:
-		return renderNixString(typed)
+		return nix.QuoteString(typed)
 	case json.Number:
 		if _, err := typed.Float64(); err != nil {
 			return "", fmt.Errorf("invalid number %q", typed)
@@ -223,7 +223,7 @@ func renderNixValue(value any) (string, error) {
 		sort.Strings(keys)
 		attributes := make([]string, 0, len(keys))
 		for _, key := range keys {
-			renderedKey, err := renderNixString(key)
+			renderedKey, err := nix.QuoteString(key)
 			if err != nil {
 				return "", err
 			}
@@ -237,43 +237,6 @@ func renderNixValue(value any) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported value type %T", value)
 	}
-}
-
-func renderNixString(value string) (string, error) {
-	if !utf8.ValidString(value) {
-		return "", fmt.Errorf("string is not valid UTF-8")
-	}
-	var rendered strings.Builder
-	rendered.WriteByte('"')
-	for index := 0; index < len(value); {
-		r, size := utf8.DecodeRuneInString(value[index:])
-		switch r {
-		case '\\':
-			rendered.WriteString(`\\`)
-		case '"':
-			rendered.WriteString(`\"`)
-		case '\n':
-			rendered.WriteString(`\n`)
-		case '\r':
-			rendered.WriteString(`\r`)
-		case '\t':
-			rendered.WriteString(`\t`)
-		case '$':
-			if index+size < len(value) && value[index+size] == '{' {
-				rendered.WriteString(`\$`)
-			} else {
-				rendered.WriteRune(r)
-			}
-		default:
-			if r < 0x20 || r == 0x7f {
-				return "", fmt.Errorf("string contains unsupported control character")
-			}
-			rendered.WriteRune(r)
-		}
-		index += size
-	}
-	rendered.WriteByte('"')
-	return rendered.String(), nil
 }
 
 type limitedBuffer struct {

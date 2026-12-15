@@ -22,9 +22,7 @@ const StoreRoot = "/nix/store"
 
 // MaxHomeEntries bounds only Endstate's own read of a built home-files tree. A
 // wrong refusal withholds a whole activation, so it sits about five times above a
-// generated tree of 100,000 leaves in 1,000 directories. Measured outside the
-// repo, the read, the claim mapping and the check against 20 other owners took
-// under one second together for that tree, so the bound costs a few seconds.
+// generated tree of 100,000 leaves in 1,000 directories.
 const MaxHomeEntries = 500_000
 
 // readChunk caps what one directory read loads, so the bound also stops a single

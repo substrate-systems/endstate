@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
-	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 const defaultApplications = "Default Applications"
@@ -34,29 +34,42 @@ func readURLChoice(target modules.SettingTarget) (*document, error) {
 	return d, nil
 }
 
-func mimeAppsFile(home string) (string, error) {
-	dir := os.Getenv("XDG_CONFIG_HOME")
-	if dir == "" || !filepath.IsAbs(dir) {
-		dir = filepath.Join(home, ".config")
-	}
-	rel, err := filepath.Rel(home, filepath.Join(dir, "mimeapps.list"))
+// mimeAppsLocation resolves the XDG config root through the engine's one XDG
+// resolver, so an absolute XDG_CONFIG_HOME outside HOME works and a relative
+// one is ignored, as the XDG Base Directory specification requires.
+func mimeAppsLocation(home string) (root, file string, err error) {
+	path, err := config.ResolveEnginePath("${xdg.config}/mimeapps.list", xdgEnvironment(home))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return safepath.NormalizePortable(filepath.ToSlash(rel))
+	// Stay relative to HOME when the root lies inside it, so a missing
+	// ~/.config is created on write; an outside root is used as it is.
+	if rel, err := filepath.Rel(home, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return home, filepath.ToSlash(rel), nil
+	}
+	return filepath.Dir(path), filepath.Base(path), nil
+}
+
+func xdgEnvironment(home string) config.PathEnvironment {
+	env := map[string]string{}
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
+		env[name] = os.Getenv(name)
+	}
+	return config.PathEnvironment{GOOS: "linux", Home: home, Env: env}
 }
 
 func bindingFor(home string, target modules.SettingTarget) string {
 	if target.Format == "xdg-default" {
-		target.File, _ = mimeAppsFile(home)
+		root, file, _ := mimeAppsLocation(home)
+		target.File = filepath.Join(root, file)
 	}
 	return binding(target)
 }
 
 func installedDesktop(home, handler string) bool {
-	data := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		data = filepath.Join(home, ".local/share")
+	data, err := config.ResolveEnginePath("${xdg.data}", xdgEnvironment(home))
+	if err != nil {
+		return false
 	}
 	dirs := os.Getenv("XDG_DATA_DIRS")
 	if dirs == "" {

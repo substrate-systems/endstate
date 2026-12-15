@@ -1059,7 +1059,9 @@ The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside ite
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
-A changed preference or catalogue target blocks undo before package removal. Driver rollback may leave dependencies installed.
+Undo keeps a preference that changed after apply, or whose catalogue target changed, and reports it as `kept` with reason `setting_conflict`.
+It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
+Driver rollback may leave dependencies installed.
 
 ### Convergence (`--prune`)
 

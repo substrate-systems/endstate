@@ -202,3 +202,26 @@ func TestTransferOmitsHardwareNamesAndKeepsLaterRouteEdits(t *testing.T) {
 		t.Fatalf("undo affected another key: %s (%v)", after, err)
 	}
 }
+
+// XDG allows a config root outside HOME; a default handler there must still be
+// read for planning instead of reporting the setting as unreadable.
+func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
+	home, config, data := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_DATA_DIRS", data)
+	if err := os.MkdirAll(filepath.Join(data, "applications"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "applications", "browser.desktop"), []byte("[Desktop Entry]\nType=Application\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target := modules.SettingTarget{Format: "xdg-default", Key: "x-scheme-handler/https", Handler: "browser.desktop"}
+	catalog := Catalog{"browser": {ID: "browser", Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Ref: "browser"}}}, PortableSettings: map[string]modules.PortableSettingDef{"web": {Type: "default-handler", Targets: map[string]modules.SettingTarget{"linux": target}}}}}
+	apps := []manifest.App{{ID: "browser", Installed: true, Refs: map[string]string{"linux": "browser"}}}
+	setting := manifest.PortableSetting{AppID: "browser", ModuleID: "browser", ID: "web", SourceOS: "linux", Value: json.RawMessage("true")}
+	r, change := catalog.Inspect(home, "linux", apps, setting)
+	if change == nil || r.Reason != "" {
+		t.Fatalf("handler outside HOME was not planned: %+v", r)
+	}
+}

@@ -38,9 +38,10 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	if target.Format == "url-choice" {
 		return readURLChoice(target)
 	}
+	base := home
 	if target.Format == "xdg-default" {
 		var err error
-		target.File, err = mimeAppsFile(home)
+		base, target.File, err = mimeAppsLocation(home)
 		if err != nil {
 			return nil, err
 		}
@@ -65,7 +66,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		}
 		return d, nil
 	}
-	path, err := safepath.Resolve(home, target.File)
+	path, err := safepath.Resolve(base, target.File)
 	if err != nil {
 		return nil, err
 	}
@@ -132,9 +133,10 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 }
 
 func (d *document) update(home string, target modules.SettingTarget, value json.RawMessage, removeEmpty bool) error {
+	base := home
 	if target.Format == "xdg-default" {
 		var err error
-		target.File, err = mimeAppsFile(home)
+		base, target.File, err = mimeAppsLocation(home)
 		if err != nil {
 			return err
 		}
@@ -178,10 +180,10 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 			Value: hujson.Value{Value: hujson.Literal(value)},
 		})
 	}
-	if err := safepath.MkdirParent(home, target.File, 0700); err != nil {
+	if err := safepath.MkdirParent(base, target.File, 0700); err != nil {
 		return err
 	}
-	path, err := safepath.Resolve(home, target.File)
+	path, err := safepath.Resolve(base, target.File)
 	if err != nil {
 		return err
 	}

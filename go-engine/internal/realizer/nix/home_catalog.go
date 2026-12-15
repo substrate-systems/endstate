@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -507,6 +508,20 @@ func nixString(s string) string {
 	s = strings.ReplaceAll(s, "\t", `\t`)
 	s = strings.ReplaceAll(s, "\r", `\r`)
 	return `"` + s + `"`
+}
+
+// QuoteString is nixString for untrusted text: Nix has no escape for other
+// control characters, so it refuses them and invalid UTF-8 instead.
+func QuoteString(s string) (string, error) {
+	if !utf8.ValidString(s) {
+		return "", fmt.Errorf("string is not valid UTF-8")
+	}
+	for _, r := range s {
+		if (r < 0x20 && r != '\n' && r != '\r' && r != '\t') || r == 0x7f {
+			return "", fmt.Errorf("string contains unsupported control character")
+		}
+	}
+	return nixString(s), nil
 }
 
 // homeRelTarget normalizes a declared file target to a home-relative path (home.file

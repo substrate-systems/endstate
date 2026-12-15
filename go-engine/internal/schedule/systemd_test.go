@@ -170,3 +170,15 @@ func TestSystemdNativeCommandUsesFrozenExplicitBus(t *testing.T) {
 		t.Fatalf("frozen manager environment=%q want=%q", data, expected)
 	}
 }
+
+// XDG says a relative XDG_CONFIG_HOME is ignored; systemd then reads units from
+// ~/.config, so Endstate must write its unit there too.
+func TestSystemdUnitDirIgnoresRelativeXDGConfigHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", "relative/config")
+	if got, want := newSystemdRegistrar().UnitDir, filepath.Join(home, ".config", "systemd", "user"); got != want {
+		t.Fatalf("unit dir = %q, want %q", got, want)
+	}
+}

@@ -105,7 +105,7 @@ An incomplete capture and any cross-system projection are additive. Neither desc
 
 A local module owns both the package identity and the setting target. A replacement application cannot inherit the original application's preferences.
 Record each previous value or its absence before the first write.
-An undo checks the saved digest, binding and current values before package removal.
+An undo checks the saved digest, binding and current values before package removal. A changed value keeps that value and the run's apps, and the undo still closes the run.
 Only the latest outstanding apply run can be undone by ID. Serialize writers to preserve that order.
 
 For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.

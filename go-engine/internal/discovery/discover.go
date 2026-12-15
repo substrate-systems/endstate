@@ -96,7 +96,7 @@ func DiscoverWithAdapters(ctx context.Context, request Request, extraAdapters ..
 	if catalogUnavailable {
 		result.Warnings = append(result.Warnings, Warning{
 			Code:    "package_catalog_unavailable",
-			Message: "The reviewed Linux package mapping catalog is unavailable; installed applications remain visible but cannot be made portable.",
+			Message: "Linux package mapping catalogue unavailable; installed apps cannot be made portable. Run endstate bootstrap to install it.",
 		})
 	}
 	if registryUnavailable {
