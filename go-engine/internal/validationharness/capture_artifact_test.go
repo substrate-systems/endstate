@@ -119,7 +119,7 @@ func captureContractArtifactFixture(t *testing.T) (*scenarioRuntime, map[string]
 	}()
 	runtime := &scenarioRuntime{Module: mod, Scenario: scenario, CapturePlan: plan, Root: plan.root, Inventory: plan.Inventory}
 	captured := manifest.Manifest{
-		Version: 1, Name: "captured", CaptureOS: "windows", Captured: time.Now().UTC().Format(time.RFC3339),
+		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
 		Apps:          []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}}},
 		Verify:        []manifest.VerifyEntry{{Type: "file-exists", Path: plan.Verifiers[0].Path}},
 		ConfigModules: []string{plan.ModuleID},

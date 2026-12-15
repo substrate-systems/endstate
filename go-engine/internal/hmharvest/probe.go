@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
@@ -28,11 +29,7 @@ const (
 	DefaultProbeTimeout = 2 * time.Minute
 )
 
-var (
-	probeProgramPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
-	probeOptionPattern  = regexp.MustCompile(`^programs\.[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9_-]*)+$`)
-	probeSystemPattern  = regexp.MustCompile(`^[a-zA-Z0-9_+-]+-linux$`)
-)
+var probeSystemPattern = regexp.MustCompile(`^[a-zA-Z0-9_+-]+-linux$`)
 
 type commandRunner func(ctx context.Context, name string, args ...string) (stdout, stderr []byte, err error)
 
@@ -108,12 +105,12 @@ func renderProbeExpression(inputs releaseinputs.Inputs, system, program string, 
 	if !probeSystemPattern.MatchString(system) {
 		return "", fmt.Errorf("probe system %q is not a Linux Nix system", system)
 	}
-	if !probeProgramPattern.MatchString(program) {
+	if !hmregistry.ValidProgram(program) {
 		return "", fmt.Errorf("probe program %q is unsafe", program)
 	}
 	keys := make([]string, 0, len(values))
 	for name := range values {
-		if !probeOptionPattern.MatchString(name) || !strings.HasPrefix(name, "programs."+program+".") {
+		if !hmregistry.ValidProgramOption(program, name) {
 			return "", fmt.Errorf("probe option %q is outside programs.%s", name, program)
 		}
 		keys = append(keys, name)

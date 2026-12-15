@@ -1343,6 +1343,8 @@ func captureBundleDiagnosticWarning(diagnostic CaptureBundleDiagnostic) string {
 func removeCapturePayload(stagingRoot, portableRoot string) {
 	if hostPath, err := containedHostPath(stagingRoot, portableRoot); err == nil {
 		_ = os.RemoveAll(hostPath)
+		// A skipped generation must leave no configs/ ZIP entry. Remove preserves nonempty siblings.
+		_ = os.Remove(filepath.Join(stagingRoot, "configs"))
 	}
 }
 

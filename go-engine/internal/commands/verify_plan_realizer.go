@@ -130,7 +130,6 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	results = append(results, configResults...)
 	summary := summarizeVerifyItems(results)
 
-	emitter.EmitSummary("verify", summary.Total, summary.Pass, summary.Skipped, summary.Fail)
 	return &VerifyResult{
 		Manifest: VerifyManifestRef{Path: flags.Manifest, Name: mf.Name},
 		Summary:  summary,

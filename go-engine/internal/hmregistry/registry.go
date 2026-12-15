@@ -43,6 +43,12 @@ var (
 	sha256Pattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+func ValidProgram(program string) bool { return programPattern.MatchString(program) }
+
+func ValidProgramOption(program, name string) bool {
+	return optionPattern.MatchString(name) && strings.HasPrefix(name, "programs."+program+".")
+}
+
 type InputIdentity struct {
 	NixpkgsRevision     string `json:"nixpkgsRevision"`
 	HomeManagerRevision string `json:"homeManagerRevision"`
@@ -154,7 +160,7 @@ func Validate(registry *Registry, inputs releaseinputs.Inputs) error {
 	programs := make(map[string]bool, len(registry.Programs))
 	previousProgram := ""
 	for _, program := range registry.Programs {
-		if !programPattern.MatchString(program) {
+		if !ValidProgram(program) {
 			return fmt.Errorf("generated Home Manager program index contains invalid program %q", program)
 		}
 		if previousProgram != "" && program <= previousProgram {
@@ -197,7 +203,7 @@ func validateEntry(entry *Entry, targets map[string]string) error {
 	if !registryIDPattern.MatchString(entry.ID) {
 		return fmt.Errorf("id is not a stable portable identifier")
 	}
-	if !programPattern.MatchString(entry.Program) {
+	if !ValidProgram(entry.Program) {
 		return fmt.Errorf("program %q is invalid", entry.Program)
 	}
 	if strings.TrimSpace(entry.DisplayName) == "" {
@@ -245,7 +251,7 @@ func validateEntry(entry *Entry, targets map[string]string) error {
 	previousOption := ""
 	declarations := make(map[string]bool)
 	for _, option := range entry.Options {
-		if !optionPattern.MatchString(option.Name) || !strings.HasPrefix(option.Name, "programs."+entry.Program+".") {
+		if !ValidProgramOption(entry.Program, option.Name) {
 			return fmt.Errorf("option %q is outside programs.%s", option.Name, entry.Program)
 		}
 		if previousOption != "" && option.Name <= previousOption {

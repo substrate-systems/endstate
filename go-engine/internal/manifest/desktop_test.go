@@ -9,10 +9,13 @@ import "testing"
 func TestDesktopCaptureEvidenceRequiresSchemaV3Linux(t *testing.T) {
 	for _, test := range []struct {
 		name                    string
+		backend                 string
 		legacy, packageIdentity bool
 		invalid                 bool
 	}{
 		{name: "valid"},
+		{name: "KConfig backend", backend: "kconfig"},
+		{name: "unknown backend", backend: "xfconf", invalid: true},
 		{name: "legacy", legacy: true, invalid: true},
 		{name: "package", packageIdentity: true, invalid: true},
 	} {
@@ -22,6 +25,9 @@ func TestDesktopCaptureEvidenceRequiresSchemaV3Linux(t *testing.T) {
 			capture["sourcePlatform"] = "linux"
 			capture["captureModule"].(map[string]any)["schemaVersion"] = 3
 			evidence := map[string]any{"type": "desktop", "backend": "gsettings", "platform": "linux"}
+			if test.backend != "" {
+				evidence["backend"] = test.backend
+			}
 			capture["sourceInstance"].(map[string]any)["evidence"] = evidence
 			if test.legacy {
 				capture["captureModule"].(map[string]any)["schemaVersion"] = 2

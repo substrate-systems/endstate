@@ -83,6 +83,8 @@ type HomePreparation struct {
 	FlatTargets           []string
 	RecursiveDeclarations bool
 	DefinedOutside        []string
+	// DconfKeys identifies activation writes that are absent from the built files.
+	DconfKeys []string
 }
 
 // HomePreparer freezes and optionally builds activation before package mutation.
@@ -98,7 +100,8 @@ func Matches(element Element, desired Installable) bool {
 	if element.ID != "" {
 		// An unchanged bare request can keep its installed pin. A changed request
 		// must not use the portable ID to verify a different native target.
-		return element.ID == desired.ID && element.RequestedRef == desired.Ref
+		return element.ID == desired.ID && desired.Ref != "" &&
+			(element.RequestedRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
 	}
 	return false
 }

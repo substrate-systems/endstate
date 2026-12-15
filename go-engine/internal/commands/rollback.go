@@ -32,6 +32,7 @@ var rollbackDriverFn = func(name string) (driver.Driver, error) {
 
 // RollbackFlags holds the parsed CLI flags for the rollback command.
 type RollbackFlags struct {
+	selection *rollbackSelection
 	reverting string
 	RunID     string
 	// To is the engine Provisioning Generation number to roll back to. Empty
@@ -117,37 +118,141 @@ func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
 		}
 		defer unlock()
 	}
-	all, err := provision.List()
-	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "Cannot read provisioning history.")
+	if err := flags.selectRollback(); err != nil {
+		return nil, err
 	}
-	if flags.To == "" {
-		selected := newestNonRollbackRun(all)
-		if len(all) > 0 && len(selected) == 0 {
-			return nil, envelope.NewError(envelope.ErrGenerationNotFound, "There is no outstanding apply run.")
-		}
-		if flags.RunID != "" && (len(selected) == 0 || selected[0].RunID != flags.RunID) {
-			return nil, envelope.NewError(envelope.ErrGenerationNotFound, "Only the newest outstanding apply run can be undone.")
-		}
-		return undoSettings(flags, selected)
-	}
-	target, parseErr := strconv.Atoi(flags.To)
-	if parseErr == nil && target > 0 {
-		done := map[string]bool{}
-		for _, g := range all {
-			if g.Number < target {
-				break
-			}
-			if g.Rollback {
-				done[g.RevertsRunID] = true
-				continue
-			}
-			if g.Backend == settingsBackend && !done[g.RunID] {
-				return nil, envelope.NewError(envelope.ErrConfirmationRequired, "Undo the latest run with --enable-restore before crossing a settings generation.")
-			}
-		}
+	if flags.selection.target == nil {
+		return undoSettings(flags, flags.selection.pending)
 	}
 	return rollbackPackages(flags)
+}
+
+type rollbackSelection struct {
+	target     *provision.Generation
+	pending    []*provision.Generation
+	checkpoint *provision.Generation
+}
+
+// Preview and execution must interpret the same selector against the same history.
+func (flags *RollbackFlags) selectRollback() *envelope.Error {
+	if flags.selection != nil {
+		return nil
+	}
+	all, err := provision.List()
+	if err != nil {
+		return envelope.NewError(envelope.ErrInternalError, "Cannot read provisioning history.")
+	}
+	s := &rollbackSelection{}
+	if flags.To != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(flags.To))
+		if err != nil || n <= 0 {
+			return envelope.NewError(envelope.ErrGenerationNotFound, "Invalid generation number.")
+		}
+		for _, g := range all {
+			if g.Number == n {
+				s.target = g
+				break
+			}
+		}
+		if s.target == nil {
+			return envelope.NewError(envelope.ErrGenerationNotFound, fmt.Sprintf("No Provisioning Generation numbered %d.", n))
+		}
+	}
+	type identity struct {
+		backend string
+		pkg     provision.PackageRecord
+	}
+	removed := map[identity]bool{}
+	done := map[string]bool{}
+	nativeBoundary := 0
+	seenNative := false
+	for _, g := range all {
+		if s.target != nil && g.Number < s.target.Number {
+			break
+		}
+		backend := strings.ToLower(strings.TrimSpace(g.Backend))
+		if g.Rollback {
+			if g.RevertsRunID != "" {
+				done[g.RevertsRunID] = true
+			}
+			if g.RevertedNativeAfter != nil {
+				if !seenNative {
+					s.checkpoint = g
+				}
+				// Older additions above the earliest committed boundary are already retired.
+				if !seenNative || *g.RevertedNativeAfter < nativeBoundary {
+					nativeBoundary = *g.RevertedNativeAfter
+				}
+				seenNative = true
+			}
+			for _, pkg := range rollbackRecords(backend, g.RemovedPackages, g.RemovedRefs) {
+				removed[identity{backend, pkg}] = true
+			}
+			continue
+		}
+		if done[g.RunID] {
+			continue
+		}
+		if s.target != nil {
+			if g.Backend == settingsBackend {
+				return envelope.NewError(envelope.ErrConfirmationRequired, "Undo the latest run with --enable-restore before crossing a settings generation.")
+			}
+			if g.Number == s.target.Number {
+				break
+			}
+		}
+		if g.Native != "" {
+			if seenNative && g.Number > nativeBoundary {
+				continue
+			}
+			if s.checkpoint == nil {
+				seenNative = true
+				nativeBoundary = g.Number
+			}
+		}
+		if len(g.AddedRefs)+len(g.AddedPackages) != 0 && g.Native == "" {
+			copy := *g
+			copy.AddedRefs, copy.AddedPackages = nil, nil
+			for _, pkg := range rollbackRecords(backend, g.AddedPackages, g.AddedRefs) {
+				if !removed[identity{backend, pkg}] {
+					copy.AddedRefs = append(copy.AddedRefs, pkg.Ref)
+					copy.AddedPackages = append(copy.AddedPackages, pkg)
+				}
+			}
+			if len(copy.AddedRefs) == 0 {
+				continue
+			}
+			g = &copy
+		}
+		if s.target == nil && len(s.pending) > 0 && (g.RunID == "" || g.RunID != s.pending[0].RunID) {
+			continue
+		}
+		s.pending = append(s.pending, g)
+	}
+	if s.target == nil {
+		if len(all) > 0 && len(s.pending) == 0 {
+			return envelope.NewError(envelope.ErrGenerationNotFound, "There is no outstanding apply run.")
+		}
+		if flags.RunID != "" && (len(s.pending) == 0 || s.pending[0].RunID != flags.RunID) {
+			return envelope.NewError(envelope.ErrGenerationNotFound, "Only the newest outstanding apply run can be undone.")
+		}
+	}
+	flags.selection = s
+	return nil
+}
+
+func rollbackRecords(backend string, records []provision.PackageRecord, refs []string) []provision.PackageRecord {
+	if len(records) == 0 {
+		for _, ref := range refs {
+			records = append(records, provision.PackageRecord{Ref: ref})
+		}
+	}
+	if backend == "winget" {
+		for i, pkg := range records {
+			records[i].Source = packagesource.ResolveWinget(pkg.Ref, pkg.Source)
+		}
+	}
+	return records
 }
 
 func rollbackPackages(flags RollbackFlags) (interface{}, *envelope.Error) {
@@ -172,19 +277,12 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	var targetGeneration *provision.Generation // the resolved generation (config rollback reads its HomeManager ref)
 	var bareRunGenerations []*provision.Generation
 	var expectedNative string
-	explicitTarget := strings.TrimSpace(flags.To) != ""
-	if to := strings.TrimSpace(flags.To); explicitTarget {
-		n, err := strconv.Atoi(to)
-		if err != nil || n <= 0 {
-			return nil, envelope.NewError(envelope.ErrGenerationNotFound,
-				fmt.Sprintf("Invalid generation number %q.", flags.To)).
-				WithRemediation("Run 'endstate generations' to list available generations.")
-		}
-		gen, gerr := findGeneration(n)
-		if gerr != nil {
-			return nil, gerr
-		}
-		targetGen = n
+	if err := flags.selectRollback(); err != nil {
+		return nil, err
+	}
+	selection := flags.selection
+	if gen := selection.target; gen != nil {
+		targetGen = gen.Number
 		targetGeneration = gen
 		// A config-only generation (a config apply that installed/pruned nothing)
 		// records no native anchor; that is not an error when --enable-restore will
@@ -196,11 +294,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 			hasPackageTarget = false
 		}
 	} else {
-		gens, err := provision.List()
-		if err != nil {
-			return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
-		}
-		bareRunGenerations = newestNonRollbackRun(gens)
+		bareRunGenerations = selection.pending
 		if len(bareRunGenerations) > 0 {
 			hasPackageTarget = false
 			targetGen = bareRunGenerations[0].Number - 1
@@ -258,11 +352,16 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	// Bare rollback removes only the additions of the newest non-rollback runId
 	// group, matching the native "previous" step when that apply also committed
 	// a Nix generation.
-	sideGens := bareRunGenerations
-	if explicitTarget {
-		sideGens = generationsAfter(targetGen)
+	sideLanes := sideRollbackLanes(selection.pending)
+	if checkpoint := selection.checkpoint; checkpoint != nil && checkpoint.Partial && (selection.target == nil || *checkpoint.RevertedNativeAfter == targetGen) {
+		cur, err := r.Current()
+		if err != nil || checkpoint.Native == "" || strconv.Itoa(cur.Generation) != checkpoint.Native {
+			return nil, envelope.NewError(envelope.ErrRollbackFailed, "The managed profile changed after the partial rollback.")
+		}
+		if selection.target != nil {
+			hasPackageTarget = false
+		}
 	}
-	sideLanes := sideRollbackLanes(sideGens)
 	sideRefs := sideRollbackRefs(sideLanes)
 
 	// Nothing to roll back: a target generation with no native anchor, no eligible
@@ -344,14 +443,18 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		}
 		cur, readErr := r.Current()
 		native := ""
-		if nativeCommitted && readErr == nil && cur.Generation > 0 {
+		if nativeCommitted && readErr == nil {
 			native = strconv.Itoa(cur.Generation)
 		}
 		partial := resultErr != nil
 		if payload, ok := result.(*RollbackResult); ok && payload != nil {
 			partial = partial || payload.Partial
 		}
-		number, err := appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef, partial, flags.reverting)
+		var boundary *int
+		if nativeCommitted {
+			boundary = &targetGen
+		}
+		number, err := appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef, partial, flags.reverting, boundary)
 		if err != nil {
 			resultErr = provenanceWriteError(err)
 			return
@@ -537,37 +640,6 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	return res, nil
 }
 
-// newestNonRollbackRun selects the newest apply as one rollback unit. A
-// non-empty runId selects every non-rollback generation sharing it; a legacy
-// empty runId falls back to the single newest generation.
-func newestNonRollbackRun(gens []*provision.Generation) []*provision.Generation {
-	var newest *provision.Generation
-	done := map[string]bool{}
-	for _, g := range gens {
-		if g.Rollback && g.RevertsRunID != "" {
-			done[g.RevertsRunID] = true
-		}
-		if !g.Rollback && !done[g.RunID] {
-			newest = g
-			break
-		}
-	}
-	if newest == nil {
-		return nil
-	}
-	selected := []*provision.Generation{newest}
-	if newest.RunID == "" {
-		return selected
-	}
-	for _, g := range gens {
-		if g == newest || g.Rollback || g.RunID != newest.RunID {
-			continue
-		}
-		selected = append(selected, g)
-	}
-	return selected
-}
-
 // sideRollbackBackends are the per-package lanes apply runs beside the
 // realizer: Brew on macOS, Flatpak on Linux. Each records its own
 // backend-scoped generations, and rollback reverts each through its own driver.
@@ -620,22 +692,6 @@ func sideRollbackRefs(lanes []sideRollbackLane) []string {
 		refs = append(refs, lane.refs...)
 	}
 	return refs
-}
-
-// generationsAfter returns the generations numbered greater than
-// targetGen: the additions an explicit rollback to targetGen must revert.
-func generationsAfter(targetGen int) []*provision.Generation {
-	gens, err := provision.List()
-	if err != nil {
-		return nil
-	}
-	var after []*provision.Generation
-	for _, g := range gens {
-		if g.Number > targetGen {
-			after = append(after, g)
-		}
-	}
-	return after
 }
 
 // realizerRollbackBackend names the rollback's backend: the realizer alone,
@@ -773,23 +829,6 @@ func nativeRollbackCapable(r realizer.Realizer) bool {
 	return cr.Capabilities().NativeRollback
 }
 
-// findGeneration returns the recorded Provisioning Generation numbered n, or a
-// GENERATION_NOT_FOUND envelope error when none exists.
-func findGeneration(n int) (*provision.Generation, *envelope.Error) {
-	gens, err := provision.List()
-	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
-	}
-	for _, g := range gens {
-		if g.Number == n {
-			return g, nil
-		}
-	}
-	return nil, envelope.NewError(envelope.ErrGenerationNotFound,
-		fmt.Sprintf("No Provisioning Generation numbered %d.", n)).
-		WithRemediation("Run 'endstate generations' to list available generations.")
-}
-
 // appendRollbackGeneration writes a new Provisioning Generation snapshotting the
 // now-active package set after a successful rollback. AddedRefs is empty (nothing
 // was newly installed) and Rollback is true. When home is non-nil it also records
@@ -802,7 +841,7 @@ func findGeneration(n int) (*provision.Generation, *envelope.Error) {
 // Separation of concerns: this records package facts plus the engine-owned
 // home-manager config reference — it never touches the config backup directory or
 // the restore revert journal.
-func appendRollbackGeneration(runID, backend string, set realizer.Set, native string, home *provision.HomeGenRef, partial bool, reverting string) (int, error) {
+func appendRollbackGeneration(runID, backend string, set realizer.Set, native string, home *provision.HomeGenRef, partial bool, reverting string, boundary *int) (int, error) {
 	if partial {
 		reverting = ""
 	}
@@ -820,13 +859,14 @@ func appendRollbackGeneration(runID, backend string, set realizer.Set, native st
 		items = append(items, provision.ProvItem{ID: id, Ref: ref, Status: "present", Resolution: e.Resolution})
 	}
 	g := &provision.Generation{
-		RunID:     runID,
-		Timestamp: time.Now().UTC().Format(time.RFC3339),
-		Backend:   backend,
-		Items:     items,
-		AddedRefs: []string{},
-		Native:    native,
-		Rollback:  true, RevertsRunID: reverting,
+		RunID:               runID,
+		Timestamp:           time.Now().UTC().Format(time.RFC3339),
+		Backend:             backend,
+		Items:               items,
+		AddedRefs:           []string{},
+		Native:              native,
+		RevertedNativeAfter: boundary,
+		Rollback:            true, RevertsRunID: reverting,
 		Partial:     partial,
 		HomeManager: home,
 	}
@@ -846,43 +886,15 @@ type rollbackDriverGroup struct {
 // default from the legacy dispatch path; named non-default backends are resolved
 // lazily through rollbackDriverFn and are never substituted.
 func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstaller) (interface{}, *envelope.Error) {
-	gens, err := provision.List()
-	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
+	if err := flags.selectRollback(); err != nil {
+		return nil, err
 	}
-
-	// Resolve the selected non-rollback generations. Explicit rollback selects
-	// every later generation; bare rollback selects the complete newest apply run
-	// by RunID, with a single-generation fallback for legacy empty RunIDs.
+	selected := flags.selection.pending
 	targetGen := 0
-	var selected []*provision.Generation
-	if to := strings.TrimSpace(flags.To); to != "" {
-		n, perr := strconv.Atoi(to)
-		if perr != nil || n <= 0 {
-			return nil, envelope.NewError(envelope.ErrGenerationNotFound,
-				fmt.Sprintf("Invalid generation number %q.", flags.To)).
-				WithRemediation("Run 'endstate generations' to list available generations.")
-		}
-		if _, gerr := findGeneration(n); gerr != nil {
-			return nil, gerr
-		}
-		targetGen = n
-		for _, g := range gens {
-			if !g.Rollback && g.Number > targetGen {
-				selected = append(selected, g)
-			}
-		}
-	} else {
-		selected = newestNonRollbackRun(gens)
-		if len(selected) > 0 {
-			newest := selected[0]
-			targetGen = newest.Number - 1
-			for _, g := range selected {
-				if g.Number-1 < targetGen {
-					targetGen = g.Number - 1
-				}
-			}
-		}
+	if target := flags.selection.target; target != nil {
+		targetGen = target.Number
+	} else if len(selected) > 0 {
+		targetGen = selected[len(selected)-1].Number - 1
 	}
 
 	groups := groupRollbackGenerations(selected)
@@ -1026,21 +1038,7 @@ func groupRollbackGenerations(gens []*provision.Generation) []rollbackDriverGrou
 			seen[backend] = map[string]bool{}
 			groups = append(groups, rollbackDriverGroup{backend: backend})
 		}
-		packages := g.AddedPackages
-		if len(packages) == 0 {
-			packages = make([]provision.PackageRecord, 0, len(g.AddedRefs))
-			for _, ref := range g.AddedRefs {
-				source := ""
-				if backend == "winget" {
-					source = packagesource.ResolveWinget(ref, "")
-				}
-				packages = append(packages, provision.PackageRecord{Ref: ref, Source: source})
-			}
-		}
-		for _, pkg := range packages {
-			if backend == "winget" {
-				pkg.Source = packagesource.ResolveWinget(pkg.Ref, pkg.Source)
-			}
+		for _, pkg := range rollbackRecords(backend, g.AddedPackages, g.AddedRefs) {
 			key := pkg.Source + "\x00" + pkg.Ref
 			if pkg.Ref == "" || seen[backend][key] {
 				continue

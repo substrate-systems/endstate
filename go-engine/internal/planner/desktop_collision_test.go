@@ -62,3 +62,40 @@ func TestDesktopValueConflictsWithRestoreOfDconfDatabase(t *testing.T) {
 		})
 	}
 }
+
+// A restore of the file that holds a KDE value, or of a directory above it, would
+// replace the user's entry, so it conflicts. Another key in the same file does not,
+// because KConfig merges entries; the same key twice does.
+func TestKConfigValueConflictsWithRestoreOfItsFileButNotWithAnotherKey(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("XDG coordinates are not valid on Windows")
+	}
+	t.Setenv("HOME", "/home/test")
+	t.Setenv("XDG_CONFIG_HOME", "/home/test/.config")
+	border := desktopsettings.Target{File: "kwinrc", Group: "Windows", Key: "ElectricBorderMaximize", Type: "boolean"}
+	snap := border
+	snap.Key = "BorderSnapZoneEnabled"
+	for _, test := range []struct {
+		name    string
+		other   modules.RestoreDef
+		failing bool
+	}{
+		{"restore of the file", collisionFileRestore("copy", "${xdg.config}/kwinrc"), true},
+		{"restore of the directory above", collisionFileRestore("copy", "${xdg.config}"), true},
+		{"restore of another file there", collisionFileRestore("copy", "${xdg.config}/kdeglobals"), false},
+		{"another key in the same file", modules.RestoreDef{Type: "desktop-value", Source: "snap.json", Desktop: &snap}, false},
+		{"the same key again", modules.RestoreDef{Type: "desktop-value", Source: "again.json", Desktop: &border}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			current := collisionTestModule(
+				collisionTestSet{id: "preferences", restore: []modules.RestoreDef{{Type: "desktop-value", Source: "border.json", Desktop: &border}}},
+				collisionTestSet{id: "presets", restore: []modules.RestoreDef{test.other}},
+			)
+			resolver := NewCompatibilityResolver(map[string]*modules.Module{current.ID: current}, nil)
+			plan := resolver.ResolveSources([]SourceCapture{collisionTestSource("preferences"), collisionTestSource("presets")}, map[string][]TargetInstance{current.ID: {collisionTestTarget("desktop", "")}}, nil)
+			if failed := failedCaptureIDs(plan); test.failing && len(failed) != 2 || !test.failing && len(failed) != 0 {
+				t.Fatalf("collisions=%v", failed)
+			}
+		})
+	}
+}

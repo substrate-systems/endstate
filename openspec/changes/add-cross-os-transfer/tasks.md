@@ -28,12 +28,12 @@
 ## 7. Proof
 - [x] 7.1 Unit tests named in design "Proof plan"
 - [x] 7.2 Prove a Windows app capture on Fedora. Record the preview, apply a selection, verify host packages, repeat without duplicates and undo.
-- [ ] 7.3 Repeat with a Windows portable bundle containing a supported preference. Check the return transfer under 8.6.
+- [x] 7.3 Repeat with a Windows portable bundle containing a supported preference. Check the return transfer under 8.6.
 
 ## 8. Destination choices and reversible state
 - [x] 8.1 Require consent for lossy matches and alternatives and keep the decision outside the source capture.
 - [x] 8.2 Restore a bounded editor preference, verify drift and undo the latest run while preserving unrelated edits.
 - [x] 8.3 Install the catalogue with the Unix CLI and expose managed executables without replacing existing commands.
-- [ ] 8.4 Prove native package selection, simulation, authorization and undo across distribution families.
+- [x] 8.4 Prove native package selection, simulation, authorization and undo across distribution families.
 - [x] 8.5 Verify device and desktop preference ownership, including missing targets.
-- [ ] 8.6 Prove both transfer directions with installed clients and verify the desktop workflow.
+- [x] 8.6 Prove both transfer directions with installed clients and verify the desktop workflow.

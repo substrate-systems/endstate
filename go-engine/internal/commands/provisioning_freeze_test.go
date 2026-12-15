@@ -306,6 +306,10 @@ func TestApplyNativeFreezeSurvivesSourceChange(t *testing.T) {
 	if cfg == nil || cfg.Settings == nil || cfg.Settings.Git.DefaultBranch != "trunk" || len(warnings) != 0 {
 		t.Fatalf("capture declaration: %+v %v", cfg, warnings)
 	}
+	// The fixture simulates a Nix host even on Windows, where the CLI refuses Nix.
+	previousOS := captureGOOSFn
+	captureGOOSFn = func() string { return "linux" }
+	t.Cleanup(func() { captureGOOSFn = previousOS })
 	captured, captureErr := runCaptureRealizer(CaptureFlags{Drivers: []string{"nix"}, Out: filepath.Join(t.TempDir(), "capture.json")}, fresh, noopEmitter())
 	if captureErr != nil {
 		t.Fatal(captureErr)
@@ -317,6 +321,13 @@ func TestApplyNativeFreezeSurvivesSourceChange(t *testing.T) {
 	inventory, err := (discovery.RealizerInventoryAdapter{Realizer: fresh}).Inventory(t.Context())
 	if err != nil || len(inventory.Resolved) != 1 || inventory.Resolved[0].ID != "portable-beta" || strings.Contains(inventory.Resolved[0].Installable, "metadata") {
 		t.Fatalf("discovery lost original package truth: %+v %v", inventory, err)
+	}
+	recaptured := realizer.Installable{ID: inventory.Resolved[0].ID, Ref: inventory.Resolved[0].Installable}
+	if _, ok := installedElement(current, recaptured); !ok {
+		t.Fatal("captured immutable package no longer verifies")
+	}
+	if plan, err := fresh.Plan([]realizer.Installable{recaptured}); err != nil || len(plan.ToAdd) > 0 {
+		t.Fatalf("captured package would reinstall: %+v, %v", plan, err)
 	}
 	f.activeHome = "/nix/store/external-output"
 	if cfg, warnings := recoverHomeManagerWithWarnings(CaptureFlags{}, fresh); cfg != nil || len(warnings) != 1 {

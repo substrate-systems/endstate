@@ -128,11 +128,11 @@ func validateOptionalCaptureArtifact(runtime *scenarioRuntime, zipPath string) *
 func validateOptionalCaptureManifest(runtime *scenarioRuntime, raw []byte) *Failure {
 	clean := manifest.StripJsoncComments(raw)
 	var fields map[string]json.RawMessage
-	if rejectDuplicateJSONFields(clean) != nil || json.Unmarshal(clean, &fields) != nil || !exactRawFields(fields, "version", "name", "captured", "captureOs", "apps") {
+	if rejectDuplicateJSONFields(clean) != nil || json.Unmarshal(clean, &fields) != nil || !exactRawFields(fields, "version", "name", "captured", "captureOs", "additiveOnly", "apps") {
 		return fail(CodeArtifactContract, "capture", "manifest", "optional-absence manifest contains a config projection or foreign field")
 	}
-	if captureOS, ok := liveRawString(fields["captureOs"]); !ok || captureOS != "windows" {
-		return fail(CodeArtifactContract, "capture", "manifest.captureOs", "capture host does not match the Windows scenario")
+	if failure := validateSelectedCaptureOrigin(fields); failure != nil {
+		return failure
 	}
 	var version int
 	var name, captured string

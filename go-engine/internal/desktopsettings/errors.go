@@ -1,0 +1,54 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package desktopsettings
+
+// Reason says why a desktop adapter refused. Each value appears in error text
+// so an operator can act on it; callers branch on the package sentinels.
+type Reason string
+
+const (
+	ReasonRuntimeUnavailable  Reason = "desktop_runtime_unavailable"
+	ReasonSchemaUnavailable   Reason = "desktop_schema_unavailable"
+	ReasonProfileUnsupported  Reason = "desktop_profile_unsupported"
+	ReasonScopeUnproven       Reason = "desktop_scope_unproven"
+	ReasonDatabaseUnavailable Reason = "desktop_database_unavailable"
+	ReasonValueUnsupported    Reason = "desktop_value_unsupported"
+)
+
+// Error is a refusal that never mutated the desktop. It matches ErrUnsupported
+// for a stored value outside the contract and ErrUnavailable for every other
+// reason.
+type Error struct {
+	Reason      Reason
+	Detail      string
+	Remediation string
+	Err         error
+}
+
+func (e *Error) Error() string {
+	text := string(e.Reason) + ": " + e.Detail
+	if e.Remediation != "" {
+		text += " (" + e.Remediation + ")"
+	}
+	return text
+}
+func (e *Error) Unwrap() error { return e.Err }
+func (e *Error) Is(target error) bool {
+	if e.Reason == ReasonValueUnsupported {
+		return target == ErrUnsupported
+	}
+	return target == ErrUnavailable
+}
+
+// Refuse starts a refusal; Because and Fix attach its underlying cause and the
+// operator's remedy.
+func Refuse(reason Reason, detail string) *Error { return &Error{Reason: reason, Detail: detail} }
+func (e *Error) Because(err error) *Error {
+	e.Err = err
+	return e
+}
+func (e *Error) Fix(remediation string) *Error {
+	e.Remediation = remediation
+	return e
+}

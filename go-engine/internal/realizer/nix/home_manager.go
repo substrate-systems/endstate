@@ -207,7 +207,7 @@ func (b *Backend) PrepareHome(flake string, build bool) (*realizer.HomePreparati
 			r.OutputPaths[name] = path
 		}
 	}
-	return &realizer.HomePreparation{Resolution: r, FlatTargets: projection.targets, RecursiveDeclarations: projection.recursive, DefinedOutside: projection.definedOutside}, nil
+	return &realizer.HomePreparation{Resolution: r, FlatTargets: projection.targets, RecursiveDeclarations: projection.recursive, DefinedOutside: projection.definedOutside, DconfKeys: projection.dconf}, nil
 }
 
 func (b *Backend) ActivatePreparedHome(r *realizer.InputResolution) (int, error) {

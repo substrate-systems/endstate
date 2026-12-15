@@ -111,12 +111,12 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 			if detector.Desktop == nil {
 				return nil, fmt.Errorf("desktop detector requires target")
 			}
-			_, err := desktopsettings.Read(context.Background(), options.Desktop, *detector.Desktop)
+			observed, err := desktopsettings.Read(context.Background(), options.Desktop, *detector.Desktop)
 			if err != nil {
 				return nil, err
 			}
 			locator := detector.Desktop.Identity()
-			accumulateInstance(accumulators, ConfigInstance{ID: StableInstanceID(mod.ID, detector.ID, locator), ModuleID: mod.ID, DetectorID: detector.ID, CanonicalLocator: locator, Evidence: InstanceEvidence{Type: "desktop", Backend: "gsettings", Platform: mod.Platform}, Version: NewVersionEvidence("")})
+			accumulateInstance(accumulators, ConfigInstance{ID: StableInstanceID(mod.ID, detector.ID, locator), ModuleID: mod.ID, DetectorID: detector.ID, CanonicalLocator: locator, Evidence: InstanceEvidence{Type: "desktop", Backend: detector.Desktop.Backend(), Platform: mod.Platform}, Version: NewVersionEvidence(observed.Version)})
 		case "package":
 			for _, evidence := range packages {
 				instance, err := packageInstance(mod.ID, detector.ID, evidence)

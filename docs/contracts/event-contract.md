@@ -497,7 +497,7 @@ A desktop generation uses the existing `config-resolution`, `restore-item`,
 and `config-migration` events. Its portable instance evidence uses
 `type: "desktop"`, `backend: "gsettings"`, and `platform: "linux"`.
 A `restore-item` uses `restorer: "desktop-value"` and the case-sensitive target
-identity `gsettings:<backing-directory><key>`. Events omit the private runtime
+identity `gsettings:<backing-directory><key>` or `kconfig:<file>[<group>]<key>`. Events omit the private runtime
 scope and effective defaults. Native desktop availability remains unadvertised.
 A desktop refusal keeps the stable `config-resolution` reason; its cause appears
 only in engine-authored message or detail text, which is not a machine reason.

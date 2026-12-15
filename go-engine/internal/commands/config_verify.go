@@ -42,6 +42,9 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 	if envErr != nil {
 		return nil, envErr
 	}
+	if flags.Only != "" {
+		scopeConfigRestoreRuntimeForOnly(runtime, flags.selectedModules)
+	}
 	ctx := desktopSettingsContext(context.Background())
 	coordinator := newConfigRestoreCoordinator(runtime, newStandaloneConfigRestoreEvidenceSource(mf.Apps))
 	plan, err := coordinator.Preview(ctx)
@@ -57,6 +60,9 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 	_, processObserver := newConfigRestorePlatformAdapters(currentValidationMode)
 	items := make([]VerifyItem, 0, len(plan.Sets))
 	for _, set := range plan.Sets {
+		if set.Resolution.Reason != nil && *set.Resolution.Reason == planner.ReasonRestoreFiltered {
+			continue
+		}
 		item := VerifyItem{Type: "config", ID: set.Source.CaptureID, Name: set.Source.ModuleID, Status: "skipped"}
 		if module := runtime.catalog.modules[set.Source.ModuleID]; module != nil && module.DisplayName != "" {
 			item.Name = module.DisplayName
@@ -223,7 +229,7 @@ func summarizeVerifyItems(items []VerifyItem) VerifySummary {
 			summary.Pass++
 		case "fail":
 			summary.Fail++
-		case "skipped":
+		case "skipped", "skip":
 			summary.Skipped++
 		}
 	}

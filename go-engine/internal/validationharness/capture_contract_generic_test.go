@@ -67,7 +67,7 @@ func syntheticCaptureContractArtifactFixture(t *testing.T) (*scenarioRuntime, ma
 	moduleName := strings.TrimPrefix(mod.ID, "apps.")
 	payloadPath := v1ArtifactPayloadPath(mod.ID, plan.Targets[0].Destination)
 	captured := manifest.Manifest{
-		Version: 1, Name: "captured", CaptureOS: "windows", Captured: time.Now().UTC().Format(time.RFC3339),
+		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
 		Apps:   []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}}},
 		Verify: []manifest.VerifyEntry{{Type: "file-exists", Path: plan.Verifiers[0].Path}}, ConfigModules: []string{plan.ModuleID},
 	}

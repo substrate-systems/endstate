@@ -48,7 +48,7 @@ func TestGitConfigSafeCodecDropsCredentialAndExecutableSurfaces(t *testing.T) {
 	text := string(got)
 	for _, want := range []string{
 		"[user]", "name = Example User", "email = person@example.test",
-		`[http "https://example.test"]`, "sslVerify = true",
+		`[http "https://example.test"]`, "sslverify = true",
 		"[alias]", "co = checkout", "[core]", "editor = nvim",
 	} {
 		if !strings.Contains(text, want) {
@@ -64,6 +64,16 @@ func TestGitConfigSafeCodecDropsCredentialAndExecutableSurfaces(t *testing.T) {
 		if strings.Contains(text, forbidden) {
 			t.Errorf("sanitized config retained %q:\n%s", forbidden, text)
 		}
+	}
+}
+
+func TestGitAliasPreservesContinuationSpacing(t *testing.T) {
+	out, err := Transform(GitConfigSafeV1, "${home}/.gitconfig", []byte(`[alias]
+short = log\
+    --oneline
+`))
+	if err != nil || !strings.Contains(string(out), "log    --oneline") {
+		t.Fatalf("continued alias changed: %q, %v", out, err)
 	}
 }
 

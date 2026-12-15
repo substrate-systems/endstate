@@ -42,8 +42,14 @@ const homeTargetsProjection = `p: let
   ) [ "enable" "package" "settings" ];
   defined = program: let read = builtins.tryEval (outside program); in !read.success || read.value;
   programs = p.options.programs;
+  dconfSettings = if p ? config && p.config ? dconf && p.config.dconf ? enable && p.config.dconf ? settings && p.config.dconf.enable
+    then p.config.dconf.settings
+    else {};
 in {
   drvPath = p.activationPackage.drvPath;
+  dconf = builtins.concatMap
+    (dir: map (key: "/" + dir + "/" + key) (builtins.attrNames dconfSettings.${dir}))
+    (builtins.attrNames dconfSettings);
   targets = if files == null then null
     else map (f: p.config.home.homeDirectory + "/" + f.target) (builtins.filter (f: !f.recursive) files);
   recursive = files != null && builtins.any (f: f.recursive) files;
@@ -57,6 +63,7 @@ type homeProjection struct {
 	targets        []string
 	recursive      bool
 	definedOutside []string
+	dconf          []string
 }
 
 // projectHomeTargets returns the evaluated flat targets, nil when the optional
@@ -81,6 +88,7 @@ func (b *Backend) projectHomeTargets(r *realizer.InputResolution, name string) (
 		Derivation     string          `json:"drvPath"`
 		Targets        json.RawMessage `json:"targets"`
 		Recursive      bool            `json:"recursive"`
+		Dconf          []string        `json:"dconf"`
 		DefinedOutside []string        `json:"definedOutside"`
 	}
 	if err := json.Unmarshal(value, &projected); err != nil || projected.Derivation != r.Derivation || len(projected.Targets) == 0 {
@@ -88,7 +96,7 @@ func (b *Backend) projectHomeTargets(r *realizer.InputResolution, name string) (
 		// Refuse mismatched evidence before mutation; a retry obtains one target.
 		return homeProjection{}, unresolved(fmt.Errorf("generated Home Manager target evaluation selected a different or unknown derivation"))
 	}
-	result := homeProjection{recursive: projected.Recursive, definedOutside: projected.DefinedOutside}
+	result := homeProjection{recursive: projected.Recursive, definedOutside: projected.DefinedOutside, dconf: projected.Dconf}
 	if string(projected.Targets) == "null" {
 		// Activation-only flakes need not expose the optional parent config.
 		result.recursive = false

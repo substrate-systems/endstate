@@ -44,22 +44,23 @@ type PackageRecord struct {
 // "installed"); already-present refs are recorded in Items but never in
 // AddedRefs.
 type Generation struct {
-	PreviousNative  string          `json:"previousNative,omitempty"`
-	SettingsSHA256  string          `json:"settingsSha256,omitempty"`
-	RevertsRunID    string          `json:"revertsRunId,omitempty"`
-	SchemaVersion   string          `json:"schemaVersion"`
-	Number          int             `json:"number"`
-	RunID           string          `json:"runId"`
-	Timestamp       string          `json:"timestamp,omitempty"`
-	Backend         string          `json:"backend"` // "nix" | "winget" | "brew"
-	Items           []ProvItem      `json:"items"`
-	AddedRefs       []string        `json:"addedRefs"`
-	AddedPackages   []PackageRecord `json:"addedPackages,omitempty"`
-	Native          string          `json:"native,omitempty"`      // backend-native anchor (nix generation number); "" if none
-	Partial         bool            `json:"partial"`               // true when state committed but the apply did not complete
-	Rollback        bool            `json:"rollback,omitempty"`    // true when this generation was produced by a rollback (AddedRefs is empty)
-	RemovedRefs     []string        `json:"removedRefs,omitempty"` // refs uninstalled by a best-effort (winget/brew) rollback; empty for native/apply generations
-	RemovedPackages []PackageRecord `json:"removedPackages,omitempty"`
+	PreviousNative      string          `json:"previousNative,omitempty"`
+	SettingsSHA256      string          `json:"settingsSha256,omitempty"`
+	RevertedNativeAfter *int            `json:"revertedNativeAfter,omitempty"` // committed native rollback boundary, including partial runs
+	RevertsRunID        string          `json:"revertsRunId,omitempty"`
+	SchemaVersion       string          `json:"schemaVersion"`
+	Number              int             `json:"number"`
+	RunID               string          `json:"runId"`
+	Timestamp           string          `json:"timestamp,omitempty"`
+	Backend             string          `json:"backend"` // "nix" | "winget" | "brew"
+	Items               []ProvItem      `json:"items"`
+	AddedRefs           []string        `json:"addedRefs"`
+	AddedPackages       []PackageRecord `json:"addedPackages,omitempty"`
+	Native              string          `json:"native,omitempty"`      // backend-native anchor (nix generation number); "" if none
+	Partial             bool            `json:"partial"`               // true when state committed but the apply did not complete
+	Rollback            bool            `json:"rollback,omitempty"`    // true when this generation was produced by a rollback (AddedRefs is empty)
+	RemovedRefs         []string        `json:"removedRefs,omitempty"` // refs uninstalled by a best-effort (winget/brew) rollback; empty for native/apply generations
+	RemovedPackages     []PackageRecord `json:"removedPackages,omitempty"`
 
 	// HomeManager records a home-manager configuration activated by this apply's
 	// config stage (realizer-only, opt-in via --enable-restore). nil when no

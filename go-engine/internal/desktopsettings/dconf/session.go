@@ -63,15 +63,15 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 		return nil, missingCommand(gsettingsCommand, err)
 	}
 	environ := h.Environ()
-	if s.reader, err = resolveNamespace(parseEnvironment(environ), "this process"); err != nil {
+	if s.reader, err = resolveNamespace(sessionbus.ParseEnvironment(environ), "this process"); err != nil {
 		return nil, err
 	}
 	address, busErr := sessionbus.Address(environ)
 	if busErr != nil {
-		return nil, refuse(ReasonRuntimeUnavailable, "no existing user session bus").because(busErr).fix("run from a logged-in desktop session")
+		return nil, refuse(ReasonRuntimeUnavailable, "no existing user session bus").Because(busErr).Fix("run from a logged-in desktop session")
 	}
 	if s.conn, err = h.Connect(ctx, address); err != nil {
-		return nil, refuse(ReasonRuntimeUnavailable, "cannot connect to the user session bus").because(err).fix("run from a logged-in desktop session")
+		return nil, refuse(ReasonRuntimeUnavailable, "cannot connect to the user session bus").Because(err).Fix("run from a logged-in desktop session")
 	}
 	defer func() {
 		if err != nil {
@@ -91,37 +91,37 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 // to ask the writer for its directory, so its initial environment stands in.
 func (s *session) proveWriter(ctx context.Context) error {
 	if err := s.conn.StartServiceByName(ctx, writerName); err != nil {
-		return refuse(ReasonRuntimeUnavailable, "the dconf writer is not available on the session bus").because(err).fix("install the dconf service and run from a desktop session")
+		return refuse(ReasonRuntimeUnavailable, "the dconf writer is not available on the session bus").Because(err).Fix("install the dconf service and run from a desktop session")
 	}
 	owner, err := s.conn.NameOwner(ctx, writerName)
 	if err != nil {
-		return refuse(ReasonRuntimeUnavailable, "the dconf writer has no owner on the session bus").because(err)
+		return refuse(ReasonRuntimeUnavailable, "the dconf writer has no owner on the session bus").Because(err)
 	}
 	credentials, err := s.conn.Credentials(ctx, owner)
 	if err != nil {
-		return refuse(ReasonScopeUnproven, "the bus did not identify the dconf writer").because(err)
+		return refuse(ReasonScopeUnproven, "the bus did not identify the dconf writer").Because(err)
 	}
 	if int64(credentials.UID) != int64(s.host.UID) {
 		return refuse(ReasonScopeUnproven, "the dconf writer runs as another user")
 	}
 	process, err := s.host.Process(credentials.PID)
 	if err != nil {
-		return refuse(ReasonScopeUnproven, "cannot read the dconf writer's process").because(err)
+		return refuse(ReasonScopeUnproven, "cannot read the dconf writer's process").Because(err)
 	}
-	// A truncated environment may hide the variable that moves its directory.
-	if process.Truncated || process.UID != credentials.UID {
+	// A refused or truncated environment may hide the variable that moves its directory.
+	if process.EnvironDenied || process.Truncated || process.UID != credentials.UID {
 		return refuse(ReasonScopeUnproven, "the dconf writer's environment is incomplete or belongs to another process")
 	}
 	// The process ID may have been reused while its environment was read.
 	if again, err := s.conn.NameOwner(ctx, writerName); err != nil || again != owner {
 		return refuse(ReasonScopeUnproven, "the dconf writer changed while it was inspected")
 	}
-	if s.writer, err = resolveNamespace(parseEnvironment(strings.Split(string(process.Environ), "\x00")), "the dconf writer"); err != nil {
+	if s.writer, err = resolveNamespace(sessionbus.ParseEnvironment(strings.Split(string(process.Environ), "\x00")), "the dconf writer"); err != nil {
 		return err
 	}
-	if !sameDirectory(s.reader.configRoot, s.writer.configRoot) {
+	if !sessionbus.SameDirectory(s.reader.configRoot, s.writer.configRoot) {
 		return refuse(ReasonScopeUnproven, fmt.Sprintf("the dconf writer uses %s but this process uses %s", s.writer.configRoot, s.reader.configRoot)).
-			fix("run the command from the desktop session's own environment")
+			Fix("run the command from the desktop session's own environment")
 	}
 	s.owner = owner
 	return nil
@@ -195,10 +195,10 @@ func (s *session) proveProfileAbsent() error {
 	for _, candidate := range candidates {
 		_, err := os.Lstat(candidate)
 		if err == nil {
-			return refuse(ReasonProfileUnsupported, "a dconf profile exists at "+candidate).fix("only the default user profile is supported")
+			return refuse(ReasonProfileUnsupported, "a dconf profile exists at "+candidate).Fix("only the default user profile is supported")
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			return refuse(ReasonScopeUnproven, "cannot rule out a dconf profile at "+candidate).because(err)
+			return refuse(ReasonScopeUnproven, "cannot rule out a dconf profile at "+candidate).Because(err)
 		}
 	}
 	return nil
@@ -243,12 +243,12 @@ func (s *session) readValue(ctx context.Context) (desktopsettings.Value, error) 
 }
 
 func missingCommand(name string, err error) *Error {
-	return refuse(ReasonRuntimeUnavailable, "the "+name+" command is not installed").because(err).fix("install the dconf command line tools and GLib's gsettings")
+	return refuse(ReasonRuntimeUnavailable, "the "+name+" command is not installed").Because(err).Fix("install the dconf command line tools and GLib's gsettings")
 }
 
 func commandFailed(subcommand string, out Output, err error) *Error {
 	if err != nil {
-		return refuse(ReasonRuntimeUnavailable, "cannot run "+subcommand).because(err)
+		return refuse(ReasonRuntimeUnavailable, "cannot run "+subcommand).Because(err)
 	}
 	return refuse(ReasonRuntimeUnavailable, fmt.Sprintf("%s failed with exit code %d: %s", subcommand, out.ExitCode, out.Stderr))
 }
@@ -264,14 +264,14 @@ func checkDatabase(database string) error {
 		return nil
 	}
 	if err != nil {
-		return refuse(ReasonDatabaseUnavailable, "cannot inspect the dconf user database").because(err)
+		return refuse(ReasonDatabaseUnavailable, "cannot inspect the dconf user database").Because(err)
 	}
 	if !info.Mode().IsRegular() {
 		return refuse(ReasonDatabaseUnavailable, "the dconf user database is not a regular file")
 	}
 	file, err := os.Open(database)
 	if err != nil {
-		return refuse(ReasonDatabaseUnavailable, "cannot read the dconf user database").because(err)
+		return refuse(ReasonDatabaseUnavailable, "cannot read the dconf user database").Because(err)
 	}
 	defer file.Close()
 	if opened, err := file.Stat(); err != nil || !os.SameFile(info, opened) {
@@ -280,27 +280,13 @@ func checkDatabase(database string) error {
 	// gvdb header: 8 signature bytes (either byte order), then a zero version word.
 	var header [24]byte
 	if _, err := io.ReadFull(file, header[:]); err != nil {
-		return refuse(ReasonDatabaseUnavailable, "the dconf user database header is unreadable or short").because(err)
+		return refuse(ReasonDatabaseUnavailable, "the dconf user database header is unreadable or short").Because(err)
 	}
 	signature := string(header[:8])
 	if (signature != "GVariant" && signature != "raVGtnai") || !bytes.Equal(header[8:12], []byte{0, 0, 0, 0}) {
 		return refuse(ReasonDatabaseUnavailable, "the dconf writer would reject the user database header")
 	}
 	return nil
-}
-
-// sameDirectory compares two directories by identity. Two missing directories
-// are the same only when their cleaned paths are, because no identity exists yet.
-func sameDirectory(a, b string) bool {
-	left, leftErr := os.Stat(a)
-	right, rightErr := os.Stat(b)
-	switch {
-	case leftErr == nil && rightErr == nil:
-		return os.SameFile(left, right)
-	case errors.Is(leftErr, fs.ErrNotExist) && errors.Is(rightErr, fs.ErrNotExist):
-		return filepath.Clean(a) == filepath.Clean(b)
-	}
-	return false
 }
 
 // namespace is one environment's resolved view of the paths that decide which
@@ -310,19 +296,6 @@ type namespace struct {
 	env                          map[string]string
 	home, configRoot, runtimeDir string
 	database                     string
-}
-
-func parseEnvironment(entries []string) map[string]string {
-	env := map[string]string{}
-	for _, entry := range entries {
-		// The first entry wins, as getenv does.
-		if key, value, ok := strings.Cut(entry, "="); ok {
-			if _, seen := env[key]; !seen {
-				env[key] = value
-			}
-		}
-	}
-	return env
 }
 
 // resolveNamespace applies the engine's ${xdg.config} rule. GLib differs from
@@ -337,15 +310,15 @@ func resolveNamespace(env map[string]string, who string) (namespace, error) {
 		return ns, refuse(ReasonScopeUnproven, "XDG_CONFIG_HOME is relative for "+who)
 	}
 	if !path.IsAbs(ns.runtimeDir) {
-		return ns, refuse(ReasonRuntimeUnavailable, "XDG_RUNTIME_DIR is unset or relative for "+who).fix("run from a logged-in desktop session")
+		return ns, refuse(ReasonRuntimeUnavailable, "XDG_RUNTIME_DIR is unset or relative for "+who).Fix("run from a logged-in desktop session")
 	}
 	environment := config.PathEnvironment{GOOS: "linux", Home: ns.home, Env: map[string]string{"XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"]}}
 	var err error
 	if ns.configRoot, err = config.ResolveEnginePath("${xdg.config}", environment); err != nil {
-		return ns, refuse(ReasonScopeUnproven, "cannot resolve the configuration directory for "+who).because(err)
+		return ns, refuse(ReasonScopeUnproven, "cannot resolve the configuration directory for "+who).Because(err)
 	}
 	if ns.database, err = config.ResolveEnginePath(desktopsettings.UserDatabaseCoordinate, environment); err != nil {
-		return ns, refuse(ReasonScopeUnproven, "cannot resolve the dconf user database for "+who).because(err)
+		return ns, refuse(ReasonScopeUnproven, "cannot resolve the dconf user database for "+who).Because(err)
 	}
 	return ns, nil
 }
@@ -360,7 +333,7 @@ func (ns namespace) dataDirProfiles() ([]string, error) {
 	for _, dir := range strings.Split(dataDirs, ":") {
 		// GLib keeps an empty entry, which dconf then resolves against the working directory.
 		if !path.IsAbs(dir) {
-			return nil, refuse(ReasonScopeUnproven, "XDG_DATA_DIRS holds an empty or relative entry for "+ns.who).fix("remove it from XDG_DATA_DIRS")
+			return nil, refuse(ReasonScopeUnproven, "XDG_DATA_DIRS holds an empty or relative entry for "+ns.who).Fix("remove it from XDG_DATA_DIRS")
 		}
 		candidates = append(candidates, filepath.Join(dir, "dconf", "profile", "user"))
 	}

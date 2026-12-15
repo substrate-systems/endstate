@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -149,6 +150,16 @@ func TestCreateCaptureBundleZeroFilePlanIsTypedSkipAndCannotEnableV2(t *testing.
 	}
 	if result.ManifestVersion != 1 || len(result.Diagnostics) != 1 {
 		t.Fatalf("empty capture result = %+v", result)
+	}
+	archive, err := zip.OpenReader(request.OutputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	for _, entry := range archive.File {
+		if entry.Name != "manifest.jsonc" && entry.Name != "metadata.json" {
+			t.Fatalf("empty capture published a payload entry %q", entry.Name)
+		}
 	}
 	diagnostic := result.Diagnostics[0]
 	if diagnostic.Status != CaptureBundleStatusSkipped || diagnostic.Code != CaptureBundleDiagnosticEmpty || diagnostic.CaptureID != CaptureID(plan.Module.ID, plan.Set.ID, plan.Instance.ID) {

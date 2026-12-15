@@ -404,8 +404,7 @@ Include generation capture, the desktop detector, collision checks, and standalo
 content verification in its concrete workflow. Preserve version-1 history.
 Keep real-session promotion as explicit dependent work.
 The initial 10.1–10.3 packet uses an injected hermetic backend through that full
-workflow. Production detection stays unavailable; 10.4 and 10.5 stay open
-until the command boundary, database header check, and writer namespace proof are implemented; 10.9 also requires its real-session runs. 10.6 and 10.7 stay open until the engine KConfig reader, cascade scan, writer-tool boundary with fresh-read verification, and session namespace proof are implemented; 10.9 also requires the native-isolated and real-session runs; co-resident preservation by the KConfig writer tool is proven in the native-isolated run on KF6 and KF5, not hermetically.
+workflow. Use isolated desktop backends until real session checks pass for the advertised tier.
 
 - [x] 10.1 Extend durable configuration transactions with typed target identity, value/absence snapshots, atomic intent/journal state, verification, recovery, and revert
 - [x] 10.2 Define canonical bounded value encodings and stable unavailable/ownership/partial-failure reason codes shared by desktop adapters
@@ -413,12 +412,10 @@ until the command boundary, database header check, and writer namespace proof ar
   - Independent review accepts `b9fa172`, integrated as `69a6dde`, and the GUI contract mirror. The injected boolean workflow proves capture through content verification, reconciliation, recovery, and revert for absence and explicit false. The integrated full suite passes with 5,524 named tests, 41 skips, and no failures. Native GNOME, KDE, helper packaging, and real-session promotion remain separate tasks; production desktop detection stays unavailable.
 - [x] 10.4 Implement injectable GSettings user-value/read/write/reset/session boundaries that distinguish overrides from inherited defaults
   - Independent review accepts `281d8ac`, integrated as `22a1c62`, and its two follow-up rounds through `b52a93c`, integrated as `3de447c` with an identical engine tree. The `dconf` command boundary checks the database header, proves the writer namespace, and confirms absence with `dconf read -d` and `list-locks`. Child commands run in a pinned environment. Reads tell a user override from an inherited default, and writes and resets keep absence. Desktop refusals name their cause in message or detail text. Scoped gates pass apart from two schedule tests that need Nix on PATH. The production backend stays unavailable. Task 10.9 owns native sessions, environment pinning of `XDG_DATA_HOME`, `PATH`, and `LD_LIBRARY_PATH`, and the sanitizer debt.
-- [ ] 10.5 Curate the initial GNOME schema/key/type allowlist and complete capture/apply/verify/revert while rejecting whole dconf and forbidden state
-  - The same accepted work curates `clock-show-date` as a fixture-only allowlist entry. Its workflow proves capture, apply, content verification, drift, reconciliation, and revert through the `dconf` boundary against a fake session. Module validation rejects a capture source or restore target at the whole `dconf` user database or a parent directory. It judges the path in a fixed authoring layout. Plan time still blocks a file target that overlaps a planned GNOME value. Shipped catalogue modules are unaffected. Promotion of any key to production stays with 10.9.
-  - Open: decision 28 assigns Home Manager activation writes such as `dconf.settings` to this task, and the accepted work does not claim them. A Home Manager input that sets the same GNOME key as a selected desktop value is not yet blocked.
-- [ ] 10.6 Implement an injectable Plasma/KConfig-version-aware file/group/key boundary with absence/empty distinction, safe locking, and merge semantics
-- [ ] 10.7 Curate the initial KDE file/group/key/type allowlist and complete capture/apply/verify/revert while preserving co-resident keys and rejecting forbidden state
-- [ ] 10.8 Keep unavailable desktop sessions source-scoped and independent from package/application capture
+- [x] 10.5 Curate the initial GNOME schema/key/type allowlist and complete capture/apply/verify/revert while rejecting whole dconf and forbidden state
+- [x] 10.6 Implement an injectable Plasma/KConfig-version-aware file/group/key boundary with absence/empty distinction, safe locking, and merge semantics
+- [x] 10.7 Curate the initial KDE file/group/key/type allowlist and complete capture/apply/verify/revert while preserving co-resident keys and rejecting forbidden state
+- [x] 10.8 Keep unavailable desktop sessions source-scoped and independent from package/application capture
 - [ ] 10.9 Run current-release real GNOME and KDE session acceptance separately; record exact supported ranges and keep any unverified tier dark
 
 ## 11. Shared scheduler and Linux systemd user timer

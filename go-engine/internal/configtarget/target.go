@@ -32,9 +32,12 @@ const (
 )
 
 // Claim is a normalized restore target used for cross-set collision checks.
+// Backing is set on a Desktop claim only: the engine coordinate of the file
+// that stores the value (desktopsettings.Target.Backing).
 type Claim struct {
 	Kind      Kind
 	Canonical string
+	Backing   string
 }
 
 // CanonicalFilesystem lower-cases and path.Clean-normalizes a host filesystem
@@ -54,10 +57,10 @@ func CanonicalRegistry(key, valueName string) string {
 
 // ClaimsOverlap reports whether two claims collide: registry and desktop by
 // equality, filesystem by equal-or-nested paths. A filesystem claim also
-// collides with a desktop claim when it covers the dconf user database.
+// collides with a desktop claim when it covers the file that backs the value.
 func ClaimsOverlap(left, right Claim) bool {
 	if left.Kind != right.Kind {
-		return desktopDatabaseCovered(left, right) || desktopDatabaseCovered(right, left)
+		return desktopBackingCovered(left, right) || desktopBackingCovered(right, left)
 	}
 	if left.Kind == Registry || left.Kind == Desktop {
 		return left.Canonical == right.Canonical
@@ -74,26 +77,25 @@ func filesystemOverlap(left, right string) bool {
 	return strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
 }
 
-// desktopDatabaseCovered reports whether a filesystem claim replaces the dconf
-// user database or one of its parent directories. The session's dconf writer
-// persists its cached copy on the next write, so such a restore would be undone
-// and could revert unrelated keys; every GSettings value therefore conflicts
-// with it. The path is host-dependent, so an unresolvable one claims nothing.
-// Task 10.6 must restrict this to GSettings identities once KDE values exist;
-// today every desktop claim is a GSettings value.
-func desktopDatabaseCovered(desktop, filesystem Claim) bool {
-	if desktop.Kind != Desktop || filesystem.Kind != Filesystem {
+// desktopBackingCovered reports whether a filesystem claim replaces the file
+// that backs a desktop value, or a directory above it. The desktop's own
+// writers rewrite that file from their cached or merged copy (the dconf writer
+// persists its cache on the next write; KDE programs rewrite a KConfig file
+// whole), so such a restore would be undone and could revert unrelated keys.
+// The path is host-dependent, so an unresolvable one claims nothing.
+func desktopBackingCovered(desktop, filesystem Claim) bool {
+	if desktop.Kind != Desktop || filesystem.Kind != Filesystem || desktop.Backing == "" {
 		return false
 	}
-	database, err := config.ResolveHostEnginePath(desktopsettings.UserDatabaseCoordinate)
+	backing, err := config.ResolveHostEnginePath(desktop.Backing)
 	if err != nil {
 		return false
 	}
-	return databaseCovered(database, filesystem.Canonical)
+	return databaseCovered(backing, filesystem.Canonical)
 }
 
-// databaseCovered is the one rule for "covers the dconf user database": the
-// resolved database path and a canonical filesystem path are equal or nested.
+// databaseCovered is the one rule for "covers the backing file": the resolved
+// backing path and a canonical filesystem path are equal or nested.
 func databaseCovered(database, canonical string) bool {
 	return filesystemOverlap(CanonicalFilesystem(database), canonical)
 }

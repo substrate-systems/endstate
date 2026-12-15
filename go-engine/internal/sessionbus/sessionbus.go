@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -20,13 +19,7 @@ var ErrNoSessionBus = errors.New("no existing user session bus address")
 // Address returns DBUS_SESSION_BUS_ADDRESS from env (KEY=VALUE entries), else
 // the conventional unix:path=$XDG_RUNTIME_DIR/bus when that directory is absolute.
 func Address(env []string) (string, error) {
-	values := map[string]string{}
-	for _, entry := range env {
-		key, value, ok := strings.Cut(entry, "=")
-		if ok {
-			values[key] = value
-		}
-	}
+	values := ParseEnvironment(env)
 	if address := values["DBUS_SESSION_BUS_ADDRESS"]; address != "" {
 		return address, nil
 	}

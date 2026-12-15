@@ -143,6 +143,15 @@ func TestRunCLIActiveSuccessAndFailureIncludeSafeIdentity(t *testing.T) {
 	}
 }
 
+func TestEmptyRollbackSelectorCannotUndoLatest(t *testing.T) {
+	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}} {
+		_, e := dispatch(parseArgs(append([]string{"rollback", "--dry-run"}, args...)))
+		if e == nil || e.Code != envelope.ErrManifestValidationError {
+			t.Fatalf("selector %q: %+v", args, e)
+		}
+	}
+}
+
 func TestRunCLIActiveCaptureDefaultsToDescriptorDriver(t *testing.T) {
 	root := cliValidationRootWithInventory(t, validationmode.Inventory{
 		AppID: "tool", Driver: "chocolatey", Ref: "vendor-tool",

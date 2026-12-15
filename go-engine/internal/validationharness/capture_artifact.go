@@ -92,18 +92,28 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 	}}, nil
 }
 
+func validateSelectedCaptureOrigin(fields map[string]json.RawMessage) *Failure {
+	if captureOS, ok := liveRawString(fields["captureOs"]); !ok || captureOS != "windows" {
+		return fail(CodeArtifactContract, "capture", "manifest.captureOs", "capture host does not match the Windows scenario")
+	}
+	if string(fields["additiveOnly"]) != "true" {
+		return fail(CodeArtifactContract, "capture", "manifest.additiveOnly", "a selected capture must not authorize removals")
+	}
+	return nil
+}
+
 func validateCaptureContractManifest(runtime *scenarioRuntime, raw []byte) *Failure {
 	var fields map[string]json.RawMessage
 	clean := manifest.StripJsoncComments(raw)
-	wantFields := []string{"version", "name", "captured", "captureOs", "apps", "verify", "configModules"}
+	wantFields := []string{"version", "name", "captured", "captureOs", "additiveOnly", "apps", "verify", "configModules"}
 	if len(runtime.CapturePlan.Restores) != 0 {
 		wantFields = append(wantFields, "restore")
 	}
 	if rejectDuplicateJSONFields(clean) != nil || json.Unmarshal(clean, &fields) != nil || !exactRawFields(fields, wantFields...) {
 		return fail(CodeArtifactContract, "capture", "manifest", "capture contract manifest has a foreign, absent, or explicitly empty legacy field")
 	}
-	if captureOS, ok := liveRawString(fields["captureOs"]); !ok || captureOS != "windows" {
-		return fail(CodeArtifactContract, "capture", "manifest.captureOs", "capture host does not match the Windows scenario")
+	if failure := validateSelectedCaptureOrigin(fields); failure != nil {
+		return failure
 	}
 	var version int
 	var name, capturedAt string

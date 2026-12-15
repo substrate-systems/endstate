@@ -68,7 +68,15 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		defer func() {
 			placement.decorate(result)
 			if p, ok := result.(*PlanResult); ok {
-				p.Settings = inspectPortable(mf, catalog)
+				available := settingPackages{}
+				for _, a := range p.Actions {
+					if a.Type == "app" && (a.CurrentStatus == "present" || a.PlannedAction == "install") {
+						available[a.ID] = a.Driver
+					}
+				}
+				for _, obs := range available.inspect(mf, catalog, "") {
+					p.Settings = append(p.Settings, obs.Result)
+				}
 			}
 		}()
 	}

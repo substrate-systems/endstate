@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf/dconftest"
@@ -31,13 +32,18 @@ const (
 // gnomeRepo installs the reviewed GNOME allowlist fixture into a fresh repository
 // root, and points the capture seams at it. The shipped catalogue stays untouched.
 func gnomeRepo(t *testing.T) string {
+	return allowlistRepo(t, "gnome-allowlist", "gnome-clock-show-date", gnomeModuleID, "GNOME clock shows the date")
+}
+
+// allowlistRepo does that for the reviewed allowlist fixture in testdata/<fixtureDir>.
+func allowlistRepo(t *testing.T, fixtureDir, moduleDir, moduleID, displayName string) string {
 	t.Helper()
 	root := t.TempDir()
-	fixture, err := os.ReadFile(filepath.Join("testdata", "gnome-allowlist", "module.jsonc"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", fixtureDir, "module.jsonc"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(root, "modules", "desktop", "gnome-clock-show-date")
+	dir := filepath.Join(root, "modules", "desktop", moduleDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +59,7 @@ func gnomeRepo(t *testing.T) string {
 	newRealizerFn = func() (realizer.Realizer, error) { return nil, ErrNoRealizer }
 	loadCaptureModuleCatalogFn = modules.GetCatalogWithDiagnostics
 	discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
-		return discovery.Result{Counts: discovery.Counts{Discovered: 1, Selected: 1, Settings: 1, SettingsOnly: 1}, Settings: []discovery.SettingsCandidate{{ID: gnomeModuleID, ModuleID: gnomeModuleID, DisplayName: "GNOME clock shows the date", Portability: discovery.PortabilityConfigOnly, Actions: []discovery.SettingsAction{discovery.SettingsCapture}}}}, nil
+		return discovery.Result{Counts: discovery.Counts{Discovered: 1, Selected: 1, Settings: 1, SettingsOnly: 1}, Settings: []discovery.SettingsCandidate{{ID: moduleID, ModuleID: moduleID, DisplayName: displayName, Portability: discovery.PortabilityConfigOnly, Actions: []discovery.SettingsAction{discovery.SettingsCapture}}}}, nil
 	}
 	if catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root); err != nil || len(diagnostics) != 0 || len(catalog) != 1 {
 		t.Fatalf("allowlist fixture is not a valid module: %v %+v %+v", err, diagnostics, catalog)
@@ -202,7 +208,14 @@ func TestGnomeClockWorkflowOverDconf(t *testing.T) {
 func capturedClock(t *testing.T, root string, source *dconftest.Session) string {
 	t.Helper()
 	useDesktop(source)
-	raw, err := RunCapture(CaptureFlags{Out: filepath.Join(root, "clock.endstate"), Only: gnomeModuleID})
+	return capturedBundle(t, root, gnomeModuleID)
+}
+
+// capturedBundle captures one module from the current desktop and returns the
+// extracted manifest path.
+func capturedBundle(t *testing.T, root, moduleID string) string {
+	t.Helper()
+	raw, err := RunCapture(CaptureFlags{Out: filepath.Join(root, "captured.endstate"), Only: moduleID})
 	if err != nil {
 		t.Fatalf("RunCapture: %+v", err)
 	}
@@ -318,7 +331,8 @@ func TestDesktopSessionUnavailableIsScoped(t *testing.T) {
 func TestConcreteRestoreClaimsConflictDesktopValueWithDconfDatabase(t *testing.T) {
 	t.Setenv("HOME", "/home/me")
 	t.Setenv("XDG_CONFIG_HOME", "/home/me/.config")
-	desktop := "desktop\x00" + desktopsettings.Target{Schema: "org.gnome.desktop.interface", Path: "/org/gnome/desktop/interface/", Key: "clock-show-date", Type: "boolean"}.Identity()
+	clock := desktopsettings.Target{Schema: "org.gnome.desktop.interface", Path: "/org/gnome/desktop/interface/", Key: "clock-show-date", Type: "boolean"}
+	desktop := concreteConfigRestoreClaim(configrestore.Action{Kind: configrestore.ActionDesktopValue, DesktopTarget: &clock})
 	for _, test := range []struct {
 		file     string
 		conflict bool

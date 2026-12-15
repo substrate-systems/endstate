@@ -15,18 +15,19 @@ import (
 const NativeDriver = "packagekit"
 
 type NativeReport struct {
-	Ref          string         `json:"ref"`
-	Transport    string         `json:"transport,omitempty"`
-	Distribution string         `json:"distribution"`
-	Release      string         `json:"release,omitempty"`
-	Package      string         `json:"package"`
-	Architecture string         `json:"architecture"`
-	Replaces     []string       `json:"replaces,omitempty"`
-	Status       string         `json:"status"`
-	Candidates   []string       `json:"candidates,omitempty"`
-	Simulation   string         `json:"simulation,omitempty"`
-	Effects      []NativeEffect `json:"effects,omitempty"`
-	Restarts     []string       `json:"restarts,omitempty"`
+	Ref             string         `json:"ref"`
+	Transport       string         `json:"transport,omitempty"`
+	Distribution    string         `json:"distribution"`
+	Release         string         `json:"release,omitempty"`
+	Package         string         `json:"package"`
+	Architecture    string         `json:"architecture"`
+	Replaces        []string       `json:"replaces,omitempty"`
+	Status          string         `json:"status"`
+	Candidates      []string       `json:"candidates,omitempty"`
+	SimulationGroup string         `json:"simulationGroup,omitempty"`
+	Simulation      string         `json:"simulation,omitempty"`
+	Effects         []NativeEffect `json:"effects,omitempty"`
+	Restarts        []string       `json:"restarts,omitempty"`
 }
 
 type NativeEffect struct {

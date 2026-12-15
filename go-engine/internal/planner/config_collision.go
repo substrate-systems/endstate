@@ -24,6 +24,8 @@ type resolvedTargetClaim struct {
 	kind      resolvedTargetKind
 	canonical string
 	display   string
+	// backing is the engine coordinate of the file that stores a desktop value.
+	backing string
 }
 
 type resolvedTargetIdentity struct {
@@ -115,7 +117,7 @@ func resolveRestoreTarget(
 		if err := restore.Desktop.Validate(); err != nil {
 			return resolvedTargetClaim{}, err
 		}
-		return resolvedTargetClaim{planIndex: planIndex, kind: resolvedDesktopTarget, canonical: restore.Desktop.Identity(), display: restore.Desktop.Identity()}, nil
+		return resolvedTargetClaim{planIndex: planIndex, kind: resolvedDesktopTarget, canonical: restore.Desktop.Identity(), display: restore.Desktop.Identity(), backing: restore.Desktop.Backing()}, nil
 	case "copy", "merge-json", "merge-ini", "append", "delete-glob":
 		target, err := modules.ExpandInstancePath(restore.Target, instance, modules.HostPath)
 		if err != nil {
@@ -186,8 +188,8 @@ func markTargetCollision(set *PlanSet) {
 
 func targetClaimsOverlap(left, right resolvedTargetClaim) bool {
 	return configtarget.ClaimsOverlap(
-		configtarget.Claim{Kind: configtarget.Kind(left.kind), Canonical: left.canonical},
-		configtarget.Claim{Kind: configtarget.Kind(right.kind), Canonical: right.canonical},
+		configtarget.Claim{Kind: configtarget.Kind(left.kind), Canonical: left.canonical, Backing: left.backing},
+		configtarget.Claim{Kind: configtarget.Kind(right.kind), Canonical: right.canonical, Backing: right.backing},
 	)
 }
 

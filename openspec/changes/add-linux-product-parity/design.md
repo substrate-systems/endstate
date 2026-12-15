@@ -1030,8 +1030,14 @@ error. Report the Home Manager item and its captured rows as `failed` with
 `RESTORE_FAILED` with that reason, as a collision does. All direct restores and
 package outcomes continue, because the blocked activation writes nothing.
 
-Activation blocks and `onChange` hooks, such as `dconf.settings`, can write
-outside `home-files`. They are not claims, and task 10.5 owns them.
+Activation blocks and `onChange` hooks can write outside `home-files`. The
+projection reports the keys that the evaluated `dconf.settings` sets when
+`dconf.enable` is true. Each key is a desktop claim with the GNOME identity, and
+it carries the dconf user database as its backing. A selected GNOME value at the
+same key therefore collides, in preview and apply. These writes remain unclaimed:
+other activation blocks, a plasma-manager-style KDE writer, `dconf.settings` of an
+activation-only input, a key that Home Manager resets when a later generation
+stops managing it, and a `dconf.databases` entry named `user`.
 
 The projection also reports whether any enabled declaration is recursive. When
 the selected input has a recursive declaration or no parent configuration

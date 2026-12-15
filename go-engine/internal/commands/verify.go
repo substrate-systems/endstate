@@ -72,8 +72,9 @@ type VerifyFlags struct {
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
 	// Rebuild retains its selected configuration scope for the fresh comparison.
-	restoreFilter  string
-	restoreTargets []string
+	selectedModules []*modules.Module
+	restoreFilter   string
+	restoreTargets  []string
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -190,13 +191,16 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
-	if len(mf.Settings) > 0 {
-		defer func() {
-			if v, ok := result.(*VerifyResult); ok {
-				verifyPortable(v, inspectPortable(mf, placementCatalog))
-			}
-		}()
+	if flags.Only != "" {
+		flags.selectedModules, _, _ = matchApplyModuleOwnership(catalog, mf.Apps)
 	}
+	defer func() {
+		if v, ok := result.(*VerifyResult); ok && v != nil {
+			verifyPortable(v, mf, placementCatalog, flags.restoreFilter, emitter)
+			v.Summary = summarizeVerifyItems(v.Results)
+			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
+		}
+	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
 			placement = &hostPlacement{goos: placementGOOS()}
@@ -390,9 +394,6 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	results = append(results, configResults...)
 	summary := summarizeVerifyItems(results)
-
-	// --- 5. Summary event (last event in stream per event-contract.md) ---
-	emitter.EmitSummary("verify", summary.Total, summary.Pass, summary.Skipped, summary.Fail)
 
 	return &VerifyResult{
 		Manifest: VerifyManifestRef{

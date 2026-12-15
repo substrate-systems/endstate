@@ -7,9 +7,12 @@ package settingscodec
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -52,11 +55,7 @@ func TargetSupported(codec, target string) bool {
 	}
 }
 
-var (
-	gitSectionPattern = regexp.MustCompile(`^\[\s*([A-Za-z0-9][A-Za-z0-9.-]*)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]$`)
-	gitKeyPattern     = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*)|\s+(.*))?$`)
-	urlUserInfo       = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^/\s"']+@`)
-)
+var urlUserInfo = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^/\s"']+@`)
 
 func Transform(codec, target string, data []byte) ([]byte, error) {
 	if !TargetSupported(codec, target) {
@@ -85,95 +84,76 @@ func Transform(codec, target string, data []byte) ([]byte, error) {
 	return nil, fmt.Errorf("settings codec %q is not implemented", codec)
 }
 
-type gitSection struct {
-	name       string
-	subsection string
-	blocked    bool
-}
-
 func sanitizeGitConfig(data []byte) ([]byte, error) {
 	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
 		return nil, fmt.Errorf("captured Git config is not valid text")
 	}
-	normalized := strings.ReplaceAll(strings.ReplaceAll(string(data), "\r\n", "\n"), "\r", "\n")
-	hadFinalNewline := strings.HasSuffix(normalized, "\n")
-	lines := strings.Split(strings.TrimSuffix(normalized, "\n"), "\n")
-	if len(lines) == 1 && lines[0] == "" {
-		return []byte{}, nil
+	// Git accepts a dangling continuation at EOF. A truncated capture cannot
+	// establish the rest of that value.
+	last := strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r")
+	if (len(last)-len(strings.TrimRight(last, "\\")))%2 != 0 {
+		return nil, fmt.Errorf("captured Git config ends in a continuation")
 	}
-
-	output := make([]string, 0, len(lines))
-	var section *gitSection
-	for index := 0; index < len(lines); index++ {
-		line := lines[index]
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
+	// Only Git can decode its quoted values and continued lines faithfully.
+	// Use stdin and disable includes to keep the read inside the captured file.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "config", "--no-includes", "--file", "-", "--null", "--list")
+	cmd.Stdin = bytes.NewReader(data)
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("Git could not parse the captured configuration")
+	}
+	var output strings.Builder
+	var previous string
+	for _, record := range bytes.Split(raw, []byte{0}) {
+		if len(record) == 0 {
 			continue
 		}
-		if strings.HasPrefix(trimmed, "[") {
-			header := strings.TrimSpace(stripGitInlineComment(trimmed))
-			match := gitSectionPattern.FindStringSubmatch(header)
-			if match == nil {
-				return nil, fmt.Errorf("captured Git config has a malformed section at line %d", index+1)
-			}
-			section = &gitSection{name: strings.ToLower(match[1]), subsection: match[2]}
-			section.blocked = blockedGitSection(*section)
-			if !section.blocked {
-				output = append(output, header)
-			}
+		full, value, hasValue := strings.Cut(string(record), "\n")
+		i := strings.LastIndexByte(full, '.')
+		if i < 1 || i == len(full)-1 {
+			return nil, fmt.Errorf("captured Git config has a key outside a section")
+		}
+		group, key := full[:i], full[i+1:]
+		name, sub, hasSub := strings.Cut(group, ".")
+		if blockedGitSection(name) || sensitiveGitSetting(name, key, value) || containsSecretMarker(sub) || urlUserInfo.MatchString(sub) {
 			continue
 		}
-		if section == nil {
-			return nil, fmt.Errorf("captured Git config has a key outside a section at line %d", index+1)
-		}
-
-		record := []string{line}
-		for gitLineContinues(record[len(record)-1]) {
-			index++
-			if index >= len(lines) {
-				return nil, fmt.Errorf("captured Git config has an unterminated continuation")
+		if group != previous {
+			output.WriteString("[" + name)
+			if hasSub {
+				output.WriteString(" " + gitQuote(sub))
 			}
-			record = append(record, lines[index])
+			output.WriteString("]\n")
+			previous = group
 		}
-		first := strings.TrimSpace(stripGitInlineComment(record[0]))
-		match := gitKeyPattern.FindStringSubmatch(first)
-		if match == nil {
-			return nil, fmt.Errorf("captured Git config has a malformed key at line %d", index-len(record)+2)
-		}
-		key := strings.ToLower(match[1])
-		cleaned := make([]string, 0, len(record))
-		for _, part := range record {
-			part = strings.TrimSpace(stripGitInlineComment(part))
-			if part != "" {
-				cleaned = append(cleaned, part)
+		output.WriteString(key)
+		if hasValue {
+			if value != strings.TrimSpace(value) || strings.ContainsAny(value, "\\\"#;\n\t\b") {
+				value = gitQuote(value)
 			}
+			output.WriteString(" = " + value)
 		}
-		logical := strings.Join(cleaned, "\n")
-		if section.blocked || sensitiveGitSetting(*section, key, logical) {
-			continue
-		}
-		output = append(output, cleaned...)
+		output.WriteByte('\n')
 	}
-
-	result := strings.Join(output, "\n")
-	if result != "" && hadFinalNewline {
-		result += "\n"
-	}
-	return []byte(result), nil
+	return []byte(output.String()), nil
 }
 
-func blockedGitSection(section gitSection) bool {
-	switch section.name {
+func gitQuote(value string) string {
+	return "\"" + strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "\n", "\\n", "\t", "\\t", "\b", "\\b").Replace(value) + "\""
+}
+
+func blockedGitSection(section string) bool {
+	switch section {
 	case "credential", "diff", "difftool", "filter", "imap", "include", "includeif", "merge", "mergetool", "sendemail":
 		return true
-	case "url":
-		return urlUserInfo.MatchString(section.subsection) || containsSecretMarker(section.subsection)
 	default:
 		return false
 	}
 }
 
-func sensitiveGitSetting(section gitSection, key, logical string) bool {
+func sensitiveGitSetting(section string, key, logical string) bool {
 	lower := strings.ToLower(logical)
 	for _, fragment := range []string{"password", "passwd", "token", "secret"} {
 		if strings.Contains(key, fragment) {
@@ -183,31 +163,31 @@ func sensitiveGitSetting(section gitSection, key, logical string) bool {
 	if containsSecretMarker(lower) || urlUserInfo.MatchString(logical) {
 		return true
 	}
-	if section.name == "http" {
+	if section == "http" {
 		switch key {
 		case "extraheader", "cookiefile", "proxy", "sslcert", "sslkey":
 			return true
 		}
 	}
-	if section.name == "alias" && strings.HasPrefix(strings.TrimSpace(gitSettingValue(logical)), "!") {
+	if section == "alias" && strings.HasPrefix(strings.TrimSpace(logical), "!") {
 		return true
 	}
-	if section.name == "core" && key == "sshcommand" {
+	if section == "core" && key == "sshcommand" {
 		return true
 	}
-	if section.name == "core" {
+	if section == "core" {
 		switch key {
 		case "askpass", "fsmonitor", "gitproxy", "hookspath", "pager":
 			return true
 		}
 	}
-	if section.name == "gpg" && key == "program" {
+	if section == "gpg" && key == "program" {
 		return true
 	}
-	if section.name == "interactive" && key == "difffilter" {
+	if section == "interactive" && key == "difffilter" {
 		return true
 	}
-	if section.name == "submodule" && key == "update" && strings.HasPrefix(strings.TrimSpace(gitSettingValue(logical)), "!") {
+	if section == "submodule" && key == "update" && strings.HasPrefix(strings.TrimSpace(logical), "!") {
 		return true
 	}
 	return false
@@ -223,47 +203,4 @@ func containsSecretMarker(value string) bool {
 		}
 	}
 	return false
-}
-
-func gitSettingValue(line string) string {
-	if index := strings.IndexByte(line, '='); index >= 0 {
-		return line[index+1:]
-	}
-	fields := strings.Fields(line)
-	if len(fields) > 1 {
-		return strings.Join(fields[1:], " ")
-	}
-	return ""
-}
-
-func gitLineContinues(line string) bool {
-	line = strings.TrimRight(line, " \t")
-	backslashes := 0
-	for index := len(line) - 1; index >= 0 && line[index] == '\\'; index-- {
-		backslashes++
-	}
-	return backslashes%2 == 1
-}
-
-func stripGitInlineComment(line string) string {
-	inQuotes := false
-	escaped := false
-	for index, r := range line {
-		if escaped {
-			escaped = false
-			continue
-		}
-		if r == '\\' {
-			escaped = true
-			continue
-		}
-		if r == '"' {
-			inQuotes = !inQuotes
-			continue
-		}
-		if !inQuotes && (r == '#' || r == ';') && (index == 0 || line[index-1] == ' ' || line[index-1] == '\t') {
-			return strings.TrimRight(line[:index], " \t")
-		}
-	}
-	return line
 }

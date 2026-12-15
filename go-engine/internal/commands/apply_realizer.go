@@ -189,6 +189,7 @@ type preparedHomeManager struct {
 	previousHome             *provision.HomeGenRef
 	resolution               *realizer.InputResolution
 	flatTargets              []string
+	dconfKeys                []string
 	fileExpectations         *provision.HomeFileExpectations
 	prepareCaptured          func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
 	capturedStages           []*migration.StageResult
@@ -240,7 +241,7 @@ func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Real
 }
 
 func (home *preparedHomeManager) adoptPreparation(preparation *realizer.HomePreparation) {
-	home.resolution, home.flatTargets = preparation.Resolution, preparation.FlatTargets
+	home.resolution, home.flatTargets, home.dconfKeys = preparation.Resolution, preparation.FlatTargets, preparation.DconfKeys
 	home.checkIncomplete = preparation.FlatTargets == nil || preparation.RecursiveDeclarations
 }
 

@@ -9,6 +9,7 @@ unset ENDSTATE_ROOT ENDSTATE_STATE_ROOT
 prefix=$(mktemp -d /opt/endstate.XXXXXXXX)
 tar --no-same-owner -xzf "$archive" -C "$prefix"
 cd "$prefix"
+export HOME="$prefix/home"
 cli=$(./endstate bootstrap --json | jq -er '.data.shimPath')
 native() { "$cli" native "$@" --json; }
 

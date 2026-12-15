@@ -14,6 +14,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
@@ -78,37 +79,61 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	return warnings
 }
 
-func inspectPortable(mf *manifest.Manifest, catalog portable.Catalog) []portable.Result {
+// Only the selected installation can own a catalogue file. A distribution
+// equivalent can satisfy the app without reading its Flatpak preferences.
+type settingPackages map[string]string
+
+func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.Catalog, filter string) []portable.Observation {
 	if len(mf.Settings) == 0 || currentValidationMode != nil {
 		return nil
 	}
-	home, _ := os.UserHomeDir()
-	var results []portable.Result
-	for _, obs := range catalog.InspectAll(home, hostOSFn(), mf.Apps, mf.Settings) {
-		results = append(results, obs.Result)
+	platform := hostOSFn()
+	var owners []manifest.App
+	for _, app := range mf.Apps {
+		actual, present := packages[app.ID]
+		if !present {
+			continue
+		}
+		if actual != "" {
+			app.Driver = actual
+		}
+		owners = append(owners, app)
 	}
-	return results
+	scope := parseConfigRestoreFilter(filter)
+	var selected []manifest.PortableSetting
+	for _, s := range mf.Settings {
+		if configRestoreFilterIncludes(scope, s.ModuleID) {
+			selected = append(selected, s)
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return catalog.InspectAll(home, platform, owners, selected)
 }
 
-func verifyPortable(v *VerifyResult, results []portable.Result) {
-	for _, r := range results {
+func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Catalog, filter string, emitter *events.Emitter) {
+	available := settingPackages{}
+	for _, item := range v.Results {
+		if item.Type == "app" && item.Status == "pass" {
+			available[item.ID] = item.Driver
+		}
+	}
+	for _, obs := range available.inspect(mf, catalog, filter) {
+		r := obs.Result
 		item := VerifyItem{Type: "setting", ID: r.ID, Name: r.ModuleID, Reason: r.Reason, Driver: "catalog"}
+		eventStatus := "skipped"
 		switch r.Status {
 		case "present":
-			item.Status = "pass"
-			v.Summary.Pass++
+			item.Status, eventStatus = "pass", "present"
 		case "skipped":
-			item.Status = "skip"
-			v.Summary.Skipped++
+			item.Status = "skipped"
 		default:
-			item.Status = "fail"
-			v.Summary.Fail++
+			item.Status, eventStatus = "fail", "failed"
 			if r.Status == "drift" {
 				item.Reason = driver.ReasonConfigDrift
 			}
 		}
+		emitter.EmitItem(item.ID, item.Driver, eventStatus, item.Reason, item.Message, item.Name)
 		v.Results = append(v.Results, item)
-		v.Summary.Total++
 	}
 }
 
@@ -156,26 +181,15 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 		return nil
 	}
 	home, _ := os.UserHomeDir()
-	available := make(map[string]bool)
+	available := settingPackages{}
 	for _, a := range result.Actions {
-		available[a.ID] = a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent
+		if a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent || flags.DryRun && a.Status == "to_install" {
+			available[a.ID] = a.Driver
+		}
 	}
-	filter := parseConfigRestoreFilter(flags.RestoreFilter)
 	var changes []portable.Change
 	var indices []int
-	selected := make([]manifest.PortableSetting, 0, len(mf.Settings))
-	for _, s := range mf.Settings {
-		if !configRestoreFilterIncludes(filter, s.ModuleID) {
-			continue
-		}
-		if flags.Only != "" {
-			if _, selected := available[s.AppID]; !selected {
-				continue
-			}
-		}
-		selected = append(selected, s)
-	}
-	for _, obs := range catalog.InspectAll(home, hostOSFn(), mf.Apps, selected) {
+	for _, obs := range available.inspect(mf, catalog, flags.RestoreFilter) {
 		r, c := obs.Result, obs.Change
 		if c != nil {
 			switch {
@@ -184,9 +198,6 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 				r.Reason = "restore_disabled"
 			case flags.DryRun:
 				r.Status = "planned"
-			case !available[r.AppID]:
-				r.Status = "skipped"
-				r.Reason = "package_unavailable"
 			default:
 				indices = append(indices, len(result.Settings))
 				changes = append(changes, *c)

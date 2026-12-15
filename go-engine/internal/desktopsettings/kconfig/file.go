@@ -1,0 +1,143 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package kconfig
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
+)
+
+// maxFileBytes bounds every KConfig file the engine reads. KConfig's own line
+// cap is 1.5 MB; a real settings file is a few kilobytes.
+const maxFileBytes = 1 << 20
+
+// userFile is the target file as the engine found it.
+type userFile struct {
+	exists  bool
+	symlink bool // readable, never written: the writer tool replaces a link
+	facts   facts
+}
+
+// readUserFile reads the user's own copy of the target file. A missing file or
+// directory is absence; anything the engine cannot prove it read exactly is
+// unavailable, never absence.
+func (s *session) readUserFile() (userFile, error) {
+	name := s.target.File
+	info, err := os.Lstat(s.userPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return userFile{}, nil
+	}
+	if err != nil {
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, "cannot inspect "+name).Because(err)
+	}
+	file, readPath := userFile{exists: true}, s.userPath
+	if info.Mode()&fs.ModeSymlink != 0 {
+		file.symlink = true
+		if readPath, err = filepath.EvalSymlinks(s.userPath); err == nil {
+			info, err = os.Lstat(readPath)
+		}
+		if err != nil {
+			return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is a link that cannot be followed").Because(err)
+		}
+	}
+	if !info.Mode().IsRegular() {
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is not a regular file")
+	}
+	if owner, known := fileOwner(info); !known || int64(owner) != int64(s.host.UID) {
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is not owned by this user")
+	}
+	data, _, err := safepath.ReadRegularFileBounded(readPath, maxFileBytes)
+	if err != nil {
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is unreadable, too large or changed while it was read").Because(err)
+	}
+	file.facts = parse(data, s.tier, s.target.Group, s.target.Key)
+	return file, nil
+}
+
+// value is the boolean the user file holds for the target, or absence.
+func (f facts) value(target desktopsettings.Target) (desktopsettings.Value, error) {
+	unsupported := func(detail string) error {
+		return refuse(desktopsettings.ReasonValueUnsupported, target.Identity()+" "+detail)
+	}
+	switch {
+	case f.hidden:
+		return desktopsettings.Value{}, unsupported("lies beyond the point where KConfig stops reading the file")
+	case f.backslashKey:
+		return desktopsettings.Value{}, unsupported("shares its group with a key that holds an escape")
+	case len(f.entries) > 1:
+		return desktopsettings.Value{}, unsupported("is set more than once")
+	case len(f.entries) == 0:
+		return desktopsettings.Value{Type: "boolean"}, nil
+	}
+	// Anything but the two spellings KConfig writes is not a value Endstate can
+	// restore: an empty text reads as true, and a marker or locale changes meaning.
+	entry := f.entries[0]
+	if !entry.plain || (entry.value != "true" && entry.value != "false") {
+		return desktopsettings.Value{}, unsupported("holds a value other than true or false, or a marked or localized entry")
+	}
+	value := entry.value == "true"
+	return desktopsettings.Value{Type: "boolean", Present: true, Value: &value}, nil
+}
+
+// fileKind says how a cascade file takes part in the lookup.
+type fileKind int
+
+const (
+	// globalFile is kdeglobals, system.kdeglobals or the machine-wide kderc. Its
+	// file-level lock covers only the groups it defines.
+	globalFile fileKind = iota
+	// systemCopy is a copy of the target file in a system directory. A lock on
+	// the file makes KConfig skip the user's copy.
+	systemCopy
+	// userCopy is the user's own copy of the target file.
+	userCopy
+)
+
+// locks reports whether KConfig would ignore or refuse the user's value
+// because of this file. A localized entry in a file that is read before the
+// user's copy beats the user's plain entry; in the user's copy it is
+// unsupported state, not a lock, and so is a key with an escape.
+func (f facts) locks(kind fileKind) bool {
+	if f.groupLock || f.keyLock {
+		return true
+	}
+	switch kind {
+	case globalFile:
+		return f.fileLock && f.groupDefined || f.localized || f.escapedLock
+	case systemCopy:
+		return f.fileLock || f.localized || f.escapedLock
+	}
+	return f.fileLock
+}
+
+// readCascadeFile reads a file that other programs own, following links as
+// KConfig does. A missing file returns fs.ErrNotExist.
+func readCascadeFile(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxFileBytes {
+		return nil, errors.New("file exceeds the size bound")
+	}
+	return data, nil
+}

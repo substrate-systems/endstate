@@ -136,6 +136,11 @@ The engine SHALL include the selected Home Manager activation's targets in its e
 - **AND** preview SHALL use the same target interpretation without building
 - **AND** recursive declarations SHALL NOT grant ownership of the entire directory
 
+#### Scenario: A selected GNOME value overlaps Home Manager dconf settings
+- **WHEN** a selected GNOME value and the evaluated `dconf.settings` of a selected Home Manager input set the same key
+- **THEN** both owners SHALL report `target_collision` before any settings writer runs
+- **AND** a Home Manager key in the same directory with another name SHALL NOT block the value
+
 #### Scenario: Apply checks the built activation
 - **WHEN** a real apply checks Home Manager claims, including recursive declarations and activation-only inputs
 - **THEN** the exact leaves of the built activation package's `home-files` tree SHALL replace the evaluated targets

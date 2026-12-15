@@ -268,6 +268,66 @@ func TestRunVerify_LossyNoteOnMissingAndFilteredEvents(t *testing.T) {
 
 // placeOnHostOS runs every lane as host goos, with placement on, whatever OS
 // runs the test.
+func TestPortablePreferenceRequiresItsInstallationAndSharesVerifyScope(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	mf := writeTempManifest(t, `{"version":1,"name":"selected","apps":[{"id":"editor","driver":"flatpak","refs":{"linux":"org.example.Editor"},"equivalents":{"dnf":["editor"]}}],
+	"settings":[{"appId":"editor","moduleId":"apps.editor","sourceOs":"linux","id":"wrap","value":true}]}`)
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{"apps.editor": {
+			ID: "apps.editor", Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Driver: "flatpak", Ref: "org.example.Editor"}}},
+			PortableSettings: map[string]modules.PortableSettingDef{"wrap": {Type: "boolean", Targets: map[string]modules.SettingTarget{"linux": {File: "editor.json", Format: "jsonc", Key: "wrap"}}}},
+		}}, nil
+	}
+	host := fakeHostPackages{manager: distro.DNF, installed: map[string]bool{"editor": true}}
+	var fp driver.Driver
+	withLinuxLanes(t, func() (driver.Driver, error) {
+		if fp == nil {
+			return nil, errors.New("flatpak missing")
+		}
+		return fp, nil
+	}, host)
+	placeOnHostOS(t, "linux")
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+		for _, dry := range []bool{false, true} {
+			raw, e := RunApply(ApplyFlags{Manifest: mf, DryRun: dry, EnableRestore: true})
+			if e != nil {
+				t.Fatal(e)
+			}
+			s := raw.(*ApplyResult).Settings
+			if len(s) != 1 || s[0].Status != "skipped" {
+				t.Fatalf("unavailable package preference: %+v", s)
+			}
+			delete(host.installed, "editor")
+		}
+		fp = &fakeBrewDriver{installed: map[string]bool{"org.example.Editor": true}}
+		var stream bytes.Buffer
+		restore := events.ActivateDefaultWriter(&stream)
+		defer restore()
+		raw, e := RunVerify(VerifyFlags{Manifest: mf, Events: "jsonl"})
+		if e != nil {
+			t.Fatal(e)
+		}
+		v := raw.(*VerifyResult)
+		rows := parseEvents(&stream)
+		if len(rows) < 2 || v.Summary.Total != 2 || v.Summary.Fail != 1 || v.Results[1].Reason != "config_drift" {
+			t.Fatalf("expected one installed app and one preference mismatch: %+v", v)
+		}
+		last, item := rows[len(rows)-1], rows[len(rows)-2]
+		if item["reason"] != "config_drift" || last["event"] != "summary" || last["total"] != float64(2) || last["failed"] != float64(1) {
+			t.Fatalf("stream disagrees with verification: %+v", rows)
+		}
+		raw, e = RunVerify(VerifyFlags{Manifest: mf, restoreFilter: "apps.other"})
+		if e != nil || raw.(*VerifyResult).Summary.Total != 1 {
+			t.Fatalf("unselected preference verified: %+v, %+v", raw, e)
+		}
+	})
+}
+
 func placeOnHostOS(t *testing.T, goos string) {
 	t.Helper()
 	origOS, origOff := hostOSFn, hostPlacementOff

@@ -1,0 +1,57 @@
+// Reviewed KDE allowlist, kept dark as test data. It moves into the shipped
+// module catalogue only after the real-session gate (task 10.9) passes.
+//
+// Each reviewed value needs one entry here and nowhere else: the file, group,
+// key and a boolean type. The file is a name in the user's configuration
+// directory, never a path, so the module cannot name a directory above it.
+//
+// Reviewed value: kwinrc [Windows] ElectricBorderMaximize (boolean).
+// It holds a window-edge preference only: no account, history, device, or
+// window-session state. Forbidden state stays out of this file by construction:
+// the module declares no filesystem capture or restore.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.kde-electric-border-maximize",
+  "displayName": "KDE maximizes a window dragged to the top edge",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"file": "kwinrc", "group": "Windows", "key": "ElectricBorderMaximize", "type": "boolean"}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"file": "kwinrc", "group": "Windows", "key": "ElectricBorderMaximize", "type": "boolean"},
+                      "dest": "electric-border-maximize.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "electric-border-maximize.json",
+                    "desktop": {"file": "kwinrc", "group": "Windows", "key": "ElectricBorderMaximize", "type": "boolean"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -21,6 +21,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/migration"
@@ -65,11 +66,11 @@ type configRestoreDetectionFailureProvider interface {
 	DetectionFailures() []configRestoreDetectionFailure
 }
 
-// configRestoreExecutionOptions carries two Home Manager claim sources. Preview
-// claims HomeManagerTargets, the evaluated flat targets. A real apply sets
+// configRestoreExecutionOptions carries two Home Manager file claim sources.
+// Preview claims HomeManagerTargets, the evaluated flat targets. A real apply sets
 // HomeManagerLeaves, which takes precedence: it returns the file claims of the
 // built activation and the check calls it only when another selected owner has
-// a file or desktop claim.
+// a file or desktop claim. HomeManagerDconfKeys adds desktop claims in both modes.
 type configRestoreExecutionOptions struct {
 	RestoreEnabled     bool
 	DryRun             bool
@@ -87,7 +88,10 @@ type configRestoreExecutionOptions struct {
 	HostBoundary       configrestore.HostBoundary
 	HomeManagerTargets []string
 	HomeManagerLeaves  func() ([]string, error)
-	PrepareHomeManager func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
+	// HomeManagerDconfKeys lists the dconf keys that the selected activation sets.
+	// The check calls it after PrepareHomeManager chose the final activation.
+	HomeManagerDconfKeys func() []string
+	PrepareHomeManager   func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
 }
 
 // HomeManagerBlock is the reason the selected Home Manager activation must not
@@ -815,6 +819,10 @@ func configRestoreJournalLineage(runID string, set planner.PlanSet) configrestor
 	}
 }
 
+// kdeAppliesLaterWarning tells the user that a KConfig write is on disk but
+// KWin has not read it yet: the file is the whole effect until the next reload.
+const kdeAppliesLaterWarning = "KDE applies this setting when KWin next reloads its configuration or you log in again."
+
 // configRestoreResultsForSet projects one config set's outcome onto its
 // concrete restore items. preview is the run's dry-run flag: a preview's prior
 // snapshots live in a disposable root that is deleted after inspection, so a
@@ -853,6 +861,9 @@ func configRestoreResultsForSet(
 		}
 		if outcome.Err != nil {
 			item.Error = outcome.Err.Error()
+		}
+		if status == "restored" && !preview && action.DesktopTarget != nil && action.DesktopTarget.Backend() == "kconfig" {
+			item.Warnings = append(item.Warnings, kdeAppliesLaterWarning)
 		}
 		if index < len(prepared) {
 			prior := prepared[index].Prior()
@@ -992,9 +1003,15 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	return state
 }
 
-// homeManagerConfigRestoreClaims returns the Home Manager file claims that the
-// collision check compares with the other owners.
+// homeManagerConfigRestoreClaims returns the Home Manager claims that the
+// collision check compares with the other owners: file claims and desktop claims.
 func homeManagerConfigRestoreClaims(others []ownedConfigRestoreClaim, options configRestoreExecutionOptions) ([]string, error) {
+	files, err := homeManagerFileClaims(others, options)
+	// A desktop claim is known without the built tree, so a failed read keeps it.
+	return append(files, homeManagerDesktopClaims(options)...), err
+}
+
+func homeManagerFileClaims(others []ownedConfigRestoreClaim, options configRestoreExecutionOptions) ([]string, error) {
 	if options.HomeManagerLeaves != nil {
 		for _, other := range others {
 			// A registry claim never overlaps a file leaf; every other claim kind may.
@@ -1011,6 +1028,25 @@ func homeManagerConfigRestoreClaims(others []ownedConfigRestoreClaim, options co
 	return claims, nil
 }
 
+// homeManagerDesktopClaims maps the dconf keys that the activation sets to the
+// claims of the GNOME values at those keys. Activation writes them outside the
+// built files (home-files lists none), so preview and apply both take them from
+// evaluation. A selected value at the same key then collides with the activation.
+func homeManagerDesktopClaims(options configRestoreExecutionOptions) []string {
+	if options.HomeManagerDconfKeys == nil {
+		return nil
+	}
+	var claims []string
+	for _, key := range options.HomeManagerDconfKeys() {
+		// A dconf key is an absolute path whose last element names the key. The
+		// claim matches by identity, so a malformed key equals no valid target's.
+		// The schema only authorizes typed access and never names the owner of a key.
+		slash := strings.LastIndex(key, "/")
+		claims = append(claims, desktopConfigRestoreClaim(desktopsettings.Target{Path: key[:slash+1], Key: key[slash+1:]}))
+	}
+	return claims
+}
+
 func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state configRestoreCollisionState) {
 	for index := range plan.Sets {
 		if reason, blocked := state.legacyCaptures[plan.Sets[index].Source.CaptureID]; blocked {
@@ -1022,7 +1058,7 @@ func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state 
 
 func concreteConfigRestoreClaim(action configrestore.Action) string {
 	if action.Kind == configrestore.ActionDesktopValue && action.DesktopTarget != nil {
-		return "desktop\x00" + action.DesktopTarget.Identity()
+		return desktopConfigRestoreClaim(*action.DesktopTarget)
 	}
 	if action.Kind == configrestore.ActionRegistrySet && action.RegistryValue != nil {
 		return "registry-value\x00" + normalizeConfigRestoreRegistryKey(action.RegistryValue.Key) + "\x00" + strings.ToLower(action.RegistryValue.ValueName)
@@ -1038,11 +1074,17 @@ func concreteConfigRestoreClaim(action configrestore.Action) string {
 	return "file\x00" + strings.TrimSuffix(claim, "/")
 }
 
+// desktopConfigRestoreClaim is the one claim format for a desktop value: its
+// identity and the coordinate of the file that backs it, NUL-separated.
+func desktopConfigRestoreClaim(target desktopsettings.Target) string {
+	return "desktop\x00" + target.Identity() + "\x00" + target.Backing()
+}
+
 func isRegistryConfigRestoreClaim(claim string) bool { return strings.HasPrefix(claim, "registry-") }
 
 func concreteConfigRestoreClaimsOverlap(left, right string) bool {
 	if strings.HasPrefix(left, "desktop\x00") || strings.HasPrefix(right, "desktop\x00") {
-		return left == right || desktopClaimCoversDatabase(left, right) || desktopClaimCoversDatabase(right, left)
+		return left == right || desktopClaimCoversBacking(left, right) || desktopClaimCoversBacking(right, left)
 	}
 	if isRegistryConfigRestoreClaim(left) || isRegistryConfigRestoreClaim(right) {
 		return registryConfigRestoreClaimsOverlap(left, right)
@@ -1052,14 +1094,21 @@ func concreteConfigRestoreClaimsOverlap(left, right string) bool {
 	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
 }
 
-// desktopClaimCoversDatabase applies the shared dconf database rule to concrete
-// claims: a file claim that covers the user database conflicts with every value.
-func desktopClaimCoversDatabase(desktop, file string) bool {
+// desktopClaimCoversBacking applies the shared backing-file rule to concrete
+// claims ("desktop", identity and backing coordinate, NUL-separated): a file
+// claim that covers the backing file conflicts with the value.
+//
+// A Home Manager input that sets the same GNOME key through dconf.settings is a
+// desktop claim of its own (homeManagerDesktopClaims). Residual: a plasma-manager
+// style activation that writes a kwinrc entry is not a file leaf and has no
+// claim, so it can overwrite an applied KDE value at the next activation.
+func desktopClaimCoversBacking(desktop, file string) bool {
 	if !strings.HasPrefix(desktop, "desktop\x00") || !strings.HasPrefix(file, "file\x00") {
 		return false
 	}
+	_, backing, _ := strings.Cut(strings.TrimPrefix(desktop, "desktop\x00"), "\x00")
 	return configtarget.ClaimsOverlap(
-		configtarget.Claim{Kind: configtarget.Desktop, Canonical: desktop},
+		configtarget.Claim{Kind: configtarget.Desktop, Canonical: desktop, Backing: backing},
 		configtarget.Claim{Kind: configtarget.Filesystem, Canonical: configtarget.CanonicalFilesystem(strings.TrimPrefix(file, "file\x00"))},
 	)
 }

@@ -126,9 +126,16 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 		return
 	}
 	emitter.EmitPhase(phase)
-	emitter.AddPhaseSkips(phase, len(p.skipped))
+	// Verify computes its final counts after placement and preference checks.
+	if phase != "verify" {
+		emitter.AddPhaseSkips(phase, len(p.skipped))
+	}
 	for _, r := range p.skipped {
-		emitter.EmitItem(r.AppID, catalogDriverName, driver.StatusSkipped, r.Reason, p.skipMessage(r), r.Name)
+		if phase == "verify" && missingNative(r) {
+			emitter.EmitItem(r.AppID, modules.NativeDriver, "failed", "missing", "The native package is not installed.", r.Name)
+		} else {
+			emitter.EmitItem(r.AppID, catalogDriverName, driver.StatusSkipped, r.Reason, p.skipMessage(r), r.Name)
+		}
 	}
 	notes := map[string]string{}
 	for _, r := range p.mapped {
@@ -142,6 +149,10 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 	if len(notes) > 0 {
 		emitter.SetItemNotes(notes)
 	}
+}
+
+func missingNative(s modules.AppResolution) bool {
+	return s.Native != nil && (s.Native.Status == "available" || s.Native.Status == "missing" || s.Native.Status == "ambiguous")
 }
 
 func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
@@ -219,7 +230,7 @@ func (p *hostPlacement) decorate(result interface{}) {
 		}
 		for _, s := range p.skipped {
 			r.Summary.Total++
-			if s.Native != nil && (s.Native.Status == "available" || s.Native.Status == "missing" || s.Native.Status == "ambiguous") {
+			if missingNative(s) {
 				r.Results = append(r.Results, VerifyItem{Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: modules.NativeDriver, Name: s.Name, Ref: s.Native.Package, Status: "fail", Reason: "missing", Message: "The native package is not installed."})
 				r.Summary.Fail++
 

@@ -160,7 +160,7 @@ The defined warning codes are:
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
-- `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
+- `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
@@ -755,9 +755,15 @@ Schema-v3 config captures add `sourcePlatform` and retain `captureModule.schemaV
 Schema-v3 Linux generations can declare a `desktop` instance detector and
 `capture.desktopValues` entries. Each entry contains `target` and `dest`.
 A `desktop-value` restore declares `source` and `desktop`.
-The trusted target contains `schema`, the backing directory `path`, `key`, and
+A GNOME target contains `schema`, the backing directory `path`, `key`, and
 `type: "boolean"`. Its identity is `gsettings:<path><key>`, preserving case.
 Different schemas that name the same backing key have conflicting ownership.
+A KDE target instead contains `file`, `group`, `key`, and `type: "boolean"`.
+`file` is one file name under `${xdg.config}`, never a path, and is not
+`kdeglobals`. Its identity is `kconfig:<file>[<group>]<key>`, preserving case.
+A target declares exactly one of the two shapes. A filesystem target at the KDE
+file, or at a directory above it, conflicts with the value. Distinct keys in one
+file coexist.
 
 The portable payload contains only desired user state. Its canonical JSON is
 `{"type":"boolean","present":false}` or
@@ -766,8 +772,10 @@ as captured and one final newline. The maximum payload size is 1024 bytes.
 Unknown fields, other types, duplicate fields, trailing data, and contradictory
 presence are invalid. Inherited defaults remain outside the portable payload.
 
-Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"`, and
-`platform: "linux"`, without package identity or private runtime scope.
+Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"` or
+`backend: "kconfig"` to match the target, and `platform: "linux"`, without
+package identity or private runtime scope. A KDE instance reports the Plasma
+major version, `5` or `6`, as its instance version evidence.
 Standalone content verification compares the captured user override or absence.
 Desktop-bearing private journal intents use version 2 and bind prior and desired
 state to the resolved runtime scope. Existing intents retain version 1 unchanged.
@@ -784,6 +792,17 @@ host path. That text is not a stable machine reason; consumers render it and do 
 branch on it. Any `target_detection_failed` resolution may carry the same suffix. An unsupported
 stored value is never reported as absence. The resolved runtime scope is private
 journal data and never appears in results or events.
+
+The KDE backend reads and classifies the user KConfig file itself and writes
+through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Its
+refusals use the same stable reasons and cause text. The cause names a missing
+Plasma session or writer tool, a session that reads another configuration
+directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
+foreign-owned file, or an unsupported stored entry. An empty, marked, localized,
+escaped, or duplicate entry is unsupported, never absence. Reads and captures do
+not need the writer tool. A restored KDE row in apply carries an item warning in
+`restoreItems[].warnings` that says KDE applies the value when KWin next reloads its
+configuration or the user logs in again. Revert results carry no such note.
 
 Generation resolution data and `config-resolution` events add optional `sourcePlatform`, `targetPlatform`, `mappingId`, and `targetConfigSetId`.
 `configSetId` retains source identity; `targetConfigSetId` identifies a mapped target set and otherwise defaults to the source set.
@@ -1148,6 +1167,10 @@ Manager ownership state or settings registry fails the captured set with
 `status: "failed"` and `reason: "target_detection_failed"`; independent direct
 and package results still complete. When a run stops with a top-level error
 before a captured set is attempted, that row stays `status: "planned"`.
+
+The evaluated `dconf.settings` keys of a selected Home Manager input are claims
+on the GNOME values with the same identity, so both owners report
+`target_collision` in preview and apply.
 
 In apply, the engine lists the files of the built activation before any settings
 writer runs, when another selected owner claims a file or desktop target. These
@@ -1614,7 +1637,8 @@ APT requires the distribution's Python 3 and `python3-apt` bindings and an exist
 An ordinary apply checks native package presence. It never elevates the engine or changes repositories.
 The engine reports the catalogue reference, distribution, release, package and architecture in `mapping.native`.
 On Linux, `doctor` reports whether the PackageKit backend advertises package lookup. An unavailable backend produces a warning.
-PackageKit can report candidates and simulated effects. These effects do not authorize a transaction.
+PackageKit previews the selected available packages together. A shared `simulationGroup` names the native ref that holds the combined effects and restarts.
+All members report the same completion status. These estimates do not authorize a transaction.
 A failed inventory read leaves the package state unknown.
 
 1. Run `endstate native --ref <ref[,ref...]> --dry-run --json` on the target.
@@ -1645,13 +1669,19 @@ Reverts the installed package set to a prior Provisioning Generation. Two strate
 - **Native** (the Nix realizer on Linux/macOS): an atomic rollback to the backend-native anchor (`native`) recorded in the target generation.
 - **Best-effort** (Winget, Chocolatey, and Brew drivers): there is no native rollback, so the engine uninstalls later `addedRefs` through the backend recorded on each generation. Per-package and non-atomic — it tolerates per-package failure (reporting `partial`), treats an already-absent package as removed, and **does not track package-manager-pulled transitive dependencies/co-installs** (which may remain — surfaced as a `warning`).
 
-A backend that can neither roll back natively nor uninstall refuses with `ROLLBACK_UNSUPPORTED`. Package-stage only: rollback never touches configuration restore, `state/backups/`, or the revert journal (that is `revert`'s concern).
+A backend that cannot roll back or uninstall returns `ROLLBACK_UNSUPPORTED`.
+Without a selector, Endstate chooses the newest outstanding apply run.
+Rollback retires each completed package removal, including removals by generation.
+After a partial rollback, retry checks the recorded native profile and retries only outstanding work.
+The separate `revert` command handles the file restore journal.
 
 ### Request
 
 | Flag | Meaning |
 |------|---------|
-| `--to <n>` | Engine Provisioning Generation number to roll back to. Every later generation participates, grouped by its recorded backend. |
+| `--to <n>` | Return to this engine generation. Undo newer portable preferences by run first. |
+| `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. |
+| `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration. |
 | `--confirm` | Required to execute (rollback changes the installed set). Without it the command refuses. |
 | `--dry-run` | Resolve and report the target without changing state; does not require `--confirm`. |
 

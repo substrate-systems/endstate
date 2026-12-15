@@ -47,6 +47,10 @@ func executePreparedApplyConfigRestore(
 			// Preview does not build; only a real apply can list the exact leaves, and they take precedence.
 			options.HomeManagerLeaves = home.builtLeafClaims
 		}
+		if home.ownershipAction == nil {
+			// An external import action selects no writer, so it sets no dconf key.
+			options.HomeManagerDconfKeys = func() []string { return home.dconfKeys }
+		}
 	}
 	execution, envErr := session.Execute(ctx, options)
 	if home != nil && execution.HomeManagerBlock == "" {

@@ -80,6 +80,8 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	answers, err := packagekit.Resolve(ctx, req)
+	var packages []packagekit.Package
+	var reports []*modules.NativeReport
 	if err == nil && len(answers) == len(targets) {
 		for i, answer := range answers {
 			r := targets[i]
@@ -100,19 +102,31 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 				// turn this read-only preview into an unbounded host change.
 				r.Reason = "native_approval_unavailable"
 				if preview && len(answer.Candidates) == 1 {
-					p, e := packagekit.SimulateInstall(ctx, answer.Candidates)
-					t.Simulation = "complete"
-					if e != nil {
-						t.Simulation = "incomplete"
-					}
-					for _, change := range p.Effects {
-						t.Effects = append(t.Effects, modules.NativeEffect{Action: string(change.Action), PackageID: change.Package.ID})
-					}
-					for _, restart := range p.Restarts {
-						t.Restarts = append(t.Restarts, restart.Package.ID)
-					}
+					packages = append(packages, answer.Candidates[0])
+					reports = append(reports, t)
 				}
 			}
+		}
+	}
+	if len(packages) > 0 {
+		// Effects and restarts describe the joint transaction. Publish them once,
+		// because attributing a shared dependency to one package is misleading.
+		p, err := packagekit.SimulateInstall(ctx, packages)
+		lead := reports[0]
+		for _, t := range reports {
+			t.Simulation = "complete"
+			if err != nil {
+				t.Simulation = "incomplete"
+			}
+			if len(reports) > 1 {
+				t.SimulationGroup = lead.Ref
+			}
+		}
+		for _, change := range p.Effects {
+			lead.Effects = append(lead.Effects, modules.NativeEffect{Action: string(change.Action), PackageID: change.Package.ID})
+		}
+		for _, restart := range p.Restarts {
+			lead.Restarts = append(lead.Restarts, restart.Package.ID)
 		}
 	}
 	// Minimal systems often have no system bus. A positive native query

@@ -263,28 +263,7 @@ func (b *Backend) Current() (realizer.Set, error) {
 		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_json"}
 	}
 	set.Generation = b.generation()
-	candidates := append([]realizer.Installable(nil), b.prepared...)
-	if generations, err := provision.List(); err == nil {
-		for _, generation := range generations {
-			if generation.Backend != "nix" {
-				continue
-			}
-			for _, item := range generation.Items {
-				candidates = append(candidates, realizer.Installable{ID: item.ID, Ref: item.Ref, Resolution: item.Resolution})
-			}
-		}
-	}
-	for key, element := range set.Elements {
-		for _, item := range candidates {
-			if realizer.ResolutionMatches(element, item.Resolution) {
-				element.ID = item.ID
-				element.RequestedRef = item.Ref
-				element.Resolution = item.Resolution
-				set.Elements[key] = element
-				break
-			}
-		}
-	}
+	provision.BindResolutions(set, b.prepared)
 	return set, nil
 }
 

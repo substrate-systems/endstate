@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -31,16 +32,30 @@ var ErrUnsupported = errors.New("desktop settings value is unsupported")
 // GSettings target.
 const UserDatabaseCoordinate = "${xdg.config}/dconf/user"
 
-// Target is trusted generation metadata. Path is the backing directory; Schema
-// authorizes the typed access but does not distinguish owners of the same key.
+// ConfigCoordinate is the configuration root that holds every KConfig file.
+const ConfigCoordinate = "${xdg.config}"
+
+// Target is trusted generation metadata with exactly one family. A GSettings
+// target sets Schema and Path (the backing directory); Schema authorizes the
+// typed access but does not distinguish owners of the same key. A KConfig
+// target sets File (one name under the configuration root) and Group.
 type Target struct {
-	Schema string `json:"schema"`
-	Path   string `json:"path"`
+	Schema string `json:"schema,omitempty"`
+	Path   string `json:"path,omitempty"`
+	File   string `json:"file,omitempty"`
+	Group  string `json:"group,omitempty"`
 	Key    string `json:"key"`
 	Type   string `json:"type"`
 }
 
 func (t Target) Validate() error {
+	gsettings, kconfig := t.Schema != "" || t.Path != "", t.File != "" || t.Group != ""
+	if gsettings == kconfig {
+		return fmt.Errorf("desktop target needs exactly one of a GSettings schema and path or a KConfig file and group")
+	}
+	if kconfig {
+		return t.validateKConfig()
+	}
 	// Boolean GSettings values are the only desktop primitive in this contract.
 	if t.Type != "boolean" || t.Schema == "" || len(t.Schema) > 255 || t.Path == "/" || !strings.HasPrefix(t.Path, "/") || !strings.HasSuffix(t.Path, "/") || path.Clean(t.Path)+"/" != t.Path || len(t.Path) > 512 || t.Key == "" || len(t.Key) > 255 || strings.ContainsAny(t.Key, "/\\") || path.Clean(t.Key) != t.Key || (t.Key == ".." || t.Key == ".") {
 		return fmt.Errorf("invalid boolean GSettings target")
@@ -54,7 +69,63 @@ func (t Target) Validate() error {
 	}
 	return nil
 }
-func (t Target) Identity() string { return "gsettings:" + t.Path + t.Key }
+
+// kconfigFilePattern is the closed grammar of a KConfig file name under the
+// configuration root. kdeglobals is excluded because the writer tool merges the
+// global cascade into that one file and could write a deleted-default marker.
+var kconfigFilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// validateKConfig checks the shape of a boolean KConfig target. The character
+// rules are KConfig's own file grammar, so they check format, not meaning: a
+// group or key with none of these characters has one canonical spelling.
+func (t Target) validateKConfig() error {
+	if t.Type != "boolean" || len(t.File) > 255 || !kconfigFilePattern.MatchString(t.File) || t.File == "kdeglobals" ||
+		!validKConfigName(t.Group) || !validKConfigName(t.Key) {
+		return fmt.Errorf("invalid boolean KConfig target")
+	}
+	return nil
+}
+
+// validKConfigName accepts printable ASCII that the INI grammar reads back
+// unchanged: no bracket, equals sign or backslash (header, option and escape
+// syntax), no leading comment or option marker, and no edge spaces (trimmed).
+func validKConfigName(name string) bool {
+	if name == "" || len(name) > 255 || strings.ContainsAny(name, "[]=\\") || strings.HasPrefix(name, "$") || strings.HasPrefix(name, "#") || strings.HasPrefix(name, " ") || strings.HasSuffix(name, " ") {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		if name[i] < 0x20 || name[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// Identity is the stable, case-preserving name of the target's value.
+func (t Target) Identity() string {
+	if t.File != "" {
+		return "kconfig:" + t.File + "[" + t.Group + "]" + t.Key
+	}
+	return "gsettings:" + t.Path + t.Key
+}
+
+// Backend names the desktop adapter family that owns the target.
+func (t Target) Backend() string {
+	if t.File != "" {
+		return "kconfig"
+	}
+	return "gsettings"
+}
+
+// Backing is the engine coordinate of the file that stores the value. A
+// filesystem restore that equals or contains it replaces state that the
+// desktop's own writers rewrite, so it collides with the value.
+func (t Target) Backing() string {
+	if t.File != "" {
+		return ConfigCoordinate + "/" + t.File
+	}
+	return UserDatabaseCoordinate
+}
 
 // Value preserves the explicit user override, including absence and false.
 type Value struct {
@@ -117,6 +188,9 @@ type Observation struct {
 	User      Value
 	Effective *bool
 	Scope     string
+	// Version is the desktop release the session reports, or empty when the
+	// adapter has no version evidence. It feeds generation selection only.
+	Version string
 }
 
 func (o Observation) Validate() error {
@@ -130,6 +204,9 @@ func (o Observation) Validate() error {
 		if r < 0x20 || r == 0x7f {
 			return fmt.Errorf("desktop scope contains a control character")
 		}
+	}
+	if len(o.Version) > 64 || strings.TrimSpace(o.Version) != o.Version || strings.ContainsFunc(o.Version, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("desktop version is invalid")
 	}
 	return nil
 }

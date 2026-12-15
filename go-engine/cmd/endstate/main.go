@@ -185,6 +185,7 @@ type parsedArgs struct {
 	nativeRefs        string
 	approval          string
 	nativeInvalid     bool
+	rollbackInvalid   bool
 	only              string // apply --only: comma-separated app id subset to process
 	onlyMissingValue  bool   // --only was present but had no value (next token was a flag or EOL)
 	saveRecoveryTo    string
@@ -218,6 +219,17 @@ func parseArgs(args []string) parsedArgs {
 
 	for i < len(args) {
 		arg := args[i]
+		if p.command == "rollback" {
+			switch arg {
+			case "--run-id", "--to":
+				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") || strings.TrimSpace(args[i+1]) == "" || p.to != "" || p.runID != "" {
+					p.rollbackInvalid = true
+				}
+			case "--json", "--dry-run", "--help", "-h", "--events", "--enable-restore", "--confirm", "--root", "--debug":
+			default:
+				p.rollbackInvalid = true
+			}
+		}
 		if p.command == "native" {
 			switch arg {
 			case "--json", "--dry-run", "--help", "-h":
@@ -822,6 +834,9 @@ var (
 )
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
+	if p.rollbackInvalid {
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use rollback with at most one nonempty --run-id or --to selector.")
+	}
 	if p.nativeInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use native with --ref or --run-id and either --dry-run or --approve <digest>.")
 	}

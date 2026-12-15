@@ -57,7 +57,9 @@ type expectationHomeBackend struct {
 	targets      []string
 	// recursive reports that an enabled declaration expands to leaves that targets omits.
 	recursive bool
-	built     bool
+	// dconf lists the dconf keys that evaluation reports as set by activation.
+	dconf []string
+	built bool
 }
 
 func (b *expectationHomeBackend) PrepareHome(flake string, build bool) (*realizer.HomePreparation, error) {
@@ -65,7 +67,7 @@ func (b *expectationHomeBackend) PrepareHome(flake string, build bool) (*realize
 	if build && b.prepare != nil {
 		b.prepare(flake)
 	}
-	return &realizer.HomePreparation{Resolution: &realizer.InputResolution{Outputs: []string{"out"}, OutputPaths: map[string]string{"out": b.output}}, FlatTargets: b.targets, RecursiveDeclarations: b.recursive}, nil
+	return &realizer.HomePreparation{Resolution: &realizer.InputResolution{Outputs: []string{"out"}, OutputPaths: map[string]string{"out": b.output}}, FlatTargets: b.targets, RecursiveDeclarations: b.recursive, DconfKeys: b.dconf}, nil
 }
 
 func (b *expectationHomeBackend) ActivatePreparedHome(resolution *realizer.InputResolution) (int, error) {
