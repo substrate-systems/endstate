@@ -102,7 +102,7 @@ func sanitizeGitConfig(data []byte) ([]byte, error) {
 	cmd.Stdin = bytes.NewReader(data)
 	raw, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("Git could not parse the captured configuration")
+		return nil, fmt.Errorf("could not parse the captured Git configuration")
 	}
 	var output strings.Builder
 	var previous string

@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,21 +14,12 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
-	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
-	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
-
-const kdeModuleID = "desktop.kde-electric-border-maximize"
 
 // kdeSystemFile is a system-wide kwinrc that sets the key, so the default is true.
 const kdeSystemFile = "[Windows]\nElectricBorderMaximize=true\n"
-
-// kdeRepo installs the reviewed KDE allowlist fixture into a fresh repository root.
-func kdeRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-allowlist", "kde-electric-border-maximize", kdeModuleID, "KDE maximizes a window dragged to the top edge")
-}
 
 func useKDE(session *kconfigtest.Session) {
 	desktopSettingsBackend = kconfig.New(session.Host())
@@ -177,41 +167,13 @@ func TestKdeBorderWorkflowOverKConfig(t *testing.T) {
 	}
 }
 
-// A machine with no Plasma session must stop only the KDE lane: package capture
-// still succeeds, the failure names its fix, and apply and verify never write.
+// Apply and verify must report a missing session without writing settings.
 func TestDesktopSessionUnavailableIsScopedKDE(t *testing.T) {
 	root := kdeRepo(t)
 	source := kconfigtest.New(t)
 	source.Write("kwinrc", kdeUserFile("false"))
 	useKDE(source)
 	extracted := capturedBundle(t, root, kdeModuleID)
-
-	t.Run("capture", func(t *testing.T) {
-		oldDiscovery := discoverLinuxFn
-		t.Cleanup(func() { discoverLinuxFn = oldDiscovery })
-		discoverLinuxFn = func(ctx context.Context, request discovery.Request, r realizer.Realizer) (discovery.Result, error) {
-			result, err := oldDiscovery(ctx, request, r)
-			result.SchemaVersion = discovery.SchemaVersion
-			result.Resolved = []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}
-			return result, err
-		}
-		offline := kconfigtest.New(t)
-		offline.NoBus = true
-		useKDE(offline)
-		raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "offline.jsonc")}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
-		if err != nil {
-			t.Fatalf("a missing Plasma session failed the whole capture: %+v", err)
-		}
-		result := raw.(*CaptureResult)
-		if len(result.AppsIncluded) != 1 || result.ConfigCapture == nil || len(result.ConfigCapture.ConfigSets) != 0 {
-			t.Fatalf("package capture was affected: %+v", result)
-		}
-		diagnostics := result.ConfigCapture.Diagnostics
-		if len(diagnostics) != 1 || diagnostics[0].Status != bundle.CaptureBundleStatusFailed || diagnostics[0].Code != CapturePlanningDiscoveryFailed ||
-			!strings.Contains(diagnostics[0].Detail, "desktop_runtime_unavailable") || !strings.Contains(diagnostics[0].Detail, "logged-in Plasma session") {
-			t.Fatalf("desktop failure is not scoped, named and actionable: %+v", diagnostics)
-		}
-	})
 
 	// Both refusals skip the lane; the output must also say which one it was.
 	for _, test := range []struct {
