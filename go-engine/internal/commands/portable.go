@@ -272,9 +272,13 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	for i, c := range changes {
 		s := c.Setting
 		r := portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: "exact", Status: "planned"}
-		if err := catalog.Execute(home, hostOSFn(), c, true, true); err != nil {
+		if err := catalog.Execute(home, hostOSFn(), c, true, true); portable.IsConflict(err) {
 			r.Status, r.Reason = "kept", "setting_conflict"
 			kept = true
+		} else if err != nil {
+			// A read failure or missing catalogue entry is not an edit: closing
+			// the run here would make the undo impossible once it recovers.
+			return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot check a recorded preference. No changes were made; try the undo again.")
 		} else {
 			revertible[i] = true
 		}
@@ -291,7 +295,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		res = raw.(*RollbackResult)
 	}
 	if packages && kept {
-		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed because a preference changed after setup. Uninstall them yourself if you no longer need them."})
+		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them."})
 	}
 	res.Settings = results
 	if flags.DryRun {

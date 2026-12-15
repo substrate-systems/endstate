@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,6 +61,13 @@ func TestUndoKeepsAnEditedPreferenceAndClosesTheRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// An unavailable catalogue is not an edit: undo refuses and the run stays open.
+		loaded := loadPlacementCatalogFn
+		loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return nil, errors.New("catalogue unavailable") }
+		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
+			t.Fatal("undo closed the run without its catalogue")
+		}
+		loadPlacementCatalogFn = loaded
 		edited := strings.Replace(string(data), `"wrap": true`, `"wrap": "soft"`, 1)
 		if edited == string(data) {
 			t.Fatalf("apply did not write wrap: %s", data)

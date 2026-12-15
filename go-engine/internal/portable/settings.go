@@ -229,7 +229,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	s := c.Setting
 	m := catalog[s.ModuleID]
 	if m == nil {
-		return errConflict
+		return errOwnerUnavailable
 	}
 	def := m.PortableSettings[s.ID]
 	target, ok := def.Targets[platform]

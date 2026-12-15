@@ -20,6 +20,14 @@ import (
 
 var errConflict = errors.New("setting changed after observation")
 
+// errOwnerUnavailable means the local catalogue cannot answer for a recorded
+// preference right now. Unlike errConflict it says nothing about the value.
+var errOwnerUnavailable = errors.New("setting owner unavailable")
+
+// IsConflict reports a value, file content or binding that changed after it was
+// recorded. I/O failures and a missing catalogue entry are not conflicts.
+func IsConflict(err error) bool { return errors.Is(err, errConflict) }
+
 const fileLimit = 8 << 20
 
 type document struct {
@@ -80,14 +88,14 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	if target.Format == "alsa-device" {
 		r, err := readRoute(data, target)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %v", errConflict, err)
 		}
 		return &document{data: data, mode: mode, route: &r, value: r.encode()}, nil
 	}
 	if target.Format == "ini" || target.Format == "xdg-default" {
 		entry, err := configdoc.ReadINIEntry(data, target.Section, target.Key)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %v", errConflict, err)
 		}
 		d := &document{data: data, mode: mode, ini: &entry}
 		if entry.Found {
@@ -97,7 +105,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 			}
 			d.value = json.RawMessage(entry.Value)
 			if !def.Accepts(d.value) {
-				return nil, fmt.Errorf("unexpected INI value")
+				return nil, fmt.Errorf("%w: unexpected INI value", errConflict)
 			}
 		}
 		return d, nil
@@ -111,11 +119,11 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	}
 	tree, err := hujson.Parse(input)
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse settings file")
+		return nil, fmt.Errorf("%w: cannot parse settings file", errConflict)
 	}
 	obj, ok := tree.Value.(*hujson.Object)
 	if !ok {
-		return nil, fmt.Errorf("expected a settings object")
+		return nil, fmt.Errorf("%w: expected a settings object", errConflict)
 	}
 	d := &document{data: data, mode: mode, tree: tree, object: obj, index: -1}
 	for i, m := range obj.Members {
@@ -124,7 +132,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		}
 		v, ok := m.Value.Value.(hujson.Literal)
 		if d.index >= 0 || !ok || !def.Accepts(json.RawMessage(v)) {
-			return nil, fmt.Errorf("ambiguous or unsupported setting value")
+			return nil, fmt.Errorf("%w: ambiguous or unsupported setting value", errConflict)
 		}
 		d.index = i
 		d.value = json.RawMessage(v)
