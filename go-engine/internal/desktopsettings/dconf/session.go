@@ -120,7 +120,7 @@ func (s *session) proveWriter(ctx context.Context) error {
 		return err
 	}
 	if !sessionbus.SameDirectory(s.reader.configRoot, s.writer.configRoot) {
-		return refuse(ReasonScopeUnproven, fmt.Sprintf("the dconf writer uses %s but this process uses %s", s.writer.configRoot, s.reader.configRoot)).
+		return refuse(ReasonScopeUnproven, "the dconf writer and this process use different configuration directories").
 			Fix("run the command from the desktop session's own environment")
 	}
 	s.owner = owner
@@ -195,10 +195,10 @@ func (s *session) proveProfileAbsent() error {
 	for _, candidate := range candidates {
 		_, err := os.Lstat(candidate)
 		if err == nil {
-			return refuse(ReasonProfileUnsupported, "a dconf profile exists at "+candidate).Fix("only the default user profile is supported")
+			return refuse(ReasonProfileUnsupported, "a custom dconf profile exists").Fix("only the default user profile is supported")
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			return refuse(ReasonScopeUnproven, "cannot rule out a dconf profile at "+candidate).Because(err)
+			return refuse(ReasonScopeUnproven, "cannot rule out a custom dconf profile").Because(err)
 		}
 	}
 	return nil
@@ -250,7 +250,7 @@ func commandFailed(subcommand string, out Output, err error) *Error {
 	if err != nil {
 		return refuse(ReasonRuntimeUnavailable, "cannot run "+subcommand).Because(err)
 	}
-	return refuse(ReasonRuntimeUnavailable, fmt.Sprintf("%s failed with exit code %d: %s", subcommand, out.ExitCode, out.Stderr))
+	return refuse(ReasonRuntimeUnavailable, fmt.Sprintf("%s failed with exit code %d", subcommand, out.ExitCode))
 }
 
 // checkDatabase gates every empty read. Only a missing database means absence.

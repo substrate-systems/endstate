@@ -86,7 +86,7 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 		return fmt.Errorf("dconf %s: %w", argv[1], err)
 	}
 	if out.ExitCode != 0 {
-		return fmt.Errorf("dconf %s failed with exit code %d: %s", argv[1], out.ExitCode, out.Stderr)
+		return fmt.Errorf("dconf %s failed with exit code %d", argv[1], out.ExitCode)
 	}
 	// The command reports the writer it reached; a different owner than the
 	// proven one may have received the change outside the proven namespace.

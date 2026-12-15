@@ -115,7 +115,7 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 		return fmt.Errorf("%s: %w", target.Identity(), err)
 	}
 	if out.ExitCode != 0 {
-		return fmt.Errorf("%s failed with exit code %d: %s", argv[0], out.ExitCode, out.Stderr)
+		return fmt.Errorf("%s failed with exit code %d", s.tool, out.ExitCode)
 	}
 	// A reader that changed during the write may now use another directory.
 	if owner, err := s.conn.NameOwner(ctx, s.reader); err != nil || owner != s.owner {

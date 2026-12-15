@@ -225,7 +225,11 @@ func parseArgs(args []string) parsedArgs {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") || strings.TrimSpace(args[i+1]) == "" || p.to != "" || p.runID != "" {
 					p.rollbackInvalid = true
 				}
-			case "--json", "--dry-run", "--help", "-h", "--events", "--enable-restore", "--confirm", "--root", "--debug":
+			case "--events":
+				if i+1 == len(args) || args[i+1] != "jsonl" {
+					p.rollbackInvalid = true
+				}
+			case "--json", "--dry-run", "--help", "-h", "--enable-restore", "--confirm":
 			default:
 				p.rollbackInvalid = true
 			}
@@ -835,7 +839,7 @@ var (
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	if p.rollbackInvalid {
-		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use rollback with at most one nonempty --run-id or --to selector.")
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Invalid rollback arguments. Use at most one nonempty selector and specify jsonl with --events.")
 	}
 	if p.nativeInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use native with --ref or --run-id and either --dry-run or --approve <digest>.")

@@ -198,7 +198,7 @@ func (s *session) proveNamespace(source map[string]string, tier tierInfo) error 
 		return err
 	}
 	if !sessionbus.SameDirectory(s.configRoot, theirs) {
-		return refuse(desktopsettings.ReasonScopeUnproven, fmt.Sprintf("%s uses %s but this process uses %s", s.reader, theirs, s.configRoot)).
+		return refuse(desktopsettings.ReasonScopeUnproven, "the desktop and this process use different configuration directories").
 			Fix("run the command from the desktop session's own environment")
 	}
 	if raw := source["XDG_CONFIG_DIRS"]; raw != "" {

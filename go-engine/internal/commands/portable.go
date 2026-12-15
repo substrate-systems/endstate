@@ -236,6 +236,10 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	if header == nil {
 		if len(selected) > 0 {
 			flags.reverting = selected[0].RunID
+			// A run selector opts into portable preferences only. Home Manager needs --to.
+			if flags.RunID != "" {
+				flags.EnableRestore = false
+			}
 		}
 		return rollbackPackages(flags)
 	}

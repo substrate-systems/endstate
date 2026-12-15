@@ -143,9 +143,14 @@ func TestRunCLIActiveSuccessAndFailureIncludeSafeIdentity(t *testing.T) {
 	}
 }
 
-func TestEmptyRollbackSelectorCannotUndoLatest(t *testing.T) {
-	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}} {
-		_, e := dispatch(parseArgs(append([]string{"rollback", "--dry-run"}, args...)))
+func TestInvalidRollbackArgumentsCannotUndoLatest(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("ENDSTATE_ROOT", root)
+	t.Setenv("ENDSTATE_STATE_ROOT", root)
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}, {"--events", "--dry-run", "--confirm"}, {"--root", "--dry-run", "--confirm"}} {
+		_, e := dispatch(parseArgs(append([]string{"rollback"}, args...)))
 		if e == nil || e.Code != envelope.ErrManifestValidationError {
 			t.Fatalf("selector %q: %+v", args, e)
 		}

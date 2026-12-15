@@ -242,6 +242,10 @@ func TestExplicitRollbackRetiresAdditionsBeforeManualReinstall(t *testing.T) {
 	}
 	fb := &fakeBrewDriver{installed: map[string]bool{"base": true, "extra": true}}
 	withRealizerAndBrew(capableRealizer(setOf(0)), func() (driver.Driver, error) { return fb, nil }, func() {
+		preview, e := RunRollback(RollbackFlags{RunID: "extra", DryRun: true, EnableRestore: true})
+		if e != nil || !preview.(*RollbackResult).DryRun || !fb.installed["extra"] {
+			t.Fatalf("run preview tried to select a Home Manager generation: %+v, %+v", preview, e)
+		}
 		if _, e := RunRollback(RollbackFlags{To: "1", Confirm: true}); e != nil || fb.installed["extra"] {
 			t.Fatalf("first undo: %+v", e)
 		}

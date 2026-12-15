@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -43,6 +44,9 @@ func refused(t *testing.T, s *dconftest.Session, err error, reason dconf.Reason)
 	var refusal *dconf.Error
 	if !errors.As(err, &refusal) || refusal.Reason != reason || !errors.Is(err, desktopsettings.ErrUnavailable) {
 		t.Fatalf("want unavailable %s, got %v", reason, err)
+	}
+	if strings.Contains(err.Error(), s.Home) || strings.Contains(err.Error(), s.Runtime) {
+		t.Fatal("desktop refusal disclosed the private session directory")
 	}
 	if len(s.Rejected) != 0 {
 		t.Fatalf("unexpected commands: %q", s.Rejected)

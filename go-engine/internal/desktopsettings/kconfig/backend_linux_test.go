@@ -60,6 +60,9 @@ func refused(t *testing.T, s *kconfigtest.Session, err error, reason desktopsett
 	if !errors.As(err, &refusal) || refusal.Reason != reason || !errors.Is(err, want) {
 		t.Fatalf("want %s, got %v", reason, err)
 	}
+	if strings.Contains(err.Error(), s.Home) || strings.Contains(err.Error(), s.Runtime) {
+		t.Fatal("desktop refusal disclosed the private session directory")
+	}
 	if len(s.Rejected) != 0 || len(s.Execs) != 0 {
 		t.Fatalf("a refusal still ran the tool: %q %q", s.Execs, s.Rejected)
 	}
