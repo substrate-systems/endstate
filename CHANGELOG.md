@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.35.0](https://github.com/substrate-systems/endstate/compare/v2.34.0...v2.35.0) (2026-12-17)
+
+
+### Features
+
+* map applications across systems and restore portable settings ([#220](https://github.com/substrate-systems/endstate/issues/220)) ([7b83c7a](https://github.com/substrate-systems/endstate/commit/7b83c7a18596a15dffa148ab00b7c900a19ac1b6))
+
 ## [2.34.0](https://github.com/substrate-systems/endstate/compare/v2.33.0...v2.34.0) (2026-12-14)
 
 
