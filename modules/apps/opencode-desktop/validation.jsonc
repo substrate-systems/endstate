@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.opencode-desktop",
+  "moduleRevision": "163e28a8872f8590f8fc7f2bd2ae2efad779f7b46dfb4802f98e02a213af9eda",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

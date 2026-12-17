@@ -1,0 +1,24 @@
+{
+  "id": "apps.google-antigravity",
+  "displayName": "Google Antigravity",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Google.Antigravity"]
+  },
+
+  "verify": [
+    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\121a0be4-63bd-531e-acf8-fc3924c7e984" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "antigravity", "requiresUnfree": true },
+      "note": "The Linux package requires approval for nonfree software."
+    }
+  }
+}

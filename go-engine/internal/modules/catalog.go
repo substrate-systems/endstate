@@ -5,6 +5,7 @@ package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 )
 
 // CatalogDiagnostic is a structured explanation for a module that the catalog
@@ -269,6 +271,22 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 			catalog[moduleID] = mod
 		}
 	}
+	// Ordinary discovery emits pinned Nix identities even for native packages.
+	// Only the installed catalogue may join those identities to a Flatpak.
+	packages, err := packagecatalog.Load(filepath.Join(repoRoot, "catalog", "packages"))
+	if err == nil {
+		for _, m := range catalog {
+			p := m.PlatformFor(PlatformLinux)
+			if p == nil || p.Install == nil || p.Install.Driver != "flatpak" {
+				continue
+			}
+			if entry, ok := packages.Resolve("flatpak", p.Install.Ref); ok && (entry.ConfigModule == "" || entry.ConfigModule == m.ID) {
+				m.linuxPackageIdentity = PackageIdentity(PlatformLinux, "nix", entry.Nix.Attribute)
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		diagnostics = append(diagnostics, CatalogDiagnostic{Code: DiagnosticInvalidPlatform, Severity: "error", Message: "Package catalogue unavailable for Linux identity resolution."})
+	}
 	diagnostics = append(diagnostics, PlatformClaimConflicts(catalog)...)
 	return catalog, diagnostics, nil
 }
@@ -280,6 +298,12 @@ func validateModule(mod *Module, filePath string) error {
 	}
 	if mod.DisplayName == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'displayName' field")
+	}
+	if err := mod.validatePortableSettings(); err != nil {
+		return validationError(mod, filePath, DiagnosticInvalidPlatform, "portableSettings: %s", err)
+	}
+	if mod.EffectiveSchemaVersion() == 3 {
+		return validateModuleV3(mod, filePath)
 	}
 
 	// matches must declare at least one matcher, and a module that actually does

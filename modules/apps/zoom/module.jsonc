@@ -1,0 +1,24 @@
+{
+  "id": "apps.zoom",
+  "displayName": "Zoom Workplace",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Zoom.Zoom"],
+    "exe": ["Zoom.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\Zoom\\bin\\Zoom.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "us.zoom.Zoom", "driver": "flatpak" }
+    }
+  }
+}

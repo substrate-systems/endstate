@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "shellcheck",
+  "displayName": "ShellCheck",
+  "nix": { "attribute": "shellcheck" },
+  "aliases": {
+    "executable": ["shellcheck"]
+  }
+}

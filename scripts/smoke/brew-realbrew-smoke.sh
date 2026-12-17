@@ -53,6 +53,7 @@ FORMULA2="tree"
 # ---------------------------------------------------------------------------
 
 TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(cd "$TMP_ROOT" && pwd -P)"
 SMOKE_HOME="${TMP_ROOT}/home"
 SMOKE_STATE="${TMP_ROOT}/endstate-root"
 SMOKE_BIN="${TMP_ROOT}/bin"

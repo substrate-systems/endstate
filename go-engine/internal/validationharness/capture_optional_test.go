@@ -190,7 +190,7 @@ func captureContractOptionalFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 	data["manifest"].(map[string]any)["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	events[5]["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	captured := manifest.Manifest{
-		Version: 1, Name: "captured", Captured: time.Now().UTC().Format(time.RFC3339),
+		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
 		Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}}},
 	}
 	metadata := bundle.BundleMetadata{

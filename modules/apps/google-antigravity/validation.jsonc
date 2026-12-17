@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.google-antigravity",
+  "moduleRevision": "b193e16f3c99dbc4ddce319f293630b8510fc711c206b690a2a1ec36cc22e78d",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

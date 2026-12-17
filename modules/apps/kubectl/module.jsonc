@@ -53,5 +53,12 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "kubectl" }
+    }
+  },
+
   "notes": "Install-only by delegation. kubectl's portable user state lives under %USERPROFILE%\\.kube\\: the kubeconfig (config) embeds credentials (client certs/keys, tokens, passwords) inline with the cluster/context/namespace map, and the kuberc file holds credential-free preferences (aliases + command defaults). Both are owned by the dedicated apps.kubeconfig module, which matches the same Kubernetes.kubectl winget id and the %USERPROFILE%\\.kube\\config pathExists trigger; capturing them here too would duplicate the same files, so this module captures and restores nothing. The discovery (~/.kube/cache) and schema (~/.kube/http-cache) caches regenerate automatically and are excluded. Confidence: high - default kubeconfig/kuberc paths, credential-bearing kubeconfig structure, and credential-free kuberc confirmed by official Kubernetes documentation; the kubeconfig module overlap confirmed by reading modules/apps/kubeconfig/module.jsonc."
 }

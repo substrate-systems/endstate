@@ -1,0 +1,25 @@
+{
+  "id": "apps.steam",
+  "displayName": "Steam",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Valve.Steam"],
+    "exe": ["steam.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\Steam\\steam.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.valvesoftware.Steam", "driver": "flatpak" },
+      "equivalents": { "dnf": ["steam"] }
+    }
+  }
+}

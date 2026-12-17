@@ -69,5 +69,13 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.mediaarea.MediaInfo", "driver": "flatpak" },
+      "equivalents": { "dnf": ["mediainfo-gui"] }
+    }
+  },
+
   "notes": "Captures MediaInfo GUI preferences (MediaInfo.cfg), user custom display templates (Plugin\\Custom) and custom sheet/column views (Plugin\\Sheet) under %APPDATA%\\MediaInfo\\Plugin, plus GUI/shell-extension settings under HKCU\\Software\\MediaArea\\MediaInfo. Bundled default Language/Tree/Graph plugin files that ship with the install are not targeted. No credentials are involved. Note: very old installs that ran without AppData redirection may keep MediaInfo.cfg in the install directory (Program Files), which is not portably capturable. Confidence: medium - AppData\\MediaInfo\\Plugin paths (MediaInfo.cfg, Custom, Sheet) and HKCU\\Software\\MediaArea\\MediaInfo confirmed by the MediaArea GitHub installer NSI plus multiple community sources, but the precise contents of the HKCU key are not exhaustively documented."
 }

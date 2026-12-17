@@ -66,6 +66,13 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Anthropic distributes its Linux beta as a Debian package and through its own apt repository. Endstate has no install mapping for either source."
+    }
+  },
+
   "notes": "Captures Claude Desktop MCP configuration (claude_desktop_config.json), app config (config.json), and extension installation records. Session data, auth tokens, and Electron state are explicitly excluded. The vm_bundles/ directory (~13 GB) contains extension runtimes and is NOT captured. Config at %APPDATA%\\Claude\\.",
 
   "curation": {

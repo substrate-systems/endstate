@@ -11,27 +11,26 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 // Module represents a parsed config module definition from module.jsonc.
 type Module struct {
-	ModuleSchemaVersion int           `json:"moduleSchemaVersion,omitempty"`
-	ID                  string        `json:"id"`
-	DisplayName         string        `json:"displayName"`
-	Sensitivity         string        `json:"sensitivity"`
-	Matches             MatchCriteria `json:"matches"`
-	Verify              []VerifyDef   `json:"verify,omitempty"`
-	Restore             []RestoreDef  `json:"restore,omitempty"`
-	Capture             *CaptureDef   `json:"capture,omitempty"`
-	Secrets             *SecretsDef   `json:"secrets,omitempty"`
-	Notes               string        `json:"notes,omitempty"`
-	Config              *ConfigDef    `json:"config,omitempty"`
-	Curation            *CurationDef  `json:"curation,omitempty"`
-	// Platforms maps a target OS (windows, linux or darwin) to the module's
-	// cross-OS mapping: the install identity there, the mapping class, host
-	// equivalents, and the config entries that replace this module's own.
-	Platforms map[string]*PlatformDef `json:"platforms,omitempty"`
+	ModuleSchemaVersion int                           `json:"moduleSchemaVersion,omitempty"`
+	ID                  string                        `json:"id"`
+	DisplayName         string                        `json:"displayName"`
+	Sensitivity         string                        `json:"sensitivity"`
+	Matches             MatchCriteria                 `json:"matches"`
+	Verify              []VerifyDef                   `json:"verify,omitempty"`
+	Restore             []RestoreDef                  `json:"restore,omitempty"`
+	Capture             *CaptureDef                   `json:"capture,omitempty"`
+	Secrets             *SecretsDef                   `json:"secrets,omitempty"`
+	Notes               string                        `json:"notes,omitempty"`
+	Config              *ConfigDef                    `json:"config,omitempty"`
+	Curation            *CurationDef                  `json:"curation,omitempty"`
+	PortableSettings    map[string]PortableSettingDef `json:"portableSettings,omitempty"`
+	Platforms           map[string]PlatformVariant    `json:"platforms,omitempty"`
 
 	// FilePath is the absolute path to the module.jsonc file (set at load time).
 	FilePath string `json:"-"`
@@ -44,9 +43,45 @@ type Module struct {
 	Revision string `json:"-"`
 	// Unversioned distinguishes schema-v1 modules from generation-aware modules.
 	Unversioned bool `json:"-"`
+	// SourceSchemaVersion and Platform are populated on an executable projection
+	// of a schema-v3 module. The projected legacy/generation shape lets the
+	// established collectors run while provenance retains the authored schema
+	// and host variant.
+	SourceSchemaVersion int                        `json:"-"`
+	Platform            string                     `json:"-"`
+	Realization         string                     `json:"-"`
+	Mappings            []PlatformMappingDef       `json:"-"`
+	HomeManagerAdapter  *HomeManagerAdapterBinding `json:"-"`
 	// canonicalSnapshot pins the parsed declarative module bytes at catalog load.
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
-	canonicalSnapshot []byte
+	canonicalSnapshot    []byte
+	linuxPackageIdentity string
+}
+
+// HomeManagerAdapterBinding links reviewed metadata to one Linux generation.
+type HomeManagerAdapterBinding struct {
+	ID                string `json:"id"`
+	ReviewFingerprint string `json:"reviewFingerprint"`
+	ConfigSetID       string `json:"configSetId"`
+	GenerationID      string `json:"generationId"`
+}
+
+// PlatformVariant owns every executable declaration for one host operating
+// system. Shared identity/presentation stays on Module.
+type PlatformVariant struct {
+	Class              string                     `json:"class,omitempty"`
+	Install            *PlatformInstall           `json:"install,omitempty"`
+	Equivalents        map[string][]string        `json:"equivalents,omitempty"`
+	Note               string                     `json:"note,omitempty"`
+	HomeManagerAdapter *HomeManagerAdapterBinding `json:"homeManagerAdapter,omitempty"`
+	Mappings           []PlatformMappingDef       `json:"mappings,omitempty"`
+	Realization        string                     `json:"realization"`
+	Matches            MatchCriteria              `json:"matches"`
+	Verify             []VerifyDef                `json:"verify,omitempty"`
+	Restore            []RestoreDef               `json:"restore,omitempty"`
+	Capture            *CaptureDef                `json:"capture,omitempty"`
+	Secrets            *SecretsDef                `json:"secrets,omitempty"`
+	Config             *ConfigDef                 `json:"config,omitempty"`
 }
 
 // CurationDef carries repository-maintenance metadata used to reproduce and
@@ -72,6 +107,14 @@ func (m *Module) EffectiveSchemaVersion() int {
 	return m.ModuleSchemaVersion
 }
 
+// AuthoredSchemaVersion retains source provenance across executable projection.
+func (m *Module) AuthoredSchemaVersion() int {
+	if m != nil && m.SourceSchemaVersion != 0 {
+		return m.SourceSchemaVersion
+	}
+	return m.EffectiveSchemaVersion()
+}
+
 // CanonicalSnapshot returns a defensive copy of the immutable canonical module
 // definition pinned when this Module was parsed.
 func (m *Module) CanonicalSnapshot() []byte {
@@ -88,12 +131,14 @@ type ConfigDef struct {
 }
 
 // InstanceDetectorDef declares one engine-owned source of application/config
-// instances. The first schema-v2 release supports package and path detectors.
+// instances. Schema-v2 supports package and path detectors. Schema-v3 Linux
+// variants can also probe an individual desktop value.
 type InstanceDetectorDef struct {
-	ID             string `json:"id"`
-	Type           string `json:"type"`
-	Glob           string `json:"glob,omitempty"`
-	VersionPattern string `json:"versionPattern,omitempty"`
+	Desktop        *desktopsettings.Target `json:"desktop,omitempty"`
+	ID             string                  `json:"id"`
+	Type           string                  `json:"type"`
+	Glob           string                  `json:"glob,omitempty"`
+	VersionPattern string                  `json:"versionPattern,omitempty"`
 }
 
 // ConfigSetDef is an independently evolving family of application settings.
@@ -126,6 +171,23 @@ type GenerationDef struct {
 type VersionSelectorDef struct {
 	VersionRange   string `json:"versionRange,omitempty"`
 	VersionPattern string `json:"versionPattern,omitempty"`
+}
+
+// PlatformMappingEndpoint identifies a generation within one platform variant.
+type PlatformMappingEndpoint struct {
+	Platform     string `json:"platform"`
+	ConfigSetID  string `json:"configSetId"`
+	GenerationID string `json:"generationId"`
+}
+
+// PlatformMappingDef is a target-owned, one-step compatibility bridge.
+type PlatformMappingDef struct {
+	ID                        string                  `json:"id"`
+	From                      PlatformMappingEndpoint `json:"from"`
+	To                        PlatformMappingEndpoint `json:"to"`
+	AcceptsSourceFingerprints []string                `json:"acceptsSourceFingerprints"`
+	Operations                []MigrationOperationDef `json:"operations"`
+	Validate                  []ValidationDef         `json:"validate"`
 }
 
 // MigrationEdgeDef declares an explicit forward edge within one config set.
@@ -204,6 +266,8 @@ type ValidationDef struct {
 	JSONPath string `json:"jsonPath,omitempty"`
 	Section  string `json:"section,omitempty"`
 	Key      string `json:"key,omitempty"`
+	Codec    string `json:"codec,omitempty"`
+	Optional bool   `json:"optional,omitempty"`
 }
 
 // MatchCriteria defines how a module is matched to installed applications.
@@ -220,14 +284,15 @@ type MatchCriteria struct {
 // For the value-level registry-set restore type, Source/Target are unused; the
 // operation is fully described by Key, ValueName, ValueType, and Data.
 type RestoreDef struct {
-	Type     string   `json:"type"`
-	Source   string   `json:"source"`
-	Target   string   `json:"target"`
-	Pattern  string   `json:"pattern,omitempty"`
-	Reason   string   `json:"reason,omitempty"`
-	Backup   bool     `json:"backup,omitempty"`
-	Optional bool     `json:"optional,omitempty"`
-	Exclude  []string `json:"exclude,omitempty"`
+	Desktop  *desktopsettings.Target `json:"desktop,omitempty"`
+	Type     string                  `json:"type"`
+	Source   string                  `json:"source"`
+	Target   string                  `json:"target"`
+	Pattern  string                  `json:"pattern,omitempty"`
+	Reason   string                  `json:"reason,omitempty"`
+	Backup   bool                    `json:"backup,omitempty"`
+	Optional bool                    `json:"optional,omitempty"`
+	Exclude  []string                `json:"exclude,omitempty"`
 
 	// registry-set fields (value-level Windows OS-settings ops). Key is an HKCU
 	// key path; ValueName/ValueType/Data describe the single named value to set.
@@ -252,6 +317,7 @@ type VerifyDef struct {
 
 // CaptureDef describes the capture configuration for a module.
 type CaptureDef struct {
+	DesktopValues  []CaptureDesktopValue  `json:"desktopValues,omitempty"`
 	Files          []CaptureFile          `json:"files"`
 	RegistryKeys   []CaptureRegistryKey   `json:"registryKeys,omitempty"`
 	RegistryValues []CaptureRegistryValue `json:"registryValues,omitempty"`
@@ -259,9 +325,9 @@ type CaptureDef struct {
 }
 
 // HasCaptureWork reports whether the capture declaration names anything to
-// collect: files, whole registry keys, or named registry values.
+// collect: files, registry keys/values, or individual desktop values.
 func (capture *CaptureDef) HasCaptureWork() bool {
-	return capture != nil && (len(capture.Files) > 0 || len(capture.RegistryKeys) > 0 || len(capture.RegistryValues) > 0)
+	return capture != nil && (len(capture.DesktopValues) > 0 || len(capture.Files) > 0 || len(capture.RegistryKeys) > 0 || len(capture.RegistryValues) > 0)
 }
 
 // CapturesRegistryValue reports whether registryValues names key and
@@ -277,6 +343,12 @@ func (capture *CaptureDef) CapturesRegistryValue(key, valueName string) bool {
 		}
 	}
 	return false
+}
+
+// CaptureDesktopValue binds one trusted target to a portable payload path.
+type CaptureDesktopValue struct {
+	Target desktopsettings.Target `json:"target"`
+	Dest   string                 `json:"dest"`
 }
 
 // CaptureFile describes a single file mapping for capture operations.

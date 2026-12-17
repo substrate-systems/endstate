@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rclone",
-  "moduleRevision": "b2aceb365c495cd4ca8c1e1a33eb9dae995c1ffaeb59caa4b5ae894bdfa11cc1",
+  "moduleRevision": "7a397af71582716713d8224dad7a38b23834989830638f74479f5b8d2f604fa6",
   "synthetic": {
     "scenarios": [
       {

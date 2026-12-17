@@ -53,5 +53,13 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.inkscape.Inkscape", "driver": "flatpak" },
+      "equivalents": { "dnf": ["inkscape"] }
+    }
+  },
+
   "notes": "Captures Inkscape preferences, custom keyboard shortcuts, and document templates. Cache and extension error logs excluded. Config at %APPDATA%\\inkscape\\."
 }

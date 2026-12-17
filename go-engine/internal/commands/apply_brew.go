@@ -66,6 +66,8 @@ type sideLanes struct {
 	hostProvided []hostProvidedApp
 }
 
+func (s sideLanes) hasApps() bool { return len(s.packages)+len(s.hostProvided) > 0 }
+
 // laneRunner is one lane interleaved into the realizer's already-open
 // plan/apply/verify phases. The realizer emits the phase and summary events;
 // each lane returns its counts to fold into those summaries and never opens a
@@ -75,7 +77,7 @@ type laneRunner interface {
 	apply() (installed, skipped, failed int)
 	verify() (pass, fail, skipped int)
 	laneActions() []ApplyAction
-	writeGeneration(runID string)
+	writeGeneration(runID string) error
 }
 
 // laneGroup runs its lanes in order and sums their counts. Lanes are
@@ -130,10 +132,14 @@ func (g laneGroup) laneActions() []ApplyAction {
 	return actions
 }
 
-func (g laneGroup) writeGeneration(runID string) {
+func (g laneGroup) writeGeneration(runID string) error {
+	var result error
 	for _, lane := range g {
-		lane.writeGeneration(runID)
+		if err := lane.writeGeneration(runID); err != nil && result == nil {
+			result = err
+		}
 	}
+	return result
 }
 
 // packageLane runs one packageLaneSpec. planned state is carried
@@ -233,6 +239,7 @@ func (l *packageLane) apply() (installed, skipped, failed int) {
 			failed++
 			continue
 		}
+		l.actions[i].AddedOnFailure = result.AddedOnFailure
 		l.actions[i].Status = result.Status
 		l.actions[i].Reason = result.Reason
 		l.actions[i].Message = result.Message
@@ -293,11 +300,11 @@ func (l *packageLane) laneActions() []ApplyAction {
 // writeGeneration records the lane's own provisioning generation (Backend =
 // the lane's driver). writeProvisioningGeneration no-ops when nothing was
 // installed.
-func (l *packageLane) writeGeneration(runID string) {
+func (l *packageLane) writeGeneration(runID string) error {
 	if !l.active() {
-		return
+		return nil
 	}
-	writeProvisioningGeneration(runID, l.spec.driver, l.actions, nil, "", l.failed > 0, nil)
+	return writeProvisioningGeneration(runID, l.spec.driver, l.actions, nil, "", l.failed > 0, nil)
 }
 
 // brewDetectBatch runs the driver's BatchDetector if available, else falls back

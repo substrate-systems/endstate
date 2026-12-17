@@ -13,12 +13,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
-// configStageApplies reports whether the home-manager config stage would run this
-// apply: it is realizer-only and gated by --enable-restore plus a declared
-// home-manager input. It mirrors resolveHomeFlake's guard and is used to decide
-// whether the Nix backend is NEEDED (so an absent Nix is offered for bootstrap).
+// configStageApplies reports explicit or captured Home Manager work that can
+// require Nix. Restore consent still selects the settings stage.
 func configStageApplies(flags ApplyFlags, mf *manifest.Manifest) bool {
-	return flags.EnableRestore && mf.HomeManager != nil
+	return flags.EnableRestore && (mf.HomeManager != nil || flags.configRestoreRuntime.hasHomeManagerSources())
 }
 
 // runApplyBrewOnly is the apply path taken when the Nix realizer lane is NOT
@@ -110,8 +108,8 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 
 	if flags.DryRun {
 		var configErr *envelope.Error
-		configFields, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession,
+		configFields, _, configErr = executePreparedApplyConfigRestore(
+			context.Background(), flags, runID, emitter, configSession, nil,
 		)
 		dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 		dryActions = append(dryActions, unsupportedActions...)
@@ -155,12 +153,14 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	failedCount += brewFailed
 	emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 	var configErr *envelope.Error
-	configFields, configErr = executePreparedApplyConfigRestore(
-		context.Background(), flags, runID, emitter, configSession,
+	configFields, _, configErr = executePreparedApplyConfigRestore(
+		context.Background(), flags, runID, emitter, configSession, nil,
 	)
 	if configErr != nil {
 		brewActions := brew.laneActions()
-		brew.writeGeneration(runID)
+		if err := brew.writeGeneration(runID); err != nil {
+			return nil, provenanceWriteError(err)
+		}
 		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
 		resultActions = append(resultActions, unsupportedActions...)
 		return &ApplyResult{
@@ -202,7 +202,9 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// append-only and no-ops when nothing was installed, so a declined-Nix run with
 	// no brew installs records no generation at all.
 	brewActions := brew.laneActions()
-	brew.writeGeneration(runID)
+	if err := brew.writeGeneration(runID); err != nil {
+		return nil, provenanceWriteError(err)
+	}
 	actions = append(actions, brewActions...)
 	actions = append(actions, unsupportedActions...)
 

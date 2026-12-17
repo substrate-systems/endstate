@@ -48,13 +48,13 @@ func scripted(responses map[string]response, calls *[]string) func(string, ...st
 // remote needs root, which Endstate never takes.
 func TestInstall_AbsentAppInstallsPerUserFromFlathub(t *testing.T) {
 	var calls []string
-	d := &Driver{ExecCommand: scripted(map[string]response{"info -- org.example.App": {exitCode: 1}}, &calls)}
+	d := &Driver{ExecCommand: scripted(map[string]response{}, &calls)}
 	result, err := d.Install("org.example.App")
 	if err != nil || result.Status != driver.StatusInstalled {
 		t.Fatalf("Install = %+v, %v; want installed", result, err)
 	}
 	want := []string{
-		"info -- org.example.App",
+		"list --app --columns=application,name,version",
 		"remote-add --user --if-not-exists flathub " + FlathubRepo,
 		"install --user --noninteractive -- flathub org.example.App",
 	}
@@ -65,10 +65,22 @@ func TestInstall_AbsentAppInstallsPerUserFromFlathub(t *testing.T) {
 
 func TestInstall_PresentInAnyInstallationIsNotReinstalled(t *testing.T) {
 	var calls []string
-	d := &Driver{ExecCommand: scripted(map[string]response{}, &calls)}
+	d := &Driver{ExecCommand: scripted(map[string]response{"list --app --columns=application,name,version": {stdout: "org.example.App\tExample\t1\n"}}, &calls)}
 	result, err := d.Install("org.example.App")
 	if err != nil || result.Status != driver.StatusPresent || len(calls) != 1 {
-		t.Fatalf("Install = %+v, %v, calls %q; want present after one info call", result, err, calls)
+		t.Fatalf("Install = %+v, %v, calls %q; want present from inventory", result, err, calls)
+	}
+}
+
+func TestFailedRuntimeCleanupStillIdentifiesTheNewUserAppForUndo(t *testing.T) {
+	var calls []string
+	d := &Driver{ExecCommand: scripted(map[string]response{
+		"install --user --noninteractive -- flathub org.example.App": {exitCode: 1},
+		"info --user --show-origin -- org.example.App":               {stdout: "flathub\n"},
+	}, &calls)}
+	got, err := d.Install("org.example.App")
+	if err != nil || got.Status != driver.StatusFailed || !got.AddedOnFailure {
+		t.Fatalf("failed deployment = %+v, %v", got, err)
 	}
 }
 

@@ -13,41 +13,55 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 // runVerifyRealizer is the verify path for a realizer backend (Nix). It reads
 // the current generation once and reports each host package present/missing,
 // preserving the per-item event stream. Verify is read-only (verification-first
-// invariant) and does not touch configs.
+// invariant); captured configurations use the shared read-only comparison.
 func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Realizer, emitter *events.Emitter, brewApps []manifest.App, brewDrv driver.Driver, unsupportedApps ...[]manifest.App) (interface{}, *envelope.Error) {
 	driverName := r.Name()
 	emitter.EmitPhase("verify")
 
-	cur, cerr := r.Current()
-	if cerr != nil {
-		if rerr, ok := cerr.(*realizer.Error); ok && isSystemic(rerr.Code) {
-			return nil, realizerEnvelopeError(rerr)
+	var unavailable bool
+	var cur realizer.Set
+	for _, app := range mf.Apps {
+		if app.Refs[hostOSFn()] == "" {
+			continue
 		}
-		// Non-systemic read issue: treat as empty (apps report missing).
+		var err error
+		cur, err = r.Current()
+		if realizer.IsSpawnFailure(err) && flags.sideLanes.hasApps() {
+			unavailable = true
+			break
+		}
+		if err != nil {
+			if rerr, ok := err.(*realizer.Error); ok && isSystemic(rerr.Code) {
+				return nil, realizerEnvelopeError(rerr)
+			}
+			return nil, envelope.NewError(envelope.ErrRealizerUnavailable, "Cannot read the managed package profile.")
+		}
+		break
 	}
 
 	var results []VerifyItem
-	pass, fail := 0, 0
 	for _, app := range mf.Apps {
 		ref := app.Refs[hostOSFn()] // strict host ref
 		name := realizerItemName(app)
 		switch {
 		case ref != "":
 			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Name: name}
-			if presentInSet(cur, ref) {
+			if unavailable {
+				item.Status, item.Reason, item.Message = "skip", "backend_unavailable", "The package backend is unavailable."
+				emitter.EmitItem(ref, driverName, "skipped", item.Reason, item.Message, name)
+			} else if _, present := installedElement(cur, realizer.Installable{ID: app.ID, Ref: ref}); present {
 				item.Status = "pass"
 				emitter.EmitItem(ref, driverName, "present", "", "Verified installed", name)
-				pass++
 			} else {
 				item.Status, item.Reason, item.Message = "fail", "missing", "Missing - not installed"
 				emitter.EmitItem(ref, driverName, "failed", "missing", item.Message, name)
-				fail++
 			}
 			results = append(results, item)
 		case app.Manual != nil && app.Manual.VerifyPath != "":
@@ -59,11 +73,9 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			if exists {
 				item.Status, item.Message = "pass", fmt.Sprintf("Verified at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "present", "", item.Message, name)
-				pass++
 			} else {
 				item.Status, item.Reason, item.Message = "fail", "missing", fmt.Sprintf("Missing at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "failed", "missing", item.Message, name)
-				fail++
 			}
 			results = append(results, item)
 		}
@@ -80,25 +92,17 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			item := VerifyItem{Type: vr.Type, Status: "fail", Message: vr.Message}
 			if vr.Pass {
 				item.Status = "pass"
-				pass++
-			} else {
-				fail++
 			}
 			results = append(results, item)
 		}
 	}
 
 	// Home-manager config check: only when the manifest declares a homeManager
-	// block AND the realizer implements HomeGenerationReader. Realizers that do
+	// block AND the realizer implements HomeObserver. Realizers that do
 	// not implement the interface (e.g. stubs, non-Nix backends) skip silently.
 	if mf.HomeManager != nil {
-		if hgr, ok := r.(realizer.HomeGenerationReader); ok {
+		if hgr, ok := r.(realizer.HomeObserver); ok {
 			item := checkHomeManagerGeneration(hgr, emitter)
-			if item.Status == "pass" {
-				pass++
-			} else {
-				fail++
-			}
 			results = append(results, item)
 		}
 	}
@@ -108,24 +112,27 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	// `brew list` passes; missing fails; an advisory version mismatch is surfaced
 	// as version_drift (best-effort, like winget). When brewDrv is nil (non-darwin
 	// host) each brew app is a visible skip rather than silently dropped.
-	brewResults, brewPass, brewFail, brewSkipped := verifyBrewLane(brewApps, brewDrv, emitter)
+	brewResults, _, _, _ := verifyBrewLane(brewApps, brewDrv, emitter)
 	results = append(results, brewResults...)
-	pass += brewPass
-	fail += brewFail
-	sideResults, sidePass, sideFail, sideSkipped := verifySideLanes(flags.sideLanes, emitter)
+	sideResults, _, _, _ := verifySideLanes(flags.sideLanes, emitter)
 	results = append(results, sideResults...)
-	pass += sidePass
-	fail += sideFail
 	unsupportedResults := verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
 	results = append(results, unsupportedResults...)
 	results = append(results, notRestored...)
-	skipped := brewSkipped + sideSkipped + len(unsupportedResults) + len(notRestored)
 
-	total := pass + fail + skipped
-	emitter.EmitSummary("verify", total, pass, skipped, fail)
+	configManifest := *mf
+	configManifest.Apps = append(append([]manifest.App(nil), mf.Apps...), brewApps...)
+	configManifest.Apps = append(configManifest.Apps, firstAppSlice(unsupportedApps)...)
+	configResults, configErr := verifyCapturedConfigurations(flags, &configManifest, emitter)
+	if configErr != nil {
+		return nil, configErr
+	}
+	results = append(results, configResults...)
+	summary := summarizeVerifyItems(results)
+
 	return &VerifyResult{
 		Manifest: VerifyManifestRef{Path: flags.Manifest, Name: mf.Name},
-		Summary:  VerifySummary{Total: total, Pass: pass, Fail: fail, Skipped: skipped},
+		Summary:  summary,
 		Results:  results,
 	}, nil
 }
@@ -204,15 +211,12 @@ func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []V
 }
 
 // checkHomeManagerGeneration reads the active home-manager generation via hgr
-// and compares it to the most-recently recorded generation in the provisioning
-// history. It returns a VerifyItem of type "home-manager" with:
-//   - status "pass" when active == recorded
-//   - status "fail", reason "config_drift" when active > 0 and active != recorded
-//   - status "fail", reason "missing" when active == 0
+// and compares its identity, activation result, and declared file bytes with
+// provisioning history. Legacy records without file evidence remain unverified.
 //
 // It also emits a streaming item event via emitter. The listGenerationsFn seam
 // (shared with capture_realizer.go) is used so tests can inject a fake history.
-func checkHomeManagerGeneration(hgr realizer.HomeGenerationReader, emitter interface {
+func checkHomeManagerGeneration(hgr realizer.HomeObserver, emitter interface {
 	EmitItem(id, driver, status, reason, message, name string)
 }) VerifyItem {
 	item := VerifyItem{
@@ -220,39 +224,70 @@ func checkHomeManagerGeneration(hgr realizer.HomeGenerationReader, emitter inter
 		ID:   "home-manager",
 	}
 
-	active := hgr.ActiveHomeGeneration()
+	active, observeErr := hgr.ObserveHome()
+	if observeErr != nil {
+		item.Status, item.Reason = "fail", "unreadable"
+		item.Message = "Active Home Manager state could not be read"
+		emitter.EmitItem("home-manager", "nix", "failed", item.Reason, item.Message, "home-manager")
+		return item
+	}
+	if !active.Present {
+		item.Status, item.Reason = "fail", driver.ReasonMissing
+		item.Message = "No active home-manager generation — home-manager config was never applied or has been removed"
+		emitter.EmitItem("home-manager", "nix", "failed", item.Reason, item.Message, "home-manager")
+		return item
+	}
 
 	// Find the most-recent provisioning generation that recorded a home-manager
 	// config (package-only applies record HomeManager=nil, so skip those).
 	// Mirrors recoverHomeManager in capture_realizer.go.
 	recorded := 0
-	if gens, err := listGenerationsFn(); err == nil {
-		for _, g := range gens {
-			if g.HomeManager != nil {
-				recorded = g.HomeManager.Generation
-				break
-			}
+	ownershipMatches := false
+	activationFailed := false
+	var expectations *provision.HomeFileExpectations
+	gens, err := listGenerationsFn()
+	if err != nil {
+		item.Status, item.Reason = "fail", "unreadable"
+		item.Message = "Recorded Home Manager state could not be read"
+		emitter.EmitItem("home-manager", "nix", "failed", item.Reason, item.Message, "home-manager")
+		return item
+	}
+	_, outputHistory := matchingHomeManagerReference(gens, active.ActivationOutput, 0)
+	for _, g := range gens {
+		if g != nil && g.HomeManager != nil {
+			recorded = g.HomeManager.Generation
+			activationFailed = g.HomeManager.ActivationFailed
+			expectations = g.HomeManager.FileExpectations
+			ownershipMatches = (!outputHistory || hasHomeOutputIdentity(g.HomeManager)) && homeManagerOwnsActive(g.HomeManager, active)
+			break
 		}
 	}
 
 	switch {
-	case active == 0:
-		item.Status = "fail"
-		item.Reason = driver.ReasonMissing
-		item.Message = "No active home-manager generation — home-manager config was never applied or has been removed"
-		emitter.EmitItem("home-manager", "nix", "failed", driver.ReasonMissing, item.Message, "home-manager")
-	case active != recorded:
+	case active.Generation != recorded || !ownershipMatches:
 		item.Status = "fail"
 		item.Reason = driver.ReasonConfigDrift
-		item.Version = strconv.Itoa(active)
+		item.Version = strconv.Itoa(active.Generation)
 		item.Expected = strconv.Itoa(recorded)
-		item.Message = fmt.Sprintf("home-manager generation %d is active, want %d (recorded)", active, recorded)
+		item.Message = fmt.Sprintf("home-manager generation %d is active, want %d (recorded)", active.Generation, recorded)
+		emitter.EmitItem("home-manager", "nix", "failed", driver.ReasonConfigDrift, item.Message, "home-manager")
+	case activationFailed:
+		item.Status = "fail"
+		item.Reason = driver.ReasonConfigDrift
+		item.Version = strconv.Itoa(active.Generation)
+		item.Message = "The Home Manager profile matches, but its recorded settings activation failed"
 		emitter.EmitItem("home-manager", "nix", "failed", driver.ReasonConfigDrift, item.Message, "home-manager")
 	default:
+		item.Version = strconv.Itoa(active.Generation)
+		item.Reason, item.Message = checkHomeFileExpectations(expectations)
 		item.Status = "pass"
-		item.Version = strconv.Itoa(active)
-		item.Message = fmt.Sprintf("home-manager generation %d matches recorded", active)
-		emitter.EmitItem("home-manager", "nix", "present", "", item.Message, "home-manager")
+		eventStatus := "present"
+		if item.Reason == "file_expectations_unavailable" {
+			item.Status, eventStatus = "skip", "skipped"
+		} else if item.Reason != "" {
+			item.Status, eventStatus = "fail", "failed"
+		}
+		emitter.EmitItem("home-manager", "nix", eventStatus, item.Reason, item.Message, "home-manager")
 	}
 
 	return item
@@ -261,6 +296,9 @@ func checkHomeManagerGeneration(hgr realizer.HomeGenerationReader, emitter inter
 // runPlanRealizer is the plan (read-only preview) path for a realizer backend.
 // It computes one whole-set diff and reports it as planner actions.
 func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer, emitter *events.Emitter, brewApps []manifest.App, brewDrv driver.Driver, unsupportedApps ...[]manifest.App) (interface{}, *envelope.Error) {
+	if finalizer, ok := r.(realizer.PreparationFinalizer); ok {
+		defer finalizer.FinalizePreparation(false)
+	}
 	driverName := r.Name()
 	emitter.EmitPhase("plan")
 
@@ -275,8 +313,16 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		nameByID[app.ID] = realizerItemName(app)
 	}
 
-	diff, perr := r.Plan(desired)
-	if perr != nil {
+	var diff realizer.Diff
+	var perr error
+	if len(desired) != 0 {
+		diff, perr = r.Plan(desired)
+	}
+	var unavailable []realizer.Installable
+	if realizer.IsSpawnFailure(perr) && flags.sideLanes.hasApps() {
+		unavailable = desired
+		diff = realizer.Diff{}
+	} else if perr != nil {
 		if rerr, ok := perr.(*realizer.Error); ok && isSystemic(rerr.Code) {
 			return nil, realizerEnvelopeError(rerr)
 		}
@@ -325,7 +371,12 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	toInstall += sideToInstall
 	unsupportedActions := planUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
 	actions = append(actions, unsupportedActions...)
-	skipped := brewSkipped + sideSkipped + len(unsupportedActions)
+	for _, item := range unavailable {
+		message := "The package backend is unavailable."
+		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: nameByID[item.ID], Message: message})
+		emitter.EmitItem(item.Ref, driverName, "skipped", "backend_unavailable", message, nameByID[item.ID])
+	}
+	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
 
 	total := present + toInstall + skipped
 	emitter.EmitSummary("plan", total, present, skipped, toInstall)

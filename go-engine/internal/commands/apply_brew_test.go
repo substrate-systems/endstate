@@ -271,7 +271,13 @@ func TestRunApply_NoBrewLane_ByteIdenticalToRealizerOnly(t *testing.T) {
 	})
 
 	// --- Assert ApplyResult equality (unmarshaled JSON, OS-robust) ---
-	if !jsonEqual(t, baseResult, laneResult) {
+	// Run identity and the aggregate outcome belong to the outer command.
+	gate := *laneResult.(*ApplyResult)
+	if gate.StateRunID == "" || gate.Outcome != "partial" {
+		t.Fatalf("missing manual item outcome: %+v", gate)
+	}
+	gate.StateRunID, gate.Outcome = "", ""
+	if !jsonEqual(t, baseResult, gate) {
 		bb, _ := json.Marshal(baseResult)
 		lb, _ := json.Marshal(laneResult)
 		t.Errorf("ApplyResult differs between realizer-only baseline and the RunApply gate.\n--- baseline ---\n%s\n--- gate ---\n%s", bb, lb)

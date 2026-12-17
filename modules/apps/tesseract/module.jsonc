@@ -1,0 +1,25 @@
+{
+  "id": "apps.tesseract",
+  "displayName": "Tesseract OCR",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["UB-Mannheim.TesseractOCR"],
+    "exe": ["tesseract.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\Tesseract-OCR\\tesseract.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "tesseract" },
+      "equivalents": { "dnf": ["tesseract"] }
+    }
+  }
+}

@@ -61,7 +61,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 	replacedVerify := map[verifyKey]bool{}
 	for _, moduleID := range order {
 		mod := catalog[moduleID]
-		if mod.Platform(goos) == nil {
+		if mod.PlatformFor(goos) == nil {
 			continue
 		}
 		for _, verify := range mod.Verify {
@@ -88,7 +88,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 		captured := grouped[moduleID]
 		var kept []manifest.RestoreEntry
 		mod := catalog[moduleID]
-		if platform := mod.Platform(goos); platform != nil {
+		if platform := mod.PlatformFor(goos); platform != nil {
 			layoutID := capturedLayoutID(mf, moduleID, captured)
 			for _, restore := range platform.Restore {
 				entry := rewriteLegacyRestore(restore, layoutID)

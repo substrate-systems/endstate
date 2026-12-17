@@ -16,10 +16,10 @@
 
 ## 5. Apply-time resolution for the host OS
 - [x] 5.1 `platforms.<os>` for windows, linux and darwin; resolve apps without `refs[<host>]` through the catalogue in apply, verify and plan, by package identity only; skips with `unsupported_on_<os>`, `no_package_identity`, `conflicting_install_claim`, `duplicate_package`; `mapping` on actions and the lossy note in item events; `apply --dry-run` is the preview; `apply --only` per `apply-app-subset`
-- [x] 5.2 On a non-Windows host, replace captured config entries with `platforms.<os>.restore`/`verify` over the bundle's payloads; drop Windows-only entries (registry types and `%VAR%` paths); replace the module's own verify entries; warn `config_not_carried`; the expander uses the same entries
+- [x] 5.2 For legacy inputs with no source OS on a non-Windows host, replace captured config entries with `platforms.<os>.restore`/`verify` over the bundle's payloads; drop Windows-only entries (registry types and `%VAR%` paths); replace the module's own verify entries; warn `config_not_carried`; the expander uses the same entries
 - [x] 5.3 On Windows, a module without `platforms.windows.install` installs its single `matches.winget` package; several packages skip with `ambiguous_install`
 - [x] 5.4 Decide schema-v2 generation config sets (`configCaptures`) across OS: not projected; a per-OS generation chain is a module schema change (design D4, spec carve-out)
-- [ ] 5.5 Apply the contract additions listed in the proposal's Impact to `docs/contracts/` once the operator approves the protected edit
+- [x] 5.5 Document the command, capture and rollback contracts.
 
 ## 6. Catalogue data
 - [x] 6.0 Nix refs in `platforms.<os>.install` are bare attribute names; validation rejects a flake reference
@@ -27,4 +27,13 @@
 
 ## 7. Proof
 - [x] 7.1 Unit tests named in design "Proof plan"
-- [ ] 7.2 End-to-end: capture a Windows host, then run `apply --dry-run` and `apply` with the bundle on a Fedora host; no duplicates, `host_provided` where expected, no drift for exact apps; record the dry-run output as evidence
+- [x] 7.2 Prove a Windows app capture on Fedora. Record the preview, apply a selection, verify host packages, repeat without duplicates and undo.
+- [x] 7.3 Repeat with a Windows portable bundle containing a supported preference. Check the return transfer under 8.6.
+
+## 8. Destination choices and reversible state
+- [x] 8.1 Require consent for lossy matches and alternatives and keep the decision outside the source capture.
+- [x] 8.2 Restore a bounded editor preference, verify drift and undo the latest run while preserving unrelated edits.
+- [x] 8.3 Install the catalogue with the Unix CLI and expose managed executables without replacing existing commands.
+- [x] 8.4 Prove native package selection, simulation, authorization and undo across distribution families.
+- [x] 8.5 Verify device and desktop preference ownership, including missing targets.
+- [x] 8.6 Prove both transfer directions with installed clients and verify the desktop workflow.

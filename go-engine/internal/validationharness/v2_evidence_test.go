@@ -251,7 +251,7 @@ func TestV2DirectRestoreAndEmbeddedVerifySummariesAreExact(t *testing.T) {
 		{name: "restore failed", index: 15, field: "failed", value: "1", coordinate: "restore.summary"},
 		{name: "pre-restore verify total", index: 2, field: "total", value: "2", coordinate: "verify.summary"},
 		{name: "pre-restore verify skipped", index: 2, field: "skipped", value: "1", coordinate: "verify.summary"},
-		{name: "post-restore verify failed", index: 18, field: "failed", value: "1", coordinate: "verify.summary"},
+		{name: "post-restore verify failed", index: 19, field: "failed", value: "1", coordinate: "verify.summary"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			candidate := make([]map[string]any, len(events))
@@ -275,7 +275,7 @@ func TestV2StandaloneVerifySummaryIsExact(t *testing.T) {
 			for index := range standalone {
 				candidate[index] = cloneV2EventMap(t, standalone[index])
 			}
-			candidate[2][field] = json.Number("9")
+			candidate[len(candidate)-1][field] = json.Number("9")
 			if failure := validateV2VerifyEventSegments(candidate, runtime, false); failure == nil || failure.Coordinate != "verify.summary" {
 				t.Fatalf("mutated standalone verify %s was accepted: %+v", field, failure)
 			}
@@ -613,7 +613,10 @@ func v2DirectEventsFixture(t *testing.T, runtime *scenarioRuntime, resolution pl
 		completed,
 		map[string]any{"event": "summary", "phase": "restore", "total": json.Number("1"), "success": json.Number("1"), "skipped": json.Number("0"), "failed": json.Number("0")},
 	)
-	return append(events, verify()...)
+	final := verify()
+	final[2]["total"], final[2]["success"] = json.Number("2"), json.Number("2")
+	return append(events, final[0], final[1],
+		map[string]any{"event": "item", "driver": "config", "id": runtime.V2Plan.CaptureID, "status": "present"}, final[2])
 }
 
 func v2MigrationEventsFixture(t *testing.T, runtime *scenarioRuntime, resolution planner.ConfigResolution, item restore.RestoreResult) []map[string]any {

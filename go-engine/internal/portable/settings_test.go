@@ -1,0 +1,227 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package portable
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+func TestTransferCapturesOnlyDeclaredValuesAndUndoesOneKey(t *testing.T) {
+	home := t.TempDir()
+	const mod = "apps.editor"
+	const key = "wrap"
+	def := modules.PortableSettingDef{Type: "boolean", Targets: map[string]modules.SettingTarget{
+		"windows": {File: "origin.json", Key: "softWrap", Format: "jsonc"},
+		"linux":   {File: "dest.json", Key: "lineWrap", Format: "jsonc"},
+	}}
+	catalog := Catalog{mod: {ID: mod, Matches: modules.MatchCriteria{Winget: []string{"Example.Editor"}}, Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Ref: "editor"}}}, PortableSettings: map[string]modules.PortableSettingDef{key: def}}}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(home, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("origin.json", `{"softWrap":true,"other":"local-only"}`)
+	src := []manifest.App{{ID: "editor", Installed: true, Refs: map[string]string{"windows": "Example.Editor"}}}
+	values, issues := catalog.Capture(home, "windows", src, nil)
+	raw, _ := json.Marshal(values)
+	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != "true" || bytes.Contains(raw, []byte("local-only")) {
+		t.Fatalf("unexpected capture %s (%v)", raw, issues)
+	}
+	apps := modules.ResolveAppsForHost(catalog, src, nil, "linux").Apps
+	r, c := catalog.Inspect(home, "linux", apps, values[0])
+	if r.Status != "drift" || c == nil || !c.Created {
+		t.Fatalf("expected missing file, got %+v", r)
+	}
+	if err := catalog.Execute(home, "linux", *c, false, false); err != nil {
+		t.Fatal(err)
+	}
+	write("dest.json", `{/* keep */"other":25,"lineWrap":false}`)
+	if err := catalog.Execute(home, "linux", *c, true, false); err == nil {
+		t.Fatal("overwrote intervening edit")
+	}
+	write("dest.json", `{/* keep */"other":25,"lineWrap":true}`)
+	if err := catalog.Execute(home, "linux", *c, true, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(home, "dest.json"))
+	if err != nil || !bytes.Contains(data, []byte("keep")) || !bytes.Contains(data, []byte("25")) || bytes.Contains(data, []byte("lineWrap")) {
+		t.Fatalf("undo affected another key: %s (%v)", data, err)
+	}
+	for _, value := range []string{`"true"`, `null`, `42`} {
+		invalid := values[0]
+		invalid.Value = json.RawMessage(value)
+		if r, c := catalog.Inspect(home, "linux", apps, invalid); r.Status != "failed" || c != nil {
+			t.Fatalf("accepted %s", value)
+		}
+	}
+	apps[0].Substitute = true
+	if _, c := catalog.Inspect(home, "linux", apps, values[0]); c != nil {
+		t.Fatal("transferred preferences to a substitute")
+	}
+}
+
+func TestZedReturnTransferKeepsFalseAndPreservesUnrelatedWindowsEdits(t *testing.T) {
+	modulesByID, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := Catalog(modulesByID)
+	home := t.TempDir()
+	put := func(name, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := []manifest.App{{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "dev.zed.Zed"}}}
+	put(filepath.Join(home, ".var/app/dev.zed.Zed/config/zed/settings.json"),
+		`{"hard_tabs":false,"tab_size":2,"show_wrap_guides":true,"theme":"local"}`)
+	values, problems := catalog.Capture(home, "linux", source, nil)
+	if len(problems) != 0 || len(values) != 3 {
+		t.Fatalf("capture: %+v, issues: %+v", values, problems)
+	}
+	dest := filepath.Join(home, "AppData/Roaming/Zed/settings.json")
+	put(dest, `{"tab_size":8}`)
+	apps := modules.ResolveAppsForHost(catalog, source, nil, "windows").Apps
+	changes := catalog.InspectAll(home, "windows", apps, values)
+	for _, obs := range changes {
+		if obs.Change == nil {
+			t.Fatalf("missing Windows change: %+v", obs.Result)
+		}
+		if err := catalog.Execute(home, "windows", *obs.Change, false, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() map[string]any {
+		t.Helper()
+		data, err := os.ReadFile(dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := read(); len(got) != 3 || got["hard_tabs"] != false || got["tab_size"] != float64(2) || got["show_wrap_guides"] != true {
+		t.Fatalf("transferred preferences: %v", got)
+	}
+	put(dest, `{"tab_size":2,"hard_tabs":false,"show_wrap_guides":true,"theme":"new"}`)
+	for i := len(changes) - 1; i >= 0; i-- {
+		if err := catalog.Execute(home, "windows", *changes[i].Change, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := read(); len(got) != 2 || got["tab_size"] != float64(8) || got["theme"] != "new" {
+		t.Fatalf("after undo: %v", got)
+	}
+}
+
+func TestExclusiveHandlersRespectMissingAppsCompetingClaimsAndScopedUpdates(t *testing.T) {
+	home := t.TempDir()
+	data := filepath.Join(home, "data")
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_DATA_DIRS", data)
+	if err := os.MkdirAll(filepath.Join(data, "applications"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	catalog := Catalog{}
+	var apps []manifest.App
+	var settings []manifest.PortableSetting
+	for _, id := range []string{"first", "second"} {
+		target := modules.SettingTarget{Format: "xdg-default", Key: "x-scheme-handler/https", Handler: id + ".desktop"}
+		catalog[id] = &modules.Module{ID: id, Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Ref: id}}}, PortableSettings: map[string]modules.PortableSettingDef{"web": {Type: "default-handler", Targets: map[string]modules.SettingTarget{"linux": target}}}}
+		apps = append(apps, manifest.App{ID: id, Installed: true, Refs: map[string]string{"linux": id}})
+		settings = append(settings, manifest.PortableSetting{AppID: id, ModuleID: id, ID: "web", SourceOS: "linux", Value: json.RawMessage("true")})
+	}
+	if o := catalog.InspectAll(home, "linux", apps, settings); o[0].Change != nil || o[0].Reason != "handler_unavailable" {
+		t.Fatalf("missing desktop entry: %+v", o)
+	}
+	for _, app := range apps {
+		if err := os.WriteFile(filepath.Join(data, "applications", app.ID+".desktop"), []byte("[Desktop Entry]\nType=Application\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, o := range catalog.InspectAll(home, "linux", apps, settings) {
+		if o.Change != nil || o.Reason != "conflicting_handlers" {
+			t.Fatalf("input order picked a winner: %+v", o)
+		}
+	}
+	updated, issues := catalog.Capture(home, "linux", apps[:1], settings)
+	if len(issues) != 0 || len(updated) != 1 || updated[0].AppID != "second" {
+		t.Fatalf("update retained a cleared default or lost an unselected app: %+v %+v", updated, issues)
+	}
+}
+
+func TestTransferOmitsHardwareNamesAndKeepsLaterRouteEdits(t *testing.T) {
+	home := t.TempDir()
+	target := modules.SettingTarget{Format: "alsa-device", File: "player.conf", Section: "Audio", Key: "route", ActivateKey: "sink", ActivateValue: "direct"}
+	const module = "apps.player"
+	def := modules.PortableSettingDef{Type: "direct-playback", Targets: map[string]modules.SettingTarget{"linux": target}}
+	catalog := Catalog{module: {ID: module, Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Ref: "player"}}}, PortableSettings: map[string]modules.PortableSettingDef{"playback": def}}}
+	path := filepath.Join(home, target.File)
+	data := []byte("[Audio]\nsink=direct\nroute=\"hw:Original,0\"\nother=keep\n")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	apps := []manifest.App{{ID: "player", Installed: true, Refs: map[string]string{"linux": "player"}}}
+	settings, issues := catalog.Capture(home, "linux", apps, nil)
+	if len(issues) != 0 || len(settings) != 1 || string(settings[0].Value) != "true" {
+		t.Fatalf("capture %+v, issues %+v", settings, issues)
+	}
+	settings[0].Value = json.RawMessage(`"hw:Original,0"`)
+	if r, c := catalog.Inspect(home, "linux", apps, settings[0]); c != nil || r.Reason != "invalid_setting" {
+		t.Fatal("the transfer selected the output")
+	}
+	settings[0].Value = json.RawMessage("true")
+	before := playbackRoute{}.encode()
+	change := Change{Binding: binding(target), Previous: before, Setting: settings[0], PlaybackDevice: "hw:Replacement,0"}
+	if err := catalog.Execute(home, "linux", change, true, false); err == nil {
+		t.Fatal("undo overwrote another device")
+	}
+	change.PlaybackDevice = "hw:Original,0"
+	if err := catalog.Execute(home, "linux", change, true, false); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != "[Audio]\nother=keep\n" {
+		t.Fatalf("undo affected another key: %s (%v)", after, err)
+	}
+}
+
+// XDG allows a config root outside HOME; a default handler there must still be
+// read for planning instead of reporting the setting as unreadable.
+func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
+	home, config, data := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_DATA_DIRS", data)
+	if err := os.MkdirAll(filepath.Join(data, "applications"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "applications", "browser.desktop"), []byte("[Desktop Entry]\nType=Application\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target := modules.SettingTarget{Format: "xdg-default", Key: "x-scheme-handler/https", Handler: "browser.desktop"}
+	catalog := Catalog{"browser": {ID: "browser", Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Ref: "browser"}}}, PortableSettings: map[string]modules.PortableSettingDef{"web": {Type: "default-handler", Targets: map[string]modules.SettingTarget{"linux": target}}}}}
+	apps := []manifest.App{{ID: "browser", Installed: true, Refs: map[string]string{"linux": "browser"}}}
+	setting := manifest.PortableSetting{AppID: "browser", ModuleID: "browser", ID: "web", SourceOS: "linux", Value: json.RawMessage("true")}
+	r, change := catalog.Inspect(home, "linux", apps, setting)
+	if change == nil || r.Reason != "" {
+		t.Fatalf("handler outside HOME was not planned: %+v", r)
+	}
+}

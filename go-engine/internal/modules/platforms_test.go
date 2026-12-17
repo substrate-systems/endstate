@@ -124,7 +124,7 @@ func TestPlatformEntries_LinuxNeverEmitsWindowsPaths(t *testing.T) {
 	if got, _ := withoutPlatform.PlatformEntries("linux"); len(got) != 1 || got[0].Target != portable.Target {
 		t.Fatalf("linux entries without platforms = %+v, want only the portable entry", got)
 	}
-	withPlatform := &Module{Restore: []RestoreDef{windows, portable}, Platforms: map[string]*PlatformDef{
+	withPlatform := &Module{Restore: []RestoreDef{windows, portable}, Platforms: map[string]PlatformVariant{
 		"linux": {Class: ClassExact, Restore: []RestoreDef{linux}},
 	}}
 	if got, _ := withPlatform.PlatformEntries("linux"); len(got) != 1 || got[0].Target != linux.Target {

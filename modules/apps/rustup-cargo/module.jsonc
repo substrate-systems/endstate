@@ -82,5 +82,13 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "rustup" },
+      "equivalents": { "dnf": ["rustup"] }
+    }
+  },
+
   "notes": "Captures Cargo configuration (~/.cargo/config.toml, legacy ~/.cargo/config) and rustup settings (~/.rustup/settings.toml: default toolchain, profile, overrides). Registry credential tokens (~/.cargo/credentials.toml) are explicitly excluded; large reproducible data (installed toolchains, download caches, registry/git index, .cargo/bin) is excluded too - reinstall toolchains with `rustup toolchain install`. Confidence: high - Cargo config and credentials paths confirmed by The Cargo Book; rustup settings.toml path confirmed by The rustup Book."
 }

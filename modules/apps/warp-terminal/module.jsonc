@@ -43,6 +43,14 @@
     "restorer": "block"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "warp-terminal", "requiresUnfree": true },
+      "note": "The Linux package requires approval for nonfree software."
+    }
+  },
+
   "notes": "Warp Terminal stores virtually all user configuration — themes, keybindings, AI preferences, launch configurations, and session data — in a single SQLite database (%LOCALAPPDATA%\\Warp\\Warp\\data\\warp.sqlite, ~230 MB on this machine). This database is binary and tied to device/account state; it is not portable between machines. There are no human-readable config files to capture. Credential keychain files (AI API keys, MCP credentials, user auth) are marked sensitive and blocked from restore. Warp's cloud sync (if enabled under Settings > Sync) is the recommended mechanism for cross-machine config portability.",
 
   "curation": {

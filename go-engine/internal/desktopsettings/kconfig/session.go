@@ -1,0 +1,236 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package kconfig
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
+)
+
+const systemdName = "org.freedesktop.systemd1"
+
+// readers names the bus owner of the program that reads each supported file.
+// The reader is a fact about that file: KWin reads kwinrc, while kdeglobals,
+// plasmarc or kcminputrc have other readers. A file without an entry has no
+// proven reader, so the backend refuses it until its own binding is reviewed.
+var readers = map[string]string{"kwinrc": "org.kde.KWin"}
+
+// tierInfo is what the proven Plasma major decides: which writer tool runs and
+// how Qt treats a relative path in the session's environment.
+type tierInfo struct {
+	major int
+	// tool is the writer command's name; a write looks it up.
+	tool string
+	// ignoresRelative is true when Qt ignores a relative XDG_CONFIG_HOME and
+	// skips a relative XDG_CONFIG_DIRS entry, as the engine's own rule does.
+	ignoresRelative bool
+}
+
+// tiers holds the Plasma majors this boundary supports, keyed by the text of
+// KDE_SESSION_VERSION. Qt 6 is checked against qtbase 6.8; Qt 5 is not, so
+// that tier refuses a relative path instead of guessing how Qt reads it.
+var tiers = map[string]tierInfo{
+	"5": {major: 5, tool: "kwriteconfig5"},
+	"6": {major: 6, tool: "kwriteconfig6", ignoresRelative: true},
+}
+
+// session is one proven view of the desktop: the bus connection, the program
+// that reads the target file, and the paths and tool that follow from it.
+// Every Read and Write opens its own, so nothing is trusted across calls.
+type session struct {
+	host       Host
+	target     desktopsettings.Target
+	conn       Conn
+	owner      string
+	reader     string
+	tier       int
+	tool       string
+	version    string
+	scope      string
+	home       string
+	configRoot string
+	userPath   string
+	systemDirs []string
+	skipKderc  bool
+}
+
+func (s *session) close() { _ = s.conn.Close() }
+
+// open proves that the program which reads the target file uses the same
+// configuration directory as this process, and finds the writer tool for its
+// Plasma major. It never starts a program or a session.
+func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
+	if err := target.Validate(); err != nil {
+		return nil, err
+	}
+	// A leading dash would make a positional argument a command option.
+	if target.File == "" || strings.HasPrefix(target.Group, "-") || strings.HasPrefix(target.Key, "-") {
+		return nil, fmt.Errorf("invalid boolean KConfig target")
+	}
+	s := &session{host: b.host, target: target}
+	var ok bool
+	if s.reader, ok = readers[target.File]; !ok {
+		return nil, refuse(desktopsettings.ReasonProfileUnsupported, target.File+" has no reviewed reader process, so its session cannot be proven")
+	}
+	environ := b.host.Environ()
+	own := sessionbus.ParseEnvironment(environ)
+	if s.home, s.configRoot, err = resolveRoot(own, "this process"); err != nil {
+		return nil, err
+	}
+	s.userPath = filepath.Join(s.configRoot, target.File)
+	address, busErr := sessionbus.Address(environ)
+	if busErr != nil {
+		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "no existing user session bus").Because(busErr).Fix("run from a logged-in Plasma session")
+	}
+	if s.conn, err = b.host.Connect(ctx, address); err != nil {
+		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "cannot connect to the user session bus").Because(err).Fix("run from a logged-in Plasma session")
+	}
+	defer func() {
+		if err != nil {
+			s.close()
+		}
+	}()
+	source, err := s.proveReader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tier, supported := tiers[source["KDE_SESSION_VERSION"]]
+	if !supported {
+		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "the session is not Plasma 5 or 6 (KDE_SESSION_VERSION is unset or unknown)").Fix("run from a logged-in Plasma session")
+	}
+	s.tier, s.tool, s.version = tier.major, tier.tool, source["KDE_SESSION_VERSION"]
+	if err = s.proveNamespace(source, tier); err != nil {
+		return nil, err
+	}
+	s.scope = fmt.Sprintf("kconfig:user;uid=%d;config=%s", b.host.UID, s.configRoot)
+	return s, nil
+}
+
+// proveReader finds the program that reads the target file and returns its
+// initial environment. The owner is looked up without activation, because a
+// session that is not running must not be started to be read.
+func (s *session) proveReader(ctx context.Context) (map[string]string, error) {
+	owner, err := s.conn.NameOwner(ctx, s.reader)
+	if err != nil {
+		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "no program owns "+s.reader+" on the session bus").Because(err).Fix("run from a logged-in Plasma session")
+	}
+	credentials, err := s.conn.Credentials(ctx, owner)
+	if err != nil {
+		return nil, refuse(desktopsettings.ReasonScopeUnproven, "the bus did not identify "+s.reader).Because(err)
+	}
+	if int64(credentials.UID) != int64(s.host.UID) {
+		return nil, refuse(desktopsettings.ReasonScopeUnproven, s.reader+" runs as another user")
+	}
+	process, err := s.host.Process(credentials.PID)
+	if err != nil {
+		return nil, refuse(desktopsettings.ReasonScopeUnproven, "cannot read the process of "+s.reader).Because(err)
+	}
+	if process.UID != credentials.UID {
+		return nil, refuse(desktopsettings.ReasonScopeUnproven, "the process of "+s.reader+" belongs to another user than the bus reports")
+	}
+	source := process
+	if process.EnvironDenied {
+		if source, err = s.parentEnvironment(ctx, credentials, process); err != nil {
+			return nil, err
+		}
+	}
+	// A truncated environment may hide the variable that moves a directory.
+	if source.Truncated {
+		return nil, refuse(desktopsettings.ReasonScopeUnproven, "the environment of "+s.reader+" is incomplete")
+	}
+	// The process ID may have been reused while its environment was read.
+	if again, err := s.conn.NameOwner(ctx, s.reader); err != nil || again != owner {
+		return nil, refuse(desktopsettings.ReasonScopeUnproven, s.reader+" changed while it was inspected")
+	}
+	s.owner = owner
+	return sessionbus.ParseEnvironment(strings.Split(string(source.Environ), "\x00")), nil
+}
+
+// parentEnvironment returns the parent of a reader whose own environment the
+// kernel refuses to its user. KWin's Wayland binary carries a file capability,
+// which makes /proc deny that read, so its parent, which started it, stands in.
+// The parent must have the same user and stay the parent, and must not be the
+// systemd user manager, whose copy of the environment can be stale.
+func (s *session) parentEnvironment(ctx context.Context, credentials Credentials, child Process) (Process, error) {
+	parent, err := s.host.Process(child.Parent)
+	if err != nil {
+		return Process{}, refuse(desktopsettings.ReasonScopeUnproven, "cannot read the parent of "+s.reader).Because(err)
+	}
+	if child.Parent == 0 || parent.UID != credentials.UID || parent.EnvironDenied {
+		return Process{}, refuse(desktopsettings.ReasonScopeUnproven, "the environment of "+s.reader+" and of its parent are both unreadable")
+	}
+	manager, err := s.conn.NameOwner(ctx, systemdName)
+	switch {
+	case err == nil:
+		managerCredentials, credErr := s.conn.Credentials(ctx, manager)
+		if credErr != nil {
+			return Process{}, refuse(desktopsettings.ReasonScopeUnproven, "the bus did not identify the systemd user manager").Because(credErr)
+		}
+		if managerCredentials.PID == child.Parent {
+			return Process{}, refuse(desktopsettings.ReasonScopeUnproven, "the parent of "+s.reader+" is the systemd user manager, whose environment can be stale")
+		}
+	case !errors.Is(err, ErrNoOwner):
+		return Process{}, refuse(desktopsettings.ReasonScopeUnproven, "cannot tell whether the parent of "+s.reader+" is the systemd user manager").Because(err)
+	}
+	if again, err := s.host.Process(credentials.PID); err != nil || again.Parent != child.Parent || again.UID != credentials.UID {
+		return Process{}, refuse(desktopsettings.ReasonScopeUnproven, "the parent of "+s.reader+" changed while it was inspected")
+	}
+	return parent, nil
+}
+
+// proveNamespace requires that the reader resolves the directory this process
+// resolves, and takes the cascade's system directories from the reader.
+func (s *session) proveNamespace(source map[string]string, tier tierInfo) error {
+	if raw := source["XDG_CONFIG_HOME"]; raw != "" && !path.IsAbs(raw) && !tier.ignoresRelative {
+		return refuse(desktopsettings.ReasonScopeUnproven, "XDG_CONFIG_HOME is relative for "+s.reader)
+	}
+	_, theirs, err := resolveRoot(source, s.reader)
+	if err != nil {
+		return err
+	}
+	if !sessionbus.SameDirectory(s.configRoot, theirs) {
+		return refuse(desktopsettings.ReasonScopeUnproven, "the desktop and this process use different configuration directories").
+			Fix("run the command from the desktop session's own environment")
+	}
+	if raw := source["XDG_CONFIG_DIRS"]; raw != "" {
+		for _, dir := range strings.Split(raw, ":") {
+			if path.IsAbs(dir) {
+				s.systemDirs = append(s.systemDirs, dir)
+			} else if !tier.ignoresRelative {
+				return refuse(desktopsettings.ReasonScopeUnproven, "XDG_CONFIG_DIRS holds an empty or relative entry for "+s.reader)
+			}
+		}
+	}
+	// Qt falls back to its default when the variable leaves no usable entry,
+	// including when Qt 6 skipped every entry for being relative.
+	if len(s.systemDirs) == 0 && s.host.SystemConfigDir != "" {
+		s.systemDirs = []string{s.host.SystemConfigDir}
+	}
+	// KConfig tests that the variable is set, not that it has a value.
+	_, s.skipKderc = source["KDE_SKIP_KDERC"]
+	return nil
+}
+
+// resolveRoot applies the engine's ${xdg.config} rule, which ignores a relative
+// XDG_CONFIG_HOME as Qt 6 does. An unset HOME is refused, because Qt would
+// consult the password database and the rule would not.
+func resolveRoot(env map[string]string, who string) (home, root string, err error) {
+	home = env["HOME"]
+	if !path.IsAbs(home) {
+		return "", "", refuse(desktopsettings.ReasonScopeUnproven, "HOME is unset or relative for "+who)
+	}
+	environment := config.PathEnvironment{GOOS: "linux", Home: home, Env: map[string]string{"XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"]}}
+	if root, err = config.ResolveEnginePath(desktopsettings.ConfigCoordinate, environment); err != nil {
+		return "", "", refuse(desktopsettings.ReasonScopeUnproven, "cannot resolve the configuration directory for "+who).Because(err)
+	}
+	return home, root, nil
+}

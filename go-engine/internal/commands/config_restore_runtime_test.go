@@ -16,6 +16,13 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
+func TestDefaultConfigRestoreCatalogProjectsInjectedPlatform(t *testing.T) {
+	assertCommandCatalogPlatformContracts(t, func(root string) (map[string]*modules.Module, error) {
+		catalog, _, err := loadConfigRestoreCatalogFn(root)
+		return catalog, err
+	})
+}
+
 func TestCloneConfigModuleCopiesTypedRegistrySecrets(t *testing.T) {
 	original := &modules.Module{ID: "apps.example", Secrets: &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Example\Secret`}}}
 	cloned := cloneConfigModule(original)

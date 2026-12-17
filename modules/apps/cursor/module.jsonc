@@ -8,7 +8,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Cursor.Cursor"],
+    "winget": ["Anysphere.Cursor"],
     "exe": ["cursor.exe"],
     "uninstallDisplayName": ["^Cursor"]
   },
@@ -85,6 +85,14 @@
     ],
     "warning": "Cursor state databases may contain extension tokens, AI session data, and API keys. These MUST NOT be auto-restored.",
     "restorer": "warn-only"
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "code-cursor", "requiresUnfree": true },
+      "note": "The Linux package requires approval for nonfree software."
+    }
   },
 
   "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus AI-specific config: global rules (%USERPROFILE%\\.cursor\\rules\\) and MCP server config (mcp.json). Cursor stores AI conversation history in databases (not portable). Extension list is captured via extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\.",

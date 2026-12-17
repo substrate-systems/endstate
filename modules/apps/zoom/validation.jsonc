@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.zoom",
+  "moduleRevision": "f5dfb4fedb5278c37ce177bcc0b2cbaca96bfe958e045ca93106d218073f2b69",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

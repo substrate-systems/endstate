@@ -1,0 +1,25 @@
+{
+  "id": "apps.yubikey-manager-cli",
+  "displayName": "YubiKey Manager CLI",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Yubico.YubiKeyManagerCLI"],
+    "exe": ["ykman.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\Yubico\\YubiKey Manager CLI\\ykman.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "yubikey-manager" },
+      "equivalents": { "dnf": ["yubikey-manager"] }
+    }
+  }
+}

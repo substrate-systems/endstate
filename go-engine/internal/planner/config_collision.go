@@ -16,6 +16,7 @@ type resolvedTargetKind uint8
 const (
 	resolvedFilesystemTarget resolvedTargetKind = iota
 	resolvedRegistryTarget
+	resolvedDesktopTarget
 )
 
 type resolvedTargetClaim struct {
@@ -23,6 +24,8 @@ type resolvedTargetClaim struct {
 	kind      resolvedTargetKind
 	canonical string
 	display   string
+	// backing is the engine coordinate of the file that stores a desktop value.
+	backing string
 }
 
 type resolvedTargetIdentity struct {
@@ -107,6 +110,14 @@ func resolveRestoreTarget(
 	planIndex int,
 ) (resolvedTargetClaim, error) {
 	switch restore.Type {
+	case "desktop-value":
+		if restore.Desktop == nil {
+			return resolvedTargetClaim{}, &unsupportedRestoreTargetError{restoreType: restore.Type}
+		}
+		if err := restore.Desktop.Validate(); err != nil {
+			return resolvedTargetClaim{}, err
+		}
+		return resolvedTargetClaim{planIndex: planIndex, kind: resolvedDesktopTarget, canonical: restore.Desktop.Identity(), display: restore.Desktop.Identity(), backing: restore.Desktop.Backing()}, nil
 	case "copy", "merge-json", "merge-ini", "append", "delete-glob":
 		target, err := modules.ExpandInstancePath(restore.Target, instance, modules.HostPath)
 		if err != nil {
@@ -157,7 +168,7 @@ func markTargetInstanceCompetition(plan *ConfigPlan, selected []int) {
 	owners := make(map[string][]int, len(selected))
 	for _, index := range selected {
 		set := &plan.Sets[index]
-		key := set.Source.ModuleID + "\x00" + set.Source.ConfigSetID + "\x00" + set.Resolution.TargetInstanceID
+		key := set.Source.ModuleID + "\x00" + TargetConfigSetID(*set) + "\x00" + set.Resolution.TargetInstanceID
 		owners[key] = append(owners[key], index)
 	}
 	for _, indices := range owners {
@@ -177,8 +188,8 @@ func markTargetCollision(set *PlanSet) {
 
 func targetClaimsOverlap(left, right resolvedTargetClaim) bool {
 	return configtarget.ClaimsOverlap(
-		configtarget.Claim{Kind: configtarget.Kind(left.kind), Canonical: left.canonical},
-		configtarget.Claim{Kind: configtarget.Kind(right.kind), Canonical: right.canonical},
+		configtarget.Claim{Kind: configtarget.Kind(left.kind), Canonical: left.canonical, Backing: left.backing},
+		configtarget.Claim{Kind: configtarget.Kind(right.kind), Canonical: right.canonical, Backing: right.backing},
 	)
 }
 

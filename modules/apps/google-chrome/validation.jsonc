@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.google-chrome",
+  "moduleRevision": "fe9b58d6f1efe3fcd3442ac511f2ae5b53b5fc86f490dc2ede2fa850f80715db",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

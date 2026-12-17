@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.tesseract",
+  "moduleRevision": "5e4676f2e29e5155c97b6ff1eb141eb44ddc8d0291c72e2f915e0aee8b0164dd",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

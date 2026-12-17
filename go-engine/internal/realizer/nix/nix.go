@@ -12,6 +12,8 @@ package nix
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +21,9 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 // Runner executes `nix <args...>` and returns captured stdout/stderr, the
@@ -36,15 +40,17 @@ type ScriptRunner func(path string, args ...string) (stdout, stderr []byte, exit
 
 // Backend implements realizer.Realizer over the Nix CLI.
 type Backend struct {
+	prepared []realizer.Installable
+	rootDirs []string
+	// Script executes an activation script; nil selects the native process.
+	Script ScriptRunner
 	// Profile is the Endstate-managed nix profile path.
 	Profile string
 	// Pin is the base flakeref a bare attribute is expanded against (e.g.
 	// "nixpkgs" or a rev-pinned "github:NixOS/nixpkgs/<rev>").
 	Pin string
-	// HomePin is the pinned home-manager flakeref the engine runs the
-	// home-manager CLI from (`nix run <HomePin> -- switch`), so the user never
-	// installs home-manager. Overridable via ENDSTATE_HOME_MANAGER_PIN; mirrors
-	// Pin/ENDSTATE_NIXPKGS_PIN.
+	// HomePin exposes the Home Manager input paired with the release's Nixpkgs
+	// input. Generated configurations use ENDSTATE_HOME_MANAGER_PIN when set.
 	HomePin string
 	// Run executes nix; defaults to the real exec runner.
 	Run Runner
@@ -56,10 +62,6 @@ type Backend struct {
 	// Tests (in-package) set this to drive Realize's atomicity detection
 	// hermetically without a real generation switch.
 	genFn func() int
-	// homeGenFn overrides home-manager generation reading; nil means read the
-	// home-manager profile symlink. Tests set it so ActivateHome's success path
-	// is exercised hermetically without a real home-manager switch.
-	homeGenFn func() int
 }
 
 // gen returns the active generation number, via genFn when set (tests) else by
@@ -87,37 +89,41 @@ func DefaultProfile() string {
 	if p := os.Getenv("ENDSTATE_NIX_PROFILE"); p != "" {
 		return p
 	}
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "state")
+	return filepath.Join(profileStateHome(), "endstate", "nix-profile")
+}
+
+// Profile locations use native host paths and ignore relative XDG roots.
+func profileStateHome() string {
+	if base := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(base) {
+		return base
 	}
-	return filepath.Join(base, "endstate", "nix-profile")
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state")
 }
 
 func defaultPin() string {
 	if p := os.Getenv("ENDSTATE_NIXPKGS_PIN"); p != "" {
 		return p
 	}
-	// Default base flakeref. For full reproducibility a production pin is a
-	// rev-locked "github:NixOS/nixpkgs/<rev>"; the registry "nixpkgs" is the
-	// pragmatic default (on Determinate Nix it resolves via the pinned weekly
-	// registry).
-	return "nixpkgs"
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		panic(fmt.Sprintf("invalid embedded Nix input manifest: %v", err))
+	}
+	return inputs.Nixpkgs.FlakeRef
 }
 
-// defaultHomePin returns the pinned home-manager flakeref the engine runs the
-// home-manager CLI from, overridable via ENDSTATE_HOME_MANAGER_PIN (mirrors
-// ENDSTATE_NIXPKGS_PIN). The default tracks the home-manager flake's default
-// branch; a production deployment pins a rev or release branch
-// ("github:nix-community/home-manager/<rev|release>") for full reproducibility.
-// This pin only selects the home-manager CLI binary — the user's flake supplies
-// its own home-manager library and nixpkgs.
+// defaultHomePin selects the Home Manager input for generated configurations.
+// The release owns its compatible revision-locked pair; an environment override
+// remains inspectable in the generated configuration's effective resolution.
 func defaultHomePin() string {
 	if p := os.Getenv("ENDSTATE_HOME_MANAGER_PIN"); p != "" {
 		return p
 	}
-	return "github:nix-community/home-manager"
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		panic(fmt.Sprintf("invalid embedded Nix input manifest: %v", err))
+	}
+	return inputs.HomeManager.FlakeRef
 }
 
 // nixArgs returns the full nix argv with the experimental features the
@@ -177,6 +183,9 @@ func defaultRunner(args ...string) ([]byte, []byte, int, error) {
 // same exit/err convention as defaultRunner.
 func defaultScriptRunner(path string, args ...string) ([]byte, []byte, int, error) {
 	cmd := exec.Command(path, args...)
+	// Home Manager's native driver 0 owns its profile at writeBoundary. Preserve
+	// ambient driver hooks and set only its supported backup variable per process.
+	cmd.Env = append(os.Environ(), "HOME_MANAGER_BACKUP_EXT=endstate-backup")
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -194,6 +203,9 @@ func defaultScriptRunner(path string, args ...string) ([]byte, []byte, int, erro
 // execScript runs a store-path script via runScript when set (tests) else the
 // real exec runner.
 func (b *Backend) execScript(path string, args ...string) ([]byte, []byte, int, error) {
+	if b.Script != nil {
+		return b.Script(path, args...)
+	}
 	if b.runScript != nil {
 		return b.runScript(path, args...)
 	}
@@ -209,10 +221,13 @@ func (b *Backend) ResolveInstallable(ref string) string {
 	if strings.Contains(r, "#") {
 		return r
 	}
-	for _, scheme := range []string{"github:", "git+", "path:", "flake:", "tarball:", "file:", "/", "."} {
-		if strings.HasPrefix(r, scheme) {
-			return r
-		}
+	// The URI parser recognises schemes without maintaining a second Nix
+	// protocol registry. Native Nix still validates the complete installable.
+	if parsed, err := url.Parse(r); err == nil && parsed.Scheme != "" {
+		return r
+	}
+	if strings.HasPrefix(r, "/") || strings.HasPrefix(r, ".") {
+		return r
 	}
 	return b.Pin + "#" + r
 }
@@ -241,14 +256,14 @@ func (b *Backend) Current() (realizer.Set, error) {
 		return empty, classify(-1, parseInternalJSON(stderr), false)
 	}
 	if exit != 0 {
-		// A profile that does not exist yet lists as empty rather than an error.
-		return empty, nil
+		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_read"}
 	}
 	set, perr := parseProfileList(stdout)
-	if perr != nil {
-		return empty, nil
+	if perr != nil || len(bytes.TrimSpace(stdout)) == 0 {
+		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_json"}
 	}
 	set.Generation = b.generation()
+	provision.BindResolutions(set, b.prepared)
 	return set, nil
 }
 
@@ -256,13 +271,15 @@ func (b *Backend) Current() (realizer.Set, error) {
 // without mutating state. An installable is considered present when its leaf
 // attribute matches an installed element name or attrPath.
 func (b *Backend) Plan(desired []realizer.Installable) (realizer.Diff, error) {
+	// A read-only preview compares requested identities with local evidence.
+	// Apply prepares immutable inputs before it mutates the profile.
 	cur, err := b.Current()
 	if err != nil {
 		return realizer.Diff{}, err
 	}
 	var d realizer.Diff
 	for _, ins := range desired {
-		if isPresent(cur, ins.Ref) {
+		if installablePresent(cur, ins) {
 			d.Present = append(d.Present, ins)
 		} else {
 			d.ToAdd = append(d.ToAdd, ins)
@@ -277,11 +294,11 @@ func isPresent(set realizer.Set, ref string) bool {
 	if leaf == "" {
 		return false
 	}
-	if _, ok := set.Elements[leaf]; ok {
+	if element, ok := set.Elements[leaf]; ok && element.ID == "" {
 		return true
 	}
 	for _, e := range set.Elements {
-		if e.Name == leaf || attrLeaf(e.AttrPath) == leaf {
+		if e.ID == "" && (e.Name == leaf || attrLeaf(e.AttrPath) == leaf) {
 			return true
 		}
 	}
@@ -301,6 +318,33 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		return res, nil
 	}
 
+	if needsPreparation(toAdd) {
+		defer func() { b.FinalizePreparation(res.Advanced) }()
+		var err error
+		toAdd, err = b.Prepare(toAdd)
+		if err != nil {
+			if rerr, ok := err.(*realizer.Error); ok {
+				res.Err = rerr
+				return res, nil
+			}
+			return res, err
+		}
+	}
+	// Only this backend's native preflight authorizes a profile mutation. A
+	// foreign DTO must be prepared first; otherwise the caller retries explicitly.
+	for _, item := range toAdd {
+		owned := false
+		for _, prepared := range b.prepared {
+			if item.ID == prepared.ID && item.Ref == prepared.Ref && item.AllowUnfree == prepared.AllowUnfree && item.Resolution == prepared.Resolution {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			res.Err = unresolved(fmt.Errorf("mutation has no prepared native resolution"))
+			return res, nil
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(b.Profile), 0o755); err != nil {
 		res.Err = &realizer.Error{Code: envelope.ErrInternalError, Subcode: "profile-dir", Stage: "commit", Raw: err.Error()}
 		return res, nil
@@ -311,7 +355,19 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 
 	args := []string{"profile", "add", "--profile", b.Profile}
 	for _, ins := range toAdd {
-		args = append(args, b.ResolveInstallable(ins.Ref))
+		r := ins.Resolution
+		source := strings.TrimPrefix(r.WrapperURL, "path:")
+		if !storePath(source) || !strings.HasPrefix(r.AttrPath, "packages."+nixSystem()+".p") || len(r.Outputs) == 0 {
+			res.Err = unresolved(fmt.Errorf("invalid prepared native identity"))
+			return res, nil
+		}
+		_, attr, _ := strings.Cut(r.AttrPath, "packages."+nixSystem()+".")
+		mutation := r.WrapperURL + "#" + attr + "^" + strings.Join(r.Outputs, ",")
+		if mutation != r.MutationRef {
+			res.Err = unresolved(fmt.Errorf("prepared mutation reference changed"))
+			return res, nil
+		}
+		args = append(args, mutation)
 	}
 	args = append(args, "--log-format", "internal-json")
 
@@ -329,7 +385,33 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		res.Err = classify(exit, p, res.Advanced)
 	}
 
+	if res.Advanced {
+		for _, item := range toAdd {
+			if err := b.observeOutputs(item.Resolution); err != nil {
+				res.Err = &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "output-provenance", Stage: "commit", Raw: err.Error()}
+				break
+			}
+		}
+	}
 	cur, _ := b.Current()
 	res.After = cur
 	return res, nil
+}
+
+func needsPreparation(items []realizer.Installable) bool {
+	for _, item := range items {
+		if item.Resolution == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func installablePresent(set realizer.Set, ins realizer.Installable) bool {
+	for _, element := range set.Elements {
+		if realizer.Matches(element, ins) {
+			return true
+		}
+	}
+	return isPresent(set, ins.Ref)
 }

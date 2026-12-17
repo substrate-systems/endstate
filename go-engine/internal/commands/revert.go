@@ -16,7 +16,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
-	"github.com/Artexis10/endstate/go-engine/internal/state"
 )
 
 // RevertFlags holds the parsed CLI flags for the revert command.
@@ -51,16 +50,8 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	}()
 
 	repoRoot := resolveRepoRootFn()
-	logsDir := "logs"
-	stateDir := state.StateDir()
-	backupDir := ""
-	if repoRoot != "" {
-		logsDir = filepath.Join(repoRoot, "logs")
-		stateDir = filepath.Join(repoRoot, "state")
-		backupDir = filepath.Join(stateDir, "backups")
-	}
-	logsDir, _ = filepath.Abs(logsDir)
-	stateDir, _ = filepath.Abs(stateDir)
+	stateDir, logsDir := restoreDirectories(repoRoot)
+	backupDir := filepath.Join(stateDir, "backups")
 	if currentValidationMode != nil {
 		targets := []validationProductionSandboxTarget{
 			validationSandboxTarget("revert.logs", logsDir), validationSandboxTarget("revert.state", stateDir),
@@ -79,7 +70,7 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	boundary := newConfigRestoreHostBoundary(currentValidationMode)
 	registry, _ := newConfigRestorePlatformAdapters(currentValidationMode)
 	guard, beginErr := configrestore.BeginLiveWithBoundary(
-		context.Background(), filepath.Clean(stateDir), runID, registry,
+		desktopSettingsContext(context.Background()), filepath.Clean(stateDir), runID, registry,
 		boundary,
 	)
 	if beginErr != nil {

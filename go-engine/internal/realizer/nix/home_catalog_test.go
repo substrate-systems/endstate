@@ -4,6 +4,7 @@
 package nix
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,29 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
+
+func TestCompileHomeNixKeepsDistinctTargetsWithCollidingSanitizedNames(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{"a/b": "nested", "a_b": "flat"}
+	for target, value := range files {
+		file := filepath.Join(dir, value)
+		if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		files[target] = file
+	}
+	_, staged, err := CompileHomeNix(&manifest.HomeManagerSettings{Files: files}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, content := range staged {
+		seen[string(content)] = true
+	}
+	if len(staged) != 2 || !seen["nested"] || !seen["flat"] {
+		t.Fatalf("distinct file targets overwrote staged bytes: %+v", staged)
+	}
+}
 
 // TestNixValue covers the JSON→Nix value encoder the raw `programs` passthrough
 // depends on: bools, integer/float numbers, escaped strings, lists, and
@@ -87,6 +111,22 @@ func TestCompileHomeNix_CuratedAndRaw(t *testing.T) {
 	// It is a home-manager module.
 	if !strings.HasPrefix(strings.TrimSpace(out), "{") {
 		t.Errorf("compiled home.nix is not a module:\n%s", out)
+	}
+	if strings.Contains(out, "programs.git.extraConfig") {
+		t.Fatalf("compiled home.nix used removed pinned option programs.git.extraConfig:\n%s", out)
+	}
+}
+
+func TestCompileHomeNixSSHExtraConfigDeclaresPinnedDefaultBlock(t *testing.T) {
+	home, _, err := CompileHomeNix(&manifest.HomeManagerSettings{
+		SSH: &manifest.SSHSettings{Enable: true, ExtraConfig: "ServerAliveInterval 30"},
+	}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := string(home)
+	if !strings.Contains(output, `programs.ssh.settings."*" = {};`) || !strings.Contains(output, "programs.ssh.extraConfig") {
+		t.Fatalf("compiled SSH settings violate the pinned Home Manager assertion:\n%s", output)
 	}
 }
 
@@ -367,6 +407,49 @@ func TestCompileHomeNix_StagesFiles(t *testing.T) {
 	}
 }
 
+func TestCompileHomeNix_MapsEngineCoordinatesToNativeXDGPlacements(t *testing.T) {
+	manDir := t.TempDir()
+	source := filepath.Join(manDir, "captured")
+	if err := os.WriteFile(source, []byte("settings"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := &manifest.HomeManagerSettings{Files: map[string]string{
+		"${home}/.toolrc":                       "./captured",
+		"${xdg.config}/ripgrep/ripgreprc":       "./captured",
+		"${xdg.data}/applications/tool.desktop": "./captured",
+	}}
+	home, staged, err := CompileHomeNix(settings, manDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(staged) != 3 {
+		t.Fatalf("staged files = %v", staged)
+	}
+	output := string(home)
+	for _, statement := range []string{
+		`home.file.".toolrc".source = ./files/`,
+		`xdg.configFile."ripgrep/ripgreprc".source = ./files/`,
+		`xdg.dataFile."applications/tool.desktop".source = ./files/`,
+	} {
+		if !strings.Contains(output, statement) {
+			t.Errorf("compiled home.nix missing %q:\n%s", statement, output)
+		}
+	}
+}
+
+func TestCompileHomeNixRejectsCoordinateWithoutHomeManagerPlacement(t *testing.T) {
+	manDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(manDir, "captured"), []byte("settings"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := &manifest.HomeManagerSettings{Files: map[string]string{
+		"${xdg.state}/tool/state": "./captured",
+	}}
+	if _, _, err := CompileHomeNix(settings, manDir); err == nil {
+		t.Fatal("unsupported Home Manager placement coordinate was accepted")
+	}
+}
+
 // TestCompileHomeNix_MissingFileSourceErrors: a declared source that does not
 // exist fails clearly rather than silently dropping the file.
 func TestCompileHomeNix_MissingFileSourceErrors(t *testing.T) {
@@ -401,12 +484,20 @@ func TestGenerateHomeFlakeFromSettings_WritesSelfContainedFlake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateHomeFlakeFromSettings: %v", err)
 	}
-	wantDir := filepath.Join(stateDir, "home-manager", "tester")
-	if ref != wantDir+"#tester" {
-		t.Errorf("ref = %q, want %q", ref, wantDir+"#tester")
+	wantDir, name, _ := strings.Cut(ref, "#")
+	if name != "tester" || filepath.Dir(wantDir) != filepath.Join(stateDir, "home-manager", "tester") {
+		t.Fatalf("ref = %q, want a generated directory for tester", ref)
 	}
 	// flake.nix + compiled home.nix + staged file all present and readable.
-	for _, rel := range []string{"flake.nix", "home.nix", "files/.config_bar.conf"} {
+	_, staged, compileErr := CompileHomeNix(s, manDir)
+	if compileErr != nil {
+		t.Fatal(compileErr)
+	}
+	artifacts := []string{"flake.nix", "home.nix"}
+	for rel := range staged {
+		artifacts = append(artifacts, rel)
+	}
+	for _, rel := range artifacts {
 		if _, err := os.Stat(filepath.Join(wantDir, rel)); err != nil {
 			t.Errorf("expected generated artifact %q to exist: %v", rel, err)
 		}
@@ -414,5 +505,77 @@ func TestGenerateHomeFlakeFromSettings_WritesSelfContainedFlake(t *testing.T) {
 	hn, _ := os.ReadFile(filepath.Join(wantDir, "home.nix"))
 	if !strings.Contains(string(hn), `"name" = "Hugo"`) {
 		t.Errorf("generated home.nix missing the git mapping:\n%s", hn)
+	}
+}
+
+// TestGenerateHomeFlakeWithPlacementsJoinsStagedFilesWithoutEditingExplicitInputs
+// proves the captured-settings bridge: staged bytes join explicit settings and an
+// explicit home.nix by composition, never by editing the caller's declarations.
+func TestGenerateHomeFlakeWithPlacementsJoinsStagedFilesWithoutEditingExplicitInputs(t *testing.T) {
+	home := t.TempDir()
+	orig := homeIdentityFn
+	homeIdentityFn = func() (HomeIdentity, error) {
+		return HomeIdentity{Username: "tester", HomeDir: home, StateVersion: "24.05"}, nil
+	}
+	defer func() { homeIdentityFn = orig }()
+
+	manifestDir, stateDir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(manifestDir, "bar.conf"), []byte("explicit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	explicitModule := []byte("{ ... }: { programs.git.enable = true; }\n")
+	if err := os.WriteFile(filepath.Join(manifestDir, "home.nix"), explicitModule, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(t.TempDir(), "staged")
+	if err := os.WriteFile(staged, []byte("captured"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	settings := &manifest.HomeManagerSettings{Files: map[string]string{".config/bar.conf": "./bar.conf"}}
+
+	ref, err := GenerateHomeFlakeWithPlacements(stateDir, settings, manifestDir, []HomeFilePlacement{{Source: staged, Target: filepath.Join(home, ".config", "ripgrep", "config")}}, "home.nix", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory, _, _ := strings.Cut(ref, "#")
+	placements, _ := os.ReadFile(filepath.Join(directory, "placements.nix"))
+	copied, _ := os.ReadFile(filepath.Join(directory, "explicit.nix"))
+	if !strings.Contains(string(placements), `".config/ripgrep/config"`) || !strings.Contains(string(placements), `".config/bar.conf"`) || string(copied) != string(explicitModule) {
+		t.Fatalf("composed flake lost an input:\nplacements=%s\nexplicit=%s", placements, copied)
+	}
+	if len(settings.Files) != 1 {
+		t.Fatalf("explicit settings were edited: %+v", settings.Files)
+	}
+	// The generated flake owns its bytes: deleting the disposable stage keeps it valid.
+	if err := os.Remove(staged); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "files")); err != nil {
+		t.Fatalf("staged bytes were not copied into the generated flake: %v", err)
+	}
+}
+
+func TestGenerateHomeFlakeWithPlacementsRejectsDuplicateAndOutsideHomeTargets(t *testing.T) {
+	home := t.TempDir()
+	orig := homeIdentityFn
+	homeIdentityFn = func() (HomeIdentity, error) {
+		return HomeIdentity{Username: "tester", HomeDir: home, StateVersion: "24.05"}, nil
+	}
+	defer func() { homeIdentityFn = orig }()
+	manifestDir, stateDir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(manifestDir, "bar.conf"), []byte("explicit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	settings := &manifest.HomeManagerSettings{Files: map[string]string{".config/bar.conf": "./bar.conf"}}
+	staged := filepath.Join(manifestDir, "bar.conf")
+
+	if _, err := GenerateHomeFlakeWithPlacements(stateDir, settings, manifestDir, []HomeFilePlacement{{Source: staged, Target: filepath.Join(home, ".config", "bar.conf")}}, "", nil, nil); !errors.Is(err, ErrHomeFileCollision) {
+		t.Fatalf("duplicate explicit target was not rejected: %v", err)
+	}
+	if _, err := GenerateHomeFlakeWithPlacements(stateDir, settings, manifestDir, []HomeFilePlacement{{Source: staged, Target: filepath.Join(stateDir, "bar.conf")}}, "", nil, nil); err == nil || errors.Is(err, ErrHomeFileCollision) {
+		t.Fatalf("outside-home target was accepted: %v", err)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(stateDir, "home-manager")); len(entries) != 0 {
+		t.Fatalf("a rejected placement still wrote a flake: %v", entries)
 	}
 }

@@ -2,7 +2,10 @@
 
 ### Requirement: Apply resolves apps for the host OS through the catalogue
 
-`apply`, `verify` and `plan` SHALL run a captured bundle unchanged on any OS. On host OS X, an app with `refs[X]` SHALL use it. Every other app SHALL match a catalogue module by package identity only, never by the host's disk. A module's `platforms.X` install SHALL give the run's ref and driver when its class is `exact` or `lossy`; on Windows the module's single `matches.winget` package stands in. Every other app SHALL be `skipped`.
+The engine SHALL resolve package identities through the catalogue for plan, apply, verify and rebuild.
+A foreign capture SHALL supply only its source identity. An authored manifest MAY declare a direct host reference.
+An exact mapping SHALL be the default. A lossy mapping or alternative SHALL require a destination choice.
+On Windows a single unambiguous Winget identity MAY supply the target. An unresolved item SHALL report a skip reason.
 
 #### Scenario: A mapped app installs through the host's channel
 - **WHEN** a Windows capture is applied on Linux and an app's winget ref matches a module whose `platforms.linux` is `exact` with `install.driver: "flatpak"`
@@ -23,7 +26,11 @@
 
 #### Scenario: A lossy app carries the module's note
 - **WHEN** an app resolves to a module whose `platforms.linux.class` is `lossy`
-- **THEN** apply SHALL install it and its item events and its `mapping` SHALL carry the module's `note`
+- **THEN** apply SHALL show the note and skip the package until the user approves that mapping
+
+#### Scenario: A substitute is a separate choice
+- **WHEN** a destination selects a listed alternative for a source identity
+- **THEN** apply SHALL install the catalogue target once and SHALL NOT copy the source application's preferences
 
 #### Scenario: An app with a ref for the host keeps it
 - **WHEN** an app already declares `refs.linux`
@@ -77,25 +84,60 @@ An app's class SHALL come only from matched modules that declare `install`. Cata
 - **THEN** catalogue loading SHALL report a `conflicting_install_claim` error naming both modules
 - **AND** apply on Linux SHALL skip the app with reason `conflicting_install_claim`
 
-### Requirement: Host config replaces Windows config for mapped modules
+### Requirement: Native writes require a matching administrative transaction
 
-On a non-Windows host X, apply and verify SHALL replace the schema-v1 restore and verify entries of each module that declares `platforms.X` with its `platforms.X` entries over the bundle's payload, removing the module's own verify entries by content. They SHALL drop every Windows-only entry: a registry type or a `%VAR%` path. Schema-v2 `configCaptures` SHALL NOT be projected, because a generation chain describes one OS's layout.
+The engine SHALL limit native writes to approved catalogue additions or the recorded additions of a single run.
+It SHALL keep the administrator transaction separate from ordinary user setup.
 
-#### Scenario: A module without host config entries
-- **WHEN** a captured module has only Windows-path entries and no `platforms.linux.restore`
-- **THEN** apply on Linux SHALL carry no settings for it and SHALL warn `config_not_carried` naming the module
+#### Scenario: An administrator approves an APT installation
+- **WHEN** a preview lists new packages from trusted repositories
+- **THEN** approval SHALL cover each package, version, architecture, origin, reason and archive hash
+- **AND** the engine SHALL compare the plan under the system lock before committing it
 
-#### Scenario: A registry module on Linux
-- **WHEN** a captured module has a `registry-import` restore entry and a `registry-key-exists` verify entry
-- **THEN** apply and verify on Linux SHALL drop both, SHALL name the module in `config_not_carried`, and verify SHALL report no registry failure
+#### Scenario: The package set has changed since setup
+- **WHEN** a different installation replaced a recorded package or another package would need removal
+- **THEN** undo SHALL leave the packages installed and report the conflict
 
-#### Scenario: A module's Windows verify does not survive on Linux
-- **WHEN** a captured manifest holds the `command-exists code` verify entry of a module that declares `platforms.linux.verify`
-- **THEN** verify on Linux SHALL check only the `platforms.linux.verify` entries for that module
+### Requirement: A foreign capture transfers only supported preferences
 
-#### Scenario: Restore stays safe
-- **WHEN** a Linux restore entry targets an existing file
-- **THEN** restore SHALL back it up first and SHALL run only with `--enable-restore`
+The engine SHALL ignore foreign paths, payloads, manual operations and executable checks.
+The destination catalogue SHALL constrain the owner, type, range and local address of each portable preference.
+A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged packages.
+
+#### Scenario: A person creates a portable transfer
+- **WHEN** a person selects portable capture
+- **THEN** the engine SHALL include package identities and declared preferences without whole configuration files or host identifiers
+- **AND** the capture report SHALL identify the preference keys without exposing values
+
+#### Scenario: The source contains local actions
+- **WHEN** a capture contains restore entries or local checks from another system
+- **THEN** apply SHALL report `config_not_carried` and omit these operations
+
+#### Scenario: A destination preference differs
+- **WHEN** apply changes a supported preference with restore enabled
+- **THEN** the engine SHALL save the prior value or absence, change the selected preference and check the new value
+
+#### Scenario: A person transfers a default URL handler
+- **WHEN** a supported app explicitly owns a URL scheme
+- **THEN** capture SHALL carry only the ownership claim, without other handlers or a browser profile
+- **AND** Linux SHALL verify the effective association and preserve the previous list for undo
+- **AND** the engine SHALL report protected system choices, competing claims and missing handlers without overwriting them
+
+#### Scenario: An app requests direct playback
+- **WHEN** a capture declares a direct audio output
+- **THEN** the transfer SHALL omit the source hardware identifier
+- **AND** the destination SHALL offer local playback endpoints and require a matching choice before changing the route
+- **AND** undo SHALL restore the previous route even if the selected device has disconnected
+
+#### Scenario: Drift after restore
+- **WHEN** the person edits a managed preference after apply
+- **THEN** verify SHALL report drift and rollback SHALL preserve that edit and the installed package
+- **AND** rollback SHALL revert the run's unchanged preferences, report the kept items and close the run so older generations stay reachable through `rollback --to`
+- **AND** rollback SHALL refuse without changes, naming the preference, only when the catalogue does not load or a preference cannot be read
+
+#### Scenario: A generation is still active
+- **WHEN** the user names an older run while a later apply remains outstanding
+- **THEN** rollback SHALL refuse the older run until the user undoes the later one
 
 #### Scenario: A schema-v2 config set from another OS is not projected
 - **WHEN** a Windows capture with a schema-v2 `configCaptures` set is applied on Linux with `--enable-restore`

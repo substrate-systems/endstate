@@ -181,6 +181,46 @@ func TestProductionClinkAutoFixtureUsesOneDirectoryAndOverlappingExclusions(t *t
 	}
 }
 
+func TestProductionRipgrepSchemaV3WindowsFixtureMapsEngineCoordinates(t *testing.T) {
+	repo := productionLiveRepoRoot(t)
+	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := catalog.Modules["apps.ripgrep"]
+	record := catalog.Records["apps.ripgrep"]
+	if mod == nil || mod.SourceSchemaVersion != 3 || mod.Platform != "windows" || len(record.Synthetic.Scenarios) != 1 {
+		t.Fatalf("ripgrep catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
+	}
+	scenario := record.Synthetic.Scenarios[0]
+	plan, failure := compileCaptureContractAt(repo, mod, scenario)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	validationContext := fixtureValidationContext(t, mod.ID, scenario.ID)
+	for index := range plan.Targets {
+		resolved, err := validationContext.ResolveHostPath(plan.Targets[index].AuthoredSource, validationmode.HostPathPolicy{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan.Targets[index].Resolved = resolved
+	}
+	if len(plan.Targets) != 2 {
+		t.Fatalf("ripgrep fixture targets = %+v, want two", plan.Targets)
+	}
+	profile, _ := validationContext.VirtualRoot("USERPROFILE")
+	appData, _ := validationContext.VirtualRoot("APPDATA")
+	want := map[string]string{
+		"${home}/.ripgreprc":                filepath.Join(profile, ".ripgreprc"),
+		"${windows.appdata}/ripgrep/config": filepath.Join(appData, "ripgrep", "config"),
+	}
+	for _, target := range plan.Targets {
+		if target.Resolved != want[target.AuthoredSource] {
+			t.Fatalf("ripgrep fixture target %q resolved to %q, want %q", target.AuthoredSource, target.Resolved, want[target.AuthoredSource])
+		}
+	}
+}
+
 func TestProductionWinampAutoFixtureHasNoRedundantMilkdropTargetOrOverlap(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())

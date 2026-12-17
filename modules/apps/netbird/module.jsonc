@@ -1,0 +1,33 @@
+{
+  "id": "apps.netbird",
+  "displayName": "NetBird",
+  "sensitivity": "none",
+  "matches": {
+    "winget": [
+      "Netbird.Netbird"
+    ],
+    "exe": [
+      "netbird.exe"
+    ]
+  },
+  "verify": [
+    {
+      "type": "command-exists",
+      "command": "netbird"
+    }
+  ],
+  "restore": [],
+  "capture": {
+    "files": []
+  },
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": {
+        "ref": "netbird",
+        "driver": "packagekit"
+      },
+      "note": "Requires the vendor package source and separate service setup."
+    }
+  }
+}

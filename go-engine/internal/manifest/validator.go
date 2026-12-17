@@ -159,7 +159,7 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 	for i := range m.Apps {
 		app := m.Apps[i]
 		canonicalDriver, known := normalizeAppDriver(app.Driver)
-		if !known {
+		if !known || strings.EqualFold(strings.TrimSpace(app.Driver), "nix") && (app.Refs["linux"] == "" && app.Refs["darwin"] == "" || app.Source != "") {
 			errs = append(errs, ValidationError{
 				Code:    "UNSUPPORTED_APP_DRIVER",
 				Message: fmt.Sprintf("app %q: unsupported driver %q", app.ID, app.Driver),
@@ -222,6 +222,9 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 func normalizeAppDriver(name string) (string, bool) {
 	canonical := strings.ToLower(strings.TrimSpace(name))
 	switch canonical {
+	case "nix":
+		// The empty internal lane owns Nix on both Unix hosts.
+		return "", true
 	case "", "winget", "chocolatey", "brew", "flatpak":
 		return canonical, true
 	default:
@@ -265,7 +268,7 @@ func validateManagerKeys(field string, byManager map[string][]string) []Validati
 		if !distro.IsManager(key) {
 			errs = append(errs, ValidationError{
 				Code:    "UNSUPPORTED_PACKAGE_MANAGER",
-				Message: fmt.Sprintf("%s: unsupported package manager %q (supported: apt, dnf, pacman)", field, key),
+				Message: fmt.Sprintf("%s: unsupported package manager %q (supported: apt, dnf, pacman, zypper)", field, key),
 			})
 		}
 	}

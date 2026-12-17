@@ -3,7 +3,11 @@
 
 package configrestore
 
-import "context"
+import (
+	"context"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+)
 
 // JournalState is the closed durable transaction-state vocabulary. An
 // incomplete rollback leaves the state pending for recovery.
@@ -39,6 +43,10 @@ const (
 // JournalLineage binds one transaction to immutable capture and trusted
 // restore-catalog identities.
 type JournalLineage struct {
+	TargetConfigSetID           string   `json:"targetConfigSetId,omitempty"`
+	MappingID                   string   `json:"mappingId,omitempty"`
+	SourcePlatform              string   `json:"sourcePlatform,omitempty"`
+	TargetPlatform              string   `json:"targetPlatform,omitempty"`
 	RunID                       string   `json:"runId"`
 	CaptureID                   string   `json:"captureId"`
 	ModuleID                    string   `json:"moduleId"`
@@ -55,6 +63,7 @@ type JournalLineage struct {
 // JournalActionState is the canonical prior or desired state recorded for an
 // action. Mode contains portable permission bits as an unsigned integer.
 type JournalActionState struct {
+	Desktop    *desktopsettings.Value   `json:"desktop,omitempty"`
 	Kind       StateKind                `json:"kind"`
 	Digest     string                   `json:"digest"`
 	Mode       uint32                   `json:"mode"`
@@ -75,16 +84,19 @@ type JournalFilesystemEntry struct {
 // JournalAction is one ordered concrete transaction action without staged
 // bytes or a mutable source path.
 type JournalAction struct {
-	Index             int                `json:"index"`
-	Kind              ActionKind         `json:"kind"`
-	Strategy          string             `json:"strategy"`
-	Target            string             `json:"target"`
-	RegistryKey       string             `json:"registryKey"`
-	RegistryValueName string             `json:"registryValueName"`
-	MissingParents    []string           `json:"missingParents"`
-	Prior             JournalActionState `json:"prior"`
-	Desired           JournalActionState `json:"desired"`
-	SourceDigest      string             `json:"sourceDigest"`
+	DesktopTarget     *desktopsettings.Target `json:"desktopTarget,omitempty"`
+	DesktopScope      string                  `json:"desktopScope,omitempty"`
+	TransferredPaths  []string                `json:"transferredPaths,omitempty"`
+	Index             int                     `json:"index"`
+	Kind              ActionKind              `json:"kind"`
+	Strategy          string                  `json:"strategy"`
+	Target            string                  `json:"target"`
+	RegistryKey       string                  `json:"registryKey"`
+	RegistryValueName string                  `json:"registryValueName"`
+	MissingParents    []string                `json:"missingParents"`
+	Prior             JournalActionState      `json:"prior"`
+	Desired           JournalActionState      `json:"desired"`
+	SourceDigest      string                  `json:"sourceDigest"`
 }
 
 // JournalValidation is one resolved final-target validation in declaration
@@ -96,6 +108,7 @@ type JournalValidation struct {
 	Section  string `json:"section"`
 	Key      string `json:"key"`
 	HostPath string `json:"hostPath"`
+	Codec    string `json:"codec,omitempty"`
 }
 
 // JournalIntentRequest persists one already-verified PreparedSet beneath the
@@ -213,6 +226,19 @@ func cloneJournalActions(actions []JournalAction) []JournalAction {
 	result := make([]JournalAction, len(actions))
 	for index, action := range actions {
 		result[index] = action
+		if action.DesktopTarget != nil {
+			target := *action.DesktopTarget
+			result[index].DesktopTarget = &target
+		}
+		if action.Prior.Desktop != nil {
+			value := action.Prior.Desktop.Clone()
+			result[index].Prior.Desktop = &value
+		}
+		if action.Desired.Desktop != nil {
+			value := action.Desired.Desktop.Clone()
+			result[index].Desired.Desktop = &value
+		}
+		result[index].TransferredPaths = append([]string(nil), action.TransferredPaths...)
 		result[index].MissingParents = append([]string{}, action.MissingParents...)
 		result[index].Prior.Entries = append([]JournalFilesystemEntry{}, action.Prior.Entries...)
 		result[index].Desired.Entries = append([]JournalFilesystemEntry{}, action.Desired.Entries...)

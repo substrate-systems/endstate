@@ -1,0 +1,103 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package modules
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
+)
+
+// PortableSettingDef restricts the values a reviewed catalogue target may receive.
+// Free text needs its own sanitizer and does not belong in this scalar codec.
+type PortableSettingDef struct {
+	Type    string                   `json:"type"`
+	Minimum *int64                   `json:"minimum,omitempty"`
+	Maximum *int64                   `json:"maximum,omitempty"`
+	Targets map[string]SettingTarget `json:"targets"`
+}
+type SettingTarget struct {
+	Format        string `json:"format"`
+	File          string `json:"file,omitempty"`
+	Section       string `json:"section,omitempty"`
+	RegistryKey   string `json:"registryKey,omitempty"`
+	Key           string `json:"key"`
+	ActivateKey   string `json:"activateKey,omitempty"`
+	ActivateValue string `json:"activateValue,omitempty"`
+	Handler       string `json:"handler,omitempty"`
+}
+
+func (def PortableSettingDef) Accepts(raw json.RawMessage) bool {
+	if len(raw) == 0 || len(raw) > 32 {
+		return false
+	}
+	switch def.Type {
+	case "default-handler", "direct-playback":
+		return string(raw) == "true"
+	case "integer":
+		var n *int64
+		return json.Unmarshal(raw, &n) == nil && n != nil && def.Minimum != nil && def.Maximum != nil && *n >= *def.Minimum && *n <= *def.Maximum
+	case "boolean":
+		var v *bool
+		return json.Unmarshal(raw, &v) == nil && v != nil
+	}
+	return false
+}
+func (m *Module) validatePortableSettings() error {
+	seen := map[[4]string]bool{}
+	for id, def := range m.PortableSettings {
+		if strings.TrimSpace(id) == "" || len(def.Targets) == 0 {
+			return fmt.Errorf("a setting needs an ID and a target")
+		}
+		switch def.Type {
+		case "integer":
+			if def.Minimum == nil || def.Maximum == nil || *def.Minimum > *def.Maximum {
+				return fmt.Errorf("%s needs ordered bounds", id)
+			}
+		case "boolean", "default-handler", "direct-playback":
+			if def.Minimum != nil || def.Maximum != nil {
+				return fmt.Errorf("%s cannot use numeric bounds", id)
+			}
+		default:
+			return fmt.Errorf("%s has an unsupported value type", id)
+		}
+		for os, target := range def.Targets {
+			key := [4]string{os, target.File, target.Section, target.Key}
+			_, fileErr := safepath.NormalizePortable(target.File)
+			valid := false
+			switch target.Format {
+			case "alsa-device":
+				activate := [4]string{os, target.File, target.Section, target.ActivateKey}
+				valid = os == PlatformLinux && fileErr == nil && target.RegistryKey == "" && target.ActivateValue != "" && configdoc.ValidateINIValue(target.ActivateValue) == nil && configdoc.ValidateINIAddress(target.Section, target.ActivateKey) == nil && configdoc.ValidateINIAddress(target.Section, target.Key) == nil && !seen[activate]
+				seen[activate] = true
+			case "url-choice":
+				valid = os == PlatformWindows && target.File == "" && target.Section == "" && target.RegistryKey == "" &&
+					!strings.ContainsAny(target.Key, "\\/\x00") && !strings.ContainsAny(target.Handler, "\\/\x00")
+			case "xdg-default":
+				valid = os == PlatformLinux && target.File == "" && target.Section == "" && target.RegistryKey == "" &&
+					configdoc.ValidateINIAddress("Default Applications", target.Key) == nil &&
+					strings.HasSuffix(target.Handler, ".desktop") && !strings.ContainsAny(target.Handler, ";/\\\r\n\x00")
+			case "jsonc":
+				valid = fileErr == nil && target.Section == "" && target.RegistryKey == ""
+			case "ini":
+				valid = fileErr == nil && target.RegistryKey == "" && configdoc.ValidateINIAddress(target.Section, target.Key) == nil
+			case "registry-string", "registry-dword":
+				key = [4]string{os, strings.ToLower(target.RegistryKey), "", strings.ToLower(target.Key)}
+				valid = os == PlatformWindows && target.File == "" && target.Section == "" && strings.HasPrefix(key[1], `hkcu\software\`) && len(key[1]) > len(`hkcu\software\`) && !strings.ContainsAny(target.Key, "\\\x00") && (target.Format == "registry-string" || def.Type == "integer")
+			}
+			if (target.Format == "alsa-device") != (def.Type == "direct-playback") || target.Format != "alsa-device" && (target.ActivateKey != "" || target.ActivateValue != "") {
+				return fmt.Errorf("%s has an invalid device binding", id)
+			}
+			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
+			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
+				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
+			}
+			seen[key] = true
+		}
+	}
+	return nil
+}

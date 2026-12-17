@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.devin-desktop",
+  "moduleRevision": "a96f59ed55f24c2e6584f1d54511b24042d62201f5709c6d4e1b68a951a25bf0",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

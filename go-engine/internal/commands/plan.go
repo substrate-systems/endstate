@@ -8,10 +8,12 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
 // PlanFlags holds the parsed CLI flags for the plan command.
 type PlanFlags struct {
+	Choices string
 	// Manifest is the path to the .jsonc manifest file.
 	Manifest string
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
@@ -23,6 +25,7 @@ type PlanFlags struct {
 // PlanResult is the data payload for the plan command JSON envelope.
 // Shape matches docs/contracts/cli-json-contract.md section "Command: plan".
 type PlanResult struct {
+	Settings []portable.Result    `json:"settings,omitempty"`
 	Manifest PlanManifestRef      `json:"manifest"`
 	Plan     planner.PlanSummary  `json:"plan"`
 	Actions  []planner.PlanAction `json:"actions"`
@@ -52,10 +55,30 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
-	if needsHostResolution(mf, placementGOOS(), true) {
-		placement := placeOnHost(mf, hostCatalog(nil, resolveRepoRootFn()), true)
+	if mf.DroppedConfig {
+		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
+	}
+	if flags.Choices != "" || needsHostResolution(mf, placementGOOS(), true) || len(mf.Settings) > 0 {
+		catalog := hostCatalog(nil, resolveRepoRootFn())
+		placement, choiceErr := placeOnHost(mf, catalog, true, flags.Choices, true)
+		if choiceErr != nil {
+			return nil, choiceErr
+		}
 		placement.emit(emitter, "plan")
-		defer func() { placement.decorate(result) }()
+		defer func() {
+			placement.decorate(result)
+			if p, ok := result.(*PlanResult); ok {
+				available := settingPackages{}
+				for _, a := range p.Actions {
+					if a.Type == "app" && (a.CurrentStatus == "present" || a.PlannedAction == "install") {
+						available[a.ID] = a.Driver
+					}
+				}
+				for _, obs := range available.inspect(mf, catalog, "") {
+					p.Settings = append(p.Settings, obs.Result)
+				}
+			}
+		}()
 	}
 
 	// --- 2a. Realizer path (whole-set, e.g. Nix on linux/darwin) ---

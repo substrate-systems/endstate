@@ -34,5 +34,14 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable.",
+      "install": { "ref": "_7zz" },
+      "equivalents": { "dnf": ["7zip"] }
+    }
+  },
+
   "notes": "7-Zip stores all settings in the Windows registry under HKCU\\Software\\7-Zip: File Manager options/columns, compression defaults and named profiles, and UI preferences. Captured and restored via registry export/import (HKCU only). No credentials are stored. Confidence: high - registry root is well-documented and confirmed present on this machine (HKCU\\Software\\7-Zip)."
 }

@@ -85,9 +85,38 @@
     ]
   },
 
+  "portableSettings": {
+    "tab_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "tab_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "tab_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "tab_size" }
+      }
+    },
+    "hard_tabs": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hard_tabs" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hard_tabs" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hard_tabs" }
+      }
+    },
+    "show_wrap_guides": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_wrap_guides" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_wrap_guides" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_wrap_guides" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
-      "class": "lossy",
+      "class": "exact",
       "note": "settings that name Windows paths or shells need editing on Linux; a vendor-installed Zed is not detected, so the Flatpak copy installs beside it",
       "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
       "restore": [

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // shimContent is the endstate.cmd shim that delegates to the Go binary.
@@ -63,7 +64,11 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 
 	// Copy binary to lib\endstate.exe.
 	destBinary := filepath.Join(libDir, "endstate.exe")
-	if err := copyFile(exePath, destBinary); err != nil {
+	resolved, _ := filepath.EvalSymlinks(destBinary)
+	if !strings.EqualFold(exePath, resolved) {
+		err = safepath.AtomicCopyFile(exePath, destBinary, 0755)
+	}
+	if err != nil {
 		return nil, envelope.NewError(
 			envelope.ErrInternalError,
 			fmt.Sprintf("Failed to copy binary: %s", err.Error()),
@@ -87,7 +92,7 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 	if sourceRoot == "" {
 		sourceRoot = config.ResolveRepoRoot()
 	}
-	catalogInstalled, catalogErr := installCatalog(sourceRoot, installDir)
+	catalogInstalled, catalogErr := installCatalog(sourceRoot, installDir, "bundles")
 	if catalogErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrInternalError,

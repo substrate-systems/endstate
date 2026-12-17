@@ -65,6 +65,14 @@
     "restorer": "warn-only"
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.obsproject.Studio", "driver": "flatpak" },
+      "equivalents": { "dnf": ["obs-studio"] }
+    }
+  },
+
   "notes": "Captures OBS Studio global settings, profiles (encoding/output/video settings), and scene collections. Stream keys in service.json are marked sensitive. Plugin configs are excluded (plugin-specific, may contain tokens). Logs and crash data excluded. Config at %APPDATA%\\obs-studio\\.",
 
   "curation": {

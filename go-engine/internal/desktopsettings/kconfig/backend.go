@@ -1,0 +1,125 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+// Package kconfig reads, writes, and removes one boolean KConfig user value.
+// The engine reads and classifies the user's file itself, because the
+// maintained read tool returns the cascaded value and hides markers, locale
+// variants and empty values. It writes through the maintained kwriteconfig6 or
+// kwriteconfig5 tool, which takes KConfig's own file lock and merges the entry,
+// so co-resident values survive. The tool exits 0 when its write fails, so the
+// caller's fresh read, not the exit status, decides success.
+//
+// A read is exact only when the program that reads the file resolves the same
+// configuration directory as this process and no cascade file locks the key.
+// The backend proves both before every read and write.
+package kconfig
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+)
+
+// Backend implements desktopsettings.Mutator for one boolean KConfig key.
+type Backend struct{ host Host }
+
+var _ desktopsettings.Mutator = (*Backend)(nil)
+
+// New returns a backend over injected host ports.
+func New(host Host) *Backend { return &Backend{host: host} }
+
+// NewSystem returns a backend over the real commands, session bus, and /proc.
+func NewSystem() *Backend { return New(systemHost()) }
+
+func refuse(reason desktopsettings.Reason, detail string) *desktopsettings.Error {
+	return desktopsettings.Refuse(reason, detail)
+}
+
+// read proves the session and the cascade, then classifies the user's file.
+func (s *session) read() (userFile, desktopsettings.Value, error) {
+	if err := s.proveCascade(); err != nil {
+		return userFile{}, desktopsettings.Value{}, err
+	}
+	file, err := s.readUserFile()
+	if err != nil {
+		return userFile{}, desktopsettings.Value{}, err
+	}
+	if file.facts.locks(userCopy) {
+		return userFile{}, desktopsettings.Value{}, s.lockedBy(s.target.File)
+	}
+	value, err := file.facts.value(s.target)
+	return file, value, err
+}
+
+// Read returns the user's value for target, or absence when the user's file has
+// no such entry. A value that a system file sets is inheritance, not a user
+// value, so it reads as absence.
+func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
+	s, err := b.open(ctx, target)
+	if err != nil {
+		return desktopsettings.Observation{}, err
+	}
+	defer s.close()
+	_, value, err := s.read()
+	if err != nil {
+		return desktopsettings.Observation{}, err
+	}
+	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
+}
+
+// Write sets the entry, or deletes it for absence, after proving the same
+// session as Read. The write needs a file the tool can replace and a file the
+// tool can read whole: a link or a file past the parse limit would lose data.
+func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
+	if err := value.Validate(); err != nil {
+		return err
+	}
+	s, err := b.open(ctx, target)
+	if err != nil {
+		return err
+	}
+	defer s.close()
+	if s.scope != scope {
+		return fmt.Errorf("%w: runtime scope differs from the snapshot", desktopsettings.ErrConflict)
+	}
+	file, current, err := s.read()
+	if err != nil {
+		return err
+	}
+	if file.symlink {
+		return refuse(desktopsettings.ReasonDatabaseUnavailable, target.File+" is a link, which the writer tool would replace")
+	}
+	if file.facts.limitReached {
+		return refuse(desktopsettings.ReasonValueUnsupported, target.File+" has more parse errors than KConfig reads, and a rewrite would drop the lines after them")
+	}
+	if current.Equal(value) {
+		return nil
+	}
+	// Only a write needs the tool, so a read and a capture work without it.
+	tool, err := s.host.LookPath(s.tool)
+	if err != nil {
+		return refuse(desktopsettings.ReasonRuntimeUnavailable, "the "+s.tool+" command is not installed").Because(err).
+			Fix("install the package that provides " + s.tool)
+	}
+	argv := []string{tool, "--file", s.userPath, "--group", target.Group, "--key", target.Key}
+	if value.Present {
+		argv = append(argv, "--type", "bool", fmt.Sprint(*value.Value))
+	} else {
+		argv = append(argv, "--delete")
+	}
+	// The tool runs with only the proven HOME and a fixed locale: its locale
+	// would otherwise rename a localized key it rewrites.
+	out, err := s.host.Exec(ctx, argv, []string{"HOME=" + s.home, "LC_ALL=C"})
+	if err != nil {
+		return fmt.Errorf("%s: %w", target.Identity(), err)
+	}
+	if out.ExitCode != 0 {
+		return fmt.Errorf("%s failed with exit code %d", s.tool, out.ExitCode)
+	}
+	// A reader that changed during the write may now use another directory.
+	if owner, err := s.conn.NameOwner(ctx, s.reader); err != nil || owner != s.owner {
+		return fmt.Errorf("%s changed during the write", s.reader)
+	}
+	return nil
+}

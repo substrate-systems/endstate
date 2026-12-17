@@ -2,20 +2,29 @@
 
 ## Platform Support
 
+The CLI maps package identities between platforms through the catalogue.
+It reports unavailable applications and settings. A different application needs an explicit destination choice.
+Only settings with a declared destination can transfer between operating systems.
+
+Linux release readiness also requires capture without prior Nix state, target-content verification, settings revert, and packaged GUI acceptance. The current acceptance contract is the [Linux product-parity change](../openspec/changes/add-linux-product-parity/proposal.md).
+
 Endstate provisions all three desktop platforms. Windows uses Winget by default and supports explicit
-Chocolatey package lanes; Linux and macOS use
-the Nix realizer (packages + home-manager configuration), with an additional per-app Homebrew driver
-lane on macOS (`driver: "brew"` opt-in; `cask:` darwin references auto-route to brew).
+Chocolatey package lanes. Linux and macOS support Nix packages and Home Manager configuration.
+macOS also supports Homebrew. Linux supports user Flatpaks and checks packages through the distribution manager.
+DNF5 replay requires separate administrator approval. Other native managers provide inventory and presence checks only.
+Desktop session support and user scheduling each have their own acceptance checks. Package support does not establish either.
+Treat desktop settings and scheduling as unavailable unless the installed CLI advertises them and the session passes its runtime checks.
+A successful package change cannot guarantee successful restoration of preferences. Inspect both results before relying on a rebuild.
 
 Windows capture includes both built-in WinGet community and Microsoft Store sources by default. Store access can be explicitly excluded; third-party configured WinGet sources are not swept automatically.
 
-| Capability | Windows (Winget + Chocolatey) | Linux (Nix) | macOS (Nix + brew lane) |
+| Capability | Windows (Winget + Chocolatey) | Linux | macOS (Nix + brew lane) |
 |------------|------------------|-------------|-------------------------|
-| Apply (packages) | ✅ | ✅ atomic generation | ✅ atomic generation + best-effort brew lane |
+| Apply (packages) | ✅ | Nix generations, user Flatpaks and separate DNF5 transactions | ✅ atomic generation + best-effort brew lane |
 | Configuration (apply) | ✅ config modules | ✅ home-manager (`settings`/`config`/`flake`) | ✅ home-manager (`settings`/`config`/`flake`) |
-| Capture | ✅ | ✅ packages + home-manager config | ✅ packages, home-manager config, brew formulae/casks |
+| Capture | ✅ | Native inventory, Flatpak, Nix and supported settings | ✅ packages, home-manager config, brew formulae/casks |
 | Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (versions advisory) |
-| Rollback | ✅ best-effort uninstall | ✅ native generation + config rollback | ✅ native + config + best-effort brew |
+| Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
 | Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew advisory |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |
 | Backend bootstrap | ✅ Winget ships with the OS; Chocolatey is consent-gated | ✅ consent-gated Nix install | ✅ consent-gated Nix / Homebrew install |
@@ -24,7 +33,11 @@ CI: hermetic Go tests run on windows/macos/ubuntu; real-Nix integration smokes r
 Linux; a real-Homebrew smoke runs on macOS. Deferred platform scope is recorded in
 [the roadmap](roadmap/roadmap.md) §6.
 
-Distribution: GitHub Releases ship `endstate.exe` for Windows plus per-platform Unix binaries
+The release workflow packages the executable, modules, catalogue and bundles together.
+Use `endstate-windows-amd64.zip` on Windows or the matching `.tar.gz` archive on Unix.
+Extract the archive before running `endstate bootstrap`. A standalone executable needs a separate catalogue for mapping and preferences.
+
+GitHub Releases also ship `endstate.exe` for Windows plus per-platform Unix binaries
 (`endstate-linux-amd64`, `endstate-linux-arm64`, `endstate-darwin-amd64`, `endstate-darwin-arm64`),
 each with a `.sha256` checksum. `endstate bootstrap` self-installs the running binary on all three
 platforms: on Windows it installs to `%LOCALAPPDATA%\Endstate\bin` with a `.cmd` shim and a PATH

@@ -14,6 +14,8 @@ import (
 // Version field is declared as interface{} so callers can distinguish a
 // missing field, a wrong type, and the supported numeric versions 1 and 2.
 type Manifest struct {
+	CaptureOS      string          `json:"captureOs,omitempty"`
+	DroppedConfig  bool            `json:"-"`
 	Version        interface{}     `json:"version"`
 	Name           string          `json:"name,omitempty"`
 	Captured       string          `json:"captured,omitempty"`
@@ -35,12 +37,14 @@ type Manifest struct {
 	HomeManager *HomeManagerConfig `json:"homeManager,omitempty"`
 
 	// SourceInventory records packages a Linux capture found in the host's
-	// distribution manager, keyed by manager (apt, dnf, pacman). Apply never
+	// distribution manager, keyed by manager (apt, dnf, pacman, zypper). Apply never
 	// installs a listed package through that manager. A package whose name a
 	// catalogue module lists in platforms.<os>.equivalents becomes an app for
 	// that run with the module's install; the host check still reports it
 	// present when the distribution already provides it.
 	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
+	Settings        []PortableSetting   `json:"settings,omitempty"`
+	AdditiveOnly    bool                `json:"additiveOnly,omitempty"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a
@@ -58,6 +62,7 @@ type ConfigCapture struct {
 	CaptureID                   string                  `json:"captureId"`
 	ModuleID                    string                  `json:"moduleId"`
 	ConfigSetID                 string                  `json:"configSetId"`
+	SourcePlatform              string                  `json:"sourcePlatform,omitempty"`
 	SourceInstance              ConfigSourceInstance    `json:"sourceInstance"`
 	SourceGeneration            string                  `json:"sourceGeneration"`
 	SourceGenerationFingerprint string                  `json:"sourceGenerationFingerprint"`
@@ -223,7 +228,7 @@ func (s *HomeManagerSettings) UnmarshalJSON(data []byte) error {
 }
 
 // GitSettings are the curated git concepts the engine maps to home-manager's
-// programs.git.settings (the curated layer absorbs home-manager option renames).
+// pinned programs.git.settings surface (which insulates the user from option renames).
 type GitSettings struct {
 	UserName      string `json:"userName,omitempty"`
 	UserEmail     string `json:"userEmail,omitempty"`
@@ -397,6 +402,9 @@ type App struct {
 
 	// Installed, InstalledVersion, and Backend are runtime detection evidence.
 	// They must never turn an unpinned manifest into a pinned declaration.
+	AllowUnfree      bool   `json:"-"`
+	PlaybackDevice   string `json:"-"`
+	Substitute       bool   `json:"-"`
 	Installed        bool   `json:"-"`
 	InstalledVersion string `json:"-"`
 	Backend          string `json:"-"`
@@ -460,4 +468,14 @@ type VerifyEntry struct {
 	// holds only after that module's restore wrote the value, so verify
 	// evaluates it only when the same run restored the value.
 	FromModule string `json:"fromModule,omitempty"`
+}
+
+// PortableSetting carries a typed value and its owner. Only the local
+// catalogue can supply a writer, key or destination.
+type PortableSetting struct {
+	AppID    string          `json:"appId"`
+	ModuleID string          `json:"moduleId"`
+	ID       string          `json:"id"`
+	SourceOS string          `json:"sourceOs"`
+	Value    json.RawMessage `json:"value"`
 }

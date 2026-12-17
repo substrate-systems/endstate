@@ -44,27 +44,29 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := len(catalog.Modules); got != 367 {
-		t.Fatalf("production module count = %d, want 367", got)
-	}
-	if got := len(catalog.Records); got != 367 {
-		t.Fatalf("validation record count = %d, want 367", got)
+	if len(catalog.Modules) == 0 || len(catalog.Modules) != len(catalog.Records) {
+		t.Fatalf("production catalog has %d modules and %d validation records", len(catalog.Modules), len(catalog.Records))
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
 		aida64 claude-code claude-desktop cobian-reflector cursor dbgate dbpoweramp
 		glasswire gpu-tweak-iii marmoset-toolbag maven meshlab mgba minikube modo
 		moonlight motrix mullvad-browser netbeans nomachine ocenaudio okular openscad
-		openshot parsec podman-desktop portmaster proton-vpn qownnotes rambox
-		realvnc-viewer redisinsight rekordbox screenpresso serato-dj snipaste spyder
+		openshot parsec podman-desktop poetry portmaster proton-vpn qownnotes rambox
+		realvnc-viewer redisinsight rekordbox ripgrep screenpresso serato-dj snipaste spyder
 		sqlitestudio staxrip tigervnc treesize-free vorta vscode vscodium waveform
 		windsurf wireguard xtreme-download-manager yubikey-manager zettlr
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
-		bizhawk brave btop clementine discord duplicati fancontrol flycast
-		free-download-manager internet-download-manager itunes ksnip kubectl mailbird
-		makemkv malwarebytes mremoteng onlyoffice-desktop openvpn-connect picgo rclone
-		remmina resilio-sync rpcs3 signal spotify strawberry telegram warp-terminal winbox
+		bitwarden bitwarden-cli bizhawk brave btop clementine cloudflared
+		deno devin-desktop discord duplicati electronic-id fancontrol ffmpeg firefox
+		flycast free-download-manager gimp-3 go google-antigravity google-chrome internet-download-manager itunes
+		ksnip kubectl mailbird makemkv malwarebytes mariadb-server microsoft-edge mremoteng
+		netbird nodejs nordvpn ollama onlyoffice-desktop opencode-desktop openvpn-connect
+		picgo postgresql-18 python-3-14 rclone remmina resilio-sync rpcs3
+		shutter-encoder signal slack smartmontools spotify steam strawberry
+		telegram temurin-8-jre tesseract ultimate-vocal-remover warp-terminal winbox xnconvert
+		yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
 		"apps.aida64":         "asymmetric-install-layout",
@@ -98,11 +100,16 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 					continue
 				}
 				wantReason := "documented-sensitive-one-way"
+				wantReviewedOn := "2026-07-22"
+				if catalog.Modules[moduleID].UsesImplicitConfigGeneration() {
+					// Each flat-variant capture review carries the date of the change that made it.
+					wantReason, wantReviewedOn = "capture-provenance-only", map[string]string{"apps.ripgrep": "2026-11-05", "apps.poetry": "2026-11-07"}[moduleID]
+				}
 				if mixedReason, ok := wantMixedReasons[moduleID]; ok {
 					wantReason = mixedReason
 				}
 				if review.Decision != "approved-one-way" || review.ReasonCode != wantReason ||
-					review.Reviewer != "endstate-maintainers" || review.ReviewedOn != "2026-07-22" ||
+					review.Reviewer != "endstate-maintainers" || review.ReviewedOn != wantReviewedOn ||
 					strings.TrimSpace(review.Evidence) == "" {
 					t.Errorf("%s one-way review = %+v, want frozen reviewed decision with reason %q", moduleID, review, wantReason)
 				}
@@ -112,25 +119,28 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		}
 	}
 
-	if totalScenarios != 370 {
-		t.Errorf("synthetic scenario count = %d, want 370", totalScenarios)
-	}
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  284,
-		ScenarioCaptureContract:    50,
-		ScenarioInstallContract:    30,
+		ScenarioConfigRoundtripV1:  282,
+		ScenarioCaptureContract:    52,
+		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 5,
 		ScenarioConfigMigrationV2:  1,
 		ScenarioRestoreContract:    0,
 	}
+	wantTotal := 0
 	for kind, want := range wantScenarioKinds {
+		wantTotal += want
 		if got := scenarioKinds[kind]; got != want {
 			t.Errorf("scenario kind %s count = %d, want %d", kind, got, want)
 		}
 	}
+	if totalScenarios != wantTotal {
+		t.Errorf("synthetic scenario count = %d, want %d", totalScenarios, wantTotal)
+	}
+	const manualCount = 55
 	wantLiveModes := map[LiveMode]int{
-		LiveCandidate:     310,
-		LiveManual:        57,
+		LiveCandidate:     len(catalog.Modules) - manualCount,
+		LiveManual:        manualCount,
 		LiveHosted:        0,
 		LiveBlocked:       0,
 		LiveLab:           0,

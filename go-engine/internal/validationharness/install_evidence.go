@@ -15,8 +15,11 @@ func validateInstallApplyEvidence(raw []byte, events []map[string]any, runtime *
 		return fail(CodeEnvelopeContract, "apply", "data", "install plan authority is absent")
 	}
 	var data map[string]json.RawMessage
-	if json.Unmarshal(raw, &data) != nil || !exactRawFields(data, "dryRun", "manifest", "summary", "actions", "packageModuleMap") {
+	if json.Unmarshal(raw, &data) != nil || !exactRawFields(data, "dryRun", "outcome", "manifest", "summary", "actions", "packageModuleMap") {
 		return fail(CodeEnvelopeContract, "apply", "data", "install apply result has a malformed or foreign field shape")
+	}
+	if outcome, ok := liveRawString(data["outcome"]); !ok || outcome != "preview" {
+		return fail(CodeEnvelopeContract, "apply", "outcome", "install dry-run must report a preview")
 	}
 	var dryRun bool
 	if json.Unmarshal(data["dryRun"], &dryRun) != nil || !dryRun {

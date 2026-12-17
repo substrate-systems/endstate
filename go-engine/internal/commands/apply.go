@@ -16,6 +16,8 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -27,6 +29,13 @@ func stringPtr(s string) *string { return &s }
 // expandVerifyPath expands Windows-style %VAR% and Go-style $VAR environment
 // variables in a verify path. Uses the same expansion as the restore module.
 func expandVerifyPath(p string) string {
+	if config.IsEngineCoordinatePath(p) {
+		resolved, err := config.ResolveHostEnginePath(p)
+		if err != nil {
+			return ""
+		}
+		return resolved
+	}
 	expanded := config.ExpandEnvVars(p)
 	expanded = os.ExpandEnv(expanded)
 	return expanded
@@ -69,6 +78,8 @@ func resolveModuleDisplayName(mod *modules.Module) string {
 
 // ApplyFlags holds the parsed CLI flags for the apply command.
 type ApplyFlags struct {
+	bundleOS *string
+	Choices  string
 	// Manifest is the path to the .jsonc manifest file.
 	Manifest string
 	// DryRun previews the plan without making any changes.
@@ -234,6 +245,9 @@ type RestoreModuleRef struct {
 // ApplyResult is the data payload for the apply command JSON envelope.
 // Shape matches docs/contracts/cli-json-contract.md section "Command: apply".
 type ApplyResult struct {
+	StateRunID              string              `json:"stateRunId,omitempty"`
+	Outcome                 string              `json:"outcome,omitempty"`
+	Settings                []portable.Result   `json:"settings,omitempty"`
 	DryRun                  bool                `json:"dryRun"`
 	Manifest                ApplyManifestRef    `json:"manifest"`
 	Summary                 ApplySummary        `json:"summary"`
@@ -260,9 +274,22 @@ type ApplyResult struct {
 // direct homeManager.flake it is that flakeref and Generated is false. Activated
 // is false on --dry-run (revealed but not activated).
 type ApplyHomeManager struct {
-	Flake     string `json:"flake"`
-	Generated bool   `json:"generated"`
-	Activated bool   `json:"activated"`
+	Flake           string                      `json:"flake"`
+	Generated       bool                        `json:"generated"`
+	Activated       bool                        `json:"activated"`
+	OwnershipAction *HomeManagerOwnershipAction `json:"ownershipAction,omitempty"`
+}
+
+// HomeManagerOwnershipAction tells clients why generated settings were not
+// activated and gives the existing Home Manager owner an inspectable module to
+// import. Endstate never edits or silently replaces that owner's source graph.
+type HomeManagerOwnershipAction struct {
+	Owner            string `json:"owner"`
+	Action           string `json:"action"`
+	Required         bool   `json:"required"`
+	ActiveGeneration int    `json:"activeGeneration,omitempty"`
+	ModulePath       string `json:"modulePath"`
+	Message          string `json:"message"`
 }
 
 // ApplyManifestRef identifies the manifest used for the apply run.
@@ -282,6 +309,7 @@ type ApplySummary struct {
 
 // ApplyAction records the planned or executed action for a single app entry.
 type ApplyAction struct {
+	AddedOnFailure bool                `json:"addedOnFailure,omitempty"`
 	ID             string              `json:"id"`
 	Ref            *string             `json:"ref"`
 	Driver         string              `json:"driver"`
@@ -297,7 +325,8 @@ type ApplyAction struct {
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// WasPresent distinguishes a version convergence of an existing package from
 	// a newly added package. It is internal generation/rollback provenance only.
-	WasPresent bool `json:"-"`
+	WasPresent bool                      `json:"-"`
+	Resolution *realizer.InputResolution `json:"-"`
 }
 
 // RunApply executes the apply command with the provided flags.
@@ -337,7 +366,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	var mf *manifest.Manifest
 	var envelopeErr *envelope.Error
 	if flags.validationRebuild {
-		mf, envelopeErr = loadValidationCommandManifest(flags.Manifest)
+		mf, envelopeErr = loadCommandInput(flags.Manifest, flags.bundleOS)
 	} else {
 		mf, envelopeErr = loadManifest(flags.Manifest)
 	}
@@ -347,13 +376,25 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	if !flags.DryRun && currentValidationMode == nil {
+		unlock, e := lockMachineState()
+		if e != nil {
+			return nil, e
+		}
+		defer unlock()
+	}
+	if flags.Prune && mf.AdditiveOnly {
+		return nil, envelope.NewError(envelope.ErrConvergenceUnsupported, "An incomplete capture cannot authorize package removals.")
+	}
 	repoRoot := resolveRepoRootFn()
 	// A manifest captured on another OS carries that OS's config entries;
 	// project them for this host before the restore inputs are built.
 	var placementCatalog map[string]*modules.Module
 	var placementWarnings []CommandWarning
-	if needsHostConfigProjection(mf) {
+	if flags.Choices != "" || len(mf.Settings) > 0 || needsHostConfigProjection(mf) || needsHostResolution(mf, placementGOOS(), flags.Only == "") {
 		placementCatalog = hostCatalog(nil, repoRoot)
+	}
+	if needsHostConfigProjection(mf) {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
@@ -375,7 +416,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	if len(configRuntime.inputs.generationSources) > 0 {
 		catalog = configRuntime.catalog.ModuleCatalog()
 	} else if placementCatalog != nil {
-		catalog = placementCatalog
+		catalog = modules.FilterCatalogForPlatform(placementCatalog, captureGOOSFn())
 	} else if repoRoot != "" {
 		if cat, catalogErr := loadModuleCatalogFn(repoRoot); catalogErr == nil && len(cat) > 0 {
 			catalog = cat
@@ -399,6 +440,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		mfCopy := *mf
 		mfCopy.Apps = filtered
+		mfCopy.Settings = selectedSettings(filtered, mf.Settings)
 		mf = &mfCopy
 	}
 
@@ -406,9 +448,47 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	// takes its install from the catalogue, or is reported skipped. Runs after
 	// --only so a subset places only the selected apps.
 	if needsHostResolution(mf, placementGOOS(), flags.Only == "") {
-		catalog = hostCatalog(catalog, repoRoot)
+		placementCatalog = hostCatalog(placementCatalog, repoRoot)
 	}
-	placement := placeOnHost(mf, catalog, flags.Only == "")
+	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Only == "", flags.Choices, flags.DryRun)
+	if choiceErr != nil {
+		return nil, choiceErr
+	}
+	defer func() {
+		v, ok := result.(*ApplyResult)
+		if !ok || v == nil {
+			return
+		}
+		if !flags.DryRun {
+			v.StateRunID = runID
+		}
+		if envErr == nil {
+			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
+		}
+		v.Outcome = "complete"
+		if flags.DryRun {
+			v.Outcome = "preview"
+		}
+		for _, item := range v.Actions {
+			if item.Status == driver.StatusSkipped {
+				v.Outcome = "partial"
+			}
+		}
+		for _, item := range v.Settings {
+			if item.Status == "failed" || item.Status == "skipped" {
+				v.Outcome = "partial"
+			}
+		}
+		for _, w := range v.Warnings {
+			switch w.Code {
+			case WarningConfigNotCarried, WarningSourceInventoryUnmapped, "profile_path_unavailable", "profile_path_conflict", "user_bin_not_on_path":
+				v.Outcome = "partial"
+			}
+		}
+		if v.Summary.Failed != 0 || envErr != nil {
+			v.Outcome = "partial"
+		}
+	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
 			placement = &hostPlacement{goos: placementGOOS()}
@@ -608,15 +688,7 @@ func applyConfigRestoreExecutionOptions(
 	if flags.Export != "" {
 		exportRoot, _ = filepath.Abs(flags.Export)
 	}
-	stateDir := state.StateDir()
-	if repoRoot != "" {
-		stateDir = filepath.Join(repoRoot, "state")
-	}
-	stateDir, _ = filepath.Abs(stateDir)
-	logsDir := ""
-	if repoRoot != "" {
-		logsDir = filepath.Join(repoRoot, "logs")
-	}
+	stateDir, logsDir := restoreDirectories(repoRoot)
 	options := configRestoreExecutionOptions{
 		RestoreEnabled:    flags.EnableRestore,
 		DryRun:            flags.DryRun,
@@ -648,4 +720,20 @@ func emitConfigRestoreSummary(emitter *events.Emitter, results []restore.Restore
 		}
 	}
 	emitter.EmitSummary("restore", len(results), restored, skipped, failed)
+}
+
+// Keep the checkout journal location for existing installations. A bundled
+// catalog can be read-only, so all of its writes use the user state directory.
+func restoreDirectories(root string) (string, string) {
+	dir := state.StateDir()
+	if root != "" && root != config.ResolveRepoRoot() && os.Getenv("ENDSTATE_STATE_ROOT") == "" {
+		dir = filepath.Join(root, "state")
+	}
+	logs := filepath.Join(dir, "logs")
+	if root != "" && dir == filepath.Join(root, "state") {
+		logs = filepath.Join(root, "logs")
+	}
+	dir, _ = filepath.Abs(dir)
+	logs, _ = filepath.Abs(logs)
+	return dir, logs
 }

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 367,
-    "scenarioCount": 370,
-    "sha256": "df8d91c2aa25d2550d4e6d8b1c53333f5e84696227be3d90d3c1e6a4f8114b78",
+    "moduleCount": 398,
+    "scenarioCount": 401,
+    "sha256": "e72d4932fc9723d5b29120234266ee6e39abd22542e4660e716c48beb406e117",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -141,6 +141,16 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.bitwarden",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.bitwarden-cli",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.bitwig-studio",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -236,6 +246,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.cloudflared",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.cmder",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -326,6 +341,16 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.deno",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.devin-desktop",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.digikam",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -379,6 +404,11 @@
         "moduleId": "apps.dxo-photolab",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.electronic-id",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.em-client",
@@ -441,6 +471,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.ffmpeg",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.filebot",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -454,6 +489,11 @@
         "moduleId": "apps.filezilla",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.firefox",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.fl-studio",
@@ -531,6 +571,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.gimp-3",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.git",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -556,6 +601,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.go",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.godot",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -569,6 +619,16 @@
         "moduleId": "apps.goodsync",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.google-antigravity",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.google-chrome",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.gpg4win",
@@ -851,6 +911,11 @@
         "kind": "install-contract"
       },
       {
+        "moduleId": "apps.mariadb-server",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.marktext",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -889,6 +954,11 @@
         "moduleId": "apps.mgba",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
+      },
+      {
+        "moduleId": "apps.microsoft-edge",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.microsoft-office",
@@ -1001,9 +1071,19 @@
         "kind": "capture-contract"
       },
       {
+        "moduleId": "apps.netbird",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.nextcloud",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.nodejs",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.nomachine",
@@ -1014,6 +1094,11 @@
         "moduleId": "apps.nomacs",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.nordvpn",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.notepad-plus-plus",
@@ -1061,12 +1146,22 @@
         "kind": "capture-contract"
       },
       {
+        "moduleId": "apps.ollama",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.onecommander",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.onlyoffice-desktop",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.opencode-desktop",
         "scenarioId": "install-v1",
         "kind": "install-contract"
       },
@@ -1182,13 +1277,18 @@
       },
       {
         "moduleId": "apps.poetry",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "platform-settings-capture",
+        "kind": "capture-contract"
       },
       {
         "moduleId": "apps.portmaster",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
+      },
+      {
+        "moduleId": "apps.postgresql-18",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.potplayer",
@@ -1239,6 +1339,11 @@
         "moduleId": "apps.pycharm-professional",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.python-3-14",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.qbittorrent",
@@ -1342,8 +1447,8 @@
       },
       {
         "moduleId": "apps.ripgrep",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "platform-settings-capture",
+        "kind": "capture-contract"
       },
       {
         "moduleId": "apps.rivatuner-statistics-server",
@@ -1431,6 +1536,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.shutter-encoder",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.sigma-file-manager",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1444,6 +1554,16 @@
         "moduleId": "apps.simplewall",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.slack",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.smartmontools",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.smplayer",
@@ -1494,6 +1614,11 @@
         "moduleId": "apps.staxrip",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
+      },
+      {
+        "moduleId": "apps.steam",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.strawberry",
@@ -1561,9 +1686,19 @@
         "kind": "install-contract"
       },
       {
+        "moduleId": "apps.temurin-8-jre",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.terraform",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.tesseract",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.thunderbird",
@@ -1609,6 +1744,11 @@
         "moduleId": "apps.typora",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.ultimate-vocal-remover",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.unity-hub",
@@ -1746,6 +1886,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.xnconvert",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.xnviewmp",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1786,6 +1931,11 @@
         "kind": "capture-contract"
       },
       {
+        "moduleId": "apps.yubikey-manager-cli",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.zbrush",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1804,6 +1954,11 @@
         "moduleId": "apps.zettlr",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
+      },
+      {
+        "moduleId": "apps.zoom",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.zotero",
@@ -4760,22 +4915,5 @@
     }
   ],
   "failureTransitions": [],
-  "inventoryRemovals": [
-    {
-      "identity": {
-        "moduleId": "apps.poetry",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "Poetry becomes a schema-v3 flat module, which must declare one capture-contract scenario. That scenario proves Windows capture only, so the synthetic Windows config round trip is dropped. The conversion rule requires the converting change to add a Windows regression that restores legacy Poetry captures; this entry does not prove that the regression exists."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.ripgrep",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "ripgrep becomes a schema-v3 flat module, which must declare one capture-contract scenario. That scenario proves Windows capture only, so the synthetic Windows config round trip is dropped. The Linux provenance regression does not cover Windows restore."
-    }
-  ]
+  "inventoryRemovals": []
 }

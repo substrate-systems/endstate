@@ -1,0 +1,23 @@
+{
+  "id": "apps.shutter-encoder",
+  "displayName": "Shutter Encoder",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["PaulPacifico.ShutterEncoder"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\Shutter Encoder\\Shutter Encoder.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Shutter Encoder publishes Debian packages and AppImages for Linux. Endstate has no install mapping for those downloads."
+    }
+  }
+}

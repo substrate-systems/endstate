@@ -1,0 +1,33 @@
+{
+  "id": "apps.electronic-id",
+  "displayName": "Electronic ID software",
+  "sensitivity": "none",
+  "matches": {
+    "winget": [
+      "RIA.eIDsoftware"
+    ],
+    "exe": [
+      "qdigidoc4.exe"
+    ]
+  },
+  "verify": [
+    {
+      "type": "command-exists",
+      "command": "qdigidoc4"
+    }
+  ],
+  "restore": [],
+  "capture": {
+    "files": []
+  },
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "install": {
+        "ref": "qdigidoc",
+        "driver": "packagekit"
+      },
+      "note": "The DigiDoc client does not install browser integration, card drivers or the full identity software suite."
+    }
+  }
+}

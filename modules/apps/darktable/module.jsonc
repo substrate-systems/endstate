@@ -106,5 +106,12 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "driver": "flatpak", "ref": "org.darktable.Darktable" }
+    }
+  },
+
   "notes": "Captures darktable user preferences (darktablerc), keyboard shortcuts (shortcutsrc), UI theme (user.css), Lua config (luarc, lua/), user styles (styles/), and the machine-independent presets/styles database (data.db) from %LOCALAPPDATA%\\darktable. Excludes library.db (the machine-specific image catalog: file locations, edits, tags, history), SQLite WAL/SHM/journal sidecars, rotated db backups, lock files, mipmap thumbnail caches, and logs. darktable stores no settings in the Windows registry. Confidence: high - config folder (%LOCALAPPDATA%\\darktable) and file names confirmed by official darktable user manual plus pixls.us community sources."
 }

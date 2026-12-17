@@ -1,0 +1,24 @@
+{
+  "id": "apps.slack",
+  "displayName": "Slack",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["SlackTechnologies.Slack"],
+    "exe": ["slack.exe"]
+  },
+
+  "verify": [
+    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\slack" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.slack.Slack", "driver": "flatpak" }
+    }
+  }
+}

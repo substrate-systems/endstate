@@ -10,6 +10,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -80,16 +81,23 @@ func needsHostResolution(mf *manifest.Manifest, goos string, includeInventory bo
 // so apps without a host ref are reported skipped rather than dropped.
 // includeInventory adds the source inventory's mapped packages; a subset run
 // (--only) leaves it out, since its ids name manifest apps only.
-func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, includeInventory bool) *hostPlacement {
+func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, includeInventory bool, choices string, preview bool) (*hostPlacement, *envelope.Error) {
 	goos := placementGOOS()
-	if !needsHostResolution(mf, goos, includeInventory) {
-		return nil
+	if goos == "" || (choices == "" && !needsHostResolution(mf, goos, includeInventory)) {
+		return nil, nil
 	}
 	var inventory map[string][]string
 	if includeInventory {
 		inventory = mf.SourceInventory
 	}
-	resolved := modules.ResolveAppsForHost(catalog, mf.Apps, inventory, goos)
+	prefs, err := modules.LoadPreferences(resolveRepoRootFn(), goos, choices, catalog)
+	if err != nil {
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, err.Error())
+	}
+	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, inventory, goos, prefs)
+	if goos == "linux" {
+		resolveNativeTargets(&resolved, preview)
+	}
 	mf.Apps = resolved.Apps
 	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}, skipped: resolved.Skipped}
 	if len(catalog) == 0 {
@@ -108,7 +116,7 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 			Message: fmt.Sprintf("%d source inventory package(s) have no install on %s: %s", n, goos, strings.Join(resolved.UnmappedInventory, ", ")),
 		})
 	}
-	return placement
+	return placement, nil
 }
 
 // emit opens the command's first phase and reports each skipped app, and has
@@ -118,9 +126,16 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 		return
 	}
 	emitter.EmitPhase(phase)
-	emitter.AddPhaseSkips(phase, len(p.skipped))
+	// Verify computes its final counts after placement and preference checks.
+	if phase != "verify" {
+		emitter.AddPhaseSkips(phase, len(p.skipped))
+	}
 	for _, r := range p.skipped {
-		emitter.EmitItem(r.AppID, catalogDriverName, driver.StatusSkipped, r.Reason, p.skipMessage(r), r.Name)
+		if phase == "verify" && missingNative(r) {
+			emitter.EmitItem(r.AppID, modules.NativeDriver, "failed", "missing", "The native package is not installed.", r.Name)
+		} else {
+			emitter.EmitItem(r.AppID, catalogDriverName, driver.StatusSkipped, r.Reason, p.skipMessage(r), r.Name)
+		}
 	}
 	notes := map[string]string{}
 	for _, r := range p.mapped {
@@ -136,9 +151,33 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 	}
 }
 
+func missingNative(s modules.AppResolution) bool {
+	return s.Native != nil && (s.Native.Status == "available" || s.Native.Status == "missing" || s.Native.Status == "ambiguous")
+}
+
 func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 	var message string
 	switch r.Reason {
+	case "native_metadata_missing":
+		message = "No matching native package for this distribution and architecture"
+	case "native_preview_required":
+		message = "Use native --ref " + r.Ref + " --dry-run to check the separate administrator transaction"
+	case "native_approval_unavailable":
+		message = "Cannot commit the exact package preview; nothing changed. Preview again with native --ref " + r.Ref + " --dry-run"
+	case "native_missing":
+		message = "No matching package in the configured repositories"
+	case "native_ambiguous":
+		message = "Several repository packages match this target"
+	case "native_unknown":
+		message = "PackageKit could not establish the package state"
+	case modules.ReasonExcluded:
+		message = "Excluded by the destination profile"
+	case modules.ReasonUnknownChoice:
+		message = "The selected alternative is unavailable for this source"
+	case modules.ReasonNeedsUnfree:
+		message = "This package needs separate nonfree software consent"
+	case modules.ReasonNeedsConsent:
+		message = "This mapping needs approval in the destination profile"
 	case modules.ReasonNoPackageIdentity:
 		message = "No package identity to map onto " + p.goos
 	case modules.ReasonConflictingInstallClaim:
@@ -167,7 +206,7 @@ func (p *hostPlacement) decorate(result interface{}) {
 	}
 	mapping := func(id string) *PlatformMapping {
 		if r, ok := p.mapped[id]; ok {
-			return &PlatformMapping{Class: r.Class, ModuleID: r.ModuleID, Note: r.Note}
+			return r.Mapping()
 		}
 		return nil
 	}
@@ -178,7 +217,7 @@ func (p *hostPlacement) decorate(result interface{}) {
 		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, ApplyAction{
-				ID: s.AppID, Driver: catalogDriverName, Name: s.Name,
+				ID: s.AppID, Mapping: s.Mapping(), Driver: catalogDriverName, Name: s.Name,
 				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),
 			})
 		}
@@ -190,13 +229,19 @@ func (p *hostPlacement) decorate(result interface{}) {
 			r.Results[i].Mapping = mapping(r.Results[i].ID)
 		}
 		for _, s := range p.skipped {
+			r.Summary.Total++
+			if missingNative(s) {
+				r.Results = append(r.Results, VerifyItem{Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: modules.NativeDriver, Name: s.Name, Ref: s.Native.Package, Status: "fail", Reason: "missing", Message: "The native package is not installed."})
+				r.Summary.Fail++
+
+				continue
+			}
+			r.Summary.Skipped++
 			r.Results = append(r.Results, VerifyItem{
-				Type: "app", ID: s.AppID, Driver: catalogDriverName, Name: s.Name,
+				Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: catalogDriverName, Name: s.Name,
 				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),
 			})
 		}
-		r.Summary.Total += len(p.skipped)
-		r.Summary.Skipped += len(p.skipped)
 		r.Warnings = append(r.Warnings, p.warnings...)
 	case *PlanResult:
 		for i := range r.Actions {
@@ -204,7 +249,7 @@ func (p *hostPlacement) decorate(result interface{}) {
 		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, planner.PlanAction{
-				Type: "app", ID: s.AppID, Driver: catalogDriverName, DisplayName: s.Name,
+				Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: catalogDriverName, DisplayName: s.Name,
 				CurrentStatus: driver.StatusSkipped, PlannedAction: "skip", Message: p.skipMessage(s),
 			})
 		}
@@ -218,12 +263,15 @@ func (p *hostPlacement) decorate(result interface{}) {
 // must be projected for a non-Windows host.
 func needsHostConfigProjection(mf *manifest.Manifest) bool {
 	goos := placementGOOS()
-	return goos != "" && goos != modules.PlatformWindows && len(mf.Restore)+len(mf.Verify) > 0
+	return mf.DroppedConfig || goos != "" && goos != modules.PlatformWindows && len(mf.Restore)+len(mf.Verify) > 0
 }
 
 // projectHostConfig rewrites the manifest's config entries for the host OS
 // and returns a warning for what it could not carry.
 func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module) []CommandWarning {
+	if mf.DroppedConfig {
+		return []CommandWarning{{Code: WarningConfigNotCarried, Message: "Local configuration and checks not carried to this system."}}
+	}
 	report := bundle.ProjectConfigForHost(mf, catalog, placementGOOS())
 	var warnings []CommandWarning
 	if len(report.NotCarried) > 0 {
@@ -242,14 +290,44 @@ func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module
 	return warnings
 }
 
-// hostCatalog loads the catalogue for placement when the manifest needs it,
-// reusing one the command already loaded.
+// Placement needs source identities on every platform. Only the projected
+// host catalog may authorize executable config modules.
+var loadPlacementCatalogFn = modules.GetCatalog
+
 func hostCatalog(loaded map[string]*modules.Module, repoRoot string) map[string]*modules.Module {
 	if loaded != nil || repoRoot == "" {
 		return loaded
 	}
-	if catalog, err := loadModuleCatalogFn(repoRoot); err == nil {
+	if catalog, err := loadPlacementCatalogFn(repoRoot); err == nil {
 		return catalog
 	}
 	return nil
+}
+
+// Cross-system transfers use the source package identity and local catalogue.
+// Rebuilding an allowlist keeps future machine-local fields out of this path.
+func projectTransfer(m *manifest.Manifest, host string) {
+	if host == "" || m.CaptureOS == "" || host == m.CaptureOS {
+		return
+	}
+	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, AdditiveOnly: true}
+	out.DroppedConfig = m.HomeManager != nil || len(m.Restore)+len(m.Verify)+len(m.ConfigModules)+len(m.ConfigCaptures)+len(m.LegacyConfigLanes) > 0
+	for _, a := range m.Apps {
+		out.Apps = append(out.Apps, manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}})
+	}
+	*m = out
+}
+
+func selectedSettings(apps []manifest.App, settings []manifest.PortableSetting) []manifest.PortableSetting {
+	ids := make(map[string]bool, len(apps))
+	for _, a := range apps {
+		ids[a.ID] = true
+	}
+	var selected []manifest.PortableSetting
+	for _, s := range settings {
+		if ids[s.AppID] {
+			selected = append(selected, s)
+		}
+	}
+	return selected
 }

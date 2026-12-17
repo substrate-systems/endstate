@@ -1,0 +1,68 @@
+{
+  "id": "apps.firefox",
+  "displayName": "Mozilla Firefox",
+  "sensitivity": "none",
+  "matches": {
+    "winget": [
+      "Mozilla.Firefox"
+    ],
+    "exe": [
+      "firefox.exe"
+    ]
+  },
+  "restore": [],
+  "capture": {
+    "files": []
+  },
+  "portableSettings": {
+    "default.http": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/http",
+          "handler": "org.mozilla.firefox.desktop"
+        }
+      }
+    },
+    "default.https": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/https",
+          "handler": "org.mozilla.firefox.desktop"
+        }
+      }
+    }
+  },
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": {
+        "ref": "org.mozilla.firefox",
+        "driver": "flatpak"
+      },
+      "equivalents": {
+        "apt": [
+          "firefox"
+        ],
+        "dnf": [
+          "firefox"
+        ],
+        "pacman": [
+          "firefox"
+        ],
+        "zypper": [
+          "MozillaFirefox"
+        ]
+      }
+    }
+  },
+  "verify": [
+    {
+      "type": "file-exists",
+      "path": "%ProgramFiles%\\Mozilla Firefox\\firefox.exe"
+    }
+  ]
+}

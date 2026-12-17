@@ -5,6 +5,7 @@ package manifest
 
 import (
 	"archive/zip"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,5 +179,20 @@ func TestLoadManifestOrBundleRejectsAnUnreadableEndstateBundle(t *testing.T) {
 
 	if _, err := LoadManifestOrBundle(notAZip); err == nil {
 		t.Fatal("an .endstate that is not a zip must be rejected, not parsed as JSONC")
+	}
+}
+
+func TestBundleCannotUseRecipientIncludesOrContradictItsOrigin(t *testing.T) {
+	for name, data := range map[string]string{
+		"include":              `{"version":1,"apps":[],"includes":["external.jsonc"]}`,
+		"conflicting origin":   `{"version":1,"apps":[],"captureOs":"linux"}`,
+		"duplicate preference": `{"version":1,"apps":[],"settings":[{"id":"size","appId":"a","moduleId":"apps.editor","sourceOs":"windows","value":12},{"id":"size","appId":"b","moduleId":"apps.editor","sourceOs":"windows","value":14}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeBundle(t, map[string]string{"manifest.jsonc": data, "metadata.json": `{"os":"windows"}`})
+			if _, err := LoadManifestOrBundle(path); !errors.Is(err, ErrValidation) {
+				t.Fatalf("expected invalid capture, got %v", err)
+			}
+		})
 	}
 }

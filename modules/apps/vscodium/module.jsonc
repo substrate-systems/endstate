@@ -82,9 +82,22 @@
     "restorer": "warn-only"
   },
   
+  "portableSettings": {
+    "editor.fontSize": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.fontSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.fontSize" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.fontSize" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
-      "class": "lossy",
+      "class": "exact",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
       "install": { "ref": "com.vscodium.codium", "driver": "flatpak" },
       "restore": [

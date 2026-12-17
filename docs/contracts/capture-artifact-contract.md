@@ -97,6 +97,14 @@ $env:ENDSTATE_PROVISIONING_CLI = "C:\nonexistent\cli.ps1"
 - A capture containing any schema-v2 config set uses bundle metadata schema `2.0` and embedded manifest version `2`
 - Generation-aware payloads exist only under `configs/<captureId>/` and are referenced only by `configCaptures[]`; they never receive a flat restore entry
 
+### Portable manifest fields
+
+`captureOs` identifies the operating system. The optional `settings` array carries `appId`, `moduleId`, `id`, `sourceOs` and a typed `value`.
+Only declared values from matching applications qualify. Sanitized capture omits these values.
+`sourceInventory` groups native package names by manager. App `equivalents` names matching native packages.
+A Flatpak declaration needs `driver: "flatpak"` and `refs.linux`. A missing reference produces `FLATPAK_DRIVER_REQUIRES_LINUX_REF`.
+An unknown manager produces `UNSUPPORTED_PACKAGE_MANAGER`. The engine rejects pruning with `additiveOnly: true`.
+
 ### INV-CAPTURE-6: Config Capture Failures Don't Block
 
 **Config file capture failures MUST NOT prevent successful app capture.**

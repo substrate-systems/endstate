@@ -7,6 +7,10 @@
   "displayName": "rclone",
   "sensitivity": "high",
 
+  "platforms": {
+    "linux": { "class": "exact", "install": { "ref": "rclone" } }
+  },
+
   "matches": {
     "winget": ["Rclone.Rclone"],
     "exe": ["rclone.exe"],
