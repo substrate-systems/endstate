@@ -199,7 +199,13 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		for _, name := range inventory[manager] {
 			identity := InventoryIdentity(manager, name)
 			mod, _ := pickInstaller(byIdentity, []string{identity}, goos)
-			if mod == nil || prefs.Choices[identity].Skip || hostPlatform(mod, goos).Install.RequiresUnfree && !prefs.Choices[identity].AllowUnfree || hostPlatform(mod, goos).Class == ClassLossy && !prefs.Choices[identity].AllowLossy {
+			if prefs.Choices[identity].Skip {
+				// A package the person chose to skip is shown as skipped by choice,
+				// not reported as a package with no install here.
+				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: ReasonExcluded})
+				continue
+			}
+			if mod == nil || hostPlatform(mod, goos).Install.RequiresUnfree && !prefs.Choices[identity].AllowUnfree || hostPlatform(mod, goos).Class == ClassLossy && !prefs.Choices[identity].AllowLossy {
 				out.UnmappedInventory = append(out.UnmappedInventory, identity)
 				continue
 			}

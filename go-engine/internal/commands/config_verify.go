@@ -37,7 +37,7 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 	}
 	runtime, envErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest: mf, ManifestPath: flags.Manifest, RepoRoot: resolveRepoRootFn(),
-		RestoreFilter: flags.restoreFilter, RestoreTargets: flags.restoreTargets,
+		RestoreFilter: flags.RestoreFilter, RestoreTargets: flags.restoreTargets,
 	})
 	if envErr != nil {
 		return nil, envErr
@@ -66,6 +66,12 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 		item := VerifyItem{Type: "config", ID: set.Source.CaptureID, Name: set.Source.ModuleID, Status: "skipped"}
 		if module := runtime.catalog.modules[set.Source.ModuleID]; module != nil && module.DisplayName != "" {
 			item.Name = module.DisplayName
+		}
+		if flags.NoRestore {
+			item.Reason, item.Message = settingRestoreDisabled, "Settings restoration was off, so this captured configuration was not checked."
+			emitter.EmitItem(item.ID, "config", "skipped", item.Reason, item.Message, item.Name)
+			items = append(items, item)
+			continue
 		}
 		if set.Resolution.Reason != nil {
 			item.Reason = set.Resolution.Reason.String()

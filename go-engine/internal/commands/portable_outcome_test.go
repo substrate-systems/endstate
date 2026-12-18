@@ -51,3 +51,26 @@ func TestRestoreOffSetupIsCompleteAndVerifyDoesNotReportDrift(t *testing.T) {
 		}
 	})
 }
+
+// An app the person excludes takes its preferences with it. Excluding it is the
+// requested state, so the run stays complete and keeps the app's skipped row.
+func TestExcludedAppAndItsSettingsKeepTheRunComplete(t *testing.T) {
+	withEditorHost(t, func(mf, path string, flatpak *fakeBrewDriver) {
+		choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"linux:flatpak:org.example.Editor":{"skip":true}}}`)
+		raw, e := RunApply(ApplyFlags{Manifest: mf, Choices: choices, EnableRestore: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		applied := raw.(*ApplyResult)
+		if applied.Outcome != "complete" || len(applied.Settings) != 0 {
+			t.Fatalf("excluded app: outcome %q, settings %+v", applied.Outcome, applied.Settings)
+		}
+		var skipped bool
+		for _, a := range applied.Actions {
+			skipped = skipped || a.ID == "editor" && a.Status == "skipped" && a.Reason == "excluded_by_profile"
+		}
+		if !skipped {
+			t.Fatalf("the excluded app's skipped row is missing: %+v", applied.Actions)
+		}
+	})
+}

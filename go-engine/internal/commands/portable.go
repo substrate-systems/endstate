@@ -125,14 +125,6 @@ func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Cat
 		r := obs.Result
 		item := VerifyItem{Type: "setting", ID: r.ID, Name: r.ModuleID, Reason: r.Reason, Driver: "catalog"}
 		eventStatus := "skipped"
-		if noRestore {
-			// The person left restore off, so these settings were never applied
-			// and drift is expected; report them as not checked.
-			item.Status, item.Reason = "skipped", settingRestoreDisabled
-			emitter.EmitItem(item.ID, item.Driver, eventStatus, item.Reason, item.Message, item.Name)
-			v.Results = append(v.Results, item)
-			continue
-		}
 		switch r.Status {
 		case "present":
 			item.Status, eventStatus = "pass", "present"
@@ -142,6 +134,11 @@ func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Cat
 			item.Status, eventStatus = "fail", "failed"
 			if r.Status == "drift" {
 				item.Reason = driver.ReasonConfigDrift
+				if noRestore {
+					// Apply with restore off leaves a differing setting alone and
+					// reports it restore_disabled; verify reports it the same way.
+					item.Status, item.Reason, eventStatus = "skipped", settingRestoreDisabled, "skipped"
+				}
 			}
 		}
 		emitter.EmitItem(item.ID, item.Driver, eventStatus, item.Reason, item.Message, item.Name)

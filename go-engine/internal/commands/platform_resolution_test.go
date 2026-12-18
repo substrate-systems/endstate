@@ -321,7 +321,7 @@ func TestPortablePreferenceRequiresItsInstallationAndSharesVerifyScope(t *testin
 		if item["reason"] != "config_drift" || last["event"] != "summary" || last["total"] != float64(2) || last["failed"] != float64(1) {
 			t.Fatalf("stream disagrees with verification: %+v", rows)
 		}
-		raw, e = RunVerify(VerifyFlags{Manifest: mf, restoreFilter: "apps.other"})
+		raw, e = RunVerify(VerifyFlags{Manifest: mf, RestoreFilter: "apps.other"})
 		if e != nil || raw.(*VerifyResult).Summary.Total != 1 {
 			t.Fatalf("unselected preference verified: %+v, %+v", raw, e)
 		}
