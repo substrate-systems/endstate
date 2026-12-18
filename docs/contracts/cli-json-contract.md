@@ -1056,8 +1056,8 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
-A setting skipped with reason `restore_disabled` and an app skipped with reason `excluded_by_profile` are the requested state, so they keep the outcome `complete`. Any other skipped item, failure or incomplete-run warning gives `partial`.
-`verify --no-restore` reports portable settings as `skipped` with reason `restore_disabled`, for a setup that left restore off. `rebuild --no-restore` passes it to its verify.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `user_bin_not_on_path` give `partial`.
+`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs and each captured configuration report `skipped` with reason `restore_disabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.

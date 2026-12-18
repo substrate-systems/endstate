@@ -188,6 +188,8 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 		message = "PackageKit could not establish the package state"
 	case modules.ReasonExcluded:
 		message = "Excluded by the destination profile"
+	case modules.ReasonConflictingChoices:
+		message = "The destination profile gives different choices for this app's package identities"
 	case modules.ReasonUnknownChoice:
 		message = "The selected alternative is unavailable for this source"
 	case modules.ReasonNeedsUnfree:

@@ -24,6 +24,9 @@ type Choice struct {
 	Skip           bool   `json:"skip,omitempty"`
 	Alternative    string `json:"alternative,omitempty"`
 	AllowLossy     bool   `json:"allowLossy,omitempty"`
+	// conflicting marks the skip made when one app's identities carry different
+	// choices; it is not the person's exclusion.
+	conflicting bool
 }
 
 type Alternative struct {
@@ -129,7 +132,7 @@ func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {
 		c, ok := p.Choices[id]
 		if ok {
 			if choice != (Choice{}) && c != choice {
-				choice = Choice{Skip: true}
+				choice = Choice{Skip: true, conflicting: true}
 			} else {
 				choice = c
 			}

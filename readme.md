@@ -150,7 +150,8 @@ endstate apply --manifest manifests/local/my-machine.jsonc --dry-run
 # 3. Apply the manifest
 endstate apply --manifest manifests/local/my-machine.jsonc
 
-# 4. Verify end state is achieved
+# 4. Verify end state is achieved (add --no-restore after a setup that left
+#    settings restore off, or --restore-filter <modules> after a partial restore)
 endstate verify --manifest manifests/local/my-machine.jsonc
 
 # 5. Check environment health

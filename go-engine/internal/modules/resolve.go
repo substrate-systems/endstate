@@ -15,6 +15,7 @@ import (
 const (
 	ReasonNeedsUnfree             = "unfree_consent_required"
 	ReasonExcluded                = "excluded_by_profile"
+	ReasonConflictingChoices      = "conflicting_choices"
 	ReasonNeedsConsent            = "consent_required"
 	ReasonUnknownChoice           = "alternative_not_available"
 	ReasonNoPackageIdentity       = "no_package_identity"
@@ -119,6 +120,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		}
 		if choice.Skip {
 			resolution.Reason = ReasonExcluded
+			if choice.conflicting {
+				resolution.Reason = ReasonConflictingChoices
+			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
