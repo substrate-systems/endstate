@@ -153,3 +153,20 @@ func TestInstallCatalog_EmptySourceRootIsNoOp(t *testing.T) {
 		t.Errorf("expected nil, got %v", installed)
 	}
 }
+
+// A link inside a catalogue tree used to be left out of the copy without a word,
+// so the install looked complete. The refresh must fail and keep the working copy.
+func TestInstallCatalog_RefusesALinkInsideTheTree(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	seedCatalog(t, dst, "previous")
+	seedCatalog(t, src, "next")
+	if err := os.Symlink(filepath.Join(src, "modules", "apps", "next"), filepath.Join(src, "modules", "apps", "alias")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := installCatalog(src, dst); err == nil {
+		t.Fatal("copied a catalogue tree that holds a link")
+	}
+	if _, err := os.Stat(filepath.Join(dst, "modules", "apps", "previous", "module.jsonc")); err != nil {
+		t.Fatalf("working module lost on failed refresh: %v", err)
+	}
+}
