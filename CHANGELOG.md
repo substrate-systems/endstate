@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.35.4](https://github.com/substrate-systems/endstate/compare/v2.35.3...v2.35.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** refuse a link inside a catalogue tree when bootstrap copies it ([#265](https://github.com/substrate-systems/endstate/issues/265)) ([cd74cfa](https://github.com/substrate-systems/endstate/commit/cd74cfa99f78ea171b8c3e407dbba51e82317001))
+
 ## [2.35.3](https://github.com/substrate-systems/endstate/compare/v2.35.2...v2.35.3) (2026-12-18)
 
 
