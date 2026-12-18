@@ -157,7 +157,7 @@ The defined warning codes are:
 - `optional_driver_unavailable`: an optional driver could not participate; independent available lanes continue.
 - `possible_duplicate`: different package drivers report or declare the same qualifying display name. Every entry remains present and independently routed.
 - `module_catalog_unavailable` (`capture`): no config module catalog could be reached, so the capture records installed apps but none of their settings. Emitted when no repo root resolves; a catalog that loads but contains no modules is a correctly configured install that matched nothing and does NOT warn, and an unreadable catalog is a hard `CAPTURE_FAILED` rather than a warning. Not emitted under `--sanitize`, which opts out of config modules deliberately.
-- `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when no catalog could be loaded.
+- `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the run loaded no full catalog.
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.

@@ -396,15 +396,12 @@ func unknownRestoreFilterModules(value string, catalog map[string]*modules.Modul
 
 // restoreFilterWarnings warns for each --restore-filter entry that names no
 // module. The platform filter decides which modules run, not which names are
-// modules, so entries are checked against the unfiltered catalog when the run
-// loaded one: a Linux run keeps the settings of modules the filter drops.
-func restoreFilterWarnings(filter string, unfiltered, filtered map[string]*modules.Module) []CommandWarning {
-	known := unfiltered
-	if known == nil {
-		known = filtered
-	}
+// modules, so entries are checked against the unfiltered catalog. A run that
+// loaded none checks nothing: the filtered catalog drops modules whose names
+// are valid, such as the Linux settings of a schema-v1 module.
+func restoreFilterWarnings(filter string, unfiltered map[string]*modules.Module) []CommandWarning {
 	var warnings []CommandWarning
-	for _, id := range unknownRestoreFilterModules(filter, known) {
+	for _, id := range unknownRestoreFilterModules(filter, unfiltered) {
 		warnings = append(warnings, CommandWarning{
 			Code:     WarningRestoreFilterUnknownModule,
 			Message:  "--restore-filter names " + id + ", which is not a module in the catalog, so it scopes no check.",

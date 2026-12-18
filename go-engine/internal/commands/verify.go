@@ -202,7 +202,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	defer func() {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
 			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
-			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, placementCatalog, catalog)...)
+			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, placementCatalog)...)
 			v.Summary = summarizeVerifyItems(v.Results)
 			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
 		}

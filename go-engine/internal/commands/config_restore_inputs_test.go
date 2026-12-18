@@ -356,16 +356,16 @@ func TestUnknownRestoreFilterModules(t *testing.T) {
 
 // A Linux run drops schema-v1 modules from its platform-filtered catalog but
 // still verifies their portable settings, so their names must not be reported.
-func TestRestoreFilterWarningsCheckTheUnfilteredCatalog(t *testing.T) {
+// The warning therefore reads only the unfiltered catalog.
+func TestRestoreFilterWarningsReadTheUnfilteredCatalogOnly(t *testing.T) {
 	unfiltered := map[string]*modules.Module{"apps.firefox": {ID: "apps.firefox"}}
-	filtered := map[string]*modules.Module{"apps.other": {ID: "apps.other"}}
-	if got := restoreFilterWarnings("firefox", unfiltered, filtered); len(got) != 0 {
-		t.Fatalf("a module that the platform filter dropped was reported: %+v", got)
+	if got := restoreFilterWarnings("firefox", unfiltered); len(got) != 0 {
+		t.Fatalf("a known module was reported: %+v", got)
 	}
-	if got := restoreFilterWarnings("firefx", unfiltered, filtered); len(got) != 1 || got[0].Code != WarningRestoreFilterUnknownModule || got[0].ModuleID != "firefx" {
+	if got := restoreFilterWarnings("firefx", unfiltered); len(got) != 1 || got[0].Code != WarningRestoreFilterUnknownModule || got[0].ModuleID != "firefx" {
 		t.Fatalf("a misspelt entry was not reported: %+v", got)
 	}
-	if got := restoreFilterWarnings("firefx", nil, filtered); len(got) != 1 {
-		t.Fatalf("with no unfiltered catalog the filtered one is the reference: %+v", got)
+	if got := restoreFilterWarnings("firefx", nil); len(got) != 0 {
+		t.Fatalf("a run with no unfiltered catalog checks nothing: %+v", got)
 	}
 }
