@@ -1034,7 +1034,7 @@ A choice may instead specify `{"allowLossy":true}`. If `mapping.requiresUnfree` 
 This permission covers only that package. A skip or alternative excludes both permissions.
 Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
 The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
-An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
+An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
 The engine reports unresolved items under driver `catalog`.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager.
 A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
@@ -1397,7 +1397,7 @@ endstate import --from unigetui --path "backup.ubundle" --pin --out ./machine.js
 
 ## Command: `verify`
 
-Verifies the destination against the manifest. Pass the same `--choices` file and `--only` selection as apply.
+Verifies the destination against the manifest. Pass the same `--choices` file and `--only` selection as apply. After a setup that restored nothing, pass `--no-restore`; after a partial restore, pass the same `--restore-filter`. Without them verify checks the whole profile.
 A subset omits inventory entries and settings for other applications.
 
 ```powershell
