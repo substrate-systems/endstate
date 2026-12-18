@@ -202,7 +202,12 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	defer func() {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
 			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
-			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, placementCatalog)...)
+			fullCatalog := placementCatalog
+			if fullCatalog == nil && flags.RestoreFilter != "" {
+				// This run loaded only the platform-filtered catalog, which cannot tell an unknown name from a dropped one.
+				fullCatalog = hostCatalog(nil, repoRoot)
+			}
+			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, fullCatalog)...)
 			v.Summary = summarizeVerifyItems(v.Results)
 			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
 		}

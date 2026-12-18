@@ -371,8 +371,8 @@ func invalidConfigRestoreInputWithCapture(captureID, field, value, reason string
 
 // unknownRestoreFilterModules returns the filter entries that name no module of
 // the catalog, so a misspelt --restore-filter is reported instead of silently
-// scoping a check to nothing. An empty catalog returns none: the catalog being
-// unavailable already has its own warning and says nothing about the entries.
+// scoping a check to nothing. An empty catalog returns none: it says nothing
+// about the entries.
 func unknownRestoreFilterModules(value string, catalog map[string]*modules.Module) []string {
 	if len(catalog) == 0 {
 		return nil
