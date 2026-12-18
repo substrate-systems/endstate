@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -366,4 +367,46 @@ func invalidConfigRestoreInputWithCapture(captureID, field, value, reason string
 	return envelope.NewError(envelope.ErrManifestValidationError, "Invalid configuration restore input.").
 		WithDetail(configRestoreInputErrorDetail{CaptureID: captureID, Field: field, Value: value, Reason: reason}).
 		WithRemediation("Use a manifest loaded and validated by Endstate, and keep every payload root inside the manifest directory without links or traversal.")
+}
+
+// unknownRestoreFilterModules returns the filter entries that name no module of
+// the catalog, so a misspelt --restore-filter is reported instead of silently
+// scoping a check to nothing. An empty catalog returns none: the catalog being
+// unavailable already has its own warning and says nothing about the entries.
+func unknownRestoreFilterModules(value string, catalog map[string]*modules.Module) []string {
+	if len(catalog) == 0 {
+		return nil
+	}
+	var unknown []string
+	for item := range parseConfigRestoreFilter(value) {
+		known := false
+		for id := range catalog {
+			if configRestoreFilterIncludes(map[string]struct{}{item: {}}, id) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			unknown = append(unknown, item)
+		}
+	}
+	sort.Strings(unknown)
+	return unknown
+}
+
+// restoreFilterWarnings warns for each --restore-filter entry that names no
+// module. The platform filter decides which modules run, not which names are
+// modules, so entries are checked against the unfiltered catalog. A run that
+// loaded none checks nothing: the filtered catalog drops modules whose names
+// are valid, such as the Linux settings of a schema-v1 module.
+func restoreFilterWarnings(filter string, unfiltered map[string]*modules.Module) []CommandWarning {
+	var warnings []CommandWarning
+	for _, id := range unknownRestoreFilterModules(filter, unfiltered) {
+		warnings = append(warnings, CommandWarning{
+			Code:     WarningRestoreFilterUnknownModule,
+			Message:  "--restore-filter names " + id + ", which is not a module in the catalog, so it scopes no check.",
+			ModuleID: id,
+		})
+	}
+	return warnings
 }

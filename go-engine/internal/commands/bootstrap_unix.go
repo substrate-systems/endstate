@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -30,9 +31,14 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 		)
 	}
 
-	dataHome := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(dataHome) {
-		dataHome = filepath.Join(home, ".local", "share")
+	dataHome, err := config.ResolveEnginePath("${xdg.data}", config.PathEnvironment{
+		GOOS: runtime.GOOS, Home: home, Env: map[string]string{"XDG_DATA_HOME": os.Getenv("XDG_DATA_HOME")},
+	})
+	if err != nil {
+		return nil, envelope.NewError(
+			envelope.ErrInternalError,
+			fmt.Sprintf("Failed to resolve the user data directory: %s", err.Error()),
+		)
 	}
 	installDir := filepath.Join(dataHome, "endstate", "bin")
 	libDir := filepath.Join(installDir, "lib")

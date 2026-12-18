@@ -20,6 +20,7 @@ import (
 
 const (
 	DiagnosticInvalidJSON                = "invalid_json"
+	DiagnosticUnreadableModule           = "unreadable_module"
 	DiagnosticDuplicateModuleID          = "duplicate_module_id"
 	DiagnosticSchemaVersionRequired      = "module_schema_version_required"
 	DiagnosticUnsupportedSchema          = "unsupported_module_schema"

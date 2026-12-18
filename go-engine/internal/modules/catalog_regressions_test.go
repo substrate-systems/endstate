@@ -4,6 +4,8 @@
 package modules
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -66,5 +68,24 @@ func TestCatalogRegression_AutoHotkeyVerifierUsesPortableProgramFilesRoot(t *tes
 	}
 	if got, want := mod.Verify[0], (VerifyDef{Type: "file-exists", Path: `%ProgramFiles%\AutoHotkey\v2\AutoHotkey64.exe`}); got != want {
 		t.Errorf("AutoHotkey verifier = %+v, want %+v", got, want)
+	}
+}
+
+// A module file that exists but cannot be read must surface as a diagnostic.
+// A directory is the portable stand-in: reading it fails on every OS.
+func TestLoadCatalogWithDiagnostics_ReportsUnreadableModuleFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "broken", "module.jsonc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "notamodule"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, diagnostics, err := LoadCatalogWithDiagnostics(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != "apps.broken" || !diagnostics[0].AssociationUnknown {
+		t.Fatalf("diagnostics = %+v, want one unreadable_module for apps.broken with an unknown association, and none for the folder without a module file", diagnostics)
 	}
 }
