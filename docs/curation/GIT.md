@@ -210,7 +210,6 @@ The `apps.git` module captures:
 ```jsonc
 "capture": {
   "files": [
-    { "source": "~/.gitconfig", "dest": "apps/git/.gitconfig", "optional": true },
     { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
     { "source": "~/.config/git/config", "dest": "apps/git/config", "optional": true },
     { "source": "~/.config/git/ignore", "dest": "apps/git/ignore", "optional": true },
