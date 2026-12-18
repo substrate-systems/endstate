@@ -202,6 +202,13 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	defer func() {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
 			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
+			for _, id := range unknownRestoreFilterModules(flags.RestoreFilter, catalog) {
+				v.Warnings = append(v.Warnings, CommandWarning{
+					Code:     WarningRestoreFilterUnknownModule,
+					Message:  "--restore-filter names " + id + ", which is not a module in the catalog, so it scopes no check.",
+					ModuleID: id,
+				})
+			}
 			v.Summary = summarizeVerifyItems(v.Results)
 			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
 		}

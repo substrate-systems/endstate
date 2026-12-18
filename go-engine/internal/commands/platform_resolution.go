@@ -39,9 +39,10 @@ func placementGOOS() string {
 
 // Warning codes for placing a manifest captured on another OS.
 const (
-	WarningSourceInventoryUnmapped = "source_inventory_unmapped"
-	WarningConfigNotCarried        = "config_not_carried"
-	WarningCatalogUnavailable      = "module_catalog_unavailable"
+	WarningSourceInventoryUnmapped    = "source_inventory_unmapped"
+	WarningConfigNotCarried           = "config_not_carried"
+	WarningCatalogUnavailable         = "module_catalog_unavailable"
+	WarningRestoreFilterUnknownModule = "restore_filter_unknown_module"
 )
 
 // catalogDriverName is the item driver for an app that no backend received

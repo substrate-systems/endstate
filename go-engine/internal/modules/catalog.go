@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,7 +81,17 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 		moduleFile := filepath.Join(modulesRoot, entry.Name(), "module.jsonc")
 		data, err := os.ReadFile(moduleFile)
 		if err != nil {
-			// No module.jsonc in this directory — skip silently.
+			// A directory without a module.jsonc is not a module. A file that is
+			// there but unreadable is a module the catalog would lose silently.
+			if !errors.Is(err, fs.ErrNotExist) {
+				diagnostics = append(diagnostics, CatalogDiagnostic{
+					Code:     DiagnosticUnreadableModule,
+					Severity: "error",
+					ModuleID: entry.Name(),
+					FilePath: moduleFile,
+					Message:  fmt.Sprintf("cannot read %s: %v", moduleFile, err),
+				})
+			}
 			continue
 		}
 

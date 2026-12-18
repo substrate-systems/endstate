@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 func TestBuildConfigRestoreInputsCopiesPortableSourceFacts(t *testing.T) {
@@ -339,5 +340,16 @@ func commandConfigCapture(captureID, moduleID, configSetID string) manifest.Conf
 			SchemaVersion: 2, ContentHash: strings.Repeat("c", 64), SnapshotPath: path.Join("provenance/modules", moduleID+".json"),
 		},
 		PayloadRoot: path.Join("configs", captureID), PayloadManifest: []manifest.PayloadManifestEntry{},
+	}
+}
+
+func TestUnknownRestoreFilterModules(t *testing.T) {
+	catalog := map[string]*modules.Module{"apps.vscode": {ID: "apps.vscode"}, "windows-settings.explorer": {ID: "windows-settings.explorer"}}
+	got := unknownRestoreFilterModules("vscode, apps.vscode, windows-settings.explorer, vscod", catalog)
+	if len(got) != 1 || got[0] != "vscod" {
+		t.Fatalf("unknown = %v, want only the misspelt vscod", got)
+	}
+	if none := unknownRestoreFilterModules("vscod", nil); none != nil {
+		t.Fatalf("an unavailable catalog says nothing about the entries, got %v", none)
 	}
 }
