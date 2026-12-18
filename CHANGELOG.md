@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.35.3](https://github.com/substrate-systems/endstate/compare/v2.35.2...v2.35.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** report an unreadable module directory and check a verify restore filter against the full catalog on every run ([#261](https://github.com/substrate-systems/endstate/issues/261)) ([ebaa265](https://github.com/substrate-systems/endstate/commit/ebaa265babd117dda6874afcc04e3d8971771bd9))
+
 ## [2.35.2](https://github.com/substrate-systems/endstate/compare/v2.35.1...v2.35.2) (2026-12-18)
 
 
