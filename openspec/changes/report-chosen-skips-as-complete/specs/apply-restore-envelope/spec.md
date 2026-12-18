@@ -25,8 +25,8 @@ The apply `outcome` SHALL stay `complete` when every skipped item is one the per
 ### Requirement: Verify can follow the scope of a setup
 
 `verify --no-restore` SHALL report a differing portable setting as `skipped`
-with reason `restore_disabled` and each captured configuration as `skipped`
-with the same reason. It SHALL still report a matching setting as `pass`.
+with reason `restore_disabled`, and each captured configuration and the Home
+Manager check as `skipped` with reason `restore_not_enabled`. It SHALL still report a matching setting as `pass`.
 `verify --restore-filter <expr>` SHALL check only the modules the filter
 selects. Without either flag, verify SHALL check every setting and captured
 configuration.

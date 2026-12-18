@@ -68,7 +68,7 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 			item.Name = module.DisplayName
 		}
 		if flags.NoRestore {
-			item.Reason, item.Message = settingRestoreDisabled, "Settings restoration was off, so this captured configuration was not checked."
+			item.Reason = string(planner.ReasonRestoreNotEnabled)
 			emitter.EmitItem(item.ID, "config", "skipped", item.Reason, item.Message, item.Name)
 			items = append(items, item)
 			continue

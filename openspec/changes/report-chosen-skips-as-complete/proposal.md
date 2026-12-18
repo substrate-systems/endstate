@@ -21,8 +21,9 @@ outcome. The engine owns the outcome, so the engine fixes it.
   `profile_path_conflict` and `user_bin_not_on_path`.
 - `verify --no-restore` mirrors an apply that left restore off. A setting that
   differs reports `skipped` with reason `restore_disabled` and a matching one
-  still passes. Captured configuration is reported `skipped` with the same
-  reason and not checked.
+  still passes. Captured configuration and the Home Manager check report
+  `skipped` with reason `restore_not_enabled`, the reason apply gives the same
+  sets, and are not checked.
 - `verify --restore-filter <expr>` limits the check to the modules a run
   restored, as `apply --restore-filter` does.
 - A skip that comes from two conflicting choices for one app is not reported as

@@ -652,3 +652,23 @@ func TestRunVerifyRealizer_NoHomeObserver_Skips(t *testing.T) {
 		}
 	}
 }
+
+// A setup that left restore off never activated Home Manager, so verify with
+// --no-restore skips the check rather than failing it.
+func TestRunVerifyRealizer_HomeManager_NoRestoreSkipsTheCheck(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	mf := hmManifest(nixApp("ripgrep", "nixpkgs#ripgrep"))
+	fr := &fakeRealizer{
+		currentSet:      realizer.Set{Generation: 3, Elements: map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}}},
+		homeObservation: realizer.HomeObservation{},
+	}
+	raw, eerr := runVerifyRealizer(VerifyFlags{Manifest: "hm-no-restore", NoRestore: true}, mf, fr, noopEmitter(), nil, nil)
+	if eerr != nil {
+		t.Fatalf("unexpected envelope error: %v", eerr)
+	}
+	for _, item := range raw.(*VerifyResult).Results {
+		if item.Type == "home-manager" && (item.Status != "skipped" || item.Reason != "restore_not_enabled") {
+			t.Fatalf("home-manager item = %+v, want skipped restore_not_enabled", item)
+		}
+	}
+}

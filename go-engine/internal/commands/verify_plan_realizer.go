@@ -102,7 +102,14 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	// not implement the interface (e.g. stubs, non-Nix backends) skip silently.
 	if mf.HomeManager != nil {
 		if hgr, ok := r.(realizer.HomeObserver); ok {
-			item := checkHomeManagerGeneration(hgr, emitter)
+			item := VerifyItem{Type: "home-manager", ID: "home-manager", Status: "skipped", Reason: string(planner.ReasonRestoreNotEnabled)}
+			if flags.NoRestore {
+				// Apply activates Home Manager only with restore on, so a setup that
+				// left restore off never applied this config.
+				emitter.EmitItem(item.ID, "nix", "skipped", item.Reason, "", item.ID)
+			} else {
+				item = checkHomeManagerGeneration(hgr, emitter)
+			}
 			results = append(results, item)
 		}
 	}
