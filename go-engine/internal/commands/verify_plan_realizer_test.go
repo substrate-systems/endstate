@@ -666,9 +666,17 @@ func TestRunVerifyRealizer_HomeManager_NoRestoreSkipsTheCheck(t *testing.T) {
 	if eerr != nil {
 		t.Fatalf("unexpected envelope error: %v", eerr)
 	}
+	// The row must exist: a missing row would pass this test without proving the skip.
+	found := false
 	for _, item := range raw.(*VerifyResult).Results {
-		if item.Type == "home-manager" && (item.Status != "skipped" || item.Reason != "restore_not_enabled") {
-			t.Fatalf("home-manager item = %+v, want skipped restore_not_enabled", item)
+		if item.Type == "home-manager" {
+			found = true
+			if item.Status != "skipped" || item.Reason != "restore_not_enabled" {
+				t.Fatalf("home-manager item = %+v, want skipped restore_not_enabled", item)
+			}
 		}
+	}
+	if !found {
+		t.Fatal("verify reported no home-manager item under --no-restore")
 	}
 }
