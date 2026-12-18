@@ -22,13 +22,6 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/git/.gitconfig",
-      "target": "~/.gitconfig",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/git/.gitattributes",
       "target": "~/.gitattributes",
       "backup": true,
@@ -59,8 +52,8 @@
   
   "capture": {
     "files": [
-      // Primary user config (Windows default location)
-      { "source": "~/.gitconfig", "dest": "apps/git/.gitconfig", "optional": true },
+      // ~/.gitconfig is not captured: dotfiles belong to yadm, and the file can hold
+      // a name, an email address and credential helpers.
       { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
       
       // XDG config location (~/.config/git/)
@@ -88,17 +81,10 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "a Windows .gitconfig can set credential.helper=manager, core.autocrlf=true and C:/ paths; review them on Linux",
+      "note": "a Windows git config can set credential.helper=manager, core.autocrlf=true and C:/ paths; review them on Linux",
       "install": { "ref": "git" },
       "equivalents": { "apt": ["git"], "dnf": ["git"], "pacman": ["git"] },
       "restore": [
-        {
-          "type": "copy",
-          "source": "./payload/apps/git/.gitconfig",
-          "target": "~/.gitconfig",
-          "backup": true,
-          "optional": true
-        },
         {
           "type": "copy",
           "source": "./payload/apps/git/.gitattributes",
@@ -134,7 +120,7 @@
     }
   },
 
-  "notes": "Captures Git user configuration (aliases, editor, signing, merge settings). Credential files are explicitly excluded - users must re-authenticate after restore. Supports both ~/.gitconfig and ~/.config/git/ locations.",
+  "notes": "Captures Git user configuration (aliases, editor, signing, merge settings). Credential files are explicitly excluded - users must re-authenticate after restore. Captures the ~/.config/git/ files and ~/.gitattributes; ~/.gitconfig is left to yadm.",
   
   "curation": {
     "seed": {
