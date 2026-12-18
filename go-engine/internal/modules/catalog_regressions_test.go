@@ -6,6 +6,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -87,5 +88,52 @@ func TestLoadCatalogWithDiagnostics_ReportsUnreadableModuleFile(t *testing.T) {
 	}
 	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != "apps.broken" || !diagnostics[0].AssociationUnknown {
 		t.Fatalf("diagnostics = %+v, want one unreadable_module for apps.broken with an unknown association, and none for the folder without a module file", diagnostics)
+	}
+}
+
+// A tier directory that exists but cannot be listed must surface as a
+// diagnostic instead of an empty catalog. Permissions are the only portable
+// way to make a listing fail, so the test skips where they are not enforced.
+func TestLoadTierCatalogWithDiagnostics_ReportsUnreadableTierDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions are not enforced here")
+	}
+	root := filepath.Join(t.TempDir(), "apps")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	catalog, diagnostics, err := LoadTierCatalogWithDiagnostics(root, AppsTier)
+	if err != nil || len(catalog) != 0 {
+		t.Fatalf("catalog = %v, err = %v, want an empty catalog and no error", catalog, err)
+	}
+	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != AppsTier {
+		t.Fatalf("diagnostics = %+v, want one unreadable_module for the apps tier", diagnostics)
+	}
+}
+
+// The modules directory itself must report the same failure as a tier below it.
+func TestGetCatalogWithDiagnostics_ReportsUnreadableModulesDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions are not enforced here")
+	}
+	repo := t.TempDir()
+	root := filepath.Join(repo, "modules")
+	if err := os.MkdirAll(filepath.Join(root, "apps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	catalog, diagnostics, err := GetCatalogWithDiagnostics(repo)
+	if err != nil || len(catalog) != 0 {
+		t.Fatalf("catalog = %v, err = %v, want an empty catalog and no error", catalog, err)
+	}
+	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != "modules" {
+		t.Fatalf("diagnostics = %+v, want one unreadable_module for the modules directory", diagnostics)
 	}
 }

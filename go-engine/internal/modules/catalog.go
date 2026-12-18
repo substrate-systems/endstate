@@ -61,8 +61,12 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 	catalog := make(map[string]*Module)
 	var diagnostics []CatalogDiagnostic
 
-	// If modules directory doesn't exist, return empty catalog.
+	// A modules directory that does not exist is an empty catalog. One that
+	// exists but cannot be read is a catalog the engine would lose silently.
 	info, err := os.Stat(modulesRoot)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return catalog, append(diagnostics, unreadableTierDiagnostic(modulesRoot, tier, err)), nil
+	}
 	if err != nil || !info.IsDir() {
 		return catalog, diagnostics, nil
 	}
@@ -70,7 +74,7 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 	// Scan for subdirectories containing module.jsonc.
 	entries, err := os.ReadDir(modulesRoot)
 	if err != nil {
-		return catalog, diagnostics, nil
+		return catalog, append(diagnostics, unreadableTierDiagnostic(modulesRoot, tier, err)), nil
 	}
 
 	for _, entry := range entries {
@@ -155,6 +159,19 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 	}
 
 	return catalog, diagnostics, nil
+}
+
+// unreadableTierDiagnostic reports a tier directory that exists but cannot be
+// listed. The tier name stands in for the module identity: no module is known.
+func unreadableTierDiagnostic(modulesRoot, tier string, err error) CatalogDiagnostic {
+	return CatalogDiagnostic{
+		Code:               DiagnosticUnreadableModule,
+		Severity:           "error",
+		ModuleID:           tier,
+		FilePath:           modulesRoot,
+		Message:            fmt.Sprintf("cannot read the %s module directory %s: %v", tier, modulesRoot, err),
+		AssociationUnknown: true,
+	}
 }
 
 func catalogDiagnosticIdentity(data []byte, tier, directoryName string) (string, []string, []string, []InstanceDetectorDef, bool) {
@@ -258,7 +275,8 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 	var diagnostics []CatalogDiagnostic
 	tiers, err := CatalogTierDirs(repoRoot)
 	if err != nil {
-		return catalog, diagnostics, nil
+		// A missing modules directory returned no error above; this one exists and cannot be listed.
+		return catalog, append(diagnostics, unreadableTierDiagnostic(filepath.Join(repoRoot, "modules"), "modules", err)), nil
 	}
 	for _, tier := range tiers {
 		tierCatalog, tierDiagnostics, err := LoadTierCatalogWithDiagnostics(tier.Dir, tier.Name)
