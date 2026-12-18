@@ -137,3 +137,29 @@ func TestGetCatalogWithDiagnostics_ReportsUnreadableModulesDirectory(t *testing.
 		t.Fatalf("diagnostics = %+v, want one unreadable_module for the modules directory", diagnostics)
 	}
 }
+
+// A tier directory that the install links in must load like a real one, and a
+// link that leads nowhere must not count as a tier.
+func TestCatalogTierDirs_FollowsSymlinkedTiers(t *testing.T) {
+	repo := t.TempDir()
+	real := filepath.Join(t.TempDir(), "apps")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(repo, "modules", "apps")); err != nil {
+		t.Skipf("symlinks are not available: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(repo, "nowhere"), filepath.Join(repo, "modules", "dangling")); err != nil {
+		t.Fatal(err)
+	}
+	tiers, err := CatalogTierDirs(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tiers) != 1 || tiers[0].Name != "apps" {
+		t.Fatalf("tiers = %+v, want only the linked apps tier", tiers)
+	}
+}

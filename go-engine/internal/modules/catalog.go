@@ -249,8 +249,16 @@ func CatalogTierDirs(repoRoot string) ([]CatalogTier, error) {
 	}
 	tiers := make([]CatalogTier, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
-			tiers = append(tiers, CatalogTier{Name: entry.Name(), Dir: filepath.Join(modulesRoot, entry.Name())})
+		dir := filepath.Join(modulesRoot, entry.Name())
+		isDir := entry.IsDir()
+		if entry.Type()&fs.ModeSymlink != 0 {
+			// A packaged install may link a tier in; follow the link. A link that
+			// does not lead to a directory is not a tier, like a file.
+			info, err := os.Stat(dir)
+			isDir = err == nil && info.IsDir()
+		}
+		if isDir {
+			tiers = append(tiers, CatalogTier{Name: entry.Name(), Dir: dir})
 		}
 	}
 	sort.Slice(tiers, func(left, right int) bool { return tiers[left].Name < tiers[right].Name })
