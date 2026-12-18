@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.35.1](https://github.com/substrate-systems/endstate/compare/v2.35.0...v2.35.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** keep chosen skips complete and let verify follow the scope of a setup ([#256](https://github.com/substrate-systems/endstate/issues/256)) ([f19c878](https://github.com/substrate-systems/endstate/commit/f19c8786c2d4251ec311d6adb1f0fcdddb282b26))
+
 ## [2.35.0](https://github.com/substrate-systems/endstate/compare/v2.34.0...v2.35.0) (2026-12-17)
 
 
