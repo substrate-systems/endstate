@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strings"
 )
 
 // ResolveRepoRoot returns the absolute path to the Endstate repo root.
@@ -125,8 +124,8 @@ func stateRootFor(goos, home, xdgStateHome string) string {
 	case "darwin":
 		return home + "/Library/Application Support/Endstate/state"
 	default:
-		base := xdgStateHome
-		if !strings.HasPrefix(base, "/") {
+		base := absoluteXDGRoot(xdgStateHome)
+		if base == "" {
 			base = home + "/.local/state"
 		}
 		return base + "/endstate"
@@ -156,8 +155,8 @@ func profileDirFor(goos, home, xdgDataHome string) string {
 	case "darwin":
 		return home + "/Library/Application Support/Endstate/Profiles"
 	default: // linux and other unix-likes
-		base := xdgDataHome
-		if !strings.HasPrefix(base, "/") {
+		base := absoluteXDGRoot(xdgDataHome)
+		if base == "" {
 			base = home + "/.local/share"
 		}
 		return base + "/endstate/profiles"
