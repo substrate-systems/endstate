@@ -85,7 +85,7 @@ func TestLoadCatalogWithDiagnostics_ReportsUnreadableModuleFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != "broken" {
-		t.Fatalf("diagnostics = %+v, want one unreadable_module for broken and none for the folder without a module file", diagnostics)
+	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != "apps.broken" || !diagnostics[0].AssociationUnknown {
+		t.Fatalf("diagnostics = %+v, want one unreadable_module for apps.broken with an unknown association, and none for the folder without a module file", diagnostics)
 	}
 }

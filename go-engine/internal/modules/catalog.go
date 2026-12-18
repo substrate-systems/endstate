@@ -84,12 +84,16 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 			// A directory without a module.jsonc is not a module. A file that is
 			// there but unreadable is a module the catalog would lose silently.
 			if !errors.Is(err, fs.ErrNotExist) {
+				// With no bytes to read, the identity falls back to <tier>.<directory>
+				// and the association is unknown, as for any module file that cannot be decoded.
+				moduleID, _, _, _, associationUnknown := catalogDiagnosticIdentity(nil, tier, entry.Name())
 				diagnostics = append(diagnostics, CatalogDiagnostic{
-					Code:     DiagnosticUnreadableModule,
-					Severity: "error",
-					ModuleID: entry.Name(),
-					FilePath: moduleFile,
-					Message:  fmt.Sprintf("cannot read %s: %v", moduleFile, err),
+					Code:               DiagnosticUnreadableModule,
+					Severity:           "error",
+					ModuleID:           moduleID,
+					FilePath:           moduleFile,
+					Message:            fmt.Sprintf("cannot read %s: %v", moduleFile, err),
+					AssociationUnknown: associationUnknown,
 				})
 			}
 			continue

@@ -353,3 +353,19 @@ func TestUnknownRestoreFilterModules(t *testing.T) {
 		t.Fatalf("an unavailable catalog says nothing about the entries, got %v", none)
 	}
 }
+
+// A Linux run drops schema-v1 modules from its platform-filtered catalog but
+// still verifies their portable settings, so their names must not be reported.
+func TestRestoreFilterWarningsCheckTheUnfilteredCatalog(t *testing.T) {
+	unfiltered := map[string]*modules.Module{"apps.firefox": {ID: "apps.firefox"}}
+	filtered := map[string]*modules.Module{"apps.other": {ID: "apps.other"}}
+	if got := restoreFilterWarnings("firefox", unfiltered, filtered); len(got) != 0 {
+		t.Fatalf("a module that the platform filter dropped was reported: %+v", got)
+	}
+	if got := restoreFilterWarnings("firefx", unfiltered, filtered); len(got) != 1 || got[0].Code != WarningRestoreFilterUnknownModule || got[0].ModuleID != "firefx" {
+		t.Fatalf("a misspelt entry was not reported: %+v", got)
+	}
+	if got := restoreFilterWarnings("firefx", nil, filtered); len(got) != 1 {
+		t.Fatalf("with no unfiltered catalog the filtered one is the reference: %+v", got)
+	}
+}
