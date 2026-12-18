@@ -205,7 +205,8 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			fullCatalog := placementCatalog
 			if fullCatalog == nil && flags.RestoreFilter != "" {
 				// This run loaded only the platform-filtered catalog, which cannot tell an unknown name from a dropped one.
-				fullCatalog = hostCatalog(nil, repoRoot)
+				// Diagnostics are dropped here: the catalog load above already printed them.
+				fullCatalog, _, _ = modules.GetCatalogWithDiagnostics(repoRoot)
 			}
 			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, fullCatalog)...)
 			v.Summary = summarizeVerifyItems(v.Results)

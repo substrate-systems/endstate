@@ -275,7 +275,8 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 	var diagnostics []CatalogDiagnostic
 	tiers, err := CatalogTierDirs(repoRoot)
 	if err != nil {
-		return catalog, diagnostics, nil
+		// A missing modules directory returned no error above; this one exists and cannot be listed.
+		return catalog, append(diagnostics, unreadableTierDiagnostic(filepath.Join(repoRoot, "modules"), "modules", err)), nil
 	}
 	for _, tier := range tiers {
 		tierCatalog, tierDiagnostics, err := LoadTierCatalogWithDiagnostics(tier.Dir, tier.Name)

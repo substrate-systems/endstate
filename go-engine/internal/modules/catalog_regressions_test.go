@@ -114,3 +114,26 @@ func TestLoadTierCatalogWithDiagnostics_ReportsUnreadableTierDirectory(t *testin
 		t.Fatalf("diagnostics = %+v, want one unreadable_module for the apps tier", diagnostics)
 	}
 }
+
+// The modules directory itself must report the same failure as a tier below it.
+func TestGetCatalogWithDiagnostics_ReportsUnreadableModulesDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions are not enforced here")
+	}
+	repo := t.TempDir()
+	root := filepath.Join(repo, "modules")
+	if err := os.MkdirAll(filepath.Join(root, "apps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	catalog, diagnostics, err := GetCatalogWithDiagnostics(repo)
+	if err != nil || len(catalog) != 0 {
+		t.Fatalf("catalog = %v, err = %v, want an empty catalog and no error", catalog, err)
+	}
+	if len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticUnreadableModule || diagnostics[0].ModuleID != "modules" {
+		t.Fatalf("diagnostics = %+v, want one unreadable_module for the modules directory", diagnostics)
+	}
+}
