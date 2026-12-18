@@ -84,7 +84,7 @@ Per-command flags:
   --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild)
   --from <source>      External package-list source to import (import; e.g. unigetui)
   --path <file>        Source bundle file to import (import)
-  --no-restore         Install without restoring configuration (rebuild)
+  --no-restore         Install without restoring configuration (rebuild); verify reports settings as not checked
   --latest             Most recent run (report)
   --last <n>           Last N runs (report)
   --run-id <id>        Specific run ID (report, rollback)
@@ -495,7 +495,7 @@ func commandUsage(cmd string) string {
 	case "import":
 		return "Usage: endstate import --from unigetui --path <file> [--out <path>] [--pin] [--json]\n\nImport an external package list into an Endstate manifest. The only supported source is 'unigetui' (a UniGetUI .ubundle backup/bundle, JSON). Winget-source packages become manifest apps; every non-winget package (chocolatey, scoop, pip, ...) and every incompatible entry is reported, never silently dropped. With --pin, the app version is recorded (a package's InstallationOptions.Version pin wins over the observed version). Output defaults to manifests/local/imported-unigetui.jsonc (gitignored). This is a pure transform: no installs, no network. Scope: the package list only — UniGetUI's own settings are not imported; Endstate's module catalog restores app config on plan/apply.\n"
 	case "verify":
-		return "Usage: endstate verify [--choices <path>] [--only <id[,id...]>] [--manifest <path>] [--json] [--events jsonl]\n\nVerify machine state against manifest.\n"
+		return "Usage: endstate verify [--choices <path>] [--only <id[,id...]>] [--manifest <path>] [--no-restore] [--json] [--events jsonl]\n\nVerify machine state against manifest. With --no-restore, portable settings are reported as not checked (restore_disabled), for a setup that left restore off.\n"
 	case "capture":
 		return "Usage: endstate capture [--only <id[,id...]>] [--share] [--discover] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize.\n"
 	case "plan":
@@ -911,10 +911,11 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires one or more app IDs.")
 		}
 		return commands.RunVerify(commands.VerifyFlags{
-			Only:     p.only,
-			Choices:  p.choices,
-			Manifest: p.manifest,
-			Events:   p.events,
+			Only:      p.only,
+			Choices:   p.choices,
+			Manifest:  p.manifest,
+			Events:    p.events,
+			NoRestore: p.noRestore,
 		})
 
 	case "capture":

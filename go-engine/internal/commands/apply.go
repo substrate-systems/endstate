@@ -469,13 +469,15 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if flags.DryRun {
 			v.Outcome = "preview"
 		}
+		// A skip the person chose (restore left off, an app excluded in the
+		// choices) is the requested state, not a gap, so it keeps the run complete.
 		for _, item := range v.Actions {
-			if item.Status == driver.StatusSkipped {
+			if item.Status == driver.StatusSkipped && item.Reason != modules.ReasonExcluded {
 				v.Outcome = "partial"
 			}
 		}
 		for _, item := range v.Settings {
-			if item.Status == "failed" || item.Status == "skipped" {
+			if item.Status == "failed" || item.Status == "skipped" && item.Reason != settingRestoreDisabled {
 				v.Outcome = "partial"
 			}
 		}

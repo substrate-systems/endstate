@@ -1056,6 +1056,8 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
+A setting skipped with reason `restore_disabled` and an app skipped with reason `excluded_by_profile` are the requested state, so they keep the outcome `complete`. Any other skipped item, failure or incomplete-run warning gives `partial`.
+`verify --no-restore` reports portable settings as `skipped` with reason `restore_disabled`, for a setup that left restore off. `rebuild --no-restore` passes it to its verify.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.

@@ -101,6 +101,23 @@ func TestUndoKeepsPreferencesWhoseFileBecameALink(t *testing.T) {
 
 func withAppliedEditorRun(t *testing.T, body func(path, run string, flatpak *fakeBrewDriver)) {
 	t.Helper()
+	withEditorHost(t, func(mf, path string, flatpak *fakeBrewDriver) {
+		raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		run := raw.(*ApplyResult).StateRunID
+		if run == "" {
+			t.Fatalf("apply recorded no undo run: %+v", raw)
+		}
+		body(path, run, flatpak)
+	})
+}
+
+// withEditorHost sets up a Linux host whose editor preferences are not yet set
+// and runs body with the manifest that selects them.
+func withEditorHost(t *testing.T, body func(manifest, path string, flatpak *fakeBrewDriver)) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -130,15 +147,5 @@ func withAppliedEditorRun(t *testing.T, body func(path, run string, flatpak *fak
 	withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil },
 		fakeHostPackages{manager: distro.DNF, installed: map[string]bool{}})
 	placeOnHostOS(t, "linux")
-	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
-		raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
-		if e != nil {
-			t.Fatal(e)
-		}
-		run := raw.(*ApplyResult).StateRunID
-		if run == "" {
-			t.Fatalf("apply recorded no undo run: %+v", raw)
-		}
-		body(path, run, flatpak)
-	})
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() { body(mf, path, flatpak) })
 }

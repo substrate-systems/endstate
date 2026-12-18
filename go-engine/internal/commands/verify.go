@@ -75,6 +75,9 @@ type VerifyFlags struct {
 	selectedModules []*modules.Module
 	restoreFilter   string
 	restoreTargets  []string
+	// NoRestore reports portable settings as not checked, for a setup that left
+	// restore off.
+	NoRestore bool
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -196,7 +199,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	defer func() {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
-			verifyPortable(v, mf, placementCatalog, flags.restoreFilter, emitter)
+			verifyPortable(v, mf, placementCatalog, flags.restoreFilter, flags.NoRestore, emitter)
 			v.Summary = summarizeVerifyItems(v.Results)
 			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
 		}
