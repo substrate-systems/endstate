@@ -46,4 +46,4 @@ configuration.
 - **WHEN** `verify --restore-filter` carries an entry that names no module of the full catalog, and the run loaded a non-empty full catalog
 - **THEN** the result carries the warning `restore_filter_unknown_module` with that entry as `moduleId`
 - **AND** the warning changes no check status and no summary count
-- **AND** the entry selects no module, so a filter made only of such entries checks nothing
+- **AND** the entry selects no module, so a filter made only of such entries checks no setting and no captured configuration; app install checks and the Home Manager check still run
