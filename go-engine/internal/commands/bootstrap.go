@@ -160,6 +160,11 @@ func copyTree(src, dst string) error {
 		if info.IsDir() {
 			return os.MkdirAll(target, 0755)
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			// A link would be left out of the install and the catalogue would look
+			// complete. Release archives and revision sync already refuse links.
+			return fmt.Errorf("cannot install %s: links are not supported in the catalogue", path)
+		}
 		if !info.Mode().IsRegular() {
 			return nil
 		}
