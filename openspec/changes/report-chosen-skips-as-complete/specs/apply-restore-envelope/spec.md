@@ -1,0 +1,42 @@
+## ADDED Requirements
+
+### Requirement: Chosen skips keep an apply complete
+
+The apply `outcome` SHALL stay `complete` when every skipped item is one the person chose. Skipped items SHALL remain in the result.
+
+#### Scenario: Restore left off
+
+- **WHEN** `apply` runs without `--enable-restore` on a manifest with portable settings that differ from the host
+- **THEN** each differing setting is reported `skipped` with reason `restore_disabled`
+- **AND** the outcome is `complete` if every app is installed or present
+
+#### Scenario: Another skip, a failure or an incomplete-run warning
+
+- **WHEN** an item is skipped for another reason, such as `choose_playback_device`, or an item fails
+- **THEN** the outcome is `partial`
+- **AND** so is the outcome when the warning is `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` or `user_bin_not_on_path`
+
+#### Scenario: An app excluded in the choices
+
+- **WHEN** the choices skip an app that has portable settings
+- **THEN** the app, or a source package, is reported `skipped` with reason `excluded_by_profile` and the app's settings are not reported
+- **AND** the outcome is `complete` if nothing else is skipped or failed
+
+### Requirement: Verify can follow the scope of a setup
+
+`verify --no-restore` SHALL report a differing portable setting as `skipped`
+with reason `restore_disabled`, and each captured configuration and the Home
+Manager check as `skipped` with reason `restore_not_enabled`. It SHALL still report a matching setting as `pass`.
+`verify --restore-filter <expr>` SHALL check only the modules the filter
+selects. Without either flag, verify SHALL check every setting and captured
+configuration.
+
+#### Scenario: Verify after a restore-off setup
+
+- **WHEN** `verify --no-restore` runs after an apply that left restore off
+- **THEN** no setting or configuration result has status `fail` because of unrestored content
+
+#### Scenario: Verify without the flag
+
+- **WHEN** `verify` runs and a declared setting differs from the host
+- **THEN** that setting has status `fail` with reason `config_drift`

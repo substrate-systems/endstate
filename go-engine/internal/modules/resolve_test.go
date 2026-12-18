@@ -190,3 +190,15 @@ func TestLossyApprovalCannotGrantNonFreeConsent(t *testing.T) {
 		}
 	}
 }
+
+// A source package the person skips is a skipped row by choice. It is not a
+// package with no install on this system, which would make the run partial.
+func TestSkippedInventoryPackageIsExcludedByChoice(t *testing.T) {
+	got := ResolveWithPreferences(resolveCatalog(), nil, map[string][]string{"dnf": {"ripgrep"}}, "linux", Preferences{Choices: map[string]Choice{InventoryIdentity("dnf", "ripgrep"): {Skip: true}}})
+	if len(got.UnmappedInventory) != 0 {
+		t.Fatalf("unmapped inventory = %v, want none", got.UnmappedInventory)
+	}
+	if len(got.Skipped) != 1 || got.Skipped[0].Reason != ReasonExcluded || got.Skipped[0].SourceID != InventoryIdentity("dnf", "ripgrep") {
+		t.Fatalf("skipped = %+v, want the package excluded by choice", got.Skipped)
+	}
+}

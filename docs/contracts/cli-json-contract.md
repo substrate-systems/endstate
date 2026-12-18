@@ -1034,7 +1034,7 @@ A choice may instead specify `{"allowLossy":true}`. If `mapping.requiresUnfree` 
 This permission covers only that package. A skip or alternative excludes both permissions.
 Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
 The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
-An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
+An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
 The engine reports unresolved items under driver `catalog`.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager.
 A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
@@ -1056,6 +1056,8 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `user_bin_not_on_path` give `partial`.
+`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
@@ -1395,7 +1397,7 @@ endstate import --from unigetui --path "backup.ubundle" --pin --out ./machine.js
 
 ## Command: `verify`
 
-Verifies the destination against the manifest. Pass the same `--choices` file and `--only` selection as apply.
+Verifies the destination against the manifest. Pass the same `--choices` file and `--only` selection as apply. After a setup that restored nothing, pass `--no-restore`; after a partial restore, pass the same `--restore-filter`. Without them verify checks the whole profile.
 A subset omits inventory entries and settings for other applications.
 
 ```powershell

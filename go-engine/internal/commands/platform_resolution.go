@@ -99,6 +99,22 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 		resolveNativeTargets(&resolved, preview)
 	}
 	mf.Apps = resolved.Apps
+	// An app the person excluded takes its preferences with it; they are not a gap.
+	excluded := map[string]bool{}
+	for _, s := range resolved.Skipped {
+		if s.Reason == modules.ReasonExcluded {
+			excluded[s.AppID] = true
+		}
+	}
+	if len(excluded) > 0 {
+		kept := mf.Settings[:0:0]
+		for _, s := range mf.Settings {
+			if !excluded[s.AppID] {
+				kept = append(kept, s)
+			}
+		}
+		mf.Settings = kept
+	}
 	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}, skipped: resolved.Skipped}
 	if len(catalog) == 0 {
 		// Without the catalogue every skip below reads as "unsupported"; say why.
@@ -172,6 +188,8 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 		message = "PackageKit could not establish the package state"
 	case modules.ReasonExcluded:
 		message = "Excluded by the destination profile"
+	case modules.ReasonConflictingChoices:
+		message = "The destination profile gives different choices for this app's package identities"
 	case modules.ReasonUnknownChoice:
 		message = "The selected alternative is unavailable for this source"
 	case modules.ReasonNeedsUnfree:

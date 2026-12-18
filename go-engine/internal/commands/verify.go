@@ -73,8 +73,13 @@ type VerifyFlags struct {
 	sideLanes sideLanes
 	// Rebuild retains its selected configuration scope for the fresh comparison.
 	selectedModules []*modules.Module
-	restoreFilter   string
-	restoreTargets  []string
+	// RestoreFilter limits the settings and captured configuration that verify
+	// checks to the modules a run restored.
+	RestoreFilter  string
+	restoreTargets []string
+	// NoRestore reports portable settings as not checked, for a setup that left
+	// restore off.
+	NoRestore bool
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -196,7 +201,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	defer func() {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
-			verifyPortable(v, mf, placementCatalog, flags.restoreFilter, emitter)
+			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
 			v.Summary = summarizeVerifyItems(v.Results)
 			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
 		}

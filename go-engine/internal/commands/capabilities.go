@@ -137,7 +137,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"verify": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--choices", "--only", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--only", "--no-restore", "--restore-filter", "--json", "--events"},
 			},
 			"capture": {
 				Supported: true,

@@ -110,7 +110,11 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 	return catalog.InspectAll(home, platform, owners, selected)
 }
 
-func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Catalog, filter string, emitter *events.Emitter) {
+// settingRestoreDisabled is the reason for a setting the run left alone because
+// restore was off.
+const settingRestoreDisabled = "restore_disabled"
+
+func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Catalog, filter string, noRestore bool, emitter *events.Emitter) {
 	available := settingPackages{}
 	for _, item := range v.Results {
 		if item.Type == "app" && item.Status == "pass" {
@@ -130,6 +134,11 @@ func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Cat
 			item.Status, eventStatus = "fail", "failed"
 			if r.Status == "drift" {
 				item.Reason = driver.ReasonConfigDrift
+				if noRestore {
+					// Apply with restore off leaves a differing setting alone and
+					// reports it restore_disabled; verify reports it the same way.
+					item.Status, item.Reason, eventStatus = "skipped", settingRestoreDisabled, "skipped"
+				}
 			}
 		}
 		emitter.EmitItem(item.ID, item.Driver, eventStatus, item.Reason, item.Message, item.Name)
@@ -195,7 +204,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 			switch {
 			case !flags.EnableRestore:
 				r.Status = "skipped"
-				r.Reason = "restore_disabled"
+				r.Reason = settingRestoreDisabled
 			case flags.DryRun:
 				r.Status = "planned"
 			default:
