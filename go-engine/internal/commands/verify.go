@@ -203,7 +203,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
 			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
 			fullCatalog := placementCatalog
-			if fullCatalog == nil && flags.RestoreFilter != "" {
+			if fullCatalog == nil && flags.RestoreFilter != "" && repoRoot != "" {
 				// This run loaded only the platform-filtered catalog, which cannot tell an unknown name from a dropped one.
 				// Diagnostics are dropped here: the catalog load above already printed them.
 				fullCatalog, _, _ = modules.GetCatalogWithDiagnostics(repoRoot)
