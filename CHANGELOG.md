@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.35.5](https://github.com/substrate-systems/endstate/compare/v2.35.4...v2.35.5) (2026-12-20)
+
+
+### Bug Fixes
+
+* **engine:** stop capturing and restoring ~/.gitconfig in the apps.git module ([#267](https://github.com/substrate-systems/endstate/issues/267)) ([82dc03a](https://github.com/substrate-systems/endstate/commit/82dc03a2e7f3287a983f446c54f3993842b3af14))
+
 ## [2.35.4](https://github.com/substrate-systems/endstate/compare/v2.35.3...v2.35.4) (2026-12-18)
 
 
