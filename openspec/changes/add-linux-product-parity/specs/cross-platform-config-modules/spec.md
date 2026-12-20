@@ -496,13 +496,14 @@ Before advertising either desktop adapter, the engine SHALL extend the shared du
 
 #### Scenario: A KDE declaration identifies a single value
 - **WHEN** a module declares a KDE target
-- **THEN** it SHALL specify `file`, `group`, `key`, and `type: "boolean"`
-- **AND** `file` SHALL contain one file name under `${xdg.config}` other than `kdeglobals`
-- **AND** its identity SHALL be `kconfig:<file>[<group>]<key>`
+- **THEN** it SHALL specify `file`, `group`, `key`, and `type`, where `type` is `boolean`, `integer` or `string`, and MAY specify `subgroups`
+- **AND** `file` SHALL contain one file name under `${xdg.config}`, and `kdeglobals` SHALL be allowed only for keys that carry the decision 31 write policy
+- **AND** its identity SHALL be `kconfig:<file>[<group>]<key>`, extended with one `[<subgroup>]` per subgroup in order
 
 #### Scenario: A desktop payload records desired state
 - **WHEN** the engine encodes or validates a desktop payload
-- **THEN** the canonical payload SHALL contain `type`, `present`, and a boolean `value` exactly when present, in that order
+- **THEN** the canonical payload SHALL contain `type`, `present`, and a `value` exactly when present, in that order
+- **AND** `value` SHALL be a JSON boolean, a canonical decimal JSON number or a JSON string according to `type`, and bounds and formats SHALL stay in the target and never appear in the payload
 - **AND** it SHALL end with one newline and fit within 1024 bytes
 - **AND** it SHALL supply only desired state without target or scope authority
 - **AND** the engine SHALL reject unsupported or contradictory state and distinguish explicit absence from `false`
@@ -594,7 +595,8 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **THEN** it SHALL read and classify the user KConfig file at `${xdg.config}/<file>` itself
 - **AND** it SHALL accept only a single entry for the target group and key without a locale or option marker
 - **AND** it SHALL treat a missing file or entry as absence
-- **AND** it SHALL report unsupported state for any value outside the target's type, including an empty value: `true` or `false` for a boolean, canonical decimal text within the declared range for an integer, and text that satisfies the declared format for a string
+- **AND** it SHALL report unsupported state for any stored value outside the target's type grammar, including an empty value: `true` or `false` for a boolean, canonical decimal text for an integer, and printable ASCII text of at most 255 bytes without a backslash for a string
+- **AND** classification SHALL NOT apply declared bounds or formats, which govern desired values only
 - **AND** it SHALL report unsupported state if any key in the target group contains a backslash in its raw text
 
 #### Scenario: The engine writes a KDE value
@@ -602,6 +604,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **THEN** it SHALL invoke the maintained KConfig writer for the proven Plasma major with fixed arguments and an absolute file path
 - **AND** it SHALL use a fixed timeout and an environment containing only the proven `HOME` and `LC_ALL=C`
 - **AND** success SHALL depend on a fresh engine read after the write, independently of the tool's exit status
+- **AND** it SHALL pass the value after `--`, one `--group` per group segment, and `--type bool` only for a boolean
 - **AND** for absence it SHALL remove only the user entry
 
 #### Scenario: The engine checks the KDE session environment
@@ -639,19 +642,21 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** a KDE module declares an integer or string target
 - **THEN** an integer target SHALL declare `min` and `max`, and a string target SHALL declare a `format` from the engine's closed set
 - **AND** capture, materialize and apply SHALL refuse a desired value outside the type or its bounds, naming the key
-- **AND** a prior snapshot SHALL be checked against the type only, so revert restores the exact prior state
+- **AND** a prior snapshot SHALL be checked against the type grammar only, so revert restores the exact prior state
 - **AND** a stored non-canonical value, such as `1.5` or `0300` for an integer, SHALL report unsupported state and SHALL NOT be truncated or normalized
 
 #### Scenario: A KDE target names a nested group
 - **WHEN** a KDE target declares `subgroups`
 - **THEN** the identity SHALL be `kconfig:<file>[<group>][<subgroup>]...<key>` and single-group identities SHALL NOT change
 - **AND** the engine SHALL write each segment as a group argument and SHALL NOT join segments into one name
+- **AND** a `[$i]` lock on any ancestor group SHALL refuse the plan before any write
 - **AND** a nested target SHALL be available only on the Plasma tier that the real-session acceptance proved
 
 #### Scenario: A kdeglobals state would strand rollback
 - **WHEN** a plan sets or restores absence for a `kdeglobals` key that a lower cascade file defines
 - **THEN** the engine SHALL refuse the plan before any write, because deleting the user entry would write a `[$d]` marker that the classifier rejects
-- **AND** it SHALL report which lower file defines the key
+- **AND** it SHALL scan the union of the session's cascade and the writer tool's own default directories, and SHALL name the lower file that defines the key
+- **AND** it SHALL refuse `kdeglobals` when the session's config root differs from the one the writer tool uses
 
 #### Scenario: Journal version follows value types
 - **WHEN** a desktop intent holds only boolean single-group values
@@ -672,7 +677,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: A system file sets the KDE key
 - **WHEN** only a system cascade file sets the key
 - **THEN** capture SHALL record absence
-- **AND** revert SHALL remove only the user entry without writing `[$d]`
+- **AND** revert SHALL remove only the user entry without writing `[$d]`, except for `kdeglobals`, which the decision 31 scenario governs
 
 #### Scenario: The KDE writer reports success but the file differs
 - **WHEN** the writer tool exits successfully but the fresh read does not show the desired value
