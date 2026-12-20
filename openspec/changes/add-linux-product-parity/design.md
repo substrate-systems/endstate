@@ -1217,10 +1217,10 @@ needs more and unused fields stay unbuilt.
 - **Nested groups.** A target keeps `group` and adds `subgroups` (an array, depth at
   most 8). The identity becomes `kconfig:<file>[g1][g2]...<key>`; single-group
   identities do not change. Nested targets need the Plasma 6 tier: on a Plasma 5
-  session the backend refuses an integer, a string and a nested target for a read and
-  for a write before it runs any command, and the cause names the tier (built in task
-  10.11; it also closes the review finding that a Plasma 5 session could reach an
-  integer write). Every segment obeys
+  session the backend refuses an integer, a string, a nested target and any `kdeglobals`
+  target for a read and for a write before it runs any command, and the cause names the
+  tier (built in task 10.11; it also closes the review finding that a Plasma 5 session
+  could reach an integer write; the `kdeglobals` refusal is explained in its own bullet). Every segment obeys
   the leading-dash and character rules of `group`. A `[$i]` lock on the
   target's own nested group, matched on the joined group name, is a lock on the target.
   The existing cascade rule refuses it before any write, because KDE ignores the user
@@ -1260,7 +1260,33 @@ needs more and unused fields stay unbuilt.
   any write, and the same check runs again at write time for a layer that appears after
   the plan. The backend implements the plan-time check as an optional `PlanChecker`
   interface that the restore transaction calls while it prepares a set, so a preview and
-  a live run refuse alike before any snapshot. A deviation from this text as first
+  a live run refuse alike before any snapshot. Any backend that wraps or routes to the
+  KConfig backend must forward the optional `desktopsettings.PlanChecker`. A wrapper that
+  hides it loses the plan-time refusal silently: a preview then reports the change as
+  plannable, and only `Write` refuses, still before any marker, after the snapshot and
+  the journal intent. One mapping from a desktop
+  refusal to a reason serves both stages, when targets are detected and when the set is
+  prepared, so one cause reports one reason whichever key meets it. Both skip the set
+  and put the desktop reason code and the cause in the resolution message. A refusal
+  never reports as `backup_failed`, because nothing was written to any target.
+  When the desktop could not be read (`desktop_runtime_unavailable`,
+  `desktop_schema_unavailable`, `desktop_database_unavailable`), the reason is
+  `target_detection_failed`. Otherwise (`desktop_profile_unsupported`,
+  `desktop_scope_unproven`, `desktop_value_unsupported`, and any code that a later
+  backend adds) it is the new stable reason `desktop_change_refused`, because the fixed
+  text of `target_detection_failed` is false for a change that the backend read and
+  refused. Its message says that the engine did not change the setting, and its cause
+  names the file to act on, written `~/...` under the home directory, however the session
+  spells it, and by its system path elsewhere; the backend words each refusal without the
+  home or runtime directory, so the engine does not redact it as it redacts any other
+  detection failure. A value that changes between the snapshot and its re-read is no
+  refusal and stays `backup_failed`. The write-time recheck, behind a wrapper that hides
+  `PlanChecker` or for a lower layer that appears after the plan, fails inside the
+  transaction and reports through the commit and rollback path (`commit_failed` with the
+  rollback status), not as a skip. The policy rests on how `kwriteconfig6` writes a
+  `[$d]` marker, and nothing proves `kwriteconfig5` for it, so the backend refuses every
+  `kdeglobals` target, a boolean one included, on a Plasma 5 session, for a read and for
+  a write, before any command (task 10.14 confirms the rule on a live Plasma 6 session). A deviation from this text as first
   written: the user's own `${xdg.config}/kdeglobals` is the target file and is skipped
   in the lock scan of the cascade, an absence state is also refused when a lower layer is
   unreadable, and the root-mismatch refusal covers writes of `kdeglobals` only, never
@@ -1274,9 +1300,12 @@ needs more and unused fields stay unbuilt.
   exists; the KConfig backend binds `kscreenlockerrc` and `kdeglobals` to it, and the apply result names
   the reader of each written file in its applies-later warning. `powerdevilrc` is bound
   to a PowerDevil reader proof, the process that owns `org.kde.Solid.PowerManagement`
-  on the session bus. That bus name is an assumption from the Plasma 6 sources, not a
-  fact proved on a live session: it is unverified until task 10.14, and a wrong name
-  makes `powerdevilrc` report unavailable and never write.
+  on the session bus. The packaged `plasma-powerdevil.service` declares that bus name,
+  but the name is still not proved on a live session: it stays unverified until task
+  10.14, and a wrong name makes `powerdevilrc` report unavailable and never write.
+  A shipped screen-off module must review `TurnOffDisplayWhenIdle` together with
+  `TurnOffDisplayIdleTimeoutSec`, for each power profile, in one generation, so that a
+  restore or a revert never leaves one beside a stale value of the other.
 - **Dark until acceptance.** The production backend stays unset and no capability is
   advertised. Integer and string modules live in test data until the decision 31
   acceptance (task 10.14) passes on a live Plasma 6 session. Task 10.9 keeps its own

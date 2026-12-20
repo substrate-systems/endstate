@@ -148,6 +148,32 @@ func TestKConfigRefusesNonBooleanAndNestedTargetsOnPlasma5(t *testing.T) {
 	}
 }
 
+// The kdeglobals write policy rests on how kwriteconfig6 writes a deletion marker,
+// and nothing proves it for kwriteconfig5. A boolean target of kdeglobals is
+// therefore refused on a Plasma 5 session, for a read and for a write, before any
+// command runs, while the same target works on Plasma 6.
+func TestKConfigRefusesABooleanKdeglobalsTargetOnPlasma5(t *testing.T) {
+	flag := desktopsettings.Target{File: "kdeglobals", Group: "General", Key: "ShowIconsOnPushButtons", Type: "boolean"}
+	s := kconfigtest.New(t)
+	scope := scopeOf(t, s)
+	if _, err := readTarget(s, flag); err != nil {
+		t.Fatalf("a boolean kdeglobals target is refused on Plasma 6: %v", err)
+	}
+	s.KWin["KDE_SESSION_VERSION"] = "5"
+	s.Parent["KDE_SESSION_VERSION"] = "5"
+	_, readErr := readTarget(s, flag)
+	writeErr := writeTarget(s, flag, scope, boolean(true, true))
+	for _, err := range []error{readErr, writeErr} {
+		refused(t, s, err, desktopsettings.ReasonProfileUnsupported)
+		if !strings.Contains(err.Error(), "Plasma 5") {
+			t.Fatalf("the refusal does not name the tier: %v", err)
+		}
+	}
+	if len(s.Execs) != 0 {
+		t.Fatalf("a refused target ran a command: %+v", s.Execs)
+	}
+}
+
 // powerdevilrc and kdeglobals have a reviewed reader of their own, and a
 // session whose reader is gone leaves them unproven like every other file.
 func TestKConfigNewFilesTakeTheReaderProof(t *testing.T) {

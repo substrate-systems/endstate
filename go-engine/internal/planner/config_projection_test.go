@@ -236,6 +236,7 @@ func TestProjectConfigResolution_AuthorsLockedReasonCopy(t *testing.T) {
 		{ReasonCommitFailed, "The settings transaction failed while writing the target configuration.", textPointer("Review the target write failure, resolve its cause, and retry.")},
 		{ReasonTargetValidationFailed, "The restored target configuration failed validation.", textPointer("Review the target validation failure before retrying.")},
 		{ReasonJournalCompletionFailed, "The restore journal could not record transaction completion.", textPointer("Review the journal storage failure before retrying.")},
+		{ReasonDesktopChangeRefused, "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it.", textPointer("Follow the remedy in the cause, or leave this setting out of the restore, then retry.")},
 		{ReasonAlreadyUpToDate, "The target already has the desired settings.", nil},
 	}
 

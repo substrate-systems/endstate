@@ -734,7 +734,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 
 `sourceInstance` and every `targetCandidates[]` member carry portable, non-secret identity and version evidence. Host-local target roots and locators are internal engine data and never appear in command results. `targetCandidates[]`, `migrationPath[]`, `resolvedTargets[]`, and `restoreItems[]` are non-null arrays. The engine authors each row's distilled `label`, `message`, nullable `remediation`, and technical details. GUIs render those values verbatim and do not reconstruct them from versions, candidates, modules, or bundle data.
 
-`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, and `already_up_to_date`.
+`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `desktop_change_refused`, and `already_up_to_date`.
 
 `status` is independent from `resolution` and is terminal in the envelope. It is exactly:
 
@@ -742,7 +742,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 |--------|---------|
 | `planned` | Dry-run only; the selected set passed compatibility, integrity, preflight, staging, and validation |
 | `restored` | Live transaction reached and validated desired state and durably recorded completion |
-| `skipped` | No target mutation was attempted because non-execution was intentional or safely required, including filtering/consent, unknown/incompatible resolution, absent/incompatible mapped target, `app_running`, or already-up-to-date state |
+| `skipped` | No target mutation was attempted because non-execution was intentional or safely required, including filtering/consent, unknown/incompatible resolution, absent/incompatible mapped target, `app_running`, a desktop change that the engine refused, or already-up-to-date state |
 | `failed` | The selected set failed before any target mutation, so rollback was unnecessary |
 | `rolled_back` | Mutation began, failed, and rollback durably restored and verified complete pre-run state |
 | `rollback_failed` | Mutation began and complete restoration could not be proven; no later config-set mutation starts in the run |
@@ -814,15 +814,31 @@ retain version 1 unchanged.
 Desktop production detection remains unavailable until its native acceptance gates pass.
 
 The GNOME backend reads, writes, and resets values through the `dconf` command and
-checks the schema with `gsettings`. A desktop refusal keeps the existing stable
-reasons: capture reports `instance_discovery_failed`, and apply and verify report
-`target_detection_failed`. Capture names the cause in diagnostic `detail`; apply and
-verify append `Cause: <sanitized error>` to the resolution `message`. The cause
-names an unavailable session, an unsupported profile, an unproven writer scope, an
-unavailable database, or an unsupported stored value, by schema and key rather than
-host path. That text is not a stable machine reason; consumers render it and do not
-branch on it. Any `target_detection_failed` resolution may carry the same suffix. An unsupported
-stored value is never reported as absence. The resolved runtime scope is private
+checks the schema with `gsettings`. A desktop refusal reports one stable reason per
+cause, with the same reason whether the engine finds it when it detects targets or when
+it prepares the set for restore, and whichever key meets it. Capture reports
+`instance_discovery_failed` and names the cause in diagnostic `detail`. Apply and verify
+report `target_detection_failed` when the desktop could not be read
+(`desktop_runtime_unavailable`, `desktop_schema_unavailable` or
+`desktop_database_unavailable`). They report `desktop_change_refused` for every other
+refusal (`desktop_profile_unsupported`, `desktop_scope_unproven` or
+`desktop_value_unsupported`): the engine read the desktop and did not change the
+setting, because it cannot make or undo the change safely, or the desktop would ignore
+it. The set is `skipped` in both cases, and a refusal that the backend raises while the
+engine prepares the set is never `backup_failed`, because nothing was written to any
+target. Apply and verify append `Cause: <sanitized error>` to the resolution `message`.
+For a desktop refusal the cause names an unavailable session, an unsupported profile, an
+unproven writer scope, an unavailable database, or an unsupported stored value, by schema
+and key, and names the file to act on, written `~/...` under the home directory however
+the session spells it and by its system path elsewhere; the backend words it without the
+home or runtime directory. The cause of any other `target_detection_failed` failure has
+host paths redacted. That text is not a stable machine reason; consumers render it and do
+not branch on it. Each `restoreItems[]` entry of a set refused while it is prepared has
+status `failed` and carries the refusal as its `error`. A refusal found only while
+writing, such as a lower layer that appears after the plan, is no preparation refusal: it
+fails inside the transaction and reports through the commit and rollback path, with
+`commit_failed` and the rollback status. An unsupported stored value is never reported as
+absence. The resolved runtime scope is private
 journal data and never appears in results or events.
 
 The KDE backend reads and classifies the user KConfig file itself and writes
@@ -843,9 +859,10 @@ checked against the format. The writer receives an integer or a string after `--
 so a negative number or a leading dash is never read as an option, and it receives
 one `--group` per group segment. Reads and captures do
 not need the writer tool.
-Integers, strings, and nested groups need Plasma 6. On a Plasma 5 session the backend
-refuses them for a read and for a write before it runs any command, and the cause
-names the Plasma 5 tier; a top-level boolean target stays supported there.
+Integers, strings, nested groups and every `kdeglobals` target need Plasma 6. On a Plasma 5
+session the backend refuses them for a read and for a write before it runs any command,
+and the cause names the Plasma 5 tier; a top-level boolean target outside `kdeglobals`
+stays supported there.
 A lock on the target's own nested group makes KDE ignore the value and refuses it
 before any write, while a lock on a parent group or a sibling group refuses nothing.
 `kdeglobals` is a valid target file. KDE reads a lower layer under the user's copy, so
@@ -858,7 +875,7 @@ writer tool reads (`/etc/xdg`). A session that reads another configuration direc
 default is refused for every change of the file. A lower layer the engine cannot
 read refuses an absence state too. The refusal comes when the set is prepared, in a
 preview as in a live run, so no write happens and `restoreItems[].error` names the
-lower file. A change between two values is not refused, and revert restores an absent
+lower file; the resolution reports the refusal as the paragraph above describes. A change between two values is not refused, and revert restores an absent
 state only while no lower layer defines the key. A restored KDE row in apply carries an item warning in
 `restoreItems[].warnings` that says KDE applies the value when the program that reads
 the file next reloads its configuration or the user logs in again, and names that

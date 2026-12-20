@@ -31,6 +31,9 @@ type configRestoreSetOutcome struct {
 	Err         error
 	CanContinue bool
 	Prepared    *configrestore.PreparedSet
+	// Refusal is the bounded cause of a desktop refusal that the set raised while
+	// it was prepared; it shows in the resolution message and the item errors.
+	Refusal string
 }
 
 func executeLiveConfigRestoreSet(ctx context.Context, request configRestoreLiveSetRequest) configRestoreSetOutcome {
@@ -39,7 +42,7 @@ func executeLiveConfigRestoreSet(ctx context.Context, request configRestoreLiveS
 		Boundary: request.Boundary,
 	})
 	if err != nil {
-		return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
+		return prepareFailedConfigRestoreSet(err)
 	}
 	if preparedConfigRestoreAlreadyCurrent(prepared) {
 		reason := planner.ReasonAlreadyUpToDate
@@ -85,6 +88,21 @@ func failedConfigRestoreSet(
 	return configRestoreSetOutcome{
 		Status: planner.StatusFailed, Reason: &reason, Err: err,
 		CanContinue: canContinue, Prepared: prepared,
+	}
+}
+
+// prepareFailedConfigRestoreSet classifies a failure to prepare a set. A desktop
+// backend refusal wrote nothing to any target, so it is not a backup failure: the
+// set is skipped under the reason that classifyConfigRestoreDesktopFailure gives,
+// with the cause in the message. Any other preparation failure is a backup failure.
+func prepareFailedConfigRestoreSet(err error) configRestoreSetOutcome {
+	failure, ok := classifyConfigRestoreDesktopFailure(err)
+	if !ok {
+		return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
+	}
+	return configRestoreSetOutcome{
+		Status: planner.StatusSkipped, Reason: &failure.Reason, Err: failure.Err, CanContinue: true,
+		Refusal: failure.Cause,
 	}
 }
 

@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,7 +67,7 @@ func TestDisplayOffNestedGroupLockRefusesBeforeAnyWrite(t *testing.T) {
 		name, edit string
 		refused    bool
 	}{
-		{"own group in the user file", "[AC][Display][$i]\n", true},
+		{"own group of the first key", "[AC][Display][$i]\n", true},
 		{"own group of the second key", "[Battery][Display][$i]\n", true},
 		{"parent group", "[AC][$i]\n", false},
 		{"sibling group", "[AC][Brightness][$i]\n", false},
@@ -89,14 +88,16 @@ func TestDisplayOffNestedGroupLockRefusesBeforeAnyWrite(t *testing.T) {
 				}
 				return
 			}
-			// The detector reads the first key, so its lock skips the set; a lock on the
-			// second key's group is found when the set prepares and fails it, as any
-			// refusal of a key besides the detector's does. Neither writes.
-			if len(got.ConfigResolutions) != 1 || (got.ConfigResolutions[0].Status != planner.StatusSkipped && got.ConfigResolutions[0].Status != planner.StatusFailed) {
-				t.Fatalf("apply did not refuse the set: %+v", got.ConfigResolutions)
+			// The detector reads the first key and a lock on the second key's group is found
+			// when the set prepares. The same cause reports the same stable reason at both
+			// stages: skipped, desktop_change_refused, and the refusal in the message.
+			if len(got.ConfigResolutions) != 1 {
+				t.Fatalf("apply reported %d resolutions, want 1: %+v", len(got.ConfigResolutions), got.ConfigResolutions)
 			}
-			if message := fmt.Sprint(got.ConfigResolutions[0].Message, got.RestoreItems); !strings.Contains(message, "desktop_profile_unsupported") {
-				t.Fatalf("the refusal does not say why: %s", message)
+			resolution := got.ConfigResolutions[0]
+			if resolution.Status != planner.StatusSkipped || resolution.Reason == nil || *resolution.Reason != planner.ReasonDesktopChangeRefused ||
+				!strings.Contains(resolution.Message, "desktop_profile_unsupported") || strings.Contains(resolution.Message, "detection") {
+				t.Fatalf("apply did not skip the set as a refused change with the refusal as its message: %+v", got.ConfigResolutions)
 			}
 			if len(desktop.Execs) != 0 || desktop.Content("powerdevilrc") != before {
 				t.Fatalf("a locked group was written: runs=%d file=%q", len(desktop.Execs), desktop.Content("powerdevilrc"))
@@ -124,8 +125,9 @@ func TestDisplayOffIsRefusedOnPlasma5(t *testing.T) {
 		t.Fatalf("RunApply: %+v", err)
 	}
 	resolutions := applied.(*ApplyResult).ConfigResolutions
-	if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || !strings.Contains(resolutions[0].Message, "Plasma 5") {
-		t.Fatalf("apply did not skip and name the tier: %+v", resolutions)
+	if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || resolutions[0].Reason == nil || *resolutions[0].Reason != planner.ReasonDesktopChangeRefused ||
+		!strings.Contains(resolutions[0].Message, "Plasma 5") || strings.Contains(resolutions[0].Message, "detection") {
+		t.Fatalf("apply did not skip as a refused change and name the tier: %+v", resolutions)
 	}
 	if len(desktop.Execs) != 0 || len(desktop.Rejected) != 0 || desktop.Content("powerdevilrc") != before {
 		t.Fatalf("a Plasma 5 session was written: runs=%d file=%q", len(desktop.Execs), desktop.Content("powerdevilrc"))

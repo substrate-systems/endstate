@@ -216,9 +216,10 @@ func TestDesktopSessionUnavailableIsScoped(t *testing.T) {
 		change func(*dconftest.Session)
 		cause  string
 		other  string
+		reason planner.ResolutionReason
 	}{
-		{"no session bus", func(s *dconftest.Session) { s.NoBus = true }, "desktop_runtime_unavailable", "desktop_value_unsupported"},
-		{"stored value of another type", func(s *dconftest.Session) { s.Values[gnomeClockKey] = "'yes'" }, "desktop_value_unsupported", "desktop_runtime_unavailable"},
+		{"no session bus", func(s *dconftest.Session) { s.NoBus = true }, "desktop_runtime_unavailable", "desktop_value_unsupported", planner.ReasonTargetDetectionFailed},
+		{"stored value of another type", func(s *dconftest.Session) { s.Values[gnomeClockKey] = "'yes'" }, "desktop_value_unsupported", "desktop_runtime_unavailable", planner.ReasonDesktopChangeRefused},
 	} {
 		t.Run("apply and verify with "+test.name, func(t *testing.T) {
 			desktop := dconftest.New(t)
@@ -229,8 +230,9 @@ func TestDesktopSessionUnavailableIsScoped(t *testing.T) {
 				t.Fatalf("RunApply: %+v", err)
 			}
 			resolutions := applied.(*ApplyResult).ConfigResolutions
-			if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || resolutions[0].Remediation == nil {
-				t.Fatalf("apply did not skip with remediation: %+v", resolutions)
+			if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || resolutions[0].Remediation == nil ||
+				resolutions[0].Reason == nil || *resolutions[0].Reason != test.reason {
+				t.Fatalf("apply did not skip with remediation and reason %s: %+v", test.reason, resolutions)
 			}
 			if message := resolutions[0].Message; !strings.Contains(message, test.cause) || strings.Contains(message, test.other) {
 				t.Fatalf("apply message does not name the cause %s: %q", test.cause, message)
@@ -240,7 +242,7 @@ func TestDesktopSessionUnavailableIsScoped(t *testing.T) {
 				t.Fatalf("RunVerify: %+v", err)
 			}
 			items := verified.(*VerifyResult).Results
-			if len(items) != 1 || items[0].Status != "skipped" || items[0].Reason != "target_detection_failed" {
+			if len(items) != 1 || items[0].Status != "skipped" || items[0].Reason != test.reason.String() {
 				t.Fatalf("verify did not skip: %+v", items)
 			}
 			if !strings.Contains(items[0].Message, test.cause) || strings.Contains(items[0].Message, test.other) {
