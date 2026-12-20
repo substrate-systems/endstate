@@ -17,8 +17,9 @@ outcome. The engine owns the outcome, so the engine fixes it.
 - Every other skip still gives `partial`: a setting that needs a choice
   (`choose_playback_device`, `choose_in_system_settings`), an unreadable setting,
   an unsupported app, and the warnings `config_not_carried`,
-  `source_inventory_unmapped`, `profile_path_unavailable`,
-  `profile_path_conflict` and `user_bin_not_on_path`.
+  `source_inventory_unmapped`, `profile_path_unavailable` and
+  `profile_path_conflict`. The advisory warning `user_bin_not_on_path` stays in
+  `warnings` and leaves a run that installed everything `complete`.
 - `verify --no-restore` mirrors an apply that left restore off. A setting that
   differs reports `skipped` with reason `restore_disabled` and a matching one
   still passes. Captured configuration and the Home Manager check report

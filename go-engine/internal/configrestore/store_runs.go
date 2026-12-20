@@ -409,7 +409,7 @@ func (g *Guard) RevertGenerationMember(
 	if err := g.requireLeaseLocked(); err != nil {
 		return nil, err
 	}
-	semanticActions, actions, _, err := g.generationRevertPlanLocked(ctx, member)
+	semanticActions, actions, _, err := g.generationRevertPlanLocked(ctx, member, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -453,8 +453,11 @@ func (g *Guard) RevertGenerationMember(
 // generationRevertPlanLocked loads a committed generation member and checks
 // that every action can be rolled back from its current state. It writes
 // nothing, so a revert and a revert preview share it. keptParents holds, per
-// action, the restore-created parent the revert will leave in place.
-func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMember) (semanticActions, actions []JournalAction, keptParents []string, err error) {
+// action, the restore-created parent the revert will leave in place. removals
+// holds what the members reverted before this one remove; the plan adds what
+// this member removes. A nil removals starts from nothing, as a live revert
+// does, because it has removed the earlier members' paths for real by then.
+func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMember, removals *RevertRemovals) (semanticActions, actions []JournalAction, keptParents []string, err error) {
 	intent, err := g.loadActiveGenerationMember(ctx, member)
 	if err != nil {
 		return nil, nil, nil, err
@@ -464,16 +467,50 @@ func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMem
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	keptParents, err = preflightGenerationRevert(ctx, actions, g.registry)
+	if removals == nil {
+		removals = g.NewRevertRemovals()
+	}
+	keptParents, err = preflightGenerationRevert(ctx, actions, g.registry, removals.paths)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	return semanticActions, actions, keptParents, nil
 }
 
+// RevertRemovals holds the filesystem paths a revert preview treats as already
+// removed while it walks a run's members newest first. A live revert removes
+// them for real before it reaches an older member, so the preview must carry
+// them across members to name the same kept folders.
+type RevertRemovals struct {
+	boundary HostBoundary
+	paths    map[string]struct{}
+}
+
+// NewRevertRemovals starts an empty set for one revert preview.
+func (g *Guard) NewRevertRemovals() *RevertRemovals {
+	return &RevertRemovals{boundary: g.boundary, paths: make(map[string]struct{})}
+}
+
+// Add records a path that the previewed revert deletes, as the restore spelled
+// it. A generation member records its own paths; a legacy member's deleted
+// targets come through here.
+func (r *RevertRemovals) Add(target string) error {
+	if r.boundary != nil {
+		resolved, err := r.boundary.ResolveFilesystemIdentity(target)
+		if err != nil {
+			return fmt.Errorf("resolve removed path: %w", err)
+		}
+		target = resolved
+	}
+	r.paths[canonicalFilesystemTarget(target)] = struct{}{}
+	return nil
+}
+
 // PreviewGenerationMemberRevert lists the actions RevertGenerationMember would
 // roll back, in the same order, and changes no target and no store record.
-func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *StoreMember) (*GenerationRevertResult, error) {
+// removals carries what the members previewed before this one remove, and
+// takes this member's removals for the next; nil previews the member alone.
+func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *StoreMember, removals *RevertRemovals) (*GenerationRevertResult, error) {
 	if g == nil {
 		return nil, fmt.Errorf("live config restore guard is nil")
 	}
@@ -487,7 +524,7 @@ func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *Store
 	if err := g.requireReadLeaseLocked(); err != nil {
 		return nil, err
 	}
-	semanticActions, actions, keptParents, err := g.generationRevertPlanLocked(ctx, member)
+	semanticActions, actions, keptParents, err := g.generationRevertPlanLocked(ctx, member, removals)
 	if err != nil {
 		return nil, err
 	}
@@ -1008,11 +1045,12 @@ func generationActionTarget(action JournalAction) string {
 // whose target or restore-created parents the revert could not roll back from
 // their current state. It returns, per action, the parent the revert will keep.
 // A parent counts as empty when only entries the revert removes remain in it:
-// the targets of this action and of the actions that revert before it, and the
-// inner parents it removes. This is what a live run does, in the same order.
-func preflightGenerationRevert(ctx context.Context, actions []JournalAction, registry RegistryMutator) ([]string, error) {
+// the targets of this action and of the actions that revert before it, in this
+// member and in the newer ones, and the inner parents it removes. gone holds the
+// newer members' removals on entry and takes this member's on return. This is
+// what a live run does, in the same order.
+func preflightGenerationRevert(ctx context.Context, actions []JournalAction, registry RegistryMutator, gone map[string]struct{}) ([]string, error) {
 	keptParents := make([]string, len(actions))
-	gone := make(map[string]struct{})
 	for index := len(actions) - 1; index >= 0; index-- {
 		action := actions[index]
 		var err error

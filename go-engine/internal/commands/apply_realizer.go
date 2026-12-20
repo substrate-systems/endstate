@@ -446,7 +446,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
 	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
-	emitter.EmitSummary("plan", totalApps, presentCount+brewPresent, brewPlanSkipped+len(unsupportedActions), toInstallCount+brewToInstall)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, toInstallCount+brewToInstall, brewPlanSkipped+len(unsupportedActions), 0)
 	configSession, configSessionErr := prepareApplyConfigRestore(
 		context.Background(),
 		flags,

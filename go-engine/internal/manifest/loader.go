@@ -147,7 +147,7 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 		}
 	}
 	if root {
-		m.Apps = excludeApps(m.Apps, m.Exclude)
+		m.Apps = ExcludeApps(m.Apps, m.Exclude)
 		seen := make(map[[2]string]bool)
 		for _, s := range m.Settings {
 			key := [2]string{s.ModuleID, s.ID}
@@ -235,7 +235,10 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	return nil
 }
 
-func excludeApps(apps []App, exclude []string) []App {
+// ExcludeApps removes every app that carries an excluded package ref, whatever
+// platform the ref is for, so an exclusion holds wherever the manifest is applied.
+// Loading a manifest and inspecting a profile share it, so they agree.
+func ExcludeApps(apps []App, exclude []string) []App {
 	if len(exclude) == 0 {
 		return apps
 	}
@@ -245,11 +248,20 @@ func excludeApps(apps []App, exclude []string) []App {
 	}
 	filtered := make([]App, 0, len(apps))
 	for _, app := range apps {
-		if _, found := excluded[app.Refs["windows"]]; !found {
+		if !appCarriesExcludedRef(app, excluded) {
 			filtered = append(filtered, app)
 		}
 	}
 	return filtered
+}
+
+func appCarriesExcludedRef(app App, excluded map[string]struct{}) bool {
+	for _, ref := range app.Refs {
+		if _, found := excluded[ref]; found {
+			return true
+		}
+	}
+	return false
 }
 
 // HashManifest computes the hex-encoded SHA256 hash of the manifest file at

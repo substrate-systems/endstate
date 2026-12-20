@@ -114,7 +114,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	}
 
 	// --- 4. Summary event ---
-	emitter.EmitSummary("plan", p.Summary.Total, p.Summary.AlreadyPresent, p.Summary.Skipped, p.Summary.ToInstall)
+	emitter.EmitPlanSummary(p.Summary.Total, p.Summary.AlreadyPresent, p.Summary.ToInstall, p.Summary.Skipped, 0)
 
 	return &PlanResult{
 		Manifest: PlanManifestRef{Path: flags.Manifest, Name: mf.Name},

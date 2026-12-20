@@ -114,7 +114,7 @@ A file is considered a **valid profile manifest** if and only if:
 | `restore` | array | Configuration restore operations |
 | `verify` | array | Verification steps |
 | `configModules` | array | Config module references |
-| `exclude` | `string[]` | Winget IDs to remove from merged app list (composition) |
+| `exclude` | `string[]` | Package refs to remove from merged app list (composition); an app that carries one for any platform is removed |
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore (composition) |
 | `configCaptures` | array | Version-2 per-instance/per-config-set provenance and payload records; required for version 2 |
 
@@ -331,7 +331,7 @@ endstate profile inspect <manifest-path> --json
 
 `inspect` accepts only an extracted manifest path. It can read extracted artifact files, allowed inspect-only includes, sibling capture/config metadata, verified `provenance/modules/` snapshots, and the trusted current module catalog through its pure loader. The catalog is enrichment-only: it cannot add ownership and inspection never invokes its matchers. Inspection does not accept or extract a bundle, resolve a profile name, or inspect a directory.
 
-Inspect-only includes are relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes fail with `MANIFEST_VALIDATION_ERROR`; inspection never extracts them. It observes composition, applies root-only exact `refs.windows` `exclude` to Apps and root-only `excludeConfigs` to settings ownership, and ignores exclusions declared by included manifests.
+Inspect-only includes are relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes fail with `MANIFEST_VALIDATION_ERROR`; inspection never extracts them. It observes composition, applies root-only exact `exclude` package refs, of any platform, to Apps and root-only `excludeConfigs` to settings ownership, and ignores exclusions declared by included manifests.
 
 Inspection is an artifact-only boundary: it MUST NOT invoke drivers or matchers, detect current-machine state, plan, preview, apply, restore, or mutate any input. Missing input is a structured usage failure; missing, unparsable, and invalid manifests use the standard `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` JSON errors.
 

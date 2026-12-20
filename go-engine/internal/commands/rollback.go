@@ -72,9 +72,20 @@ type RollbackResult struct {
 	Partial     bool     `json:"partial,omitempty"`     // true when any targeted uninstall failed
 	Warning     string   `json:"warning,omitempty"`     // best-effort caveat (untracked dependencies)
 
+	// RemovedPackages names, on --dry-run only, each package the rollback would
+	// remove by the app that asked for it and by its package ref.
+	RemovedPackages []RollbackPackage `json:"removedPackages,omitempty"`
+
 	// HomeManager carries the opt-in (--enable-restore) home-manager config
 	// rollback outcome; nil when no config stage ran.
 	HomeManager *RollbackHomeResult `json:"homeManager,omitempty"`
+}
+
+// RollbackPackage names a package a rollback removes: the app the manifest
+// declared and the reference its backend holds.
+type RollbackPackage struct {
+	ID  string `json:"id,omitempty"`
+	Ref string `json:"ref"`
 }
 
 // RollbackHomeResult is the home-manager config-rollback portion of a rollback.
@@ -421,8 +432,19 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 				Config:           homeRef.Config,
 			}
 		}
+		// The preview names every package the undo removes: the native switch
+		// takes the packages its generations installed, and each side lane
+		// uninstalls its own refs.
+		var removing []string
+		if hasPackageTarget {
+			removing = nativeRollbackRefs(r.Name(), selection.pending)
+		}
+		removing = append(removing, sideRefs...)
+		if len(removing) > 0 {
+			res.RemovedRefs = removing
+			res.RemovedPackages = namedRollbackPackages(removing, selection.pending)
+		}
 		if len(sideRefs) > 0 {
-			res.RemovedRefs = sideRefs // would-uninstall preview
 			res.Warning = untrackedDepsWarning
 		}
 		return res, nil
@@ -487,7 +509,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		nativeCommitted = true
 		defer func() {
 			if v, ok := result.(*RollbackResult); ok && v != nil {
-				v.Warnings = append(v.Warnings, profileWarnings(r, false)...)
+				v.Warnings = append(v.Warnings, profileLinkWarnings(r, false)...)
 			}
 		}()
 	}
@@ -684,6 +706,44 @@ func sideRollbackLanes(gens []*provision.Generation) []sideRollbackLane {
 		}
 	}
 	return lanes
+}
+
+// nativeRollbackRefs lists the refs the native switch removes: what each
+// selected generation of the realizer's own backend newly installed. A package
+// the run found already present stays installed after the undo.
+func nativeRollbackRefs(backend string, gens []*provision.Generation) []string {
+	var refs []string
+	seen := map[string]bool{}
+	for _, g := range gens {
+		if g.Native == "" || !strings.EqualFold(strings.TrimSpace(g.Backend), backend) {
+			continue
+		}
+		for _, ref := range g.AddedRefs {
+			if ref != "" && !seen[ref] {
+				seen[ref] = true
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs
+}
+
+// namedRollbackPackages pairs each ref with the app the generations recorded as
+// its installer; a ref from an older record without that item keeps no app id.
+func namedRollbackPackages(refs []string, gens []*provision.Generation) []RollbackPackage {
+	apps := map[string]string{}
+	for _, g := range gens {
+		for _, item := range g.Items {
+			if item.Status == "installed" && apps[item.Ref] == "" {
+				apps[item.Ref] = item.ID
+			}
+		}
+	}
+	packages := make([]RollbackPackage, 0, len(refs))
+	for _, ref := range refs {
+		packages = append(packages, RollbackPackage{ID: apps[ref], Ref: ref})
+	}
+	return packages
 }
 
 func sideRollbackRefs(lanes []sideRollbackLane) []string {

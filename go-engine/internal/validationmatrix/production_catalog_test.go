@@ -60,7 +60,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
 		bitwarden bitwarden-cli bizhawk brave btop clementine cloudflared
 		deno devin-desktop discord duplicati electronic-id fancontrol ffmpeg firefox
-		flycast free-download-manager gimp-3 go google-antigravity google-chrome internet-download-manager itunes
+		flycast free-download-manager gimp-3 git go google-antigravity google-chrome internet-download-manager itunes
 		ksnip kubectl mailbird makemkv malwarebytes mariadb-server microsoft-edge mremoteng
 		netbird nodejs nordvpn ollama onlyoffice-desktop opencode-desktop openvpn-connect
 		picgo postgresql-18 python-3-14 rclone remmina resilio-sync rpcs3
@@ -120,7 +120,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  282,
+		ScenarioConfigRoundtripV1:  281,
 		ScenarioCaptureContract:    52,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 5,

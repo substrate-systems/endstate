@@ -1,6 +1,8 @@
 # Git Curation Workflow
 
-This document describes how to run the automated Git curation workflow to generate and validate the `apps.git` module.
+This document describes how to run the automated Git curation workflow against the `apps.git` module.
+
+**Status**: the `apps.git` module is install-only. It does not capture or restore `~/.gitconfig`, `~/.gitattributes` or the files under `~/.config/git/`. Those files can hold an identity, credential helpers and machine paths, and a dotfile manager is the right owner for them. The workflow below is for inspecting what Git writes; do not promote its capture list into the module.
 
 ## Overview
 
@@ -91,9 +93,8 @@ cat .\modules\apps\git\module.jsonc
 ```
 
 Verify:
-- All captured paths are in the module's `capture.files`
-- Credential patterns are in `capture.excludeGlobs`
-- Sensitive files are in the `sensitive` section
+- The module still declares no capture or restore entries
+- Credential files are listed under `secrets`
 
 ### Step 4: Promote Changes
 
@@ -204,24 +205,15 @@ The following files are treated as **sensitive** and are:
 
 ## Module Structure
 
-The `apps.git` module captures:
+The `apps.git` module is install-only. It declares no capture and no restore entries:
 
-### Capture Paths
+### Capture and Restore
 ```jsonc
-"capture": {
-  "files": [
-    { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
-    { "source": "~/.config/git/config", "dest": "apps/git/config", "optional": true },
-    { "source": "~/.config/git/ignore", "dest": "apps/git/ignore", "optional": true },
-    { "source": "~/.config/git/attributes", "dest": "apps/git/attributes", "optional": true }
-  ],
-  "excludeGlobs": [
-    "**/.git-credentials",
-    "**/credentials",
-    "**/*.credential*"
-  ]
-}
+"restore": [],
+"capture": { "files": [] }
 ```
+
+A bundle captured by an earlier release can still carry Git restore entries. Restore treats those entries like any other bundle entry.
 
 ### Verify
 ```jsonc
@@ -230,7 +222,7 @@ The `apps.git` module captures:
 ]
 ```
 
-Note: Verify only checks Git is installed. Having a git config file is optional since users may not have configured Git yet.
+Note: Verify only checks Git is installed.
 
 ---
 

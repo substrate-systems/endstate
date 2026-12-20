@@ -109,7 +109,7 @@ func TestRevertKeepsARestoreCreatedFolderThatNowHoldsOtherFiles(t *testing.T) {
 			}
 			member := lonelyMember(t, guard)
 
-			preview, err := guard.PreviewGenerationMemberRevert(ctx, member)
+			preview, err := guard.PreviewGenerationMemberRevert(ctx, member, nil)
 			if err != nil {
 				t.Fatalf("PreviewGenerationMemberRevert() error = %v", err)
 			}
@@ -169,7 +169,7 @@ func TestRevertRemovesOnlyTheRestoreCreatedFoldersThatAreEmpty(t *testing.T) {
 			}
 			member := lonelyMember(t, guard)
 
-			preview, err := guard.PreviewGenerationMemberRevert(ctx, member)
+			preview, err := guard.PreviewGenerationMemberRevert(ctx, member, nil)
 			if err != nil || len(preview.Actions) != 1 || preview.Actions[0].KeptParent != wantKept {
 				t.Fatalf("preview = %+v, %v, want kept parent %q", preview, err, wantKept)
 			}

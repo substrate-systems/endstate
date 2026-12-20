@@ -208,7 +208,7 @@ func runApplyDriverLanes(
 	}
 
 	totalApps := len(planEntries)
-	emitter.EmitSummary("plan", totalApps, presentCount, planSkipped, toInstallCount+planFailed)
+	emitter.EmitPlanSummary(totalApps, presentCount, toInstallCount, planSkipped, planFailed)
 	finalActions := make([]ApplyAction, len(planEntries))
 	for i := range planEntries {
 		finalActions[i] = planEntries[i].action

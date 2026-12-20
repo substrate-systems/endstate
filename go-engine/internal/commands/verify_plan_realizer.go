@@ -386,7 +386,7 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
 
 	total := present + toInstall + skipped
-	emitter.EmitSummary("plan", total, present, skipped, toInstall)
+	emitter.EmitPlanSummary(total, present, toInstall, skipped, 0)
 	return &PlanResult{
 		Manifest: PlanManifestRef{Path: flags.Manifest, Name: mf.Name},
 		Plan:     planner.PlanSummary{Total: total, ToInstall: toInstall, AlreadyPresent: present, Skipped: skipped},

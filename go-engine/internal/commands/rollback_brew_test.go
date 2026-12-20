@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -601,7 +602,8 @@ func TestRollback_Realizer_Bare_MixedDryRunDoesNotResolveBrew(t *testing.T) {
 		result = raw.(*RollbackResult)
 	})
 
-	if fr.rollbackCalls != 0 || result.Backend != "mixed" || result.TargetGeneration != 1 || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "hello" {
+	// The preview names the Nix package the native switch removes as well as the Brew ref.
+	if fr.rollbackCalls != 0 || result.Backend != "mixed" || result.TargetGeneration != 1 || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,hello" {
 		t.Fatalf("dry-run result = %+v; native rollback calls=%d", result, fr.rollbackCalls)
 	}
 	if gens, _ := provision.List(); len(gens) != 3 {

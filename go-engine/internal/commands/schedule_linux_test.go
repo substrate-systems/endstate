@@ -697,6 +697,53 @@ func TestRunScheduleLinuxRegistrationCarriesTheUserStateRoot(t *testing.T) {
 	}
 }
 
+// An installed layout has no ENDSTATE_ROOT, so the state root follows
+// XDG_STATE_HOME. The user manager does not carry that variable into the timer,
+// so the scheduled run would compute the default state directory and miss the
+// schedule config that enable wrote. The registration must carry the directory
+// that enable saw, and must carry nothing when the default already matches.
+func TestScheduleStateRootToBakeFollowsXDGStateHome(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", "")
+	t.Setenv("ENDSTATE_STATE_ROOT", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", "")
+	if got, err := scheduleStateRootToBake(""); err != nil || got != "" {
+		t.Fatalf("default state root bakes %q, %v; want nothing", got, err)
+	}
+
+	xdg := filepath.Join(t.TempDir(), "xdg-state")
+	t.Setenv("XDG_STATE_HOME", xdg)
+	want := filepath.Join(xdg, "endstate")
+	if got, err := scheduleStateRootToBake(""); err != nil || got != want {
+		t.Fatalf("XDG state root bakes %q, %v; want %q", got, err, want)
+	}
+
+	t.Setenv("ENDSTATE_STATE_ROOT", filepath.Join(t.TempDir(), "app-state"))
+	if got, err := scheduleStateRootToBake(""); err != nil || got != os.Getenv("ENDSTATE_STATE_ROOT") {
+		t.Fatalf("explicit state root bakes %q, %v; want %q", got, err, os.Getenv("ENDSTATE_STATE_ROOT"))
+	}
+}
+
+// Status compares the registered command with what enable writes now. A timer
+// registered without the XDG state root must read as different, or the app
+// never learns that the timer reads another state tree.
+func TestScheduleConfigAsEnableWritesCarriesTheXDGStateRoot(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", "")
+	t.Setenv("ENDSTATE_STATE_ROOT", "")
+	t.Setenv("HOME", t.TempDir())
+	xdg := filepath.Join(t.TempDir(), "xdg-state")
+	t.Setenv("XDG_STATE_HOME", xdg)
+
+	saved := &schedule.Config{Root: t.TempDir()}
+	got := scheduleConfigAsEnableWrites(saved, "")
+	if want := filepath.Join(xdg, "endstate"); got.StateRoot != want {
+		t.Fatalf("status inspects state root %q, want %q", got.StateRoot, want)
+	}
+	if saved.StateRoot != "" {
+		t.Fatalf("the saved config was changed: %+v", saved)
+	}
+}
+
 // A timer registered before the state root travelled in the command has no
 // --state-root. The desktop app sets ENDSTATE_STATE_ROOT for its calls, so
 // status must compare the registered command with what enable writes now, or

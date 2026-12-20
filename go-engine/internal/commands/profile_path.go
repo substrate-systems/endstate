@@ -23,7 +23,24 @@ func previousProfile(r realizer.Realizer, before realizer.Set) string {
 	return ""
 }
 
+// profileWarnings is what an apply reports about the managed commands: the
+// state of their links, and a note when ~/.local/bin is not on PATH.
 func profileWarnings(r realizer.Realizer, preview bool) []CommandWarning {
+	warnings := profileLinkWarnings(r, preview)
+	if _, ok := r.(*nix.Backend); !ok || currentValidationMode != nil {
+		return warnings
+	}
+	// A rollback calls profileLinkWarnings alone: the note tells a person how to
+	// reach commands an apply installed, and the undo may have removed them.
+	if home, err := os.UserHomeDir(); err == nil && !slices.Contains(filepath.SplitList(os.Getenv("PATH")), filepath.Join(home, ".local", "bin")) {
+		warnings = append(warnings, CommandWarning{Code: "user_bin_not_on_path", Message: "Add ~/.local/bin to PATH to use the managed commands."})
+	}
+	return warnings
+}
+
+// profileLinkWarnings syncs, or on a preview inspects, the links to the managed
+// commands in ~/.local/bin and reports what stops them from working.
+func profileLinkWarnings(r realizer.Realizer, preview bool) []CommandWarning {
 	b, ok := r.(*nix.Backend)
 	if !ok || currentValidationMode != nil {
 		return nil
@@ -46,9 +63,6 @@ func profileWarnings(r realizer.Realizer, preview bool) []CommandWarning {
 	}
 	if preview && len(result.Added)+len(result.Removed) > 0 {
 		warnings = append(warnings, CommandWarning{Code: "profile_path_pending", Message: "Apply will update the command links in ~/.local/bin."})
-	}
-	if !slices.Contains(filepath.SplitList(os.Getenv("PATH")), filepath.Join(home, ".local", "bin")) {
-		warnings = append(warnings, CommandWarning{Code: "user_bin_not_on_path", Message: "Add ~/.local/bin to PATH to use the managed commands."})
 	}
 	return warnings
 }

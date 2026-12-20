@@ -183,6 +183,17 @@ func TestLiveDecoderAcceptsProductionRebuildEncoder(t *testing.T) {
 	}
 }
 
+// The Home Manager lane reports these reasons on a set it cannot restore. The
+// contract lists them beside the compatibility reasons, so a live run that meets
+// one is a valid envelope, not a decode failure.
+func TestLiveResolutionReasonAcceptsTheHomeManagerReasons(t *testing.T) {
+	for _, reason := range []planner.ResolutionReason{planner.ReasonSettingsStrategyUnavailable, planner.ReasonHomeManagerImportRequired} {
+		if !liveResolutionReason(&reason) {
+			t.Errorf("live decoder rejects the contract reason %q", reason)
+		}
+	}
+}
+
 func TestLiveDecoderAcceptsProductionConvergedRebuildEncoder(t *testing.T) {
 	definition := LiveDefinition{ModuleID: "apps.notepad-plus-plus", WingetRef: "Notepad++.Notepad++", Comparator: ExactBytesComparator{Mappings: []ComparatorMapping{{Identity: "apps/notepad-plus-plus/config.xml", RestoreTemplate: `%APPDATA%\Notepad++\config.xml`}}}}
 	reason := planner.ReasonAlreadyUpToDate

@@ -240,6 +240,14 @@ func (e *Emitter) EmitSummary(phase string, total, success, skipped, failed int)
 	})
 }
 
+// EmitPlanSummary emits the plan phase's summary. A summary has no slot for an
+// item that waits to be installed, and such an item has not failed, so a planned
+// install counts as success beside the packages already present; failed counts
+// only the items the plan could not determine.
+func (e *Emitter) EmitPlanSummary(total, present, toInstall, skipped, failed int) {
+	e.EmitSummary("plan", total, present+toInstall, skipped, failed)
+}
+
 // EmitError emits an error event. scope must be "item" or "engine". id is
 // optional and is omitted from the JSON output when empty.
 func (e *Emitter) EmitError(scope, message, id string) {

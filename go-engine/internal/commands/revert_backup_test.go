@@ -92,6 +92,64 @@ func TestRunRevertKeepsEditsMadeAfterTheRestoreInBackupLocation(t *testing.T) {
 	}
 }
 
+// A preview tells the person which targets a live revert will back up before it
+// replaces them: a legacy target edited after the restore says so, and a target
+// still holding what the restore wrote does not.
+func TestRunRevertPreviewNamesTheEditedLegacyTargetsItWillBackUp(t *testing.T) {
+	for _, kind := range []string{"registered", "plain"} {
+		t.Run(kind, func(t *testing.T) {
+			fixture := newRevertFixture(t, kind)
+			edited := ""
+			for target := range fixture.prior {
+				if filepath.Base(target) == "replaced-settings.json" {
+					edited = target
+				}
+			}
+			if err := os.WriteFile(edited, []byte("edited-after-restore"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			previewData, envErr := RunRevert(RevertFlags{DryRun: true})
+			if envErr != nil {
+				t.Fatalf("preview: %+v", envErr)
+			}
+			preview, _ := decodeRevertWire(t, previewData)
+			named := 0
+			for _, item := range preview.Results {
+				changed := strings.Contains(item.Reason, "changed since the restore") && strings.Contains(item.Reason, "backed up")
+				switch {
+				case item.TargetPath == edited && !changed:
+					t.Errorf("preview reason for the edited target = %q, want it to say the target changed and will be backed up", item.Reason)
+				case item.TargetPath != edited && changed:
+					t.Errorf("preview reason for %s = %q, but the target still holds what the restore wrote", item.TargetPath, item.Reason)
+				}
+				if item.TargetPath == edited {
+					named++
+				}
+			}
+			if named == 0 {
+				t.Fatalf("preview does not list the edited target: %+v", preview.Results)
+			}
+
+			liveData, envErr := RunRevert(RevertFlags{})
+			if envErr != nil {
+				t.Fatalf("revert: %+v", envErr)
+			}
+			live, _ := decodeRevertWire(t, liveData)
+			if live.BackupLocation == nil {
+				t.Fatal("the live revert backed up nothing, but the preview said it would")
+			}
+			found := false
+			for _, saved := range backupFiles(t, *live.BackupLocation) {
+				found = found || saved == "edited-after-restore"
+			}
+			if !found {
+				t.Fatalf("the edit is not in backupLocation %s", *live.BackupLocation)
+			}
+		})
+	}
+}
+
 // A revert that replaces nothing reports no backup folder, not an empty one.
 func TestRunRevertWithNothingToReplaceReportsNoBackupLocation(t *testing.T) {
 	fixture := newRevertFixture(t, "plain")
@@ -253,6 +311,10 @@ func TestRunRevertRefusesAnEditedGenerationTargetBeforeChangingAnything(t *testi
 			// The message above already says what failed, so the remediation is the one instruction.
 			if strings.Contains(envErr.Remediation, ". ") {
 				t.Fatalf("remediation %q restates the failure, want one instruction", envErr.Remediation)
+			}
+			// A client may show the remediation beside any message, so it names what to change.
+			if !strings.Contains(envErr.Remediation, "setting") || strings.Contains(envErr.Remediation, " it ") {
+				t.Fatalf("remediation %q does not stand alone, want it to name the setting without a pronoun for it", envErr.Remediation)
 			}
 			if changed := treeDifference(before, treeSnapshot(t, repoRoot)); len(changed) > 0 {
 				t.Fatalf("refused revert changed files under the root: %v", changed)

@@ -31,7 +31,7 @@ The alternative—accepting bundles, directories, or profile names—would coupl
 
 Ownership first canonicalizes every module ID by trimming whitespace, lowercasing for comparison, and stripping exactly one leading `apps.`; no fuzzy matching occurs and raw IDs remain available as details. It is a union of applicable sources, deduplicated by canonical key: a stronger source records provenance but never suppresses modules found only in lower tiers. For v2 those sources are `configCaptures[].moduleId` and `legacyConfigLanes[].moduleId`. For v1 they are, strongest first, `restore[].fromModule`, `configModules[]`, sibling `metadata.json.configModulesIncluded[]`, and the first segment after `configs/` in restore `source`.
 
-Inspection observes composition and applies only the root manifest's exact `refs.windows` `exclude` to Apps and root-only `excludeConfigs` to settings ownership; included manifests' exclusions are ignored. The pure trusted current catalog can enrich already-owned modules with labels and verified package-reference associations but MUST NOT create settings rows or run matchers.
+Inspection observes composition and applies only the root manifest's exact `exclude` package refs, of any platform, to Apps and root-only `excludeConfigs` to settings ownership; included manifests' exclusions are ignored. The pure trusted current catalog can enrich already-owned modules with labels and verified package-reference associations but MUST NOT create settings rows or run matchers.
 
 This rejects the alternative of using catalog mappings as membership proof, which would make a newly installed catalog change the inventory of an unchanged profile.
 

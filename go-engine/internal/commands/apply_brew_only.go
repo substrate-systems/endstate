@@ -94,9 +94,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
 	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
-	// Plan-phase convention mirrors the realizer path: present entries occupy
-	// the success slot, unavailable lanes are skipped, and installs are pending.
-	emitter.EmitSummary("plan", totalApps, presentCount+brewPresent, skippedRealizer+brewPlanSkipped+len(unsupportedActions), brewToInstall)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, brewToInstall, skippedRealizer+brewPlanSkipped+len(unsupportedActions), 0)
 	evidence := newBrewOnlyConfigRestoreEvidenceSource(
 		brewDrv, flags.configRestoreBrewErr, restApps, brewApps, firstAppSlice(unsupportedApps),
 	)

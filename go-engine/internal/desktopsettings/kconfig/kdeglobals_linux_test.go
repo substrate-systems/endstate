@@ -174,6 +174,32 @@ func TestKdeglobalsRefusalNamesAHomeLayerWhicheverWayTheHomeIsSpelled(t *testing
 	}
 }
 
+// A lower file that cannot be read is named the same way. Resolving such a path
+// fails, and the refusal must not fall back to the aliased spelling of the home
+// directory: it resolves the directory that holds the file and keeps the name.
+func TestKdeglobalsRefusalNamesAnUnreadableHomeLayerWithoutTheAlias(t *testing.T) {
+	s := kconfigtest.New(t)
+	alias := filepath.Join(filepath.Dir(s.Home), "home-alias")
+	if err := os.Symlink(s.Home, alias); err != nil {
+		t.Fatal(err)
+	}
+	layerDir := filepath.Join(s.Home, "session-dirs")
+	if err := os.MkdirAll(layerDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A symlink to itself exists but cannot be opened or resolved.
+	if err := os.Symlink("kdeglobals", filepath.Join(layerDir, "kdeglobals")); err != nil {
+		t.Fatal(err)
+	}
+	s.KWin["XDG_CONFIG_DIRS"] = filepath.Join(alias, "session-dirs")
+
+	err := checkPlan(s, absentText(), textValue("xterm"))
+	refused(t, s, err, desktopsettings.ReasonScopeUnproven)
+	if !strings.Contains(err.Error(), "cannot read ~/session-dirs/kdeglobals") || strings.Contains(err.Error(), alias) {
+		t.Fatalf("the refusal does not name the unreadable layer as ~/session-dirs/kdeglobals: %v", err)
+	}
+}
+
 // Without a lower definition, absence is safe: the delete writes no marker, and
 // a lower file that defines another key or another group changes nothing.
 func TestKdeglobalsAllowsAbsenceWhenNoLowerLayerDefinesTheKey(t *testing.T) {
