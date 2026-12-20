@@ -87,9 +87,6 @@ func newRevertData(results []restore.RevertResult, dryRun bool, restoredRunID, j
 			item.Status, item.Reason = "reverted", "restored from backup"
 			data.RevertCount++
 		}
-		if dryRun && result.ChangedSinceRestore {
-			item.Reason += "; the target changed since the restore, so its current content would be backed up"
-		}
 		item.Reason += keptFolderNote(result.KeptParent, dryRun)
 		data.Results = append(data.Results, item)
 	}
@@ -434,15 +431,32 @@ func previewRevertMember(
 	if err != nil {
 		return nil, envelope.NewError(envelope.ErrRestoreFailed, err.Error())
 	}
-	for _, result := range planned {
-		if result.Action != "deleted" {
-			continue
-		}
-		if err := removals.Add(result.Target); err != nil {
+	for _, target := range legacyFilesystemDeletions(journal, planned) {
+		if err := removals.Add(target); err != nil {
 			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to preview legacy configuration revert: "+err.Error())
 		}
 	}
 	return planned, nil
+}
+
+// legacyFilesystemDeletions names the files and folders that a legacy revert
+// plan deletes. A registry entry the restore created also reports "deleted", but
+// its target is a registry key, not a path, so it never joins the folder set.
+func legacyFilesystemDeletions(journal *restore.Journal, planned []restore.RevertResult) []string {
+	registryTargets := make(map[string]struct{})
+	for _, entry := range journal.Entries {
+		// registry-import and registry-set are the restore types that target a key.
+		if strings.HasPrefix(entry.RestoreType, "registry-") {
+			registryTargets[entry.TargetPath] = struct{}{}
+		}
+	}
+	var targets []string
+	for _, result := range planned {
+		if _, registry := registryTargets[result.Target]; result.Action == "deleted" && !registry {
+			targets = append(targets, result.Target)
+		}
+	}
+	return targets
 }
 
 const (

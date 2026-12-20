@@ -186,10 +186,15 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 	metadata, warnings := readProfileInspectMetadata(filepath.Dir(path), deps.readFile)
 	owned := collectProfileInspectOwnership(mf, metadata)
 	applyProfileInspectExclusions(owned, mf.ExcludeConfigs)
+	// The loader has already moved an excluded app to ExcludedApps; a manifest
+	// that arrives unloaded still carries it in Apps. Either way the exclusion
+	// splits one complete list, and a setting for an excluded app keeps its refs.
+	allApps := append(append([]manifest.App{}, mf.Apps...), mf.ExcludedApps...)
 	// excludeConfigs removes config modules; apply never filters portable settings by it.
-	addProfileInspectPortableSettings(owned, mf.Settings, append(append([]manifest.App{}, mf.Apps...), mf.ExcludedApps...))
+	addProfileInspectPortableSettings(owned, mf.Settings, allApps)
 
-	apps := profileInspectApps(manifest.ExcludeApps(mf.Apps, mf.Exclude))
+	keptApps, _ := manifest.PartitionApps(allApps, mf.Exclude)
+	apps := profileInspectApps(keptApps)
 	if len(owned) > 0 && deps.loadCatalog != nil {
 		catalog, diagnostics, catalogErr := deps.loadCatalog(config.ResolveRepoRoot())
 		if catalogErr != nil {

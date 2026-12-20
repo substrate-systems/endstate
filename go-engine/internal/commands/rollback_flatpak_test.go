@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -46,8 +47,8 @@ func TestRollback_Realizer_Bare_RevertsNixAndFlatpakRun(t *testing.T) {
 	if len(fp.uninstallCalls) != 1 || fp.uninstallCalls[0] != "com.visualstudio.code" {
 		t.Fatalf("flatpak uninstall calls = %v, want only the newest run's app", fp.uninstallCalls)
 	}
-	if result.Backend != "mixed" || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "com.visualstudio.code" {
-		t.Errorf("result = %+v, want mixed removing com.visualstudio.code", result)
+	if result.Backend != "mixed" || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,com.visualstudio.code" {
+		t.Errorf("result = %+v, want mixed removing nixpkgs#jq and com.visualstudio.code", result)
 	}
 	gens, _ := provision.List()
 	var flatpakRollback *provision.Generation

@@ -72,8 +72,8 @@ type RollbackResult struct {
 	Partial     bool     `json:"partial,omitempty"`     // true when any targeted uninstall failed
 	Warning     string   `json:"warning,omitempty"`     // best-effort caveat (untracked dependencies)
 
-	// RemovedPackages names, on --dry-run only, each package the rollback would
-	// remove by the app that asked for it and by its package ref.
+	// RemovedPackages names each package the rollback removes (on --dry-run,
+	// would remove) by the app that asked for it and by its package ref.
 	RemovedPackages []RollbackPackage `json:"removedPackages,omitempty"`
 
 	// HomeManager carries the opt-in (--enable-restore) home-manager config
@@ -374,6 +374,12 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		}
 	}
 	sideRefs := sideRollbackRefs(sideLanes)
+	// The native switch removes what its generations installed; the preview and
+	// the live result name the same packages.
+	var nativeRefs []string
+	if hasPackageTarget {
+		nativeRefs = nativeRollbackRefs(r.Name(), selection.pending)
+	}
 
 	// Nothing to roll back: a target generation with no native anchor, no eligible
 	// config rollback, AND no side-lane refs to uninstall. Preserves the
@@ -435,11 +441,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		// The preview names every package the undo removes: the native switch
 		// takes the packages its generations installed, and each side lane
 		// uninstalls its own refs.
-		var removing []string
-		if hasPackageTarget {
-			removing = nativeRollbackRefs(r.Name(), selection.pending)
-		}
-		removing = append(removing, sideRefs...)
+		removing := append(append([]string(nil), nativeRefs...), sideRefs...)
 		if len(removing) > 0 {
 			res.RemovedRefs = removing
 			res.RemovedPackages = namedRollbackPackages(removing, selection.pending)
@@ -634,6 +636,9 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		NewGeneration:    0,
 		HomeManager:      homeResult,
 	}
+	if hasPackageTarget {
+		res.RemovedRefs = append([]string(nil), nativeRefs...)
+	}
 	if len(sideRefs) > 0 {
 		var removed, failed []string
 		for i, lane := range sideLanes {
@@ -654,10 +659,13 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 				WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
 				WithRemediation("Another installed package may depend on them; inspect the failed packages.")
 		}
-		res.RemovedRefs = removed
+		res.RemovedRefs = append(res.RemovedRefs, removed...)
 		res.FailedRefs = failed
 		res.Partial = len(failed) > 0
 		res.Warning = untrackedDepsWarning
+	}
+	if len(res.RemovedRefs) > 0 {
+		res.RemovedPackages = namedRollbackPackages(res.RemovedRefs, selection.pending)
 	}
 	return res, nil
 }
@@ -687,22 +695,8 @@ type sideRollbackLane struct {
 func sideRollbackLanes(gens []*provision.Generation) []sideRollbackLane {
 	var lanes []sideRollbackLane
 	for _, side := range sideRollbackBackends {
-		seen := map[string]bool{}
-		lane := sideRollbackLane{backend: side.backend, driverFn: side.driverFn}
-		for _, g := range gens {
-			if !strings.EqualFold(strings.TrimSpace(g.Backend), side.backend) {
-				continue
-			}
-			for _, ref := range g.AddedRefs {
-				if ref == "" || seen[ref] {
-					continue
-				}
-				seen[ref] = true
-				lane.refs = append(lane.refs, ref)
-			}
-		}
-		if len(lane.refs) > 0 {
-			lanes = append(lanes, lane)
+		if refs := addedRefs(gens, side.backend, nil); len(refs) > 0 {
+			lanes = append(lanes, sideRollbackLane{backend: side.backend, driverFn: side.driverFn, refs: refs})
 		}
 	}
 	return lanes
@@ -712,10 +706,17 @@ func sideRollbackLanes(gens []*provision.Generation) []sideRollbackLane {
 // selected generation of the realizer's own backend newly installed. A package
 // the run found already present stays installed after the undo.
 func nativeRollbackRefs(backend string, gens []*provision.Generation) []string {
+	return addedRefs(gens, backend, func(g *provision.Generation) bool { return g.Native != "" })
+}
+
+// addedRefs lists, once each and in generation order, the refs that the
+// generations of one backend added. A non-nil keep drops the generations it
+// rejects.
+func addedRefs(gens []*provision.Generation, backend string, keep func(*provision.Generation) bool) []string {
 	var refs []string
 	seen := map[string]bool{}
 	for _, g := range gens {
-		if g.Native == "" || !strings.EqualFold(strings.TrimSpace(g.Backend), backend) {
+		if !strings.EqualFold(strings.TrimSpace(g.Backend), backend) || (keep != nil && !keep(g)) {
 			continue
 		}
 		for _, ref := range g.AddedRefs {

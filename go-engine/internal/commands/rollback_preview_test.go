@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
@@ -127,5 +128,52 @@ func TestRollbackDoesNotRepeatTheApplyPathNote(t *testing.T) {
 		if w.Code == "user_bin_not_on_path" {
 			t.Errorf("the rollback envelope repeats the apply's PATH note: %+v", w)
 		}
+	}
+}
+
+// The preview is what the person confirms, so the undo that follows must report
+// the same packages, native and side lane alike, with the apps that asked for them.
+func TestRollbackNamesTheSamePackagesLiveAsInThePreview(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	for _, g := range []*provision.Generation{
+		{Backend: "nix", Native: "3", RunID: "apply-old"},
+		{
+			Backend: "nix", Native: "4", RunID: "apply-mixed", AddedRefs: []string{"nixpkgs#jq"},
+			Items: []provision.ProvItem{{ID: "json", Ref: "nixpkgs#jq", Status: "installed"}},
+		},
+		{
+			Backend: "brew", RunID: "apply-mixed", AddedRefs: []string{"hello"},
+			Items: []provision.ProvItem{{ID: "greeter", Ref: "hello", Status: "installed"}},
+		},
+	} {
+		if err := provision.Write(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	fr := capableRealizer(setOf(4, "jq"))
+	fb := &fakeBrewDriver{installed: map[string]bool{"hello": true}}
+	var preview, live *RollbackResult
+	withRealizerAndBrew(fr, func() (driver.Driver, error) { return fb, nil }, func() {
+		raw, env := RunRollback(RollbackFlags{DryRun: true})
+		if env != nil {
+			t.Fatalf("preview: %+v", env)
+		}
+		preview = raw.(*RollbackResult)
+		raw, env = RunRollback(RollbackFlags{Confirm: true})
+		if env != nil {
+			t.Fatalf("rollback: %+v", env)
+		}
+		live = raw.(*RollbackResult)
+	})
+
+	if len(preview.RemovedRefs) != 2 || len(preview.RemovedPackages) != 2 {
+		t.Fatalf("the preview names %v and %+v, want the native and the side lane package", preview.RemovedRefs, preview.RemovedPackages)
+	}
+	if !reflect.DeepEqual(live.RemovedRefs, preview.RemovedRefs) {
+		t.Errorf("live removedRefs = %v, preview named %v", live.RemovedRefs, preview.RemovedRefs)
+	}
+	if !reflect.DeepEqual(live.RemovedPackages, preview.RemovedPackages) {
+		t.Errorf("live removedPackages = %+v, preview named %+v", live.RemovedPackages, preview.RemovedPackages)
 	}
 }

@@ -124,11 +124,6 @@ The JSON envelope SHALL report a command/config-set failure when durable journal
 ### Requirement: Revert Previews With A Dry Run That Writes Nothing
 `revert --dry-run` SHALL list each item that a live `revert` of the same history would undo, with the same target and action and with status `dry-run`. It SHALL write no target, backup, journal, store record, store directory or temporary file, and SHALL NOT recover an interrupted restore. When a recovery is pending it SHALL fail with `RESTORE_FAILED` and detail reason `recovery_required`.
 
-#### Scenario: Dry run says which legacy targets a live revert backs up
-- **WHEN** `revert --dry-run` runs on a legacy journal and a copied target no longer matches the file that the restore copied
-- **THEN** that item's `reason` says the target changed since the restore and that its current content would be backed up
-- **AND** an item whose target still matches carries no such note
-
 #### Scenario: Dry run lists the items that a live revert undoes
 - **WHEN** `revert --dry-run` runs on a history with restored targets
 - **THEN** each result has status `dry-run` and the target and action that a live `revert` reports for it

@@ -258,3 +258,25 @@ func TestRunRevertPreviewCountsALegacyMembersDeletionsWhenNamingKeptFolders(t *t
 		t.Fatalf("folder after the revert: %v, want it removed", err)
 	}
 }
+
+// A registry entry that the restore created reports "deleted" like a created
+// file, but its target is a registry key, so the folder set a preview carries
+// must not take it: a validation run resolves every entry as a host path and
+// fails the whole preview on a key.
+func TestLegacyFilesystemDeletionsLeaveOutRegistryTargets(t *testing.T) {
+	journal := &restore.Journal{Entries: []restore.JournalEntry{
+		{TargetPath: filepath.Join("home", "app", "settings.json"), Action: "restored"},
+		{TargetPath: `HKCU\Software\Example`, Action: "restored", RestoreType: "registry-import"},
+		{TargetPath: `HKCU\Software\Example\Value`, Action: "restored", RestoreType: "registry-set"},
+	}}
+	planned := []restore.RevertResult{
+		{Target: `HKCU\Software\Example\Value`, Action: "deleted"},
+		{Target: `HKCU\Software\Example`, Action: "deleted"},
+		{Target: filepath.Join("home", "app", "settings.json"), Action: "deleted"},
+		{Target: filepath.Join("home", "app", "other.json"), Action: "reverted"},
+	}
+	got := legacyFilesystemDeletions(journal, planned)
+	if len(got) != 1 || got[0] != filepath.Join("home", "app", "settings.json") {
+		t.Fatalf("filesystem deletions = %v, want only the created file", got)
+	}
+}

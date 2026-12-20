@@ -29,7 +29,6 @@ func PlanRevertWithValidation(journal *Journal, backupDir string, context *valid
 		result := RevertResult{Target: entry.TargetPath, Action: action}
 		if action != "skipped" {
 			result.BackupUsed = entry.BackupPath
-			result.ChangedSinceRestore = legacyTargetChangedSinceRestore(entry, boundary)
 		}
 		results = append(results, result)
 	}
@@ -74,22 +73,4 @@ func plannedRevertAction(entry JournalEntry, boundary legacyValidationBoundary) 
 		return "deleted", nil
 	}
 	return "reverted", nil
-}
-
-// legacyTargetChangedSinceRestore reports whether a file the restore copied no
-// longer matches its source. The legacy journal records no content of its own,
-// so the copied source is the only evidence of what the restore wrote; any
-// other restore type, a missing source or an unreadable file reports false
-// rather than a guess.
-func legacyTargetChangedSinceRestore(entry JournalEntry, boundary legacyValidationBoundary) bool {
-	// A copy records no restore type; every other strategy names its own.
-	if entry.RestoreType != "" || entry.ResolvedSourcePath == "" {
-		return false
-	}
-	info, err := boundary.lstat("revert-plan-target-lstat", entry.TargetPath)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	upToDate, err := isUpToDateWithBoundary(entry.ResolvedSourcePath, entry.TargetPath, boundary)
-	return err == nil && !upToDate
 }

@@ -2,7 +2,7 @@
 
 This document describes how to run the automated Git curation workflow against the `apps.git` module.
 
-**Status**: the `apps.git` module is install-only. It does not capture or restore `~/.gitconfig`, `~/.gitattributes` or the files under `~/.config/git/`. Those files can hold an identity, credential helpers and machine paths, and a dotfile manager is the right owner for them. The workflow below is for inspecting what Git writes; do not promote its capture list into the module.
+**Status**: the `apps.git` module is install-only. It does not capture or restore `~/.gitconfig`, `~/.gitattributes` or the files under `~/.config/git/`. Those files can hold an identity, credential helpers and machine paths, and a dotfile manager is the right owner for them. The workflow below only reports what Git writes. Never pass `-Promote` or `-WriteModule` for Git: they would write a capture list into the module.
 
 ## Overview
 
@@ -96,19 +96,7 @@ Verify:
 - The module still declares no capture or restore entries
 - Credential files are listed under `secrets`
 
-### Step 4: Promote Changes
-
-If the curation reveals needed updates:
-
-```powershell
-# Edit the module directly
-code .\modules\apps\git\module.jsonc
-
-# Or copy the draft (if using WriteModule flag)
-.\sandbox-tests\discovery-harness\curate-git.ps1 -WriteModule
-```
-
-### Step 5: Run Tests
+### Step 4: Run Tests
 
 ```bash
 # Run module tests
