@@ -594,7 +594,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **THEN** it SHALL read and classify the user KConfig file at `${xdg.config}/<file>` itself
 - **AND** it SHALL accept only a single entry for the target group and key without a locale or option marker
 - **AND** it SHALL treat a missing file or entry as absence
-- **AND** it SHALL report unsupported state for any value other than `true` or `false`, including an empty value
+- **AND** it SHALL report unsupported state for any value outside the target's type, including an empty value: `true` or `false` for a boolean, canonical decimal text within the declared range for an integer, and text that satisfies the declared format for a string
 - **AND** it SHALL report unsupported state if any key in the target group contains a backslash in its raw text
 
 #### Scenario: The engine writes a KDE value
@@ -634,6 +634,30 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** a selected KDE module captures and applies one allowlisted file/group/key
 - **THEN** apply SHALL merge only that key while preserving co-resident values
 - **AND** verify and revert SHALL operate on the named value rather than restoring a captured copy of the whole file
+
+#### Scenario: A KDE target declares an integer or string
+- **WHEN** a KDE module declares an integer or string target
+- **THEN** an integer target SHALL declare `min` and `max`, and a string target SHALL declare a `format` from the engine's closed set
+- **AND** capture, materialize and apply SHALL refuse a desired value outside the type or its bounds, naming the key
+- **AND** a prior snapshot SHALL be checked against the type only, so revert restores the exact prior state
+- **AND** a stored non-canonical value, such as `1.5` or `0300` for an integer, SHALL report unsupported state and SHALL NOT be truncated or normalized
+
+#### Scenario: A KDE target names a nested group
+- **WHEN** a KDE target declares `subgroups`
+- **THEN** the identity SHALL be `kconfig:<file>[<group>][<subgroup>]...<key>` and single-group identities SHALL NOT change
+- **AND** the engine SHALL write each segment as a group argument and SHALL NOT join segments into one name
+- **AND** a nested target SHALL be available only on the Plasma tier that the real-session acceptance proved
+
+#### Scenario: A kdeglobals state would strand rollback
+- **WHEN** a plan sets or restores absence for a `kdeglobals` key that a lower cascade file defines
+- **THEN** the engine SHALL refuse the plan before any write, because deleting the user entry would write a `[$d]` marker that the classifier rejects
+- **AND** it SHALL report which lower file defines the key
+
+#### Scenario: Journal version follows value types
+- **WHEN** a desktop intent holds only boolean single-group values
+- **THEN** its journal version and bytes SHALL stay as before
+- **AND** a desktop intent that holds an integer, a string or subgroups SHALL use journal version 3
+- **AND** an engine that does not know version 3 SHALL refuse the journal by its header
 
 #### Scenario: A KDE entry holds an empty or marked value
 - **WHEN** the user entry is empty, non-canonical, marked with an option other than `[$i]`, localized, escaped, or duplicated

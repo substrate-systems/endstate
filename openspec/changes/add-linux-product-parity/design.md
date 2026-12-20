@@ -1181,6 +1181,57 @@ apply. Task 7.8 owns that recapture rule. This change adds
 pure Go dependency with no transitive module requirements. YAML, JSON, INI, Git
 configuration, multi-target codecs, and capture-only labels are later decisions.
 
+### 31. Type KDE values as bounded integers and strings, with nested groups and a kdeglobals write policy
+
+Decision 23 admits boolean values only. Real Plasma settings need integers (lock
+timing in minutes and seconds, screen-off timing per power profile) and strings (a
+desktop-file id, a plugin id, the default terminal). Add two value types for the
+KConfig family and leave GSettings boolean-only, because no reviewed GSettings key
+needs more and unused fields stay unbuilt.
+
+- **Types.** `integer` is a signed 32-bit value whose only accepted text is canonical
+  decimal (`0` or `-?[1-9][0-9]*`). `string` is non-empty printable ASCII of at most
+  255 bytes with no backslash and no leading or trailing space, so the raw file text
+  equals KConfig's decoded value. A stored value outside the grammar, such as `1.5`
+  for an integer key, reports `desktop_value_unsupported`; the engine never truncates.
+- **Bounds control hostile payloads.** An integer target declares `min` and `max`. A
+  string target declares `format` from a closed engine set: `desktop-file-id`,
+  `plugin-id` and `program-name` (one token, no spaces or shell syntax). These are
+  shape checks over closed sets. Bounds apply to desired values (payloads and
+  captures); a prior snapshot checks type bounds only, so revert always restores what
+  was there. A target that fires wrongly refuses one key.
+- **Type agreement.** Materialize, snapshot validation and capture check a value
+  against its target's type and bounds. Today materialize never compares a decoded
+  payload's type with the target's type; this decision closes that gap.
+- **Nested groups.** A target keeps `group` and adds `subgroups` (an array, depth at
+  most 8). The identity becomes `kconfig:<file>[g1][g2]...<key>`; single-group
+  identities do not change. Nested targets need the Plasma 6 tier.
+- **Journals.** A desktop intent that holds a non-boolean value or subgroups writes
+  journal version 3. Boolean intents stay version 2 and byte-identical. Decode
+  accepts versions 1, 2 and 3, and an older engine refuses a version 3 journal by its
+  header.
+- **kdeglobals.** The file needs a write policy, not only a key allowlist. The user
+  copy of `kdeglobals` is the globals file for `kwriteconfig`, so deleting a key that
+  a lower cascade file defines writes a `[$d]` marker. The classifier reads that
+  marker as unsupported, the fresh read fails, and rollback fails with it. Therefore
+  for `kdeglobals` the engine reads the user copy as the user copy, treats the system
+  `kdeglobals`, `system.kdeglobals` and `kderc` as lower layers, and refuses an
+  absence state, prior or desired, when any lower layer defines the group and key.
+  The refusal comes before any write. Reviewed keys carry closed formats, and keys
+  that must change together apply in one generation. Edits by other writers (System
+  Settings, theme and font tools, applications) report as drift.
+- **Readers.** `kscreenlockerrc` and `kdeglobals` use the KWin environment proof that
+  exists. A powerdevil file needs its own reader proof, confirmed by the real-session
+  acceptance.
+- **Dark until acceptance.** The production backend stays unset and no capability is
+  advertised. Integer and string modules live in test data until task 10.9 passes on
+  a live Plasma 6 session. Acceptance records which settings take effect live and
+  which at the next login, and the result text says so.
+- **First slice.** `kscreenlockerrc` `[Daemon]` `LockGrace` (a pure integer in one
+  group) proves the types, bounds, journal and writer end to end. `Timeout` is a
+  decimal in the Plasma schema, so it follows only with canonical-integer acceptance.
+  Powerdevil groups and the kdeglobals terminal keys follow in separate tasks.
+
 ## Risks / Trade-offs
 
 - **[Curated mapping initially leaves apps unresolved]** → Keep unresolved items visible and useful, ship the high-value corpus first, and grow mappings from observed demand. Never trade correctness for a misleading coverage number.
