@@ -822,12 +822,10 @@ func configRestoreJournalLineage(runID string, set planner.PlanSet) configrestor
 
 // kdeAppliesLaterWarning tells the user that a KConfig write is on disk but its
 // reader has not read it yet: the file is the whole effect until the next reload.
-// The reader is a fact about the file, so kconfig names it.
+// The reader is a fact about the file, so kconfig names it; a restored KConfig
+// target always has one, because the backend refuses a file with none.
 func kdeAppliesLaterWarning(target desktopsettings.Target) string {
-	reader, ok := kconfig.ReaderLabel(target.File)
-	if !ok {
-		reader = "the program that reads " + target.File
-	}
+	reader, _ := kconfig.ReaderLabel(target.File)
 	return "KDE applies this setting when " + reader + " next reloads its configuration or you log in again."
 }
 

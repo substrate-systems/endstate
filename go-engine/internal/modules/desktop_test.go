@@ -72,14 +72,19 @@ func validateLockGraceModule(t *testing.T, module Module) error {
 	return validateModule(parsed, "fixture/module.jsonc")
 }
 
-// One key is one target. A bound that differs between the detector, the capture
-// read and the restore write would let a payload pass a check it was never held to.
+// One key is one target. A bound or a format that differs between the detector, the
+// capture read and the restore write would let a payload pass a check it was never
+// held to. kdeglobals is a valid target file, and a nested group is its own key.
 func TestIntegerDesktopTargetKeepsOneDefinitionAcrossItsUses(t *testing.T) {
 	bound := func(n int64) *int64 { return &n }
 	lockGrace := func(min, max *int64) desktopsettings.Target {
 		return desktopsettings.Target{File: "kscreenlockerrc", Group: "Daemon", Key: "LockGrace", Type: "integer", Min: min, Max: max}
 	}
 	same := lockGrace(bound(0), bound(3600))
+	terminal := func(format string) desktopsettings.Target {
+		return desktopsettings.Target{File: "kdeglobals", Group: "General", Key: "TerminalApplication", Type: "string", Format: format}
+	}
+	nested := desktopsettings.Target{File: "powerdevilrc", Group: "AC", Subgroups: []string{"Display"}, Key: "TurnOffDisplayIdleTimeoutSec", Type: "integer", Min: bound(0), Max: bound(7200)}
 	for _, test := range []struct {
 		name                       string
 		detector, capture, restore desktopsettings.Target
@@ -92,6 +97,10 @@ func TestIntegerDesktopTargetKeepsOneDefinitionAcrossItsUses(t *testing.T) {
 		{"integer target without bounds", lockGrace(nil, nil), lockGrace(nil, nil), lockGrace(nil, nil), false},
 		{"integer target without a maximum", lockGrace(bound(0), nil), lockGrace(bound(0), nil), lockGrace(bound(0), nil), false},
 		{"inverted range", lockGrace(bound(10), bound(5)), lockGrace(bound(10), bound(5)), lockGrace(bound(10), bound(5)), false},
+		{"one string definition in kdeglobals", terminal("program-name"), terminal("program-name"), terminal("program-name"), true},
+		{"restore changes the string format", terminal("program-name"), terminal("program-name"), terminal("plugin-id"), false},
+		{"string target without a format", terminal(""), terminal(""), terminal(""), false},
+		{"one nested definition", nested, nested, nested, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := validateLockGraceModule(t, lockGraceModule(test.detector, test.capture, test.restore)); (err == nil) != test.valid {

@@ -31,9 +31,13 @@ func (s *session) cascade() []cascadeFile {
 			cascadeFile{filepath.Join(dir, "system.kdeglobals"), globalFile},
 			cascadeFile{filepath.Join(dir, s.target.File), systemCopy})
 	}
-	return append(files,
-		cascadeFile{filepath.Join(s.configRoot, "kdeglobals"), globalFile},
-		cascadeFile{filepath.Join(s.configRoot, "system.kdeglobals"), globalFile})
+	// The user's kdeglobals is the target file itself when kdeglobals is the
+	// target: read() classifies it as the user's copy, where a lock or a locale
+	// variant is unsupported state, not a cascade lock.
+	if s.target.File != "kdeglobals" {
+		files = append(files, cascadeFile{filepath.Join(s.configRoot, "kdeglobals"), globalFile})
+	}
+	return append(files, cascadeFile{filepath.Join(s.configRoot, "system.kdeglobals"), globalFile})
 }
 
 // proveCascade requires that no file KConfig reads for the target locks or
@@ -48,7 +52,7 @@ func (s *session) proveCascade() error {
 		if err != nil {
 			return refuse(desktopsettings.ReasonScopeUnproven, "cannot read "+filepath.Base(file.path)+" in the KDE configuration cascade").Because(err)
 		}
-		if parse(data, s.tier, s.target.Group, s.target.Key).locks(file.kind) {
+		if parse(data, s.tier, groupName(s.target), s.target.Key).locks(file.kind) {
 			return s.lockedBy(filepath.Base(file.path))
 		}
 	}

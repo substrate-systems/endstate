@@ -759,18 +759,27 @@ A `desktop-value` restore declares `source` and `desktop`.
 A GNOME target contains `schema`, the backing directory `path`, `key`, and
 `type: "boolean"`. Its identity is `gsettings:<path><key>`, preserving case.
 Different schemas that name the same backing key have conflicting ownership.
-A KDE target instead contains `file`, `group`, `key`, and `type`, which is
-`"boolean"` or `"integer"`.
-`file` is one file name under `${xdg.config}`, never a path, and is not
-`kdeglobals`. Its identity is `kconfig:<file>[<group>]<key>`, preserving case.
+A KDE target instead contains `file`, `group`, optional `subgroups`, `key`, and
+`type`, which is `"boolean"`, `"integer"` or `"string"`.
+`file` is one file name under `${xdg.config}`, never a path. `subgroups` is an array
+of at most 8 names for the groups nested below `group`, outermost first; each
+name follows the rules of `group`. Its identity is
+`kconfig:<file>[<group>][<subgroup>]...<key>`, preserving case, so a target without
+`subgroups` keeps `kconfig:<file>[<group>]<key>`, and the same key under another
+parent is another value.
 An `integer` target also contains `min` and `max`: signed 32-bit integers with
-`min` at most `max`, either of which may be `0`. A boolean target contains neither.
-The bounds apply to desired values only: captured output, the payload, restore, and
-apply. They never apply to a stored value, so a user whose stored number lies
-outside them can still apply a value and revert restores exactly what was there.
-The bounds are no part of the identity, and a key's detector, capture, and restore
-declarations must agree field for field, `min` and `max` included. A GNOME target
-is boolean only.
+`min` at most `max`, either of which may be `0`. A `string` target contains
+`format`, one of `desktop-file-id` (`[A-Za-z0-9._-]+` ending in `.desktop`, with a
+non-empty stem), `plugin-id` (dot-separated labels of `[A-Za-z0-9_-]+`), or
+`program-name` (one token of `[A-Za-z0-9._+-]+` that starts with a letter or digit,
+so no path separator, space, `~`, `$`, or quote). A boolean target contains no
+bound and no format.
+The bounds and the format apply to desired values only: captured output, the
+payload, restore, and apply. They never apply to a stored value, so a user whose
+stored value lies outside them can still apply a value and revert restores exactly
+what was there. They are no part of the identity, and a key's detector, capture,
+and restore declarations must agree field for field, `min`, `max`, `format`, and
+`subgroups` included. A GNOME target is boolean only, with no `subgroups`.
 A target declares exactly one of the two shapes. A filesystem target at the KDE
 file, or at a directory above it, conflicts with the value. Distinct keys in one
 file coexist.
@@ -781,12 +790,16 @@ The portable payload contains only desired user state. Its canonical JSON is
 as captured and one final newline. An `integer` payload is
 `{"type":"integer","present":false}` or `{"type":"integer","present":true,"value":300}`:
 the value is a JSON number in canonical decimal (`0` or `-?[1-9][0-9]*`) within the
-signed 32-bit range. `min` and `max` never appear in a payload.
+signed 32-bit range. A `string` payload is `{"type":"string","present":false}` or
+`{"type":"string","present":true,"value":"konsole"}`: the value is a JSON string of
+1 to 255 bytes of printable ASCII with no backslash and no leading or trailing
+space. `min`, `max`, and `format` never appear in a payload.
 The maximum payload size is 1024 bytes.
 Unknown fields, other types, duplicate fields, trailing data, and contradictory
-presence are invalid. A payload whose type differs from its target's type, or whose
-integer lies outside the target's bounds, is refused before any write, and the
-refusal names the key. Inherited defaults remain outside the portable payload.
+presence are invalid. A payload whose type differs from its target's type, whose
+integer lies outside the target's bounds, or whose string does not match the target's
+format, is refused before any write. The refusal names the key and, for a string, its
+format, never the value. Inherited defaults remain outside the portable payload.
 
 Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"` or
 `backend: "kconfig"` to match the target, and `platform: "linux"`, without
@@ -795,8 +808,8 @@ major version, `5` or `6`, as its instance version evidence.
 Standalone content verification compares the captured user override or absence.
 Desktop-bearing private journal intents use version 2 and bind prior and desired
 state to the resolved runtime scope. An intent that holds a non-boolean desktop
-target or value uses version 3, so an engine that knows booleans only refuses it by
-its header; boolean intents stay version 2 and byte-identical. Existing intents
+target or value, or a target with `subgroups`, uses version 3, so an engine that
+knows neither refuses it by its header; boolean intents stay version 2 and byte-identical. Existing intents
 retain version 1 unchanged.
 Desktop production detection remains unavailable until its native acceptance gates pass.
 
@@ -818,15 +831,39 @@ refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
 directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
 foreign-owned file, or an unsupported stored entry. An empty, marked, localized,
-escaped, or duplicate entry is unsupported, never absence. For an `integer` target
+escaped, or duplicate entry is unsupported, never absence. A `[$d]` deletion
+marker is a marked entry, so it is unsupported. For an `integer` target
 the stored entry must be canonical signed 32-bit decimal: `1.5`, `0300`, `+5`, an
 empty entry, or a number beyond 32 bits is unsupported, never truncated and never
-range checked. The writer receives an integer after `--`, so a negative number is
-never read as an option. Reads and captures do
-not need the writer tool. A restored KDE row in apply carries an item warning in
+range checked. This holds for a key that KDE types as a Double, such as the
+screen locker `Timeout`: the engine manages it as whole minutes, and any other
+spelling is unsupported. For a `string` target the stored entry must be 1 to 255 bytes
+of printable ASCII with no backslash and no leading or trailing space, and is never
+checked against the format. The writer receives an integer or a string after `--`,
+so a negative number or a leading dash is never read as an option, and it receives
+one `--group` per group segment. Reads and captures do
+not need the writer tool.
+Integers, strings, and nested groups need Plasma 6. On a Plasma 5 session the backend
+refuses them for a read and for a write before it runs any command, and the cause
+names the Plasma 5 tier; a top-level boolean target stays supported there.
+A lock on the target's own nested group makes KDE ignore the value and refuses it
+before any write, while a lock on a parent group or a sibling group refuses nothing.
+`kdeglobals` is a valid target file. KDE reads a lower layer under the user's copy, so
+a change whose prior or desired state is absence is refused before any write when a
+lower layer defines the group and key, because the writer would then leave a `[$d]`
+marker that the engine cannot read back. The lower layers are the union of the
+session's own cascade (`XDG_CONFIG_DIRS` and `system.kdeglobals`, each as the session
+reads them), the machine-wide `kderc`, which is always scanned, and the directories the
+writer tool reads (`/etc/xdg`). A session that reads another configuration directory than the writer's
+default is refused for every change of the file. A lower layer the engine cannot
+read refuses an absence state too. The refusal comes when the set is prepared, in a
+preview as in a live run, so no write happens and `restoreItems[].error` names the
+lower file. A change between two values is not refused, and revert restores an absent
+state only while no lower layer defines the key. A restored KDE row in apply carries an item warning in
 `restoreItems[].warnings` that says KDE applies the value when the program that reads
 the file next reloads its configuration or the user logs in again, and names that
-program: KWin for `kwinrc` and `kscreenlockerrc`. Revert results carry no such note.
+program: KWin for `kwinrc`, `kscreenlockerrc`, and `kdeglobals`, and PowerDevil for
+`powerdevilrc`. Revert results carry no such note.
 
 Generation resolution data and `config-resolution` events add optional `sourcePlatform`, `targetPlatform`, `mappingId`, and `targetConfigSetId`.
 `configSetId` retains source identity; `targetConfigSetId` identifies a mapped target set and otherwise defaults to the source set.

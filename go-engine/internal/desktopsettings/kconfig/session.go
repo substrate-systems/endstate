@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
@@ -22,14 +23,18 @@ const systemdName = "org.freedesktop.systemd1"
 // name a result shows to the user.
 type reader struct{ busName, label string }
 
-var kwin = reader{"org.kde.KWin", "KWin"}
+var (
+	kwin       = reader{"org.kde.KWin", "KWin"}
+	powerDevil = reader{"org.kde.Solid.PowerManagement", "PowerDevil"}
+)
 
 // readers names the program that reads each supported file. The reader is a
-// fact about that file: kwinrc and kscreenlockerrc share the KWin session proof
-// by decision 31, which task 10.14 confirms on a live session, while plasmarc or
-// kcminputrc have other readers. A file without an entry has no proven reader,
-// so the backend refuses it until its own binding is reviewed.
-var readers = map[string]reader{"kwinrc": kwin, "kscreenlockerrc": kwin}
+// fact about that file: kwinrc, kscreenlockerrc and kdeglobals share the KWin
+// session proof by decision 31, and powerdevilrc has PowerDevil's own. Task
+// 10.14 confirms each binding, and PowerDevil's bus name, on a live session,
+// while plasmarc or kcminputrc have other readers. A file without an entry has
+// no proven reader, so the backend refuses it until its own binding is reviewed.
+var readers = map[string]reader{"kwinrc": kwin, "kscreenlockerrc": kwin, "kdeglobals": kwin, "powerdevilrc": powerDevil}
 
 // ReaderLabel names the program that reads file, for a result that says when a
 // written value takes effect. An unreviewed file has no reader to name.
@@ -47,6 +52,10 @@ type tierInfo struct {
 	// ignoresRelative is true when Qt ignores a relative XDG_CONFIG_HOME and
 	// skips a relative XDG_CONFIG_DIRS entry, as the engine's own rule does.
 	ignoresRelative bool
+	// typed is true when the tier writes an integer or a string and a nested
+	// group: those need kwriteconfig6's "--" and repeated --group, which nothing
+	// proves for kwriteconfig5, so the Plasma 5 tier serves a boolean only.
+	typed bool
 }
 
 // tiers holds the Plasma majors this boundary supports, keyed by the text of
@@ -54,7 +63,7 @@ type tierInfo struct {
 // that tier refuses a relative path instead of guessing how Qt reads it.
 var tiers = map[string]tierInfo{
 	"5": {major: 5, tool: "kwriteconfig5"},
-	"6": {major: 6, tool: "kwriteconfig6", ignoresRelative: true},
+	"6": {major: 6, tool: "kwriteconfig6", ignoresRelative: true, typed: true},
 }
 
 // session is one proven view of the desktop: the bus connection, the program
@@ -87,7 +96,7 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 		return nil, err
 	}
 	// A leading dash would make a positional argument a command option.
-	if target.File == "" || strings.HasPrefix(target.Group, "-") || strings.HasPrefix(target.Key, "-") {
+	if target.File == "" || strings.HasPrefix(target.Key, "-") || slices.ContainsFunc(target.Groups(), func(group string) bool { return strings.HasPrefix(group, "-") }) {
 		return nil, fmt.Errorf("invalid KConfig target")
 	}
 	s := &session{host: b.host, target: target}
@@ -121,6 +130,12 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	tier, supported := tiers[source["KDE_SESSION_VERSION"]]
 	if !supported {
 		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "the session is not Plasma 5 or 6 (KDE_SESSION_VERSION is unset or unknown)").Fix("run from a logged-in Plasma session")
+	}
+	// Refused before any command runs, for a read as for a write: a target that
+	// cannot be changed here must not be captured as if it could be restored.
+	if !tier.typed && (target.Type != "boolean" || len(target.Subgroups) > 0) {
+		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets, and %s is not one", tier.major, target.Identity())).
+			Fix("use a Plasma 6 session")
 	}
 	s.tier, s.tool, s.version = tier.major, tier.tool, source["KDE_SESSION_VERSION"]
 	if err = s.proveNamespace(source, tier); err != nil {

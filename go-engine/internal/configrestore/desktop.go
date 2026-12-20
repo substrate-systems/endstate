@@ -101,6 +101,13 @@ func prepareDesktopSnapshot(ctx context.Context, result preparedInternal, action
 	if err != nil {
 		return result, err
 	}
+	// A backend that cannot make this change faithfully refuses it here, before
+	// the snapshot, so a preview reports it and a live run writes nothing.
+	if checker, ok := desktopsettings.Backend(ctx).(desktopsettings.PlanChecker); ok {
+		if err := checker.CheckPlan(ctx, *action.DesktopTarget, prior.Value, *action.DesktopValue); err != nil {
+			return result, err
+		}
+	}
 	desired := prior
 	desired.Value = action.DesktopValue.Clone()
 	temporary := filepath.Join(actionDirectory, "prior.desktop")

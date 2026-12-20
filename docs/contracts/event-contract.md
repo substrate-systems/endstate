@@ -498,7 +498,9 @@ and `config-migration` events. Its portable instance evidence uses
 `type: "desktop"`, `backend: "gsettings"`, and `platform: "linux"`.
 A `restore-item` uses `restorer: "desktop-value"` and the case-sensitive target
 identity `gsettings:<backing-directory><key>` or `kconfig:<file>[<group>]<key>`.
-The identity of an integer KDE target is the same shape; its `min` and `max` appear in no event.
+The identity of a KDE target in a nested group adds one `[<subgroup>]` per segment before the key,
+as in `kconfig:<file>[<group>][<subgroup>]<key>`. An integer or string KDE target has the same
+shape; its `min`, `max`, and `format` appear in no event.
 Events omit the private runtime scope and effective defaults. Native desktop availability remains unadvertised.
 A desktop refusal keeps the stable `config-resolution` reason; its cause appears
 only in engine-authored message or detail text, which is not a machine reason.

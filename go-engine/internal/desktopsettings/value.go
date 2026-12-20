@@ -15,6 +15,7 @@ import (
 	"math"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -43,37 +44,49 @@ const (
 	MaxInteger = math.MaxInt32
 )
 
+// MaxSubgroups bounds the depth of a nested KConfig group.
+const MaxSubgroups = 8
+
 // Target is trusted generation metadata with exactly one family. A GSettings
 // target sets Schema and Path (the backing directory); Schema authorizes the
 // typed access but does not distinguish owners of the same key. A KConfig
-// target sets File (one name under the configuration root) and Group. An
-// integer KConfig target also sets Min and Max, the range of a desired value.
-// The bounds are pointers because zero is a legal bound and omitempty drops
-// only nil, so a lower bound of 0 stays in the encoded target.
+// target sets File (one name under the configuration root) and Group, and
+// Subgroups for a nested group. An integer KConfig target also sets Min and Max,
+// the range of a desired value, and a string target sets Format, the closed
+// grammar of a desired value. The bounds are pointers because zero is a legal
+// bound and omitempty drops only nil, so a lower bound of 0 stays in the
+// encoded target. The Subgroups slice makes Target non-comparable with ==, so a
+// copy that shares its backing arrays goes through Clone and a comparison
+// through Equal.
 type Target struct {
-	Schema string `json:"schema,omitempty"`
-	Path   string `json:"path,omitempty"`
-	File   string `json:"file,omitempty"`
-	Group  string `json:"group,omitempty"`
-	Key    string `json:"key"`
-	Type   string `json:"type"`
-	Min    *int64 `json:"min,omitempty"`
-	Max    *int64 `json:"max,omitempty"`
+	Schema    string   `json:"schema,omitempty"`
+	Path      string   `json:"path,omitempty"`
+	File      string   `json:"file,omitempty"`
+	Group     string   `json:"group,omitempty"`
+	Subgroups []string `json:"subgroups,omitempty"`
+	Key       string   `json:"key"`
+	Type      string   `json:"type"`
+	Min       *int64   `json:"min,omitempty"`
+	Max       *int64   `json:"max,omitempty"`
+	Format    string   `json:"format,omitempty"`
 }
 
-// Clone returns a target that shares no bound with the original.
+// Clone returns a target that shares no bound or subgroup with the original.
 func (t Target) Clone() Target {
 	t.Min, t.Max = cloneBound(t.Min), cloneBound(t.Max)
+	t.Subgroups = slices.Clone(t.Subgroups)
 	return t
 }
 
-// Equal compares every field, bounds by value. Targets are not comparable with
-// == once they hold bound pointers.
+// Equal compares every field, bounds and subgroups by value. A new field needs a line here.
 func (t Target) Equal(other Target) bool {
-	left, right := t, other
-	left.Min, left.Max, right.Min, right.Max = nil, nil, nil, nil
-	return left == right && sameBound(t.Min, other.Min) && sameBound(t.Max, other.Max)
+	return t.Schema == other.Schema && t.Path == other.Path && t.File == other.File && t.Group == other.Group &&
+		slices.Equal(t.Subgroups, other.Subgroups) && t.Key == other.Key && t.Type == other.Type &&
+		sameBound(t.Min, other.Min) && sameBound(t.Max, other.Max) && t.Format == other.Format
 }
+
+// Groups lists the group segments of a KConfig target, outermost first.
+func (t Target) Groups() []string { return append([]string{t.Group}, t.Subgroups...) }
 
 func cloneBound(bound *int64) *int64 {
 	if bound == nil {
@@ -96,7 +109,7 @@ func (t Target) Validate() error {
 		return t.validateKConfig()
 	}
 	// GSettings stays boolean-only: no reviewed GSettings key needs more.
-	if t.Type != "boolean" || t.Min != nil || t.Max != nil || t.Schema == "" || len(t.Schema) > 255 || t.Path == "/" || !strings.HasPrefix(t.Path, "/") || !strings.HasSuffix(t.Path, "/") || path.Clean(t.Path)+"/" != t.Path || len(t.Path) > 512 || t.Key == "" || len(t.Key) > 255 || strings.ContainsAny(t.Key, "/\\") || path.Clean(t.Key) != t.Key || (t.Key == ".." || t.Key == ".") {
+	if t.Type != "boolean" || t.Min != nil || t.Max != nil || t.Format != "" || len(t.Subgroups) != 0 || t.Schema == "" || len(t.Schema) > 255 || t.Path == "/" || !strings.HasPrefix(t.Path, "/") || !strings.HasSuffix(t.Path, "/") || path.Clean(t.Path)+"/" != t.Path || len(t.Path) > 512 || t.Key == "" || len(t.Key) > 255 || strings.ContainsAny(t.Key, "/\\") || path.Clean(t.Key) != t.Key || (t.Key == ".." || t.Key == ".") {
 		return fmt.Errorf("invalid boolean GSettings target")
 	}
 	for _, part := range []string{t.Schema, t.Path, t.Key} {
@@ -110,27 +123,72 @@ func (t Target) Validate() error {
 }
 
 // kconfigFilePattern is the closed grammar of a KConfig file name under the
-// configuration root. kdeglobals is excluded because the writer tool merges the
-// global cascade into that one file and could write a deleted-default marker.
+// configuration root.
 var kconfigFilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// stringFormats is the engine's closed set of positive grammars for a string
+// target. Each checks the shape of a reviewed key's value, never its meaning, and
+// is a subset of the stored-string grammar, so a desired value never stores text
+// that the classifier would refuse.
+var stringFormats = map[string]*regexp.Regexp{
+	"desktop-file-id": regexp.MustCompile(`^[A-Za-z0-9._-]+\.desktop$`),
+	"plugin-id":       regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`),
+	"program-name":    regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`),
+}
+
+// maxStringBytes bounds a stored string.
+const maxStringBytes = 255
+
+// ValidString reports whether text is in the stored-string grammar: non-empty
+// printable ASCII with no backslash and no edge space. KConfig then reads the
+// raw file text back as the same value, with no escape or trim to apply.
+func ValidString(text string) bool {
+	if text == "" || len(text) > maxStringBytes || strings.HasPrefix(text, " ") || strings.HasSuffix(text, " ") {
+		return false
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] < 0x20 || text[i] > 0x7e || text[i] == '\\' {
+			return false
+		}
+	}
+	return true
+}
 
 // validateKConfig checks the shape of a KConfig target. The character rules are
 // KConfig's own file grammar, so they check format, not meaning: a group or key
 // with none of these characters has one canonical spelling.
 func (t Target) validateKConfig() error {
-	if len(t.File) > 255 || !kconfigFilePattern.MatchString(t.File) || t.File == "kdeglobals" ||
-		!validKConfigName(t.Group) || !validKConfigName(t.Key) {
+	if len(t.File) > 255 || !kconfigFilePattern.MatchString(t.File) || !validKConfigName(t.Group) || !validKConfigName(t.Key) {
 		return fmt.Errorf("invalid KConfig target")
+	}
+	if len(t.Subgroups) > MaxSubgroups {
+		return fmt.Errorf("a KConfig target nests at most %d subgroups", MaxSubgroups)
+	}
+	for _, segment := range t.Subgroups {
+		if !validKConfigName(segment) {
+			return fmt.Errorf("invalid KConfig subgroup")
+		}
 	}
 	switch t.Type {
 	case "boolean":
-		if t.Min == nil && t.Max == nil {
+		if t.Min == nil && t.Max == nil && t.Format == "" {
 			return nil
 		}
-		return fmt.Errorf("a boolean KConfig target declares no bounds")
+		return fmt.Errorf("a boolean KConfig target declares no bounds or format")
 	case "integer":
+		if t.Format != "" {
+			return fmt.Errorf("an integer KConfig target declares no format")
+		}
 		if t.Min == nil || t.Max == nil || *t.Min > *t.Max || *t.Min < MinInteger || *t.Max > MaxInteger {
 			return fmt.Errorf("an integer KConfig target declares min and max within signed 32 bits, with min not above max")
+		}
+		return nil
+	case "string":
+		if t.Min != nil || t.Max != nil {
+			return fmt.Errorf("a string KConfig target declares no bounds")
+		}
+		if _, known := stringFormats[t.Format]; !known {
+			return fmt.Errorf("a string KConfig target declares a format from the closed set")
 		}
 		return nil
 	}
@@ -150,19 +208,28 @@ func (t Target) RequireType(v Value) error {
 }
 
 // Admits checks a desired value: its type and, for an integer, the declared
-// range. Absence holds no number, so every target admits it.
+// range, or for a string, the declared format. Absence holds nothing to bound,
+// so every target admits it.
 func (t Target) Admits(v Value) error {
 	if err := t.RequireType(v); err != nil {
 		return err
 	}
-	if t.Type != "integer" || !v.Present {
+	if !v.Present {
 		return nil
 	}
-	if t.Min == nil || t.Max == nil {
-		return fmt.Errorf("%s declares no integer bounds", t.Identity())
-	}
-	if n := *v.Integer; n < *t.Min || n > *t.Max {
-		return fmt.Errorf("%s value %d is outside its declared range %d to %d", t.Identity(), n, *t.Min, *t.Max)
+	switch t.Type {
+	case "integer":
+		if t.Min == nil || t.Max == nil {
+			return fmt.Errorf("%s declares no integer bounds", t.Identity())
+		}
+		if n := *v.Integer; n < *t.Min || n > *t.Max {
+			return fmt.Errorf("%s value %d is outside its declared range %d to %d", t.Identity(), n, *t.Min, *t.Max)
+		}
+	case "string":
+		// The value stays out of the message: the key and format are what the operator needs.
+		if format := stringFormats[t.Format]; format == nil || !format.MatchString(*v.Text) {
+			return fmt.Errorf("%s value does not match its declared format %q", t.Identity(), t.Format)
+		}
 	}
 	return nil
 }
@@ -185,7 +252,11 @@ func validKConfigName(name string) bool {
 // Identity is the stable, case-preserving name of the target's value.
 func (t Target) Identity() string {
 	if t.File != "" {
-		return "kconfig:" + t.File + "[" + t.Group + "]" + t.Key
+		identity := "kconfig:" + t.File
+		for _, group := range t.Groups() {
+			identity += "[" + group + "]"
+		}
+		return identity + t.Key
 	}
 	return "gsettings:" + t.Path + t.Key
 }
@@ -230,12 +301,14 @@ func ParseInteger(text string) (int64, bool) {
 }
 
 // Value preserves the explicit user override, including absence and false. A
-// boolean holds Value and an integer holds Integer; neither is set for absence.
+// boolean holds Value, an integer holds Integer and a string holds Text; none is
+// set for absence.
 type Value struct {
 	Type    string
 	Present bool
 	Value   *bool
 	Integer *int64
+	Text    *string
 }
 
 // valueWire fixes the encoding: type, present, then value when there is one.
@@ -246,15 +319,28 @@ type valueWire struct {
 	Value   any    `json:"value,omitempty"`
 }
 
+// held counts the typed fields that are set; a valid value holds at most one.
+func (v Value) held() int {
+	count := 0
+	for _, set := range []bool{v.Value != nil, v.Integer != nil, v.Text != nil} {
+		if set {
+			count++
+		}
+	}
+	return count
+}
+
 func (v Value) MarshalJSON() ([]byte, error) {
 	wire := valueWire{Type: v.Type, Present: v.Present}
 	switch {
-	case v.Value != nil && v.Integer != nil:
+	case v.held() > 1:
 		return nil, fmt.Errorf("desktop state holds two values")
 	case v.Value != nil:
 		wire.Value = *v.Value
 	case v.Integer != nil:
 		wire.Value = *v.Integer
+	case v.Text != nil:
+		wire.Value = *v.Text
 	}
 	return json.Marshal(wire)
 }
@@ -286,6 +372,12 @@ func (v *Value) UnmarshalJSON(data []byte) error {
 				return fmt.Errorf("desktop integer value is not a canonical signed 32-bit decimal")
 			}
 			decoded.Integer = &n
+		case "string":
+			var stored string
+			if text[0] != '"' || json.Unmarshal(wire.Value, &stored) != nil || !ValidString(stored) {
+				return fmt.Errorf("desktop string value is not a JSON string of non-empty printable ASCII")
+			}
+			decoded.Text = &stored
 		default:
 			return fmt.Errorf("desktop value type %q is unsupported", wire.Type)
 		}
@@ -295,14 +387,19 @@ func (v *Value) UnmarshalJSON(data []byte) error {
 }
 
 func (v Value) Validate() error {
-	switch {
-	case v.Value != nil && v.Integer != nil:
-	case v.Type == "boolean" && v.Integer == nil && v.Present == (v.Value != nil):
-		return nil
-	case v.Type == "integer" && v.Value == nil && v.Present == (v.Integer != nil) && (v.Integer == nil || *v.Integer >= MinInteger && *v.Integer <= MaxInteger):
-		return nil
+	held, ok := v.held(), false
+	switch v.Type {
+	case "boolean":
+		ok = v.Integer == nil && v.Text == nil
+	case "integer":
+		ok = v.Value == nil && v.Text == nil && (v.Integer == nil || *v.Integer >= MinInteger && *v.Integer <= MaxInteger)
+	case "string":
+		ok = v.Value == nil && v.Integer == nil && (v.Text == nil || ValidString(*v.Text))
 	}
-	return fmt.Errorf("desktop state requires a boolean or integer type and a value of that type exactly when present")
+	if !ok || held > 1 || v.Present != (held == 1) {
+		return fmt.Errorf("desktop state requires a boolean, integer or string type and a value of that type exactly when present")
+	}
+	return nil
 }
 func (v Value) Clone() Value {
 	if v.Value != nil {
@@ -310,12 +407,17 @@ func (v Value) Clone() Value {
 		v.Value = &b
 	}
 	v.Integer = cloneBound(v.Integer)
+	if v.Text != nil {
+		text := *v.Text
+		v.Text = &text
+	}
 	return v
 }
 func (v Value) Equal(other Value) bool {
 	return v.Type == other.Type && v.Present == other.Present &&
 		(v.Value == nil && other.Value == nil || v.Value != nil && other.Value != nil && *v.Value == *other.Value) &&
-		sameBound(v.Integer, other.Integer)
+		sameBound(v.Integer, other.Integer) &&
+		(v.Text == nil && other.Text == nil || v.Text != nil && other.Text != nil && *v.Text == *other.Text)
 }
 func Encode(v Value) ([]byte, error) {
 	if err := v.Validate(); err != nil {
@@ -388,6 +490,13 @@ type Reader interface {
 type Mutator interface {
 	Reader
 	Write(context.Context, Target, string, Value) error
+}
+
+// PlanChecker is an optional Mutator extension for a backend that refuses a change
+// before any write. It sees the prior state and the desired one, which Write sees
+// only one at a time. A refusal is a desktop Error and mutates nothing.
+type PlanChecker interface {
+	CheckPlan(ctx context.Context, target Target, prior, desired Value) error
 }
 
 func Read(ctx context.Context, reader Reader, target Target) (Observation, error) {
