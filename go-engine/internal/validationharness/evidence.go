@@ -364,7 +364,7 @@ func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuil
 	var data struct {
 		JournalUsed string `json:"journalUsed"`
 		Results     []struct {
-			Target     string `json:"target"`
+			TargetPath string `json:"targetPath"`
 			Action     string `json:"action"`
 			BackupUsed string `json:"backupUsed"`
 		} `json:"results"`
@@ -381,7 +381,7 @@ func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuil
 		return fail(CodeEnvelopeContract, "revert", "results", "fixture restore target identities are not unique")
 	}
 	for _, result := range data.Results {
-		key := strings.ToLower(result.Target)
+		key := strings.ToLower(result.TargetPath)
 		if _, ok := expected[key]; !ok || result.Action != "reverted" || result.BackupUsed == "" || result.BackupUsed != binding.BackupsByTarget[key] {
 			return fail(CodeEnvelopeContract, "revert", "results", "revert action is not exact backup restoration for a fixture target")
 		}

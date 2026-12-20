@@ -318,12 +318,13 @@ func validateLiveRevert(output liveCommandOutput, definition LiveDefinition, exp
 	if failure := decodeLiveEvents(output.Stderr, "revert", envelope.RunID); failure != nil {
 		return failure
 	}
-	data, err := liveObject(envelope.Data, "journalUsed", "results")
+	// The key set is the command's own RevertData, which the contract documents.
+	data, err := liveObject(envelope.Data, "dryRun", "revertedRestoreRunId", "revertCount", "skipCount", "failCount", "backupLocation", "results", "journalUsed")
 	if err != nil {
 		return liveDecodeFailure(phase, "data")
 	}
 	var official commands.RevertData
-	if json.Unmarshal(envelope.Data, &official) != nil {
+	if json.Unmarshal(envelope.Data, &official) != nil || official.DryRun || official.RevertedRestoreRunID == nil {
 		return liveDecodeFailure(phase, "data")
 	}
 	var journal string
@@ -341,12 +342,12 @@ func validateLiveRevert(output liveCommandOutput, definition LiveDefinition, exp
 	}
 	seen := make(map[string]struct{}, len(results))
 	for _, raw := range results {
-		item, err := liveObjectAllowed(raw, []string{"target", "action"}, []string{"target", "action", "backupUsed"})
+		item, err := liveObjectAllowed(raw, []string{"id", "type", "targetPath", "status", "reason", "action"}, []string{"id", "type", "targetPath", "status", "reason", "action", "backupUsed"})
 		if err != nil {
 			return liveDecodeFailure(phase, "results")
 		}
 		var target, action string
-		if liveString(item["target"], &target) != nil || liveString(item["action"], &action) != nil || action != "deleted" || item["backupUsed"] != nil {
+		if liveString(item["targetPath"], &target) != nil || liveString(item["action"], &action) != nil || action != "deleted" || item["backupUsed"] != nil {
 			return liveDecodeFailure(phase, "results")
 		}
 		if _, ok := expectedTargets[target]; !ok {

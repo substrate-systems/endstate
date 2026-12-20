@@ -299,7 +299,7 @@ func TestDecodeLiveJourneyFailsClosedOnForgedOrIncompleteLiveProof(t *testing.T)
 			value.RestoreRebuild.Stdout = []byte(strings.Replace(string(value.RestoreRebuild.Stdout), `"resolvedTargets":[]`, `"resolvedTargets":["%APPDATA%\\Notepad++\\config.xml"]`, 1))
 		}},
 		{"revert uses uncaptured mapping", func(value *liveJourneyOutputs) {
-			value.Revert.Stdout = []byte(strings.Replace(string(value.Revert.Stdout), `%APPDATA%\\Notepad++\\shortcuts.xml`, `%APPDATA%\\Notepad++\\langs.xml`, 1))
+			value.Revert.Stdout = []byte(strings.Replace(string(value.Revert.Stdout), `%APPDATA%\\Notepad++\\shortcuts.xml`, `%APPDATA%\\Notepad++\\langs.xml`, -1))
 		}},
 		{"package absent after revert", func(value *liveJourneyOutputs) { value.PackageAfterRevert.Status = "absent" }},
 		{"converged rebuild mutation", func(value *liveJourneyOutputs) {
@@ -402,5 +402,8 @@ func liveApplyData(status string) string {
 }
 
 func liveRevertData() string {
-	return `{"journalUsed":"opaque-journal","results":[{"target":"%APPDATA%\\Notepad++\\shortcuts.xml","action":"deleted"},{"target":"%APPDATA%\\Notepad++\\config.xml","action":"deleted"}]}`
+	return string(revertWireData("opaque-journal",
+		revertWireItem(`%APPDATA%\Notepad++\shortcuts.xml`, "deleted", ""),
+		revertWireItem(`%APPDATA%\Notepad++\config.xml`, "deleted", ""),
+	))
 }

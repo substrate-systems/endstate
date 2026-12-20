@@ -6,6 +6,7 @@ package commands
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -13,6 +14,9 @@ import (
 // path under the user's home passes through a link. Apply and undo must still
 // take the state lock and record their settings backup there.
 func TestStateRootUnderLinkedHomeAncestryIsUsable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
 	realParent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

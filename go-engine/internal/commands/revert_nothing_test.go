@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -85,6 +86,9 @@ func TestRunRevertStillFailsWhenJournalCannotBeRead(t *testing.T) {
 			}
 		})
 		t.Run(fmt.Sprintf("logs directory cannot be listed dryRun=%v", dryRun), func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows reports a file in the logs directory's place as a missing path, so this injection cannot make it unlistable")
+			}
 			repoRoot := t.TempDir()
 			if err := os.WriteFile(filepath.Join(repoRoot, "logs"), []byte("not a directory"), 0o600); err != nil {
 				t.Fatal(err)

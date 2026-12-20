@@ -133,7 +133,7 @@ func TestV2RestoreAndRevertEvidenceRejectsWrongBindingFailureAndRepeatDrift(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	validRaw := []byte(`{"journalUsed":"","results":[{"target":` + mustV2JSONString(t, display) + `,"action":"reverted"}]}`)
+	validRaw := revertWireData("", revertWireItem(display, "reverted", ""))
 	validEvents := []map[string]any{
 		{"event": "phase", "phase": "restore"},
 		{"event": "item", "id": display, "driver": "restore", "status": "installed", "reason": ""},
@@ -142,11 +142,11 @@ func TestV2RestoreAndRevertEvidenceRejectsWrongBindingFailureAndRepeatDrift(t *t
 	if failure := validateV2RevertEvidence(validRaw, validEvents, runtime); failure != nil {
 		t.Fatalf("valid revert evidence: %+v", failure)
 	}
-	failedRaw := []byte(`{"journalUsed":"","results":[{"target":` + mustV2JSONString(t, display) + `,"action":"failed"}]}`)
+	failedRaw := revertWireData("", revertWireItem(display, "failed", ""))
 	if failure := validateV2RevertEvidence(failedRaw, validEvents, runtime); failure == nil || failure.Code != CodeRevertFailure {
 		t.Fatalf("failed revert was accepted: %+v", failure)
 	}
-	foreignRaw := []byte(`{"journalUsed":"","results":[{"target":"%APPDATA%\\Foreign\\settings.ini","action":"reverted"}]}`)
+	foreignRaw := revertWireData("", revertWireItem(`%APPDATA%\Foreign\settings.ini`, "reverted", ""))
 	if failure := validateV2RevertEvidence(foreignRaw, validEvents, runtime); failure == nil || failure.Code != CodeRevertFailure {
 		t.Fatalf("foreign revert target was accepted: %+v", failure)
 	}

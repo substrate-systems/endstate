@@ -170,7 +170,15 @@ func IsHomeAncestorLink(component string) bool {
 	if err != nil || !filepath.IsAbs(home) {
 		return false
 	}
-	component, home = filepath.Clean(component), filepath.Clean(home)
+	// The callers canonicalize the fixed macOS /var alias before they walk a
+	// path, so a component arrives as /private/var/... while HOME may still read
+	// /var/.... Compare both in the canonical form, or a home under /var would
+	// never contain its own ancestor links.
+	component, componentErr := CanonicalizePlatformRootAlias(component)
+	home, homeErr := CanonicalizePlatformRootAlias(home)
+	if componentErr != nil || homeErr != nil {
+		return false
+	}
 	return component != home && contained(component, home)
 }
 

@@ -945,6 +945,9 @@ func TestScheduleRootReachesNestedVerifyCatalog(t *testing.T) {
 // scheduled run must read the saved schedule from that directory, as the call
 // that registered it did, and must not leave the override in the environment.
 func TestScheduleStateRootSelectsTheScheduledRunState(t *testing.T) {
+	if !schedule.ManualSupported() {
+		t.Skip("schedule run is unsupported on this platform")
+	}
 	root := t.TempDir()
 	stateRoot := filepath.Join(t.TempDir(), "app-state")
 	t.Setenv("ENDSTATE_ROOT", root)

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -230,6 +231,9 @@ func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
 // under such a home must stay readable and writable, while a link at or below
 // the preference's own path keeps being refused.
 func TestSettingsWorkThroughLinkedHomeAncestryButNotLinksBelowIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
 	realParent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

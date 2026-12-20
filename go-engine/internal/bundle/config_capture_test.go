@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -340,6 +341,9 @@ func TestCollectConfigSetRejectsSourceAndStagingLinks(t *testing.T) {
 // under such a home is collected, while a link below the home directory keeps
 // being refused.
 func TestCollectConfigSetAcceptsLinkInHomeAncestryButNotBelowIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
 	realParent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
