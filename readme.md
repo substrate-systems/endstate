@@ -228,7 +228,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `restore` | Restore configuration files from manifest (requires `-EnableRestore`) |
 | `export-config` | Export config files from system to export folder (inverse of restore) |
 | `validate-export` | Validate export integrity before restore |
-| `revert` | Revert last restore operation by restoring backups |
+| `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything) |
 | `verify` | Check current state against manifest without modifying |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `report` | Show history of previous runs and their outcomes |

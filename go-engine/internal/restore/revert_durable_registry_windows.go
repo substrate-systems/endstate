@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -587,4 +588,50 @@ func digestDurableRegistryExport(data []byte) durableLegacyRevertState {
 func absentDurableRegistryState(kind string) durableLegacyRevertState {
 	sum := sha256.Sum256([]byte("endstate-legacy-revert-" + kind + "-v1:absent"))
 	return durableLegacyRevertState{Kind: "absent", Digest: hex.EncodeToString(sum[:])}
+}
+
+// keepReplacedLegacyRegistryState copies the registry value or key that a
+// revert is about to overwrite or delete into the revert backup. A target that
+// is absent, or already at the state the revert restores, has nothing to keep.
+func keepReplacedLegacyRegistryState(
+	entry JournalEntry, prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary,
+) error {
+	switch entry.RestoreType {
+	case "registry-set":
+		backupPath, err := boundary.resolveBackup(entry.BackupPath)
+		if err != nil {
+			return err
+		}
+		backup, err := readRegistrySetBackup(backupPath)
+		if err != nil {
+			return err
+		}
+		nativeKey, err := durableRegistryNativeKey(backup.Key, boundary)
+		if err != nil {
+			return err
+		}
+		existed, valueType, data, _, err := registrySetReadNative(nativeKey, backup.ValueName)
+		if err != nil {
+			return fmt.Errorf("read current registry-set value: %w", err)
+		}
+		current := digestDurableRegistryValue(backup.Key, backup.ValueName, existed, valueType, data)
+		if !existed || current == prepared.Desired {
+			return nil
+		}
+		record, err := json.MarshalIndent(registrySetBackup{
+			Key: backup.Key, ValueName: backup.ValueName, Existed: true, PriorType: valueType, PriorData: data,
+		}, "", "  ")
+		if err != nil {
+			return err
+		}
+		return boundary.replaced.SaveRecord(entry.TargetPath, "current-value.json", record)
+	case "registry-import":
+		state, data, err := exportDurableRegistryKey(entry.TargetPath, workRoot, boundary)
+		if err != nil || state.Kind == "absent" || digestDurableRegistryExport(data) == prepared.Desired {
+			return err
+		}
+		return boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data)
+	default:
+		return fmt.Errorf("unsupported durable registry revert type %q", entry.RestoreType)
+	}
 }

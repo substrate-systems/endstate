@@ -125,7 +125,7 @@ func TestDurableLegacyRevertDispatchUsesCurrentValidationContext(t *testing.T) {
 	originalRevert := runDurableLegacyRevertFn
 	currentValidationMode = context
 	called := false
-	runDurableLegacyRevertFn = func(_ *restore.Journal, _, _ string, got *validationmode.Context) ([]restore.RevertResult, error) {
+	runDurableLegacyRevertFn = func(_ *restore.Journal, _, _ string, got *validationmode.Context, _ *restore.RevertBackup) ([]restore.RevertResult, error) {
 		called = true
 		if got != context {
 			t.Fatalf("validation context = %p, want %p", got, context)
@@ -136,7 +136,7 @@ func TestDurableLegacyRevertDispatchUsesCurrentValidationContext(t *testing.T) {
 		currentValidationMode = originalContext
 		runDurableLegacyRevertFn = originalRevert
 	})
-	if _, err := runDurableLegacyRevert(&restore.Journal{}, "", filepath.Join(context.Root(), "state", "revert")); err != nil {
+	if _, err := runDurableLegacyRevert(&restore.Journal{}, "", filepath.Join(context.Root(), "state", "revert"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if !called {

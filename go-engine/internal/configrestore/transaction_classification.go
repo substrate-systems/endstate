@@ -44,7 +44,8 @@ func classifyFilesystemRollbackState(
 		return rollbackStateProvablePartial, actual, nil
 	}
 	return 0, filesystemState{}, fmt.Errorf(
-		"rollback target differs from recorded prior, desired, and journal-provable partial state",
+		"%w: rollback target differs from recorded prior, desired, and journal-provable partial state",
+		ErrTargetChangedSinceRestore,
 	)
 }
 
@@ -207,5 +208,5 @@ func classifyRegistryRollbackState(
 	if digest == action.Desired.Digest && actual.Exists == (action.Desired.Kind == StateRegistryValue) {
 		return rollbackStateDesired, nil
 	}
-	return 0, fmt.Errorf("rollback registry value differs from recorded prior and desired state")
+	return 0, fmt.Errorf("%w: rollback registry value differs from recorded prior and desired state", ErrTargetChangedSinceRestore)
 }

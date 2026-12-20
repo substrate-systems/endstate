@@ -128,37 +128,114 @@ func createMissingTransactionParents(
 	return nil
 }
 
-func removeRecordedTransactionParents(ctx context.Context, parents []string) error {
+// transactionParentState is what a restore-created parent holds now.
+type transactionParentState int
+
+const (
+	// parentGone: the parent no longer exists.
+	parentGone transactionParentState = iota
+	// parentEmpty: the parent exists and holds nothing, so removing it undoes the restore.
+	parentEmpty
+	// parentHoldsEntries: the parent holds entries the restore did not write.
+	parentHoldsEntries
+)
+
+// inspectTransactionParent classifies one restore-created parent. A name in
+// gone is an entry the caller treats as already removed, so a preview can
+// answer for the removals a revert has not made yet. A parent that is not a
+// safe directory is an error, never a state.
+func inspectTransactionParent(ctx context.Context, parent string, gone map[string]struct{}) (transactionParentState, error) {
+	if err := checkSnapshotContext(ctx); err != nil {
+		return 0, err
+	}
+	if err := validateHostIO(ctx, parent); err != nil {
+		return 0, err
+	}
+	if err := rejectExistingTargetLinks(parent); err != nil {
+		return 0, err
+	}
+	info, err := os.Lstat(parent)
+	if os.IsNotExist(err) {
+		return parentGone, nil
+	}
+	if err != nil || !info.IsDir() || isLinkOrReparse(info) {
+		return 0, fmt.Errorf("recorded transaction parent %q has unsafe type", parent)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return 0, err
+	}
+	for _, entry := range entries {
+		if _, removed := gone[canonicalFilesystemTarget(filepath.Join(parent, entry.Name()))]; !removed {
+			return parentHoldsEntries, nil
+		}
+	}
+	return parentEmpty, nil
+}
+
+// planTransactionParentRemoval answers, without writing, which restore-created
+// parent removeRecordedTransactionParents would keep. It returns the innermost
+// parent that holds other entries, or "" when every parent goes. gone holds the
+// paths the revert will already have removed (the targets of this and of the
+// later actions), and the plan adds each parent it would remove.
+func planTransactionParentRemoval(ctx context.Context, parents []string, gone map[string]struct{}) (string, error) {
+	for index := len(parents) - 1; index >= 0; index-- {
+		state, err := inspectTransactionParent(ctx, parents[index], gone)
+		if err != nil {
+			return "", err
+		}
+		if state == parentHoldsEntries {
+			return parents[index], nil
+		}
+		gone[canonicalFilesystemTarget(parents[index])] = struct{}{}
+	}
+	return "", nil
+}
+
+// removeRecordedTransactionParents removes the parents a restore created, the
+// innermost first, and stops at the first one that holds entries the restore
+// did not write: it and every parent outside it stay, and the first is
+// returned. A revert removes only what the restore wrote, so other entries are
+// never a reason to refuse after the target is already gone.
+func removeRecordedTransactionParents(ctx context.Context, parents []string) (string, error) {
 	for index := len(parents) - 1; index >= 0; index-- {
 		parent := parents[index]
-		if err := checkSnapshotContext(ctx); err != nil {
-			return err
+		state, err := inspectTransactionParent(ctx, parent, nil)
+		if err != nil {
+			return "", err
 		}
-		if err := validateHostIO(ctx, parent); err != nil {
-			return err
-		}
-		if err := rejectExistingTargetLinks(parent); err != nil {
-			return err
-		}
-		info, err := os.Lstat(parent)
-		if os.IsNotExist(err) {
+		if state == parentGone {
 			continue
 		}
-		if err != nil || !info.IsDir() || isLinkOrReparse(info) {
-			return fmt.Errorf("recorded transaction parent %q has unsafe type", parent)
+		if state == parentHoldsEntries {
+			return parent, nil
 		}
-		entries, err := os.ReadDir(parent)
+		if err := os.Remove(parent); err != nil {
+			// An application may have written into the folder since it was
+			// inspected; that makes it a kept folder, not a failed revert.
+			if state, inspectErr := inspectTransactionParent(ctx, parent, nil); inspectErr == nil && state == parentHoldsEntries {
+				return parent, nil
+			}
+			return "", err
+		}
+		if err := syncDurableDirectory(filepath.Dir(parent)); err != nil {
+			return "", err
+		}
+	}
+	return "", nil
+}
+
+// verifyRolledBackTransactionParents checks the parents after a rollback: each
+// is gone, or it stays because it holds entries the restore did not write. An
+// empty parent still there means the rollback missed it.
+func verifyRolledBackTransactionParents(ctx context.Context, parents []string) error {
+	for _, parent := range parents {
+		state, err := inspectTransactionParent(ctx, parent, nil)
 		if err != nil {
 			return err
 		}
-		if len(entries) != 0 {
-			return fmt.Errorf("recorded transaction parent %q contains unrelated entries", parent)
-		}
-		if err := os.Remove(parent); err != nil {
-			return err
-		}
-		if err := syncDurableDirectory(filepath.Dir(parent)); err != nil {
-			return err
+		if state == parentEmpty {
+			return fmt.Errorf("recorded missing parent %q was left behind empty", parent)
 		}
 	}
 	return nil

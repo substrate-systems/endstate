@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -223,5 +224,61 @@ func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
 	r, change := catalog.Inspect(home, "linux", apps, setting)
 	if change == nil || r.Reason != "" {
 		t.Fatalf("handler outside HOME was not planned: %+v", r)
+	}
+}
+
+// On image-based Linux desktops /home is a link to /var/home. A preference file
+// under such a home must stay readable and writable, while a link at or below
+// the preference's own path keeps being refused.
+func TestSettingsWorkThroughLinkedHomeAncestryButNotLinksBelowIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
+	realParent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(realParent, "home"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(realParent, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	home := filepath.Join(link, "home")
+	t.Setenv("HOME", home)
+
+	const mod = "apps.editor"
+	def := modules.PortableSettingDef{Type: "boolean", Targets: map[string]modules.SettingTarget{
+		"linux": {File: ".config/editor/settings.json", Key: "wrap", Format: "jsonc"},
+	}}
+	catalog := Catalog{mod: {ID: mod, Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Ref: "editor", Driver: "flatpak"}}}, PortableSettings: map[string]modules.PortableSettingDef{"size": def}}}
+	apps := []manifest.App{{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "editor"}}}
+	setting := manifest.PortableSetting{AppID: "editor", ModuleID: mod, ID: "size", SourceOS: "linux", Value: json.RawMessage("true")}
+
+	result, change := catalog.Inspect(home, "linux", apps, setting)
+	if result.Status != "drift" || change == nil {
+		t.Fatalf("inspect through a linked home ancestor = %+v", result)
+	}
+	if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+		t.Fatalf("write through a linked home ancestor: %v", err)
+	}
+	if written, err := os.ReadFile(filepath.Join(realParent, "home", ".config", "editor", "settings.json")); err != nil || !bytes.Contains(written, []byte(`"wrap"`)) {
+		t.Fatalf("written file = %q, %v", written, err)
+	}
+	if err := catalog.Execute(home, "linux", *change, true, false); err != nil {
+		t.Fatalf("undo through a linked home ancestor: %v", err)
+	}
+
+	// A link inside home, on the preference's own path, is still refused.
+	elsewhere := t.TempDir()
+	if err := os.RemoveAll(filepath.Join(realParent, "home", ".config")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(realParent, "home", ".config")); err != nil {
+		t.Fatal(err)
+	}
+	if result, change := catalog.Inspect(home, "linux", apps, setting); result.Status != "failed" || change != nil {
+		t.Fatalf("a link below home was followed: %+v", result)
 	}
 }

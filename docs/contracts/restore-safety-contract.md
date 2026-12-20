@@ -63,6 +63,8 @@ targets. Direct mutation retains its stricter symlink checks. Compatibility
 
 Host-path validation canonicalizes fixed operating-system root aliases before walking path components. In particular, macOS `/var` is validated and compared through its standard `/private/var` identity; links below that canonical root remain rejected.
 
+On Linux and macOS, a link that is a proper ancestor of the user's home directory, such as `/home` linking to `/var/home` on image-based desktops, is the user's own layout. The home directory is the lexical `$HOME` that `os.UserHomeDir` returns, never a resolved path. Portable settings, capture, restore, verify, undo and the state directory accept the ancestor link. The home directory itself and every link below it remain rejected. Windows rejects every reparse point.
+
 ### onConflict Field
 
 Each restore entry supports an `onConflict` field:
@@ -313,7 +315,7 @@ When global Advanced Mode is disabled:
 
 ### Revert
 
-Revert uses the journal-based revert system (see config-portability-contract.md). Generation-aware journals record concrete target actions and generation lineage; revert restores concrete pre-run state and never tries to reverse the migration graph. The GUI surfaces the engine-provided outcome prominently.
+Revert uses the journal-based revert system (see config-portability-contract.md). Generation-aware journals record concrete target actions and generation lineage; revert restores concrete pre-run state and never tries to reverse the migration graph. Before revert replaces or deletes a target, it copies the target as it is then into `state/backups/<revert-run>/`, so a revert never overwrites without a backup (INV-RESTORE-SAFETY-2); the CLI reports that folder as `backupLocation`. The GUI surfaces the engine-provided outcome prominently.
 
 Revert button available from:
 - Result screen (immediately after restore)

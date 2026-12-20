@@ -50,23 +50,20 @@ type durableLegacyRevertCompleted struct {
 	Action      string `json:"action"`
 }
 
-// RunRevertDurable reverts legacy filesystem entries with an immutable
-// per-entry before-state record. A retry may continue only from the exact
-// state recorded before undo or from the verified desired prior state; any
-// unrelated edit fails closed without being overwritten.
-func RunRevertDurable(journal *Journal, backupDir, workRoot string) ([]RevertResult, error) {
-	return RunRevertDurableWithValidation(journal, backupDir, workRoot, nil)
-}
-
-// RunRevertDurableWithValidation reverts a legacy journal while resolving
-// semantic journal identities only at the filesystem and registry I/O boundary.
-// A nil validation context is exactly the production RunRevertDurable path.
+// RunRevertDurableWithValidation reverts legacy entries with an immutable
+// per-entry before-state record, resolving semantic journal identities only at
+// the filesystem and registry I/O boundary. A nil validation context is the
+// production path. A retry may continue only from the exact state recorded
+// before undo or from the verified desired prior state. Each filesystem target
+// is copied into replaced before the revert moves it, so the revert never
+// overwrites without a backup; replaced is required.
 func RunRevertDurableWithValidation(
 	journal *Journal,
 	backupDir, workRoot string,
 	context *validationmode.Context,
+	replaced *RevertBackup,
 ) (_ []RevertResult, returnErr error) {
-	boundary := legacyValidationBoundary{context: context, backupDir: backupDir}
+	boundary := legacyValidationBoundary{context: context, backupDir: backupDir, replaced: replaced}
 	defer func() {
 		if returnErr != nil && context != nil {
 			returnErr = fmt.Errorf("%s", replaceFoldMany(returnErr.Error(), [][2]string{
@@ -78,6 +75,9 @@ func RunRevertDurableWithValidation(
 	}()
 	if journal == nil {
 		return nil, fmt.Errorf("restore journal is required")
+	}
+	if replaced == nil {
+		return nil, fmt.Errorf("a revert backup is required")
 	}
 	if workRoot == "" || !filepath.IsAbs(workRoot) || filepath.Clean(workRoot) != workRoot {
 		return nil, fmt.Errorf("legacy revert work root must be a clean absolute path")
@@ -264,8 +264,31 @@ func durableLegacyVirtualTarget(entry JournalEntry) string {
 	return "filesystem\x00" + target
 }
 
+// legacyRegistryEntrySkipped reports whether a revert leaves a registry journal
+// entry alone: the restore took no backup of a target that already existed, so
+// it changed nothing to undo.
+func legacyRegistryEntrySkipped(entry JournalEntry) bool {
+	return !entry.BackupCreated && entry.TargetExistedBefore
+}
+
+// legacyRegistryRevertAction is the one decision a revert and its preview share
+// for a registry journal entry: skipped, reverted when a prior value comes
+// back, or deleted when the restore created the target. restoresPriorValue
+// comes from the backup the caller has read, and does not matter for a skipped
+// entry.
+func legacyRegistryRevertAction(entry JournalEntry, restoresPriorValue bool) string {
+	switch {
+	case legacyRegistryEntrySkipped(entry):
+		return "skipped"
+	case restoresPriorValue:
+		return "reverted"
+	default:
+		return "deleted"
+	}
+}
+
 func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot string, boundary legacyValidationBoundary) (RevertResult, error) {
-	if !entry.BackupCreated && entry.TargetExistedBefore {
+	if legacyRegistryEntrySkipped(entry) {
 		return RevertResult{Target: entry.TargetPath, Action: "skipped"}, nil
 	}
 	entryDigest, err := durableLegacyJournalEntryDigest(entry)
@@ -301,6 +324,9 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 		return RevertResult{}, fmt.Errorf("legacy registry revert prepared record differs from journal entry %d", index)
 	}
 
+	if err := keepReplacedLegacyRegistryState(entry, prepared, workRoot, boundary); err != nil {
+		return RevertResult{}, err
+	}
 	if entry.RestoreType == "registry-import" && entry.BackupCreated && entry.BackupPath != "" {
 		if err := applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary); err != nil {
 			return RevertResult{}, err
@@ -329,10 +355,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if current != prepared.Desired {
 		return RevertResult{}, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
 	}
-	action := "reverted"
-	if desired.Kind == "absent" {
-		action = "deleted"
-	}
+	action := legacyRegistryRevertAction(entry, desired.Kind != "absent")
 	completed := durableLegacyRevertCompleted{
 		Version: durableLegacyRevertVersion, EntryIndex: index, EntryDigest: entryDigest, Action: action,
 	}
@@ -393,22 +416,37 @@ func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot str
 }
 
 func durableLegacyDesiredState(entry JournalEntry, boundary legacyValidationBoundary) (durableLegacyRevertState, string, bool, error) {
-	if entry.BackupCreated && entry.BackupPath != "" {
-		backupPath, resolveErr := boundary.resolveBackup(entry.BackupPath)
-		if resolveErr != nil {
-			return durableLegacyRevertState{}, "", false, resolveErr
-		}
-		if _, err := os.Lstat(backupPath); err == nil {
-			state, err := scanDurableLegacyFilesystemStatePath(backupPath, boundary)
-			return state, filepath.Clean(entry.BackupPath), true, err
-		} else if !os.IsNotExist(err) {
-			return durableLegacyRevertState{}, "", false, err
-		}
+	backupPath, hasBackup, err := legacyRevertBackup(entry, boundary)
+	if err != nil {
+		return durableLegacyRevertState{}, "", false, err
+	}
+	if hasBackup {
+		state, err := scanDurableLegacyFilesystemStatePath(backupPath, boundary)
+		return state, filepath.Clean(entry.BackupPath), true, err
 	}
 	if !entry.TargetExistedBefore {
 		return absentDurableLegacyState(), "", true, nil
 	}
 	return durableLegacyRevertState{}, "", false, nil
+}
+
+// legacyRevertBackup resolves the entry's backup and reports whether it still
+// exists. A real revert and a revert preview both classify an entry from this
+// answer, so the two cannot disagree about which entries a revert restores.
+func legacyRevertBackup(entry JournalEntry, boundary legacyValidationBoundary) (string, bool, error) {
+	if !entry.BackupCreated || entry.BackupPath == "" {
+		return "", false, nil
+	}
+	backupPath, err := boundary.resolveBackup(entry.BackupPath)
+	if err != nil {
+		return "", false, err
+	}
+	if _, err := os.Lstat(backupPath); err == nil {
+		return backupPath, true, nil
+	} else if !os.IsNotExist(err) {
+		return "", false, err
+	}
+	return "", false, nil
 }
 
 func applyDurableLegacyFilesystemRevert(prepared durableLegacyRevertPrepared, index int, boundary legacyValidationBoundary) error {
@@ -457,6 +495,10 @@ func applyDurableLegacyFilesystemRevert(prepared durableLegacyRevertPrepared, in
 		}
 	}
 	if !heldExists && targetState.Kind != "absent" {
+		// Keep a copy of what the revert replaces before it moves the target aside.
+		if err := boundary.keepReplaced(prepared.Target); err != nil {
+			return err
+		}
 		if err := renameDurableLegacyPath(prepared.Target, prepared.HeldPath, boundary); err != nil {
 			return err
 		}

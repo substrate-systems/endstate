@@ -55,13 +55,13 @@ func TestActiveStoreRunsOrdersGenerationAndRegisteredLegacyMembers(t *testing.T)
 		t.Fatalf("registered member = %+v", registered)
 	}
 
-	if _, err := guard.RevertGenerationMember(ctx, members[2]); err != nil {
+	if _, err := guard.RevertGenerationMember(ctx, members[2], testRevertBackup(t)); err != nil {
 		t.Fatalf("RevertGenerationMember(second) error = %v", err)
 	}
 	if data, err := os.ReadFile(secondTarget); err != nil || string(data) != "second" {
 		t.Fatalf("second target after revert = %q, %v", data, err)
 	}
-	if _, err := guard.RevertGenerationMember(ctx, members[2]); !errors.Is(err, ErrStoreMemberReverted) {
+	if _, err := guard.RevertGenerationMember(ctx, members[2], testRevertBackup(t)); !errors.Is(err, ErrStoreMemberReverted) {
 		t.Fatalf("second revert error = %v, want ErrStoreMemberReverted", err)
 	}
 	if err := guard.MarkLegacyMemberReverted(ctx, members[1]); err != nil {
@@ -778,7 +778,7 @@ func TestRevertGenerationMemberRejectsUnrelatedDriftWithoutConsumption(t *testin
 	if err != nil || len(runs) != 1 || len(runs[0].Members()) != 1 {
 		t.Fatalf("ActiveStoreRuns() = %+v, %v", runs, err)
 	}
-	if _, err := guard.RevertGenerationMember(ctx, runs[0].Members()[0]); err == nil {
+	if _, err := guard.RevertGenerationMember(ctx, runs[0].Members()[0], testRevertBackup(t)); err == nil {
 		t.Fatal("RevertGenerationMember() accepted unrelated drift")
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "unrelated" {
@@ -833,7 +833,7 @@ func TestRevertGenerationMemberPreflightsAllActionsBeforeFirstMutation(t *testin
 		t.Fatalf("ActiveStoreRuns() = %+v, %v", runs, err)
 	}
 	member := runs[0].Members()[0]
-	if _, err := guard.RevertGenerationMember(ctx, member); err == nil {
+	if _, err := guard.RevertGenerationMember(ctx, member, testRevertBackup(t)); err == nil {
 		t.Fatal("RevertGenerationMember() accepted unrelated drift")
 	}
 	if _, err := os.Lstat(targets[1]); !os.IsNotExist(err) {
@@ -893,7 +893,7 @@ func TestActiveStoreRunsClassifiesRevertedGenerationBeforeReadingBackup(t *testi
 		t.Fatal(err)
 	}
 	backup := intent.Actions()[0].Prior.BackupPath
-	if _, err := guard.RevertGenerationMember(ctx, member); err != nil {
+	if _, err := guard.RevertGenerationMember(ctx, member, testRevertBackup(t)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(backup); err != nil {
@@ -1053,7 +1053,7 @@ func populateLegacyRevertWork(t *testing.T, journalPath, workRoot string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := restore.RunRevertDurable(journal, "", workRoot); err != nil {
+	if _, err := restore.RunRevertDurableWithValidation(journal, "", workRoot, nil, testRevertBackup(t)); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -412,24 +412,28 @@ func runAfterTransactionMutation(afterMutation func() error) error {
 	return afterMutation()
 }
 
-func rollbackTransactionAction(ctx context.Context, action JournalAction, registry RegistryMutator) error {
+// rollbackTransactionAction puts one action's target back to its prior state
+// and removes the parents the restore created. A created parent that now holds
+// entries the restore did not write stays in place; it is returned as
+// keptParent so the caller can report it.
+func rollbackTransactionAction(ctx context.Context, action JournalAction, registry RegistryMutator) (keptParent string, err error) {
 	if action.Kind == ActionDesktopValue {
-		return rollbackDesktopAction(ctx, action)
+		return "", rollbackDesktopAction(ctx, action)
 	}
 	if action.Kind == ActionRegistrySet {
-		return rollbackRegistryAction(ctx, action, registry)
+		return "", rollbackRegistryAction(ctx, action, registry)
 	}
 	classification, current, err := classifyFilesystemRollbackState(ctx, action)
 	if err != nil {
-		return err
+		return "", err
 	}
 	prior, err := journalFilesystemState(action.Prior)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if classification != rollbackStatePrior {
 		if err := restoreFilesystemPrior(ctx, action.Target, action.Prior.BackupPath, prior, current); err != nil {
-			return err
+			return "", err
 		}
 	}
 	return removeRecordedTransactionParents(ctx, action.MissingParents)

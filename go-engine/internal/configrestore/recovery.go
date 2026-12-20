@@ -27,6 +27,11 @@ import (
 // proven restored. Callers must not begin new config mutation after this error.
 var ErrRecoveryRequired = errors.New("config restore recovery required")
 
+// ErrTargetChangedSinceRestore marks a rollback that refuses a target whose
+// current state is neither the recorded prior nor the recorded desired state:
+// something edited it after the restore. The rollback leaves it as it is.
+var ErrTargetChangedSinceRestore = errors.New("target changed since the restore")
+
 // RecoveryError identifies the transaction that remains pending.
 type RecoveryError struct {
 	TransactionID string
@@ -676,11 +681,11 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	}
 	var rollbackErrors []error
 	for index := len(actions) - 1; index >= 0; index-- {
-		if err := rollbackTransactionAction(ctx, actions[index], g.registry); err != nil {
+		if _, err := rollbackTransactionAction(ctx, actions[index], g.registry); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
 		}
 	}
-	if err := verifyAllTransactionStates(ctx, actions, g.registry, false); err != nil {
+	if err := verifyAllRolledBackStates(ctx, actions, g.registry); err != nil {
 		rollbackErrors = append(rollbackErrors, fmt.Errorf("verify complete recovery: %w", err))
 	}
 	if err := errors.Join(rollbackErrors...); err != nil {

@@ -24,6 +24,8 @@ const TaskName = `Endstate\DriftCheck`
 
 // Config is the persisted schedule configuration stored at
 // state/schedule/config.json. Written atomically on enable/disable.
+// StateRoot is the user state directory baked into the registered command when
+// the registering call set ENDSTATE_STATE_ROOT; it is empty otherwise.
 type Config struct {
 	SchemaVersion string        `json:"schemaVersion"`
 	Enabled       bool          `json:"enabled"`
@@ -34,6 +36,7 @@ type Config struct {
 	BackupID      string        `json:"backupId,omitempty"`
 	TaskName      string        `json:"taskName"`
 	Root          string        `json:"root"`
+	StateRoot     string        `json:"stateRoot,omitempty"`
 	RegisteredAt  string        `json:"registeredAt,omitempty"`
 	Registration  *Registration `json:"registration,omitempty"`
 	// PendingArtifact is a locally published fresh capture awaiting a cloud

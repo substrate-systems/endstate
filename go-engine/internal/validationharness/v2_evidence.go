@@ -580,8 +580,8 @@ func v2SummaryEventExact(event map[string]any, phase string, total, success, ski
 
 func validateV2RevertEvidence(raw []byte, events []map[string]any, runtime *scenarioRuntime) *Failure {
 	var data struct {
-		JournalUsed string                            `json:"journalUsed"`
-		Results     []struct{ Target, Action string } `json:"results"`
+		JournalUsed string                                `json:"journalUsed"`
+		Results     []struct{ TargetPath, Action string } `json:"results"`
 	}
 	if runtime == nil || runtime.V2Plan == nil || json.Unmarshal(raw, &data) != nil || data.JournalUsed != "" || len(data.Results) != len(runtime.V2Plan.Targets) {
 		return fail(CodeEnvelopeContract, "revert", "data", "generation-only revert result is malformed")
@@ -595,10 +595,10 @@ func validateV2RevertEvidence(raw []byte, events []map[string]any, runtime *scen
 		expected[strings.ToLower(display)] = struct{}{}
 	}
 	for _, result := range data.Results {
-		if _, ok := expected[strings.ToLower(result.Target)]; !ok || result.Action != "reverted" {
+		if _, ok := expected[strings.ToLower(result.TargetPath)]; !ok || result.Action != "reverted" {
 			return fail(CodeRevertFailure, "revert", "results", "revert action does not bind the generation target")
 		}
-		delete(expected, strings.ToLower(result.Target))
+		delete(expected, strings.ToLower(result.TargetPath))
 	}
 	if len(expected) != 0 {
 		return fail(CodeRevertFailure, "revert", "results", "revert omitted a generation target")
@@ -608,7 +608,7 @@ func validateV2RevertEvidence(raw []byte, events []map[string]any, runtime *scen
 	}
 	for index, result := range data.Results {
 		event := events[index+1]
-		if event["event"] != "item" || event["id"] != result.Target || event["driver"] != "restore" || event["status"] != "installed" || event["reason"] != "" {
+		if event["event"] != "item" || event["id"] != result.TargetPath || event["driver"] != "restore" || event["status"] != "installed" || event["reason"] != "" {
 			return fail(CodeEventContract, "revert", "events", "generation revert item event differs")
 		}
 	}

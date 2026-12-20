@@ -26,3 +26,7 @@ func validateDurableLegacyRegistryScratchAvailable(string, string, string, legac
 func applyDurableLegacyRegistryImportSwap(JournalEntry, durableLegacyRevertPrepared, int, string, legacyValidationBoundary) error {
 	return fmt.Errorf("durable legacy registry revert is only supported on Windows")
 }
+
+func keepReplacedLegacyRegistryState(JournalEntry, durableLegacyRevertPrepared, string, legacyValidationBoundary) error {
+	return fmt.Errorf("durable legacy registry revert is only supported on Windows")
+}

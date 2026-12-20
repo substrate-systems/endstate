@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/commands"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -1196,23 +1197,23 @@ func TestRevertEvidenceRequiresJournalAndExactActions(t *testing.T) {
 	runtime := fixtureScenarioRuntime(t)
 	journal := "$ENDSTATE_ROOT/logs/restore-journal-apply-test.json"
 	backups := map[string]string{}
-	results := make([]any, 0, len(runtime.Plan.Targets))
+	results := make([]commands.RevertItem, 0, len(runtime.Plan.Targets))
 	for index, target := range runtime.Plan.Targets {
 		backup := fmt.Sprintf("$ENDSTATE_ROOT/state/backups/apply-test/item-%d", index)
 		backups[strings.ToLower(target.Authored)] = backup
-		results = append(results, map[string]any{"target": target.Authored, "action": "reverted", "backupUsed": backup})
+		results = append(results, revertWireItem(target.Authored, "reverted", backup))
 	}
 	binding := rebuildEvidenceBinding{Journal: journal, BackupsByTarget: backups}
-	raw, _ := json.Marshal(map[string]any{"journalUsed": journal, "results": results})
+	raw := revertWireData(journal, results...)
 	if failure := validateRevertEvidence(raw, runtime, binding); failure != nil {
 		t.Fatalf("valid revert evidence rejected: %+v", failure)
 	}
-	raw, _ = json.Marshal(map[string]any{"journalUsed": "", "results": results})
+	raw = revertWireData("", results...)
 	if failure := validateRevertEvidence(raw, runtime, binding); failure == nil {
 		t.Fatal("empty revert journal was accepted")
 	}
-	results[0].(map[string]any)["backupUsed"] = "$ENDSTATE_ROOT/state/backups/foreign"
-	raw, _ = json.Marshal(map[string]any{"journalUsed": journal, "results": results})
+	results[0].BackupUsed = "$ENDSTATE_ROOT/state/backups/foreign"
+	raw = revertWireData(journal, results...)
 	if failure := validateRevertEvidence(raw, runtime, binding); failure == nil {
 		t.Fatal("foreign revert backup was accepted")
 	}

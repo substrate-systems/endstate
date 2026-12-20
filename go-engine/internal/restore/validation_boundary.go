@@ -34,6 +34,20 @@ var (
 type legacyValidationBoundary struct {
 	context   *validationmode.Context
 	backupDir string
+	// replaced keeps a copy of each target that a revert replaces or deletes.
+	replaced *RevertBackup
+}
+
+// keepReplaced copies the target at identity into the revert backup.
+func (boundary legacyValidationBoundary) keepReplaced(identity string) error {
+	target, err := boundary.resolveHost(identity)
+	if err != nil {
+		return err
+	}
+	if err := boundary.validateConcrete(target); err != nil {
+		return err
+	}
+	return boundary.replaced.Save(target)
 }
 
 func (boundary legacyValidationBoundary) authorizeIO(operation, path string) error {

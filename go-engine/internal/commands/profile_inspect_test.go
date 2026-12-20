@@ -598,3 +598,69 @@ func TestProfileInspectExplicitReviewRegressions(t *testing.T) {
 		}
 	})
 }
+
+// A portable bundle carries preferences as top-level settings, not as config
+// captures. The inventory must count them the way setup applies them.
+func TestProfileInspectCountsPortableSettings(t *testing.T) {
+	const portableManifest = `{
+  "version": 1,
+  "name": "captured",
+  "captured": "2026-12-15T10:14:58Z",
+  "apps": [
+    {"id": "VSCodium", "refs": {"linux": "com.vscodium.codium"}, "driver": "flatpak", "displayName": "VSCodium"},
+    {"id": "Other", "refs": {"linux": "org.example.Other"}, "driver": "flatpak", "displayName": "Other"}
+  ],
+  "settings": [
+    {"appId": "VSCodium", "moduleId": "apps.vscodium", "id": "editor.fontSize", "sourceOs": "linux", "value": 19}
+  ],
+  "additiveOnly": true
+}`
+	inspect := func(t *testing.T, content string) *ProfileInspectResult {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "manifest.jsonc")
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		deps := defaultProfileInspectDeps()
+		deps.loadCatalog = func(string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+			return modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+		}
+		result, err := inspectProfile(path, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	t.Run("lists the setting under its app", func(t *testing.T) {
+		result := inspect(t, portableManifest)
+		if len(result.SettingsApps) != 1 {
+			t.Fatalf("settings rows = %+v, want one row for the portable setting", result.SettingsApps)
+		}
+		row := result.SettingsApps[0]
+		if row.AssociationStatus != "included" || row.AppID == nil || *row.AppID != "app:vscodium:1" || row.CapturedEntryCount != 1 || !reflect.DeepEqual(row.SettingIDs, []string{"editor.fontSize"}) {
+			t.Fatalf("row = %+v", row)
+		}
+		if row.DisplayName != "VSCodium" || !reflect.DeepEqual(row.ModuleIDs, []string{"apps.vscodium"}) {
+			t.Fatalf("row label or modules = %+v", row)
+		}
+		for _, app := range result.Apps {
+			if app.ManifestAppID == "VSCodium" && !app.HasSettings {
+				t.Fatalf("app %+v should have settings", app)
+			}
+			if app.ManifestAppID == "Other" && app.HasSettings {
+				t.Fatalf("app %+v should not have settings", app)
+			}
+		}
+		if result.Summary.SettingsRowCount != 1 || result.Summary.VerifiedSettingsAppCount != 1 || result.Summary.UnidentifiedSettingsRowCount != 0 {
+			t.Fatalf("summary = %+v", result.Summary)
+		}
+	})
+
+	t.Run("a setting for an excluded app is not attributed to an included app", func(t *testing.T) {
+		result := inspect(t, `{"version":1,"apps":[{"id":"Gone","refs":{"windows":"Vendor.Gone"}}],"exclude":["Vendor.Gone"],"settings":[{"appId":"Gone","moduleId":"apps.vscodium","id":"editor.fontSize","sourceOs":"linux","value":19}]}`)
+		if len(result.Apps) != 0 || len(result.SettingsApps) != 1 || result.SettingsApps[0].AssociationStatus != "not_in_profile" || result.SettingsApps[0].AppID != nil {
+			t.Fatalf("apps = %+v, rows = %+v", result.Apps, result.SettingsApps)
+		}
+	})
+}

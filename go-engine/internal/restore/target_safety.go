@@ -45,7 +45,12 @@ func ValidateFilesystemTarget(target string) error {
 			return err
 		}
 		if isLinkOrReparse(info) {
-			return fmt.Errorf("restore target component %q is a link or reparse point", current)
+			if !safepath.IsHomeAncestorLink(current) {
+				return fmt.Errorf("restore target component %q is a link or reparse point", current)
+			}
+			if info, err = os.Stat(current); err != nil {
+				return err
+			}
 		}
 		if index > 0 && !info.IsDir() {
 			return fmt.Errorf("restore target parent %q is not a directory", current)

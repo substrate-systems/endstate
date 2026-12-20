@@ -130,3 +130,39 @@ func TestFilesystemTargetIdentitiesKeepAncestorClaimsAndLeafIdentity(t *testing.
 		})
 	}
 }
+
+// /home is a link to /var/home on image-based Linux desktops. A restore target
+// under such a home is accepted, while a link below the home directory keeps
+// being refused.
+func TestValidateFilesystemTargetAcceptsLinkInHomeAncestryButNotBelowIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
+	realParent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(realParent, "home"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(realParent, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	home := filepath.Join(link, "home")
+	t.Setenv("HOME", home)
+
+	target := filepath.Join(home, ".config", "app", "settings.json")
+	if err := ValidateFilesystemTarget(target); err != nil {
+		t.Fatalf("target under a linked home ancestor: %v", err)
+	}
+	if _, err := ConcreteFilesystemTarget(target); err != nil {
+		t.Fatalf("concrete target under a linked home ancestor: %v", err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(realParent, "home", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateFilesystemTarget(filepath.Join(home, "linked", "settings.json")); err == nil {
+		t.Fatal("a link below home was accepted")
+	}
+}

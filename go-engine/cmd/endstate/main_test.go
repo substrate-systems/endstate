@@ -17,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/commands"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/schedule"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -937,5 +938,105 @@ func TestScheduleRootReachesNestedVerifyCatalog(t *testing.T) {
 	}
 	if _, err := os.Stat(schedule.LastRunPath(filepath.Join(other, "state"))); !os.IsNotExist(err) {
 		t.Fatalf("nested run wrote another root: %v", err)
+	}
+}
+
+// The registered timer passes the user state root back as --state-root. The
+// scheduled run must read the saved schedule from that directory, as the call
+// that registered it did, and must not leave the override in the environment.
+func TestScheduleStateRootSelectsTheScheduledRunState(t *testing.T) {
+	if !schedule.ManualSupported() {
+		t.Skip("schedule run is unsupported on this platform")
+	}
+	root := t.TempDir()
+	stateRoot := filepath.Join(t.TempDir(), "app-state")
+	t.Setenv("ENDSTATE_ROOT", root)
+	t.Setenv("ENDSTATE_STATE_ROOT", "")
+	manifest := filepath.Join(root, "profile.jsonc")
+	if err := os.WriteFile(manifest, []byte(`{"version":1,"name":"schedule state root","apps":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &schedule.Config{SchemaVersion: "1.0", Root: root, StateRoot: stateRoot, Enabled: true, Manifest: manifest}
+	if err := schedule.WriteConfig(schedule.ConfigPath(stateRoot), cfg); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"schedule", "run", "--root", root, "--state-root", stateRoot, "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+	if _, err := os.Stat(schedule.LastRunPath(stateRoot)); err != nil {
+		t.Fatalf("scheduled run did not write its result under the state root: %v", err)
+	}
+	if _, err := os.Stat(schedule.LastRunPath(filepath.Join(root, "state"))); !os.IsNotExist(err) {
+		t.Fatalf("scheduled run wrote the default state tree: %v", err)
+	}
+	if os.Getenv("ENDSTATE_STATE_ROOT") != "" {
+		t.Fatal("state root override escaped the invocation")
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	runCLI([]string{"schedule", "run", "--root", root, "--state-root", "relative/state", "--json"}, &stdout, &stderr)
+	if !strings.Contains(stdout.String(), "INTERNAL_ERROR") || !strings.Contains(stdout.String(), "state root") {
+		t.Fatalf("a relative state root was accepted: %s", stdout.String())
+	}
+}
+
+// The desktop app previews "Undo changes" with `revert --json --dry-run` and
+// then confirms with `revert --json`. A parser that drops --dry-run runs the
+// real revert for the preview, so the confirmation finds nothing to undo.
+func TestRevertDryRunFlagReachesTheCommand(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("ENDSTATE_ROOT", root)
+	t.Setenv("ENDSTATE_STATE_ROOT", "")
+	source := filepath.Join(root, "desired.json")
+	target := filepath.Join(root, "settings.json")
+	for path, content := range map[string]string{source: "desired", target: "prior"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := restore.RunRestore([]restore.RestoreAction{
+		{ID: "settings", Type: "copy", Source: filepath.Base(source), Target: target, Backup: true},
+	}, restore.RestoreOptions{
+		ManifestDir: root, BackupDir: filepath.Join(root, "state", "backups", "run-1"), RunID: "run-1",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restore.WriteJournal(filepath.Join(root, "logs"), "run-1", "", root, "", results); err != nil {
+		t.Fatal(err)
+	}
+
+	revert := func(args ...string) (dryRun bool, runID any, reverted int) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := runCLI(append([]string{"revert", "--json"}, args...), &stdout, &stderr); code != 0 {
+			t.Fatalf("revert %v: exit=%d stdout=%s stderr=%s", args, code, stdout.String(), stderr.String())
+		}
+		var out struct {
+			Data struct {
+				DryRun               bool `json:"dryRun"`
+				RevertedRestoreRunID any  `json:"revertedRestoreRunId"`
+				RevertCount          int  `json:"revertCount"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
+			t.Fatalf("revert %v output: %v: %s", args, err, stdout.String())
+		}
+		return out.Data.DryRun, out.Data.RevertedRestoreRunID, out.Data.RevertCount
+	}
+
+	if dryRun, runID, count := revert("--dry-run"); !dryRun || runID != "run-1" || count != 1 {
+		t.Fatalf("preview = dryRun %v run %v count %d, want a dry run of run-1 with one item", dryRun, runID, count)
+	}
+	if content, _ := os.ReadFile(target); string(content) != "desired" {
+		t.Fatalf("preview changed the target to %q", content)
+	}
+	if dryRun, runID, count := revert(); dryRun || runID != "run-1" || count != 1 {
+		t.Fatalf("revert after preview = dryRun %v run %v count %d, want run-1 with one item", dryRun, runID, count)
+	}
+	if content, _ := os.ReadFile(target); string(content) != "prior" {
+		t.Fatalf("revert left the target as %q, want the prior content", content)
 	}
 }

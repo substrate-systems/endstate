@@ -31,6 +31,7 @@ var (
 	scheduleCaptureFn        = RunCapture
 	scheduleBackupFn         = RunBackup
 	scheduleRunSupportedFn   = schedule.ManualSupported
+	scheduleExecutableFn     = os.Executable
 	scheduleWriteLastRunFn   = schedule.WriteLastRun
 	scheduleRemoveLastRunFn  = os.Remove
 	scheduleWriteConfigFn    = schedule.WriteConfig
@@ -164,6 +165,18 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	if !scheduleRunSupportedFn() {
 		return nil, envelope.NewError(envelope.ErrNotSupported, "Schedule registration is unsupported on this platform.")
 	}
+	// The registered command bakes this path, so reject an unusable one before
+	// any lock, state or scheduler change.
+	exePath, exeErr := scheduleExecutableFn()
+	if exeErr != nil {
+		return nil, envelope.NewError(
+			envelope.ErrInternalError,
+			"Could not resolve current executable path: "+exeErr.Error(),
+		)
+	}
+	if refusal := scheduleEphemeralExecutableError(exePath); refusal != nil {
+		return nil, refusal
+	}
 	reg := scheduleRegistrarFn()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -230,14 +243,12 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrNotSupported, "Schedule registration is unavailable.").WithDetail(availability)
 	}
 
-	// Bake the root into the registered task command line so scheduled runs and
-	// GUI-spawned runs share one state directory. Task Scheduler cannot set env vars.
-	exePath, exeErr := os.Executable()
-	if exeErr != nil {
-		return nil, envelope.NewError(
-			envelope.ErrInternalError,
-			"Could not resolve current executable path: "+exeErr.Error(),
-		)
+	// Bake the root and the user state root into the registered task command line
+	// so scheduled runs and GUI-spawned runs share one state directory. Native
+	// schedulers cannot be trusted to carry env vars, and Task Scheduler cannot set them.
+	stateRoot, stateRootErr := canonicalSchedulePath(os.Getenv("ENDSTATE_STATE_ROOT"))
+	if stateRootErr != nil {
+		return nil, envelope.NewError(envelope.ErrInternalError, "Invalid schedule state root: "+stateRootErr.Error())
 	}
 
 	cfg := &schedule.Config{
@@ -250,6 +261,7 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		BackupID:      flags.BackupID,
 		TaskName:      schedule.TaskName,
 		Root:          root,
+		StateRoot:     stateRoot,
 		RegisteredAt:  schedule.NowUTC(),
 	}
 	if previous != nil {
@@ -267,7 +279,7 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	if priorFileErr != nil && !os.IsNotExist(priorFileErr) {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to inspect existing schedule config: "+priorFileErr.Error())
 	}
-	intent := schedule.Intent{Executable: exePath, Args: schedule.RunArgs(root), Root: root, Manifest: manifestPath, Interval: interval, Time: timeOfDay}
+	intent := schedule.Intent{Executable: exePath, Args: schedule.RunArgs(root, stateRoot), Root: root, Manifest: manifestPath, Interval: interval, Time: timeOfDay}
 	save := func() error { return scheduleWriteConfigFn(cfgPath, cfg) }
 	if err := reg.Enable(ctx, intent, cfg, save); err != nil {
 		// Windows retains its established prior-config rollback. Linux retains the
@@ -422,7 +434,7 @@ func runScheduleStatus(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	registration := scheduleRegistrarFn().Inspect(ctx, cfg)
+	registration := scheduleRegistrarFn().Inspect(ctx, scheduleConfigAsEnableWrites(cfg))
 
 	cfg.NormalizePendingUploads()
 	pending := SchedulePendingUpload{Pending: len(cfg.PendingUploads) > 0, Count: len(cfg.PendingUploads)}
@@ -1023,6 +1035,22 @@ func canonicalSchedulePath(path string) (string, error) {
 	return abs, nil
 }
 
+// scheduleConfigAsEnableWrites returns the config that status inspects the
+// registered command against. Enable bakes the caller's ENDSTATE_STATE_ROOT into
+// the command, so a timer registered before that existed, or under another
+// state root, must read as different from what enable writes now. Without it
+// the saved config would describe the old command and the app would never
+// re-register. A caller with no state root keeps the saved one.
+func scheduleConfigAsEnableWrites(cfg *schedule.Config) *schedule.Config {
+	stateRoot, err := canonicalSchedulePath(os.Getenv("ENDSTATE_STATE_ROOT"))
+	if err != nil || stateRoot == "" || stateRoot == cfg.StateRoot {
+		return cfg
+	}
+	inspected := *cfg
+	inspected.StateRoot = stateRoot
+	return &inspected
+}
+
 // A registered timer passes the resolved catalog root back as --root.
 // Installed Unix catalogs and writable run state can live in different trees.
 func scheduleStateDir(flagRoot string) string {
@@ -1033,6 +1061,40 @@ func scheduleStateDir(flagRoot string) string {
 		}
 	}
 	return filepath.Join(root, "state")
+}
+
+// scheduleEphemeralExecutableReason is the machine-readable cause of the
+// AppImage refusal, in the enable error detail and in the capabilities
+// handshake.
+const scheduleEphemeralExecutableReason = "EPHEMERAL_EXECUTABLE"
+
+// scheduleEphemeralExecutableError refuses an executable inside the AppImage
+// mount: the mount disappears when the app exits, so a timer pointing into it
+// fails on its next trigger. APPDIR is the mount root the AppImage runtime sets.
+// The refusal stays a refusal: copying the executable out of the mount would put
+// a GUI-pinned endstate on the person's PATH that they did not ask for, and it
+// could replace their own CLI.
+func scheduleEphemeralExecutableError(exePath string) *envelope.Error {
+	appDir := os.Getenv("APPDIR")
+	if appDir == "" || runtime.GOOS != "linux" {
+		return nil
+	}
+	resolve := func(path string) string {
+		path = filepath.Clean(path)
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			return resolved
+		}
+		return path
+	}
+	relative, err := filepath.Rel(resolve(appDir), resolve(exePath))
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return nil
+	}
+	return envelope.NewError(
+		envelope.ErrNotSupported,
+		"Scheduled drift checks cannot be registered from an AppImage: its executable runs from a temporary mount that disappears when the app closes.",
+	).WithDetail(map[string]string{"phase": "preflight", "reason": scheduleEphemeralExecutableReason, "executable": exePath}).
+		WithRemediation("Install the Endstate deb package or the Endstate CLI, then register the schedule again from the installed copy.")
 }
 
 func scheduleRegistrationRootError(root string, cfg *schedule.Config) *envelope.Error {
