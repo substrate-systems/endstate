@@ -702,7 +702,7 @@ fails, so only the engine's fresh read after the write decides success. KDE
 programs rewrite the whole file on any write, so the boundary preserves co-resident
 values, not bytes. A missing tool reports the desktop runtime unavailable. The tool
 reads the globals cascade for `kdeglobals`, so that file needs its own boundary and
-is not a valid target here. A KDE write of the same key between Endstate's read and
+is not a valid target in the boolean tier; decision 31 lifts that exclusion. A KDE write of the same key between Endstate's read and
 the tool's write is overwritten, and revert restores the older prior; this residual
 matches the GNOME cached-writer residual.
 
@@ -715,7 +715,7 @@ contains a backslash, or a second entry is unsupported and never becomes absence
 reports the file unsupported when KConfig's KF6 parse-error limit is reached at or
 before the target line; a mutation is refused when the limit is reached anywhere in
 the file, because the tool's rewrite would drop the later entries. A system file that sets the key is ordinary inheritance;
-absence removes only the user entry and never writes `[$d]`. The profile is
+absence removes only the user entry and, outside `kdeglobals`, never writes `[$d]` (decision 31 covers `kdeglobals`). The profile is
 unsupported when a `[$i]` lock on the file, group, or key appears anywhere in the
 cascade that the session reads, including the user file, or when a system cascade
 file sets a localized variant of the key, because KDE then ignores the user value. A cascade file that cannot be read
@@ -1180,6 +1180,84 @@ apply. Task 7.8 owns that recapture rule. This change adds
 `github.com/pelletier/go-toml/v2` at `v2.4.3`. The added maintenance cost is one
 pure Go dependency with no transitive module requirements. YAML, JSON, INI, Git
 configuration, multi-target codecs, and capture-only labels are later decisions.
+
+### 31. Type KDE values as bounded integers and strings, with nested groups and a kdeglobals write policy
+
+Decision 23 admits boolean values only. Real Plasma settings need integers (lock
+timing in minutes and seconds, screen-off timing per power profile) and strings (a
+desktop-file id, a plugin id, the default terminal). Add two value types for the
+KConfig family and leave GSettings boolean-only, because no reviewed GSettings key
+needs more and unused fields stay unbuilt.
+
+- **Types.** `integer` is a signed 32-bit value whose only accepted text is canonical
+  decimal (`0` or `-?[1-9][0-9]*`). `string` is non-empty printable ASCII of at most
+  255 bytes with no backslash and no leading or trailing space, so the raw file text
+  equals KConfig's decoded value. A stored value outside the grammar, such as `1.5`
+  for an integer key, reports `desktop_value_unsupported`; the engine never truncates.
+- **Bounds control hostile payloads.** An integer target declares `min` and `max`. A
+  string target declares `format` from a closed engine set, each a positive grammar:
+  `desktop-file-id` is `[A-Za-z0-9._-]+` ending in `.desktop`, `plugin-id` is
+  dot-separated reverse-DNS labels of `[A-Za-z0-9_-]+`, and `program-name` is one
+  token of `[A-Za-z0-9._+-]+` that starts with a letter or digit and has no path
+  separator, space, `~`, `$` or quote. The terminal keys therefore accept a bare
+  program name, never an argument list or a path. Bounds and formats apply to
+  desired values only: capture output, payloads, materialize and apply. Classifying
+  a stored value, and so every prior snapshot, checks the type grammar only, so a
+  user whose stored value lies outside the reviewed bounds can still apply a desired
+  value and revert always restores exactly what was there. A target that fires
+  wrongly refuses one key.
+- **Type agreement.** Materialize, snapshot validation and capture check a value
+  against its target's type; materialize, apply and capture also check bounds and
+  format on the desired value. Today materialize never compares a decoded payload's
+  type with the target's type; this decision closes that gap.
+- **Payload form.** The canonical payload keeps `type`, `present`, `value` in that
+  order. `value` is a JSON boolean, a JSON number in canonical decimal, or a JSON
+  string. `min`, `max` and `format` live only in the target and never in the payload.
+  Boolean payloads stay byte-identical, so captured bundles stay valid.
+- **Nested groups.** A target keeps `group` and adds `subgroups` (an array, depth at
+  most 8). The identity becomes `kconfig:<file>[g1][g2]...<key>`; single-group
+  identities do not change. Nested targets need the Plasma 6 tier. Every segment obeys
+  the leading-dash and character rules of `group`. A `[$i]` lock on any ancestor group
+  of the target counts as a lock on it and refuses the plan before any write, because
+  the tool would drop the write silently.
+- **Writer arguments.** The writer passes each group segment as its own `--group`, passes
+  `--type bool` only for a boolean, and puts `--` before the positional value, so a
+  negative integer is never read as an option.
+- **Journals.** A desktop intent that holds a non-boolean value or subgroups writes
+  journal version 3. Boolean intents stay version 2 and byte-identical. Decode
+  accepts versions 1, 2 and 3, and an older engine refuses a version 3 journal by its
+  header.
+- **kdeglobals.** This decision lifts the exclusion of `kdeglobals` as a target and
+  gives the file a write policy, not only a key allowlist. When the user copy of
+  `kdeglobals` is the globals file for `kwriteconfig`, deleting a key that a lower
+  cascade file defines writes a `[$d]` marker. The classifier reads that marker as
+  unsupported, the fresh read fails, and rollback fails with it. Therefore for
+  `kdeglobals` the engine reads the user copy as the user copy, treats `system.kdeglobals`
+  under `${xdg.config}`, the system `kdeglobals` and `kderc` as lower layers, and refuses
+  an absence state, prior or desired, when any lower layer defines the group and key.
+  The refusal scans what the writer tool reads, not only what the session reads. The
+  tool runs with `HOME` and `LC_ALL=C` and reads Qt's default directories, `$HOME/.config`
+  and `/etc/xdg`, while the session may set other `XDG_CONFIG_HOME` and
+  `XDG_CONFIG_DIRS`. The engine scans the union of both cascades, and refuses the file
+  when the session's config root is not the one the tool writes. A package update that
+  adds the key to a lower file between apply and rollback still produces a marker; that
+  residual is named, and rollback then reports the failure. The refusal comes before
+  any write. Its cost: the terminal keys cannot be set to absence on a system whose
+  lower layers define them. Reviewed keys carry closed formats, and keys that must
+  change together apply in one generation. Edits by other writers (System Settings,
+  theme and font tools, applications) report as drift.
+- **Readers.** `kscreenlockerrc` and `kdeglobals` use the KWin environment proof that
+  exists. A powerdevil file needs its own reader proof, confirmed by the real-session
+  acceptance.
+- **Dark until acceptance.** The production backend stays unset and no capability is
+  advertised. Integer and string modules live in test data until the decision 31
+  acceptance (task 10.14) passes on a live Plasma 6 session. Task 10.9 keeps its own
+  scope, so the boolean GNOME and KDE tiers promote without waiting for decision 31. Acceptance records which settings take effect live and
+  which at the next login, and the result text says so.
+- **First slice.** `kscreenlockerrc` `[Daemon]` `LockGrace` (a pure integer in one
+  group) proves the types, bounds, journal and writer end to end. `Timeout` is a
+  decimal in the Plasma schema, so it follows only with canonical-integer acceptance.
+  Powerdevil groups and the kdeglobals terminal keys follow in separate tasks.
 
 ## Risks / Trade-offs
 

@@ -417,6 +417,11 @@ workflow. Use isolated desktop backends until real session checks pass for the a
 - [x] 10.7 Curate the initial KDE file/group/key/type allowlist and complete capture/apply/verify/revert while preserving co-resident keys and rejecting forbidden state
 - [x] 10.8 Keep unavailable desktop sessions source-scoped and independent from package/application capture
 - [ ] 10.9 Run current-release real GNOME and KDE session acceptance separately; record exact supported ranges and keep any unverified tier dark
+- [ ] 10.10 Add the bounded integer type end to end (value, target bounds, classifier, writer, materialize type check, journal version 3, `docs/contracts` and the endstate-gui contract mirror) with `kscreenlockerrc` `LockGrace` as the first reviewed value, red-first and hermetic
+- [ ] 10.11 Add nested KConfig groups and the per-power-profile screen-off values
+- [ ] 10.12 Add the bounded string type with closed formats and the `kdeglobals` write policy for the default-terminal keys
+- [ ] 10.13 Add `kscreenlockerrc` `Timeout` after proving canonical-integer acceptance of its decimal schema type
+- [ ] 10.14 Run real KDE session acceptance for decision 31 on a live Plasma 6 session: reader proof for each file, writer behaviour with `--` and repeated groups, the `[$d]` marker rule against the real cascade, classifier agreement with `kreadconfig6`, the real effect of each setting and whether it applies live or at next login, ancestor-lock behaviour, and a concurrent System Settings edit
 
 ## 11. Shared scheduler and Linux systemd user timer
 
