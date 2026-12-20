@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.35.6](https://github.com/substrate-systems/endstate/compare/v2.35.5...v2.35.6) (2026-12-20)
+
+
+### Bug Fixes
+
+* **engine:** make profile inspect, linked homes, revert and scheduled runs work on Linux desktops ([#274](https://github.com/substrate-systems/endstate/issues/274)) ([1b5c7a8](https://github.com/substrate-systems/endstate/commit/1b5c7a8193fa10f90f7b8404100e1aec3afcfb53))
+
 ## [2.35.5](https://github.com/substrate-systems/endstate/compare/v2.35.4...v2.35.5) (2026-12-20)
 
 
