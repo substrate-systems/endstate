@@ -64,12 +64,17 @@ Because scheduler-executed actions cannot set environment variables, `schedule e
 
 ### Requirement: Scheduled runs carry the user state root
 
-When the enabling process sets `ENDSTATE_STATE_ROOT`, `schedule enable` SHALL bake the absolute path into the registered command line as `--state-root <path>` and save it in the schedule configuration. `schedule run --state-root <path>` SHALL treat that value as an `ENDSTATE_STATE_ROOT` override for its own invocation, and a relative value SHALL return `INTERNAL_ERROR`.
+When the enabling process's state root differs from the default that a scheduled run computes (`ENDSTATE_STATE_ROOT` or `XDG_STATE_HOME` moves it), `schedule enable` SHALL bake the absolute path into the registered command line as `--state-root <path>` and save it in the schedule configuration. `schedule run --state-root <path>` SHALL treat that value as an `ENDSTATE_STATE_ROOT` override for its own invocation, and a relative value SHALL return `INTERNAL_ERROR`.
 
 #### Scenario: Baked state root matches the enabling process
 - **WHEN** `schedule enable` runs with `ENDSTATE_STATE_ROOT` set to `S`
 - **THEN** the registered command line contains `--state-root "S"`
 - **AND** a run invoked by the task without `ENDSTATE_STATE_ROOT` reads and writes state under `S`
+
+#### Scenario: Baked state root follows XDG_STATE_HOME
+- **WHEN** `schedule enable` runs on Linux with `ENDSTATE_STATE_ROOT` unset and `XDG_STATE_HOME` choosing state directory `S`, and `S` differs from the default
+- **THEN** the registered command line contains `--state-root "S"`
+- **AND** a run invoked by the task without `XDG_STATE_HOME` reads and writes state under `S`
 
 ### Requirement: Registration is refused from an AppImage mount
 

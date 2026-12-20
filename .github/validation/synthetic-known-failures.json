@@ -3,7 +3,7 @@
   "inventory": {
     "moduleCount": 398,
     "scenarioCount": 401,
-    "sha256": "e72d4932fc9723d5b29120234266ee6e39abd22542e4660e716c48beb406e117",
+    "sha256": "902036d82219ae03eb391ada26c0795c62eac50f22a6b6575e22ee34eaa59359",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -577,8 +577,8 @@
       },
       {
         "moduleId": "apps.git",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.git-bash",
@@ -2648,35 +2648,6 @@
         "phase": "capture",
         "coordinate": "configs",
         "sha256": "5571acd8d85bed142b71464291a9138cd8f0ab50c5774b9a667ce2e388bd5017"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.git",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.git",
-          "moduleRevision": "68565dfe3c6f27bb145855395cfe38de95e3420f1cfe28185afd8ab7f796e8f9",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 1,
-          "rowSha256": "36a13848ea1bef66cdc8a4379ae6eb27c5847847b88e973f626ed1dc986a0807"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "isolation_failure",
-        "phase": "fixture",
-        "coordinate": "capture.files[1]",
-        "sha256": "257b76929fdfeb760b03d4977dab6fd7f401e7f4aaa30816a081161ee459dc11"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -4915,14 +4886,5 @@
     }
   ],
   "failureTransitions": [],
-  "inventoryRemovals": [
-    {
-      "identity": {
-        "moduleId": "apps.git",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.git becomes install-only. It no longer captures or restores ~/.gitconfig, ~/.gitattributes or ~/.config/git/, which belong to the user's dotfile manager. With no capture entries the module has no config round trip to prove, so the synthetic Windows config round trip is dropped and an install-contract scenario replaces it."
-    }
-  ]
+  "inventoryRemovals": []
 }

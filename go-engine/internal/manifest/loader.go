@@ -147,7 +147,7 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 		}
 	}
 	if root {
-		m.Apps = excludeApps(m.Apps, m.Exclude)
+		m.Apps, m.ExcludedApps = PartitionApps(m.Apps, m.Exclude)
 		seen := make(map[[2]string]bool)
 		for _, s := range m.Settings {
 			key := [2]string{s.ModuleID, s.ID}
@@ -235,21 +235,36 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	return nil
 }
 
-func excludeApps(apps []App, exclude []string) []App {
+// PartitionApps splits apps into those an exclusion keeps and those it removes.
+// An exclusion names a package ref and removes every app that carries it,
+// whatever platform the ref is for, so it holds wherever the manifest is applied.
+// The loader applies it once to the root manifest; nothing downstream repeats it.
+func PartitionApps(apps []App, exclude []string) (kept, excluded []App) {
 	if len(exclude) == 0 {
-		return apps
+		return apps, nil
 	}
-	excluded := make(map[string]struct{}, len(exclude))
+	named := make(map[string]struct{}, len(exclude))
 	for _, ref := range exclude {
-		excluded[ref] = struct{}{}
+		named[ref] = struct{}{}
 	}
-	filtered := make([]App, 0, len(apps))
+	kept = make([]App, 0, len(apps))
 	for _, app := range apps {
-		if _, found := excluded[app.Refs["windows"]]; !found {
-			filtered = append(filtered, app)
+		if appCarriesExcludedRef(app, named) {
+			excluded = append(excluded, app)
+		} else {
+			kept = append(kept, app)
 		}
 	}
-	return filtered
+	return kept, excluded
+}
+
+func appCarriesExcludedRef(app App, excluded map[string]struct{}) bool {
+	for _, ref := range app.Refs {
+		if _, found := excluded[ref]; found {
+			return true
+		}
+	}
+	return false
 }
 
 // HashManifest computes the hex-encoded SHA256 hash of the manifest file at

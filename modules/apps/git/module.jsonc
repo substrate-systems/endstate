@@ -1,7 +1,8 @@
 {
   // Config Module: Git
-  // Provides verify/restore/capture configuration for Git version control
-  // Curated module - captures user configuration, excludes credentials
+  // Install-only. Git configuration (~/.gitconfig, ~/.gitattributes and ~/.config/git/)
+  // can hold an identity, credential helpers and machine paths, and is managed outside
+  // Endstate, for example by a dotfile manager. Nothing is captured or restored.
   
   "id": "apps.git",
   "displayName": "Git",
@@ -15,57 +16,12 @@
   
   "verify": [
     { "type": "command-exists", "command": "git" }
-    // Note: the git config files are optional - user may not have configured Git yet
-    // Verify only checks Git is installed, not that config exists
   ],
   
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/git/.gitattributes",
-      "target": "~/.gitattributes",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/git/config",
-      "target": "~/.config/git/config",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/git/ignore",
-      "target": "~/.config/git/ignore",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/git/attributes",
-      "target": "~/.config/git/attributes",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
   
   "capture": {
-    "files": [
-      // ~/.gitconfig is not captured: it is managed outside Endstate, for example by a
-      // dotfile manager.
-      { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
-      
-      // XDG config location (~/.config/git/)
-      { "source": "~/.config/git/config", "dest": "apps/git/config", "optional": true },
-      { "source": "~/.config/git/ignore", "dest": "apps/git/ignore", "optional": true },
-      { "source": "~/.config/git/attributes", "dest": "apps/git/attributes", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**/.git-credentials",
-      "**/credentials",
-      "**/*.credential*"
-    ]
+    "files": []
   },
   
   "secrets": {
@@ -81,63 +37,13 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "a Windows git config can set credential.helper=manager, core.autocrlf=true and C:/ paths; review them on Linux",
       "install": { "ref": "git" },
       "equivalents": { "apt": ["git"], "dnf": ["git"], "pacman": ["git"] },
-      "restore": [
-        {
-          "type": "copy",
-          "source": "./payload/apps/git/.gitattributes",
-          "target": "~/.gitattributes",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
-          "source": "./payload/apps/git/config",
-          "target": "~/.config/git/config",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
-          "source": "./payload/apps/git/ignore",
-          "target": "~/.config/git/ignore",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
-          "source": "./payload/apps/git/attributes",
-          "target": "~/.config/git/attributes",
-          "backup": true,
-          "optional": true
-        }
-      ],
       "verify": [
         { "type": "command-exists", "command": "git" }
       ]
     }
   },
 
-  "notes": "Captures the Git configuration kept under ~/.config/git/ (aliases, editor, signing, merge settings). Credential files are explicitly excluded - users must re-authenticate after restore. Also captures ~/.gitattributes; ~/.gitconfig is not captured; manage it outside Endstate, for example with a dotfile manager.",
-  
-  "curation": {
-    "seed": {
-      "type": "script",
-      "script": "seed.ps1"
-    },
-    "snapshotRoots": [
-      "%USERPROFILE%",
-      "%APPDATA%",
-      "%LOCALAPPDATA%"
-    ],
-    "excludePatterns": [
-      "**/*.log",
-      "**/Cache/**",
-      "**/Temp/**",
-      "**/.git-credentials",
-      "**/credentials"
-    ]
-  }
+  "notes": "Install-only. The Git configuration files (~/.gitconfig, ~/.gitattributes and ~/.config/git/) can hold an identity, credential helpers and machine paths, so the module neither captures nor restores them; manage them outside Endstate, for example with a dotfile manager. Credential files are listed under secrets and are never restored."
 }

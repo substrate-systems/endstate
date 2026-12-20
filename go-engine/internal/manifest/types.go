@@ -14,12 +14,16 @@ import (
 // Version field is declared as interface{} so callers can distinguish a
 // missing field, a wrong type, and the supported numeric versions 1 and 2.
 type Manifest struct {
-	CaptureOS      string          `json:"captureOs,omitempty"`
-	DroppedConfig  bool            `json:"-"`
-	Version        interface{}     `json:"version"`
-	Name           string          `json:"name,omitempty"`
-	Captured       string          `json:"captured,omitempty"`
-	Apps           []App           `json:"apps"`
+	CaptureOS     string      `json:"captureOs,omitempty"`
+	DroppedConfig bool        `json:"-"`
+	Version       interface{} `json:"version"`
+	Name          string      `json:"name,omitempty"`
+	Captured      string      `json:"captured,omitempty"`
+	Apps          []App       `json:"apps"`
+	// ExcludedApps holds the root apps that Exclude removed from Apps. It is
+	// never serialized; profile inspection reads it so that a setting for an
+	// excluded app still names its package and reads as not in the profile.
+	ExcludedApps   []App           `json:"-"`
 	Includes       []string        `json:"includes,omitempty"`
 	Restore        []RestoreEntry  `json:"restore,omitempty"`
 	Verify         []VerifyEntry   `json:"verify,omitempty"`

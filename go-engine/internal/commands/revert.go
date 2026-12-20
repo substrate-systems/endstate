@@ -256,16 +256,22 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 		}
 		members := configRestoreRevertMembers(runs[0], latestPath, latestIdentity, latestJournal, latestConsumed)
 		restoredRunID = runs[0].RunID()
+		// A preview and a live run's preflight each walk the members once, so one
+		// set serves whichever of them this run is.
+		removals := guard.NewRevertRemovals()
 		if !dryRun {
 			// A refusal anywhere in the run must leave the whole run untouched. The
 			// loop below undoes the newest member first, so an edited oldest member
 			// would otherwise refuse only after the newer ones were reverted and
 			// backed up. The preview classifies every member against the current
 			// state and writes nothing. A restore refuses two config sets that share
-			// a target (target_collision), so a member's state does not depend on
-			// the members reverted before it.
+			// a target (target_collision), so a member's classification does not
+			// depend on the members reverted before it. The folders it keeps do: an
+			// older member's folder is empty once the newer members' files are
+			// gone, so the preview carries their removals, as the live run makes
+			// them.
 			for index := len(members) - 1; index >= 0; index-- {
-				if _, preflightErr := previewRevertMember(guard, members[index], latestJournal, backupDir, revertFailureMessage); preflightErr != nil {
+				if _, preflightErr := previewRevertMember(guard, members[index], latestJournal, backupDir, revertFailureMessage, removals); preflightErr != nil {
 					return nil, preflightErr
 				}
 			}
@@ -273,7 +279,7 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 		for index := len(members) - 1; index >= 0; index-- {
 			member := members[index]
 			if dryRun {
-				previewResults, previewErr := previewRevertMember(guard, member, latestJournal, backupDir, previewFailureMessage)
+				previewResults, previewErr := previewRevertMember(guard, member, latestJournal, backupDir, previewFailureMessage, removals)
 				results = append(results, previewResults...)
 				if previewErr != nil {
 					return nil, previewErr
@@ -393,16 +399,19 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 // order the revert would act, without writing. An unregistered newest journal
 // is read in place because registering it would write. A live run calls it
 // first for every member, with revertFailureMessage, so that a refusal reads as
-// the revert's own failure; a dry run passes previewFailureMessage.
+// the revert's own failure; a dry run passes previewFailureMessage. removals
+// carries, from the newer members to this one, the paths the revert deletes, so
+// the folders a member keeps match the live run's, which has deleted them by then.
 func previewRevertMember(
 	guard *configrestore.Guard,
 	member configRestoreRevertMember,
 	latestJournal *restore.Journal,
 	backupDir string,
 	failureMessage string,
+	removals *configrestore.RevertRemovals,
 ) ([]restore.RevertResult, *envelope.Error) {
 	if member.legacyPath == "" {
-		generation, err := guard.PreviewGenerationMemberRevert(context.Background(), member.member)
+		generation, err := guard.PreviewGenerationMemberRevert(context.Background(), member.member, removals)
 		if err != nil {
 			return nil, generationRevertFailure(failureMessage, err)
 		}
@@ -422,7 +431,32 @@ func previewRevertMember(
 	if err != nil {
 		return nil, envelope.NewError(envelope.ErrRestoreFailed, err.Error())
 	}
+	for _, target := range legacyFilesystemDeletions(journal, planned) {
+		if err := removals.Add(target); err != nil {
+			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to preview legacy configuration revert: "+err.Error())
+		}
+	}
 	return planned, nil
+}
+
+// legacyFilesystemDeletions names the files and folders that a legacy revert
+// plan deletes. A registry entry the restore created also reports "deleted", but
+// its target is a registry key, not a path, so it never joins the folder set.
+func legacyFilesystemDeletions(journal *restore.Journal, planned []restore.RevertResult) []string {
+	registryTargets := make(map[string]struct{})
+	for _, entry := range journal.Entries {
+		// registry-import and registry-set are the restore types that target a key.
+		if strings.HasPrefix(entry.RestoreType, "registry-") {
+			registryTargets[entry.TargetPath] = struct{}{}
+		}
+	}
+	var targets []string
+	for _, result := range planned {
+		if _, registry := registryTargets[result.Target]; result.Action == "deleted" && !registry {
+			targets = append(targets, result.Target)
+		}
+	}
+	return targets
 }
 
 const (
@@ -449,7 +483,7 @@ func generationRevertFailure(message string, err error) *envelope.Error {
 	if errors.Is(err, configrestore.ErrTargetChangedSinceRestore) {
 		return envelope.NewError(envelope.ErrRestoreFailed, message).
 			WithDetail(map[string]string{"reason": "target_changed_since_restore", "diagnostic": err.Error()}).
-			WithRemediation("Change it back to the value the restore wrote or to its earlier value, then revert again.")
+			WithRemediation("Change the setting you edited after the restore back to the value the restore wrote or to its earlier value, then revert again.")
 	}
 	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(map[string]string{"reason": err.Error()})
 }
@@ -488,6 +522,19 @@ func configRestoreHistoryOrderError(err error) *envelope.Error {
 }
 
 func configRestoreJournalAbsenceProven(logsDir string) (bool, error) {
+	// Windows reports a file standing where the logs folder should be as a
+	// missing path, so a missing path proves absence only once Stat finds
+	// nothing there, and a path that is not a folder fails on every OS.
+	info, statErr := os.Stat(logsDir)
+	if os.IsNotExist(statErr) {
+		return true, nil
+	}
+	if statErr != nil {
+		return false, statErr
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("the logs path %q is not a directory", logsDir)
+	}
 	entries, err := os.ReadDir(logsDir)
 	if os.IsNotExist(err) {
 		return true, nil

@@ -246,7 +246,7 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	// Bake the root and the user state root into the registered task command line
 	// so scheduled runs and GUI-spawned runs share one state directory. Native
 	// schedulers cannot be trusted to carry env vars, and Task Scheduler cannot set them.
-	stateRoot, stateRootErr := canonicalSchedulePath(os.Getenv("ENDSTATE_STATE_ROOT"))
+	stateRoot, stateRootErr := scheduleStateRootToBake(flags.Root)
 	if stateRootErr != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Invalid schedule state root: "+stateRootErr.Error())
 	}
@@ -434,7 +434,7 @@ func runScheduleStatus(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	registration := scheduleRegistrarFn().Inspect(ctx, scheduleConfigAsEnableWrites(cfg))
+	registration := scheduleRegistrarFn().Inspect(ctx, scheduleConfigAsEnableWrites(cfg, flags.Root))
 
 	cfg.NormalizePendingUploads()
 	pending := SchedulePendingUpload{Pending: len(cfg.PendingUploads) > 0, Count: len(cfg.PendingUploads)}
@@ -1036,13 +1036,13 @@ func canonicalSchedulePath(path string) (string, error) {
 }
 
 // scheduleConfigAsEnableWrites returns the config that status inspects the
-// registered command against. Enable bakes the caller's ENDSTATE_STATE_ROOT into
-// the command, so a timer registered before that existed, or under another
-// state root, must read as different from what enable writes now. Without it
-// the saved config would describe the old command and the app would never
-// re-register. A caller with no state root keeps the saved one.
-func scheduleConfigAsEnableWrites(cfg *schedule.Config) *schedule.Config {
-	stateRoot, err := canonicalSchedulePath(os.Getenv("ENDSTATE_STATE_ROOT"))
+// registered command against. Enable bakes the state root it saw into the
+// command, so a timer registered before that existed, or under another state
+// root, must read as different from what enable writes now. Without it the
+// saved config would describe the old command and the app would never
+// re-register. A caller with nothing to bake keeps the saved state root.
+func scheduleConfigAsEnableWrites(cfg *schedule.Config, flagRoot string) *schedule.Config {
+	stateRoot, err := scheduleStateRootToBake(flagRoot)
 	if err != nil || stateRoot == "" || stateRoot == cfg.StateRoot {
 		return cfg
 	}
@@ -1051,12 +1051,34 @@ func scheduleConfigAsEnableWrites(cfg *schedule.Config) *schedule.Config {
 	return &inspected
 }
 
+// scheduleStateRootToBake returns the state directory the registered command
+// must carry as --state-root, or "" when the scheduled run computes the same
+// directory on its own. A native scheduler starts the run without the
+// registering call's environment, so it sees neither ENDSTATE_STATE_ROOT nor
+// XDG_STATE_HOME. A state directory that either variable chose would otherwise
+// fall back to the default, and the run would miss the schedule config that
+// enable wrote.
+func scheduleStateRootToBake(flagRoot string) (string, error) {
+	override := os.Getenv("ENDSTATE_STATE_ROOT") != ""
+	resolved := scheduleStateDirFor(flagRoot, override, config.StateRoot)
+	if !override && resolved == scheduleStateDirFor(flagRoot, false, config.DefaultStateRoot) {
+		return "", nil
+	}
+	return canonicalSchedulePath(resolved)
+}
+
 // A registered timer passes the resolved catalog root back as --root.
 // Installed Unix catalogs and writable run state can live in different trees.
 func scheduleStateDir(flagRoot string) string {
+	return scheduleStateDirFor(flagRoot, os.Getenv("ENDSTATE_STATE_ROOT") != "", config.StateRoot)
+}
+
+// scheduleStateDirFor resolves the state directory with a given state root
+// computation, so enable can compare it with what a scheduled run computes.
+func scheduleStateDirFor(flagRoot string, override bool, stateRoot func() string) string {
 	root := scheduleRoot(flagRoot)
-	if root == "" || root == scheduleRoot("") || os.Getenv("ENDSTATE_STATE_ROOT") != "" {
-		if state := config.StateRoot(); state != "" {
+	if root == "" || root == scheduleRoot("") || override {
+		if state := stateRoot(); state != "" {
 			return state
 		}
 	}

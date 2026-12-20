@@ -14,7 +14,13 @@ The apply `outcome` SHALL stay `complete` when every skipped item is one the per
 
 - **WHEN** an item is skipped for another reason, such as `choose_playback_device`, or an item fails
 - **THEN** the outcome is `partial`
-- **AND** so is the outcome when the warning is `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` or `user_bin_not_on_path`
+- **AND** so is the outcome when the warning is `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable` or `profile_path_conflict`
+
+#### Scenario: An advisory PATH note
+
+- **WHEN** every app is installed or present, nothing failed and the warning `user_bin_not_on_path` is present
+- **THEN** the outcome is `complete`
+- **AND** the warning stays in `warnings`
 
 #### Scenario: An app excluded in the choices
 

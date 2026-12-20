@@ -657,10 +657,58 @@ func TestProfileInspectCountsPortableSettings(t *testing.T) {
 		}
 	})
 
+	t.Run("a setting that names its app belongs to that app when another app shares a ref", func(t *testing.T) {
+		result := inspect(t, `{"version":1,"apps":[{"id":"VSCodium","refs":{"linux":"com.vscodium.codium"}},{"id":"Sibling","refs":{"linux":"com.vscodium.codium"}}],"settings":[{"appId":"VSCodium","moduleId":"apps.vscodium","id":"editor.fontSize","sourceOs":"linux","value":19}]}`)
+		if len(result.SettingsApps) != 1 {
+			t.Fatalf("settings rows = %+v, want one row", result.SettingsApps)
+		}
+		row := result.SettingsApps[0]
+		if row.AssociationStatus != "included" || row.AppID == nil || *row.AppID != "app:vscodium:1" || !reflect.DeepEqual(row.CandidateAppIDs, []string{"app:vscodium:1"}) {
+			t.Fatalf("row = %+v, want the setting owned by the app it names", row)
+		}
+		for _, app := range result.Apps {
+			if app.ManifestAppID == "Sibling" && app.HasSettings {
+				t.Fatalf("app %+v shares a ref but is not the app the setting names", app)
+			}
+		}
+	})
+
 	t.Run("a setting for an excluded app is not attributed to an included app", func(t *testing.T) {
 		result := inspect(t, `{"version":1,"apps":[{"id":"Gone","refs":{"windows":"Vendor.Gone"}}],"exclude":["Vendor.Gone"],"settings":[{"appId":"Gone","moduleId":"apps.vscodium","id":"editor.fontSize","sourceOs":"linux","value":19}]}`)
 		if len(result.Apps) != 0 || len(result.SettingsApps) != 1 || result.SettingsApps[0].AssociationStatus != "not_in_profile" || result.SettingsApps[0].AppID != nil {
 			t.Fatalf("apps = %+v, rows = %+v", result.Apps, result.SettingsApps)
 		}
 	})
+
+	t.Run("a setting for an excluded app reads not in profile without a catalog entry", func(t *testing.T) {
+		result := inspect(t, `{"version":1,"apps":[{"id":"Gone","refs":{"linux":"org.example.Gone"}}],"exclude":["org.example.Gone"],"settings":[{"appId":"Gone","moduleId":"apps.no-catalog-entry","id":"theme","sourceOs":"linux","value":"dark"}]}`)
+		if len(result.Apps) != 0 || len(result.SettingsApps) != 1 || result.SettingsApps[0].AssociationStatus != "not_in_profile" {
+			t.Fatalf("apps = %+v, rows = %+v, want the excluded app's setting not in the profile", result.Apps, result.SettingsApps)
+		}
+	})
+}
+
+// An exclusion names a package ref. The app that carries it is out of the
+// profile on every platform, not only where the ref is a Windows one.
+func TestProfileInspectExcludesAnAppByAnyPlatformRef(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.jsonc")
+	if err := os.WriteFile(path, []byte(`{"version":1,"apps":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mf := &manifest.Manifest{Version: 1, Apps: []manifest.App{
+		{ID: "linux-only", Refs: map[string]string{"linux": "org.example.LinuxOnly"}},
+		{ID: "both", Refs: map[string]string{"windows": "Vendor.Both", "linux": "org.example.Both"}},
+		{ID: "kept", Refs: map[string]string{"linux": "org.example.Kept"}},
+	}, Exclude: []string{"org.example.LinuxOnly", "org.example.Both"}}
+	result, err := inspectProfile(path, profileInspectDeps{
+		loadManifest: func(string) (*manifest.Manifest, error) { return mf, nil }, preflightIncludes: func(string) error { return nil },
+		readFile:       func(string) ([]byte, error) { return []byte(`{}`), nil },
+		verifySnapshot: func(string, manifest.ConfigCapture) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Apps) != 1 || result.Apps[0].ManifestAppID != "kept" {
+		t.Fatalf("apps = %+v, want only the app no exclusion names", result.Apps)
+	}
 }

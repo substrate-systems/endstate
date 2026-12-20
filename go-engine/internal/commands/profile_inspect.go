@@ -134,6 +134,10 @@ type inspectedModule struct {
 	captureIDs    map[string]struct{}
 	snapshotLabel string
 	settingIDs    []string
+	// settingAppIDs are the manifest app IDs that portable settings name for
+	// this module. A setting that names its app is owned by that app, whatever
+	// refs other apps share with it.
+	settingAppIDs []string
 }
 
 func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult, error) {
@@ -182,10 +186,15 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 	metadata, warnings := readProfileInspectMetadata(filepath.Dir(path), deps.readFile)
 	owned := collectProfileInspectOwnership(mf, metadata)
 	applyProfileInspectExclusions(owned, mf.ExcludeConfigs)
+	// The loader has already moved an excluded app to ExcludedApps; a manifest
+	// that arrives unloaded still carries it in Apps. Either way the exclusion
+	// splits one complete list, and a setting for an excluded app keeps its refs.
+	allApps := append(append([]manifest.App{}, mf.Apps...), mf.ExcludedApps...)
 	// excludeConfigs removes config modules; apply never filters portable settings by it.
-	addProfileInspectPortableSettings(owned, mf.Settings, mf.Apps)
+	addProfileInspectPortableSettings(owned, mf.Settings, allApps)
 
-	apps := profileInspectApps(profileInspectExcludedApps(mf.Apps, mf.Exclude))
+	keptApps, _ := manifest.PartitionApps(allApps, mf.Exclude)
+	apps := profileInspectApps(keptApps)
 	if len(owned) > 0 && deps.loadCatalog != nil {
 		catalog, diagnostics, catalogErr := deps.loadCatalog(config.ResolveRepoRoot())
 		if catalogErr != nil {
@@ -376,6 +385,7 @@ func addProfileInspectPortableSettings(owned map[string]*inspectedModule, settin
 			continue
 		}
 		item.settingIDs = append(item.settingIDs, setting.ID)
+		item.settingAppIDs = append(item.settingAppIDs, setting.AppID)
 		for _, app := range apps {
 			if app.ID != setting.AppID {
 				continue
@@ -431,20 +441,6 @@ func profileInspectApps(entries []manifest.App) []ProfileInspectApp {
 	return apps
 }
 
-func profileInspectExcludedApps(entries []manifest.App, exclusions []string) []manifest.App {
-	excluded := make(map[string]struct{}, len(exclusions))
-	for _, ref := range exclusions {
-		excluded[ref] = struct{}{}
-	}
-	filtered := make([]manifest.App, 0, len(entries))
-	for _, entry := range entries {
-		if _, found := excluded[entry.Refs["windows"]]; !found {
-			filtered = append(filtered, entry)
-		}
-	}
-	return filtered
-}
-
 func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileInspectApp) []ProfileInspectSettingsApp {
 	keys := make([]string, 0, len(owned))
 	for key := range owned {
@@ -456,6 +452,9 @@ func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileIns
 		item := owned[key]
 		refs := selectedProfileInspectRefs(item)
 		candidates := profileInspectCandidates(refs, apps)
+		if len(item.settingAppIDs) > 0 {
+			candidates = profileInspectNamedApps(item.settingAppIDs, apps)
+		}
 		status := "unresolved"
 		var owner, appID *string
 		rowID := "settings:module:" + key
@@ -525,6 +524,23 @@ func groupProfileInspectSettings(rows []ProfileInspectSettingsApp) []ProfileInsp
 		grouped = append(grouped, row)
 	}
 	return grouped
+}
+
+// profileInspectNamedApps returns the included apps that portable settings name
+// by manifest app ID. An app a setting names but the profile excludes is absent,
+// so the setting reads as not in the profile rather than as another app's.
+func profileInspectNamedApps(named []string, apps []ProfileInspectApp) []string {
+	wanted := map[string]struct{}{}
+	for _, id := range named {
+		wanted[id] = struct{}{}
+	}
+	found := []string{}
+	for _, app := range apps {
+		if _, ok := wanted[app.ManifestAppID]; ok {
+			found = append(found, app.ID)
+		}
+	}
+	return sortedProfileInspectStrings(found)
 }
 
 func profileInspectCandidates(refs []string, apps []ProfileInspectApp) []string {

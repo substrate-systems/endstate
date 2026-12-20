@@ -11,8 +11,8 @@ pwsh -File .\sandbox-tests\discovery-harness\curate.ps1 -App git -Mode local -Sk
 # Curate Git in Windows Sandbox (full isolation)
 pwsh -File .\sandbox-tests\discovery-harness\curate.ps1 -App git -Mode sandbox
 
-# Curate, promote module, and run tests
-pwsh -File .\sandbox-tests\discovery-harness\curate.ps1 -App git -Mode local -Promote -RunTests
+# Curate Git and run tests (apps.git is install-only: do not promote its capture list)
+pwsh -File .\sandbox-tests\discovery-harness\curate.ps1 -App git -Mode local -RunTests
 
 # Scaffold only (create module.jsonc template)
 pwsh -File .\sandbox-tests\discovery-harness\curate.ps1 -App newapp -ScaffoldOnly
@@ -119,10 +119,10 @@ Output:
 - Human-readable `CURATION_REPORT.txt`
 - Diff JSON with changed files
 
-### Full Sandbox Curation with Promotion
+### Full Sandbox Curation
 
 ```powershell
-.\sandbox-tests\discovery-harness\curate.ps1 -App git -Mode sandbox -Promote -RunTests
+.\sandbox-tests\discovery-harness\curate.ps1 -App git -Mode sandbox -RunTests
 ```
 
 This:
@@ -131,8 +131,7 @@ This:
 3. Seeds configuration
 4. Captures state diff
 5. Generates curation report
-6. Copies module to `modules/apps/git/`
-7. Runs `GitModule.Tests.ps1`
+6. Runs `GitModule.Tests.ps1`
 
 ### Scaffold New App
 
@@ -146,7 +145,7 @@ Creates `modules/apps/myapp/module.jsonc` with template structure.
 
 | App | Runner | Status |
 |-----|--------|--------|
-| `git` | `curate-git.ps1` | ✅ Complete |
+| `git` | `curate-git.ps1` | Install-only: `apps.git` leaves git configuration to the person's own tooling, so use the runner to report what Git writes and never pass `-Promote` for it |
 | `vscodium` | `curate-vscodium.ps1` | 🚧 Stub |
 
 ## Testing

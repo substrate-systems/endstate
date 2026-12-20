@@ -236,6 +236,7 @@ Emitted at end of each phase with aggregate counts.
 - One summary event emitted per phase
 - Last event in stream is always a summary event (for the final phase)
 - `total = success + skipped + failed`
+- In the `plan` phase, `success` counts the items already present and the items the plan will install, `skipped` counts the items left alone, and `failed` counts only the items the plan could not determine. A planned install (`to_install`) is not a failure, so `failed` in the plan summary agrees with `failed` in the final result.
 
 ---
 

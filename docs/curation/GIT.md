@@ -1,6 +1,8 @@
 # Git Curation Workflow
 
-This document describes how to run the automated Git curation workflow to generate and validate the `apps.git` module.
+This document describes how to run the automated Git curation workflow against the `apps.git` module.
+
+**Status**: the `apps.git` module is install-only. It does not capture or restore `~/.gitconfig`, `~/.gitattributes` or the files under `~/.config/git/`. Those files can hold an identity, credential helpers and machine paths, and a dotfile manager is the right owner for them. The workflow below only reports what Git writes. Never pass `-Promote` or `-WriteModule` for Git: they would write a capture list into the module.
 
 ## Overview
 
@@ -91,23 +93,10 @@ cat .\modules\apps\git\module.jsonc
 ```
 
 Verify:
-- All captured paths are in the module's `capture.files`
-- Credential patterns are in `capture.excludeGlobs`
-- Sensitive files are in the `sensitive` section
+- The module still declares no capture or restore entries
+- Credential files are listed under `secrets`
 
-### Step 4: Promote Changes
-
-If the curation reveals needed updates:
-
-```powershell
-# Edit the module directly
-code .\modules\apps\git\module.jsonc
-
-# Or copy the draft (if using WriteModule flag)
-.\sandbox-tests\discovery-harness\curate-git.ps1 -WriteModule
-```
-
-### Step 5: Run Tests
+### Step 4: Run Tests
 
 ```bash
 # Run module tests
@@ -204,24 +193,15 @@ The following files are treated as **sensitive** and are:
 
 ## Module Structure
 
-The `apps.git` module captures:
+The `apps.git` module is install-only. It declares no capture and no restore entries:
 
-### Capture Paths
+### Capture and Restore
 ```jsonc
-"capture": {
-  "files": [
-    { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
-    { "source": "~/.config/git/config", "dest": "apps/git/config", "optional": true },
-    { "source": "~/.config/git/ignore", "dest": "apps/git/ignore", "optional": true },
-    { "source": "~/.config/git/attributes", "dest": "apps/git/attributes", "optional": true }
-  ],
-  "excludeGlobs": [
-    "**/.git-credentials",
-    "**/credentials",
-    "**/*.credential*"
-  ]
-}
+"restore": [],
+"capture": { "files": [] }
 ```
+
+A bundle captured by an earlier release can still carry Git restore entries. Restore treats those entries like any other bundle entry.
 
 ### Verify
 ```jsonc
@@ -230,7 +210,7 @@ The `apps.git` module captures:
 ]
 ```
 
-Note: Verify only checks Git is installed. Having a git config file is optional since users may not have configured Git yet.
+Note: Verify only checks Git is installed.
 
 ---
 

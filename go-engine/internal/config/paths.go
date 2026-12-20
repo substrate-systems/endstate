@@ -101,8 +101,20 @@ func walkUpFor(start string, match func(dir string) bool) string {
 //
 // Returns an empty string if no state location can be determined.
 func StateRoot() string {
-	if root := os.Getenv("ENDSTATE_STATE_ROOT"); root != "" {
-		return root
+	return resolveStateRoot(os.Getenv("ENDSTATE_STATE_ROOT"), os.Getenv("XDG_STATE_HOME"))
+}
+
+// DefaultStateRoot returns the state root a process computes when its
+// environment carries neither ENDSTATE_STATE_ROOT nor XDG_STATE_HOME. A native
+// scheduler starts a scheduled run in such an environment, so a state root that
+// differs from this value must travel in the registered command.
+func DefaultStateRoot() string {
+	return resolveStateRoot("", "")
+}
+
+func resolveStateRoot(override, xdgStateHome string) string {
+	if override != "" {
+		return override
 	}
 	if root, installed := resolveRepoRoot(); root != "" && (!installed || runtime.GOOS == "windows") {
 		return filepath.Join(root, "state")
@@ -111,7 +123,7 @@ func StateRoot() string {
 	if err != nil {
 		return ""
 	}
-	return stateRootFor(runtime.GOOS, home, os.Getenv("XDG_STATE_HOME"))
+	return stateRootFor(runtime.GOOS, home, xdgStateHome)
 }
 
 // stateRootFor computes the user-scoped state directory for the given OS.

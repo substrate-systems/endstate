@@ -53,6 +53,13 @@ Because rollback changes the installed package set, it SHALL require an explicit
 - **THEN** the engine SHALL report the resolved target without modifying the installed package set
 - **AND** it SHALL NOT require the confirmation flag
 
+#### Scenario: Preview names the packages the rollback removes
+
+- **WHEN** `rollback --dry-run` selects a native package generation
+- **THEN** `removedRefs` SHALL list each package ref that the selected generations installed, and `removedPackages` SHALL pair each ref with the app `id` that installed it
+- **AND** a package that the run found already present SHALL NOT be listed
+- **AND** the confirmed rollback that follows SHALL report the same `removedRefs` and `removedPackages`
+
 #### Scenario: Confirmed rollback executes
 
 - **WHEN** `rollback --to <N> --confirm` runs on a native-rollback backend with a valid target

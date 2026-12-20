@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.git",
-  "moduleRevision": "fe81cd797a12dc0eeeda8060e1b23cb1db4abc6f77599989e64784368c93af9b",
+  "moduleRevision": "b57224caed0f2b24b2c641f3c17c30165c3a86ec0441d28b1a12648384d9b35b",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

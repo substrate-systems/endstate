@@ -1075,6 +1075,30 @@ func TestLoadManifestIncludes_MergesV1ConfigModulesAndAppliesRootExclude(t *test
 	}
 }
 
+// An exclusion names a package ref, and the app that carries it is out of the
+// merged list on every platform, not only where the ref is a Windows one.
+func TestLoadManifest_ExcludeMatchesARefOfAnyPlatform(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root.jsonc")
+	if err := os.WriteFile(root, []byte(`{
+		"version": 1,
+		"apps": [
+			{"id": "linux-only", "refs": {"linux": "org.example.LinuxOnly"}},
+			{"id": "both", "refs": {"windows": "Vendor.Both", "linux": "org.example.Both"}},
+			{"id": "kept", "refs": {"linux": "org.example.Kept"}}
+		],
+		"exclude": ["org.example.LinuxOnly", "org.example.Both"]
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadManifest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Apps) != 1 || got.Apps[0].ID != "kept" {
+		t.Fatalf("Apps = %+v, want only the app no exclusion names", got.Apps)
+	}
+}
+
 // TestLoadManifest_AbsoluteIncludePath verifies that absolute include paths
 // are resolved correctly.
 // (Pester: ManifestPathResolution - "returns absolute path unchanged")

@@ -102,7 +102,7 @@ func (s *session) lowerLayers() []string {
 // directory: where /home is a symlink to /var/home, a layer that the session reaches
 // by one spelling still sits in the home directory that another names. The paths
 // compare as written first and resolved second, and a path that cannot be resolved
-// keeps its own spelling.
+// keeps its own name under the resolved directory that holds it.
 func (s *session) label(path string) string {
 	if rel, ok := homeRelative(s.home, path); ok {
 		return rel
@@ -121,9 +121,17 @@ func homeRelative(home, path string) (string, bool) {
 	return "~/" + filepath.ToSlash(rel), true
 }
 
+// resolvedOrSelf resolves the symlinks in path. A path that cannot be resolved
+// itself, because it does not exist, loops or cannot be opened, keeps its own
+// name under the resolved directory that holds it. Keeping the whole spelling
+// would show an aliased home directory in a refusal.
 func resolvedOrSelf(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		return resolved
 	}
-	return path
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(resolvedOrSelf(parent), filepath.Base(path))
 }

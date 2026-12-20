@@ -3,7 +3,11 @@
 
 package commands
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+)
 
 // A person who leaves settings restore off asked for exactly that, so the run
 // is complete and a later verify reports the settings as not checked, not as
@@ -73,4 +77,37 @@ func TestExcludedAppAndItsSettingsKeepTheRunComplete(t *testing.T) {
 			t.Fatalf("the excluded app's skipped row is missing: %+v", applied.Actions)
 		}
 	})
+}
+
+// An apply that installed everything and failed nothing is complete. The note
+// that ~/.local/bin is not on PATH advises the person how to reach the managed
+// commands; it says nothing about what the apply did, so it stays in the
+// warnings and leaves the outcome alone. A warning that says the run missed
+// something (a link another command shadows, settings it could not carry) still
+// gives partial.
+func TestApplyOutcomeIgnoresTheAdvisoryPathNote(t *testing.T) {
+	installed := func() *ApplyResult {
+		return &ApplyResult{
+			Summary: ApplySummary{Total: 1, Success: 1},
+			Actions: []ApplyAction{{ID: "package", Status: driver.StatusInstalled}},
+		}
+	}
+	for _, tc := range []struct {
+		code string
+		want string
+	}{
+		{"user_bin_not_on_path", "complete"},
+		{"profile_path_conflict", "partial"},
+		{"profile_path_unavailable", "partial"},
+		{WarningConfigNotCarried, "partial"},
+	} {
+		result := installed()
+		result.Warnings = []CommandWarning{{Code: tc.code}}
+		if got := applyOutcome(result, false, false); got != tc.want {
+			t.Errorf("one installed app and warning %q: outcome %q, want %q", tc.code, got, tc.want)
+		}
+	}
+	if got := applyOutcome(installed(), true, false); got != "preview" {
+		t.Errorf("dry run: outcome %q, want preview", got)
+	}
 }

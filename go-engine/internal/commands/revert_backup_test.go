@@ -254,6 +254,10 @@ func TestRunRevertRefusesAnEditedGenerationTargetBeforeChangingAnything(t *testi
 			if strings.Contains(envErr.Remediation, ". ") {
 				t.Fatalf("remediation %q restates the failure, want one instruction", envErr.Remediation)
 			}
+			// A client may show the remediation beside any message, so it names what to change.
+			if !strings.Contains(envErr.Remediation, "setting") {
+				t.Fatalf("remediation %q does not name the setting to change", envErr.Remediation)
+			}
 			if changed := treeDifference(before, treeSnapshot(t, repoRoot)); len(changed) > 0 {
 				t.Fatalf("refused revert changed files under the root: %v", changed)
 			}

@@ -21,7 +21,7 @@ Without composition, users must either maintain separate captures per machine or
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `exclude` | `string[]` | Winget IDs to remove from merged app list |
+| `exclude` | `string[]` | Package refs; an app that carries one, for any platform, leaves the merged app list |
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore |
 
 ### Extended `includes` semantics
@@ -51,9 +51,9 @@ When processing `includes`, for each entry:
 After all includes are merged:
 
 1. For each entry in `exclude`:
-   - Remove any app from merged `apps` where `app.refs.windows` matches the exclude entry (exact match)
+   - Remove any app from merged `apps` where any value of `app.refs`, for any platform, matches the exclude entry (exact match)
    - Remove any associated config module payloads for the excluded app
-2. `exclude` matches against winget ID (`refs.windows`), not app `id`
+2. `exclude` matches against package refs (`refs.<platform>`), not app `id`
 
 ### ExcludeConfigs Processing
 

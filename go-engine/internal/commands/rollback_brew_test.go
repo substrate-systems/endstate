@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -292,7 +293,7 @@ func TestRollback_Realizer_Bare_NativeSuccessToleratesAllBrewFailures(t *testing
 		}
 		result = raw.(*RollbackResult)
 	})
-	if fr.rollbackCalls != 1 || !result.Partial || len(result.RemovedRefs) != 0 || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "hello" {
+	if fr.rollbackCalls != 1 || !result.Partial || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq" || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "hello" {
 		t.Fatalf("native-success/Brew-failure result = %+v; native calls=%d", result, fr.rollbackCalls)
 	}
 	delete(fb.uninstallResults, "hello")
@@ -487,8 +488,8 @@ func TestRollback_Realizer_Bare_RevertsNewestMixedRun(t *testing.T) {
 	if got := len(fb.uninstallCalls); got != 1 || fb.uninstallCalls[0] != "hello" {
 		t.Fatalf("brew uninstall calls = %v, want [hello]", fb.uninstallCalls)
 	}
-	if result.Backend != "mixed" || result.TargetGeneration != 1 || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "hello" {
-		t.Errorf("mixed bare result = %+v, want mixed target 1 removing hello", result)
+	if result.Backend != "mixed" || result.TargetGeneration != 1 || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,hello" {
+		t.Errorf("mixed bare result = %+v, want mixed target 1 removing nixpkgs#jq and hello", result)
 	}
 
 	gens, err := provision.List()
@@ -574,7 +575,7 @@ func TestRollback_Realizer_Bare_MixedPartialBrewFailure(t *testing.T) {
 		result = raw.(*RollbackResult)
 	})
 
-	if fr.rollbackCalls != 1 || !result.Partial || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "a" || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "b" {
+	if fr.rollbackCalls != 1 || !result.Partial || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,a" || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "b" {
 		t.Fatalf("partial mixed result = %+v; native calls=%d", result, fr.rollbackCalls)
 	}
 }
@@ -601,7 +602,8 @@ func TestRollback_Realizer_Bare_MixedDryRunDoesNotResolveBrew(t *testing.T) {
 		result = raw.(*RollbackResult)
 	})
 
-	if fr.rollbackCalls != 0 || result.Backend != "mixed" || result.TargetGeneration != 1 || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "hello" {
+	// The preview names the Nix package the native switch removes as well as the Brew ref.
+	if fr.rollbackCalls != 0 || result.Backend != "mixed" || result.TargetGeneration != 1 || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,hello" {
 		t.Fatalf("dry-run result = %+v; native rollback calls=%d", result, fr.rollbackCalls)
 	}
 	if gens, _ := provision.List(); len(gens) != 3 {

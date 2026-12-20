@@ -7,6 +7,13 @@ client then showed an incomplete setup and a failed check for a run that did
 what was asked. The desktop app worked around this by rewriting the engine's
 outcome. The engine owns the outcome, so the engine fixes it.
 
+The PATH note is not a skip, yet it also made a finished run partial. The
+engine checks its own process PATH, and a run started from a desktop session can
+inherit a PATH that lacks `~/.local/bin` even when the person's shell has it.
+The `user_bin_not_on_path` note then made a run that installed everything and
+failed nothing report `partial`. The note tells the person what to do; it does
+not mean the run fell short.
+
 ## What Changes
 
 - Apply keeps `outcome: "complete"` when the only skips are choices: a setting
@@ -17,8 +24,9 @@ outcome. The engine owns the outcome, so the engine fixes it.
 - Every other skip still gives `partial`: a setting that needs a choice
   (`choose_playback_device`, `choose_in_system_settings`), an unreadable setting,
   an unsupported app, and the warnings `config_not_carried`,
-  `source_inventory_unmapped`, `profile_path_unavailable`,
-  `profile_path_conflict` and `user_bin_not_on_path`.
+  `source_inventory_unmapped`, `profile_path_unavailable` and
+  `profile_path_conflict`. The advisory warning `user_bin_not_on_path` stays in
+  `warnings` and leaves a run that installed everything `complete`.
 - `verify --no-restore` mirrors an apply that left restore off. A setting that
   differs reports `skipped` with reason `restore_disabled` and a matching one
   still passes. Captured configuration and the Home Manager check report

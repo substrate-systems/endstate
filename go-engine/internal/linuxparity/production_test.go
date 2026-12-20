@@ -47,7 +47,7 @@ func TestProductionMatrixAccountsForEveryExistingApplicationModule(t *testing.T)
 	}
 	for moduleID, want := range map[string]Status{
 		"apps.fastfetch": StatusAdapterRequired,
-		"apps.git":       StatusAdapterRequired,
+		"apps.git":       StatusSupported,
 		"apps.ripgrep":   StatusSupported,
 		"apps.vscode":    StatusAdapterRequired,
 	} {

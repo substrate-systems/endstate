@@ -299,6 +299,37 @@ type ApplyManifestRef struct {
 	Hash string `json:"hash"`
 }
 
+// applyOutcome says whether an apply reached the requested state. A skip the
+// person chose (restore left off, an app excluded in the choices) is the
+// requested state, not a gap, so it keeps the run complete. A warning that only
+// advises, such as a PATH note after the packages installed, never lowers it.
+func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
+	outcome := "complete"
+	if dryRun {
+		outcome = "preview"
+	}
+	for _, item := range v.Actions {
+		if item.Status == driver.StatusSkipped && item.Reason != modules.ReasonExcluded {
+			outcome = "partial"
+		}
+	}
+	for _, item := range v.Settings {
+		if item.Status == "failed" || item.Status == "skipped" && item.Reason != settingRestoreDisabled {
+			outcome = "partial"
+		}
+	}
+	for _, w := range v.Warnings {
+		switch w.Code {
+		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, "profile_path_unavailable", "profile_path_conflict":
+			outcome = "partial"
+		}
+	}
+	if v.Summary.Failed != 0 || failed {
+		outcome = "partial"
+	}
+	return outcome
+}
+
 // ApplySummary aggregates outcome counts for the apply run.
 type ApplySummary struct {
 	Total   int `json:"total"`
@@ -465,31 +496,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Outcome = "complete"
-		if flags.DryRun {
-			v.Outcome = "preview"
-		}
-		// A skip the person chose (restore left off, an app excluded in the
-		// choices) is the requested state, not a gap, so it keeps the run complete.
-		for _, item := range v.Actions {
-			if item.Status == driver.StatusSkipped && item.Reason != modules.ReasonExcluded {
-				v.Outcome = "partial"
-			}
-		}
-		for _, item := range v.Settings {
-			if item.Status == "failed" || item.Status == "skipped" && item.Reason != settingRestoreDisabled {
-				v.Outcome = "partial"
-			}
-		}
-		for _, w := range v.Warnings {
-			switch w.Code {
-			case WarningConfigNotCarried, WarningSourceInventoryUnmapped, "profile_path_unavailable", "profile_path_conflict", "user_bin_not_on_path":
-				v.Outcome = "partial"
-			}
-		}
-		if v.Summary.Failed != 0 || envErr != nil {
-			v.Outcome = "partial"
-		}
+		v.Outcome = applyOutcome(v, flags.DryRun, envErr != nil)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
