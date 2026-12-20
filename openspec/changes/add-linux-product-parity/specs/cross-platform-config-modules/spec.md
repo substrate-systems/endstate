@@ -497,7 +497,7 @@ Before advertising either desktop adapter, the engine SHALL extend the shared du
 #### Scenario: A KDE declaration identifies a single value
 - **WHEN** a module declares a KDE target
 - **THEN** it SHALL specify `file`, `group`, `key`, and `type`, where `type` is `boolean`, `integer` or `string`, and MAY specify `subgroups`
-- **AND** `file` SHALL contain one file name under `${xdg.config}`, and `kdeglobals` SHALL be allowed only for keys that carry the decision 31 write policy
+- **AND** `file` SHALL contain one file name under `${xdg.config}`, and `kdeglobals` SHALL be allowed only for reviewed keys that follow the write policy of the scenario "A kdeglobals state would strand rollback"
 - **AND** its identity SHALL be `kconfig:<file>[<group>]<key>`, extended with one `[<subgroup>]` per subgroup in order
 
 #### Scenario: A desktop payload records desired state
@@ -595,7 +595,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **THEN** it SHALL read and classify the user KConfig file at `${xdg.config}/<file>` itself
 - **AND** it SHALL accept only a single entry for the target group and key without a locale or option marker
 - **AND** it SHALL treat a missing file or entry as absence
-- **AND** it SHALL report unsupported state for any stored value outside the target's type grammar, including an empty value: `true` or `false` for a boolean, canonical decimal text for an integer, and printable ASCII text of at most 255 bytes without a backslash for a string
+- **AND** it SHALL report unsupported state for any stored value outside the target's type grammar, including an empty value: `true` or `false` for a boolean, canonical decimal text for an integer, and non-empty printable ASCII text of at most 255 bytes without a backslash and without leading or trailing space for a string
 - **AND** classification SHALL NOT apply declared bounds or formats, which govern desired values only
 - **AND** it SHALL report unsupported state if any key in the target group contains a backslash in its raw text
 
@@ -677,7 +677,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: A system file sets the KDE key
 - **WHEN** only a system cascade file sets the key
 - **THEN** capture SHALL record absence
-- **AND** revert SHALL remove only the user entry without writing `[$d]`, except for `kdeglobals`, which the decision 31 scenario governs
+- **AND** revert SHALL remove only the user entry without writing `[$d]`, except for `kdeglobals`, which the scenario "A kdeglobals state would strand rollback" governs
 
 #### Scenario: The KDE writer reports success but the file differs
 - **WHEN** the writer tool exits successfully but the fresh read does not show the desired value
