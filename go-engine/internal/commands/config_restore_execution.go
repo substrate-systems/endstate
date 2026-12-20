@@ -22,6 +22,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/migration"
@@ -819,9 +820,16 @@ func configRestoreJournalLineage(runID string, set planner.PlanSet) configrestor
 	}
 }
 
-// kdeAppliesLaterWarning tells the user that a KConfig write is on disk but
-// KWin has not read it yet: the file is the whole effect until the next reload.
-const kdeAppliesLaterWarning = "KDE applies this setting when KWin next reloads its configuration or you log in again."
+// kdeAppliesLaterWarning tells the user that a KConfig write is on disk but its
+// reader has not read it yet: the file is the whole effect until the next reload.
+// The reader is a fact about the file, so kconfig names it.
+func kdeAppliesLaterWarning(target desktopsettings.Target) string {
+	reader, ok := kconfig.ReaderLabel(target.File)
+	if !ok {
+		reader = "the program that reads " + target.File
+	}
+	return "KDE applies this setting when " + reader + " next reloads its configuration or you log in again."
+}
 
 // configRestoreResultsForSet projects one config set's outcome onto its
 // concrete restore items. preview is the run's dry-run flag: a preview's prior
@@ -863,7 +871,7 @@ func configRestoreResultsForSet(
 			item.Error = outcome.Err.Error()
 		}
 		if status == "restored" && !preview && action.DesktopTarget != nil && action.DesktopTarget.Backend() == "kconfig" {
-			item.Warnings = append(item.Warnings, kdeAppliesLaterWarning)
+			item.Warnings = append(item.Warnings, kdeAppliesLaterWarning(*action.DesktopTarget))
 		}
 		if index < len(prepared) {
 			prior := prepared[index].Prior()

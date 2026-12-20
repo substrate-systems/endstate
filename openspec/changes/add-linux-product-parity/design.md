@@ -1217,12 +1217,22 @@ needs more and unused fields stay unbuilt.
 - **Nested groups.** A target keeps `group` and adds `subgroups` (an array, depth at
   most 8). The identity becomes `kconfig:<file>[g1][g2]...<key>`; single-group
   identities do not change. Nested targets need the Plasma 6 tier. Every segment obeys
-  the leading-dash and character rules of `group`. A `[$i]` lock on any ancestor group
-  of the target counts as a lock on it and refuses the plan before any write, because
-  the tool would drop the write silently.
+  the leading-dash and character rules of `group`. A `[$i]` lock on the
+  target's own nested group, matched on the joined group name, is a lock on the target.
+  The existing cascade rule refuses it before any write, because KDE ignores the user
+  value there while the tool still writes and the engine's read would report success;
+  task 10.11 extends that exact-group check to nested names. A lock on an ancestor group
+  does not stop KDE from reading the value on KF 6.33, so no ancestor refusal exists;
+  task 10.14 confirms this on a live session.
 - **Writer arguments.** The writer passes each group segment as its own `--group`, passes
-  `--type bool` only for a boolean, and puts `--` before the positional value, so a
-  negative integer is never read as an option.
+  `--type bool` only for a boolean, and puts `--` before the positional value of an
+  integer or string, so a
+  negative integer is never read as an option. A boolean write keeps its argument vector
+  and does not adopt `--`: `true` and `false` cannot be read as options, and no task proves
+  `kwriteconfig5` handling of `--`. Integer and string writes through `kwriteconfig5` on the
+  Plasma 5 tier are therefore unproven. Every shipped integer or string generation selects
+  the Plasma 6 tier through the existing version selectors, so no Plasma 5 session reaches
+  it; a Plasma 5 integer or string tier needs its own acceptance task, which is deferred.
 - **Journals.** A desktop intent that holds a non-boolean value or subgroups writes
   journal version 3. Boolean intents stay version 2 and byte-identical. Decode
   accepts versions 1, 2 and 3, and an older engine refuses a version 3 journal by its
@@ -1233,7 +1243,8 @@ needs more and unused fields stay unbuilt.
   cascade file defines writes a `[$d]` marker. The classifier reads that marker as
   unsupported, the fresh read fails, and rollback fails with it. Therefore for
   `kdeglobals` the engine reads the user copy as the user copy, treats `system.kdeglobals`
-  under `${xdg.config}`, the system `kdeglobals` and `kderc` as lower layers, and refuses
+  under `${xdg.config}` and in each system config directory, the system `kdeglobals` and
+  `kderc` as lower layers, and refuses
   an absence state, prior or desired, when any lower layer defines the group and key.
   The refusal scans what the writer tool reads, not only what the session reads. The
   tool runs with `HOME` and `LC_ALL=C` and reads Qt's default directories, `$HOME/.config`
@@ -1242,12 +1253,15 @@ needs more and unused fields stay unbuilt.
   when the session's config root is not the one the tool writes. A package update that
   adds the key to a lower file between apply and rollback still produces a marker; that
   residual is named, and rollback then reports the failure. The refusal comes before
-  any write. Its cost: the terminal keys cannot be set to absence on a system whose
-  lower layers define them. Reviewed keys carry closed formats, and keys that must
+  any write. Its cost: a terminal key that a lower layer defines cannot be set while the user
+  copy holds no entry for it, not only set to absence, because its prior state is absence
+  and revert would have to delete the user entry. A user who already has an entry has a
+  value as prior state, and apply and revert work. Reviewed keys carry closed formats, and keys that must
   change together apply in one generation. Edits by other writers (System Settings,
   theme and font tools, applications) report as drift.
 - **Readers.** `kscreenlockerrc` and `kdeglobals` use the KWin environment proof that
-  exists. A powerdevil file needs its own reader proof, confirmed by the real-session
+  exists; the KConfig backend binds `kscreenlockerrc` to it, and the apply result names
+  the reader of each written file in its applies-later warning. A powerdevil file needs its own reader proof, confirmed by the real-session
   acceptance.
 - **Dark until acceptance.** The production backend stays unset and no capability is
   advertised. Integer and string modules live in test data until the decision 31

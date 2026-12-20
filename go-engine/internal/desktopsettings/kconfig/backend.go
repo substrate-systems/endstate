@@ -1,7 +1,8 @@
 // Copyright 2026 Substrate Systems OÜ
 // SPDX-License-Identifier: Apache-2.0
 
-// Package kconfig reads, writes, and removes one boolean KConfig user value.
+// Package kconfig reads, writes, and removes one KConfig user value, a boolean or
+// a bounded integer.
 // The engine reads and classifies the user's file itself, because the
 // maintained read tool returns the cascaded value and hides markers, locale
 // variants and empty values. It writes through the maintained kwriteconfig6 or
@@ -17,11 +18,12 @@ package kconfig
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 )
 
-// Backend implements desktopsettings.Mutator for one boolean KConfig key.
+// Backend implements desktopsettings.Mutator for one KConfig key.
 type Backend struct{ host Host }
 
 var _ desktopsettings.Mutator = (*Backend)(nil)
@@ -72,7 +74,9 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 // session as Read. The write needs a file the tool can replace and a file the
 // tool can read whole: a link or a file past the parse limit would lose data.
 func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
-	if err := value.Validate(); err != nil {
+	// Only the type is checked here: revert writes a prior value that may lie
+	// outside the reviewed range, and bounds govern desired values at apply.
+	if err := target.RequireType(value); err != nil {
 		return err
 	}
 	s, err := b.open(ctx, target)
@@ -103,10 +107,15 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 			Fix("install the package that provides " + s.tool)
 	}
 	argv := []string{tool, "--file", s.userPath, "--group", target.Group, "--key", target.Key}
-	if value.Present {
-		argv = append(argv, "--type", "bool", fmt.Sprint(*value.Value))
-	} else {
+	switch {
+	case !value.Present:
 		argv = append(argv, "--delete")
+	case target.Type == "integer":
+		// "--" keeps a negative number from being read as an option. A boolean can
+		// never look like one, so its argument vector stays as it was.
+		argv = append(argv, "--", strconv.FormatInt(*value.Integer, 10))
+	default:
+		argv = append(argv, "--type", "bool", fmt.Sprint(*value.Value))
 	}
 	// The tool runs with only the proven HOME and a fixed locale: its locale
 	// would otherwise rename a localized key it rewrites.

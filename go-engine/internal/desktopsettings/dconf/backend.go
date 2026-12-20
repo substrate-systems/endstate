@@ -63,7 +63,7 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 // namespace as Read. A writer change during the command fails the write; the
 // accepted transaction then rolls back through a fresh classification.
 func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
-	if err := value.Validate(); err != nil {
+	if err := target.RequireType(value); err != nil {
 		return err
 	}
 	s, err := b.open(ctx, target)

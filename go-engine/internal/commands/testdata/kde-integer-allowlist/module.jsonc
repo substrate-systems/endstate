@@ -1,0 +1,57 @@
+// Reviewed KDE integer value, kept dark as test data. It moves into the shipped
+// module catalogue only after the real-session gate (task 10.14) passes.
+//
+// An integer target declares its range, and the range binds desired values
+// only: the captured payload, the restore and the apply. A stored value outside
+// it still reads and reverts exactly. The range below is a test fixture; the
+// shipped range comes from the acceptance run.
+//
+// Reviewed value: kscreenlockerrc [Daemon] LockGrace (integer, 0 to 3600).
+// It holds a lock-timing preference only: no account, history, device, or
+// session state. The module declares no filesystem capture or restore.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.kde-lock-grace",
+  "displayName": "KDE waits before locking the screen again",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"file": "kscreenlockerrc", "group": "Daemon", "key": "LockGrace", "type": "integer", "min": 0, "max": 3600}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"file": "kscreenlockerrc", "group": "Daemon", "key": "LockGrace", "type": "integer", "min": 0, "max": 3600},
+                      "dest": "lock-grace.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "lock-grace.json",
+                    "desktop": {"file": "kscreenlockerrc", "group": "Daemon", "key": "LockGrace", "type": "integer", "min": 0, "max": 3600}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

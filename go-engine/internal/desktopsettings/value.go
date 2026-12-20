@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -35,10 +37,19 @@ const UserDatabaseCoordinate = "${xdg.config}/dconf/user"
 // ConfigCoordinate is the configuration root that holds every KConfig file.
 const ConfigCoordinate = "${xdg.config}"
 
+// Integer values are signed 32-bit, KConfig's own integer width.
+const (
+	MinInteger = math.MinInt32
+	MaxInteger = math.MaxInt32
+)
+
 // Target is trusted generation metadata with exactly one family. A GSettings
 // target sets Schema and Path (the backing directory); Schema authorizes the
 // typed access but does not distinguish owners of the same key. A KConfig
-// target sets File (one name under the configuration root) and Group.
+// target sets File (one name under the configuration root) and Group. An
+// integer KConfig target also sets Min and Max, the range of a desired value.
+// The bounds are pointers because zero is a legal bound and omitempty drops
+// only nil, so a lower bound of 0 stays in the encoded target.
 type Target struct {
 	Schema string `json:"schema,omitempty"`
 	Path   string `json:"path,omitempty"`
@@ -46,6 +57,34 @@ type Target struct {
 	Group  string `json:"group,omitempty"`
 	Key    string `json:"key"`
 	Type   string `json:"type"`
+	Min    *int64 `json:"min,omitempty"`
+	Max    *int64 `json:"max,omitempty"`
+}
+
+// Clone returns a target that shares no bound with the original.
+func (t Target) Clone() Target {
+	t.Min, t.Max = cloneBound(t.Min), cloneBound(t.Max)
+	return t
+}
+
+// Equal compares every field, bounds by value. Targets are not comparable with
+// == once they hold bound pointers.
+func (t Target) Equal(other Target) bool {
+	left, right := t, other
+	left.Min, left.Max, right.Min, right.Max = nil, nil, nil, nil
+	return left == right && sameBound(t.Min, other.Min) && sameBound(t.Max, other.Max)
+}
+
+func cloneBound(bound *int64) *int64 {
+	if bound == nil {
+		return nil
+	}
+	copy := *bound
+	return &copy
+}
+
+func sameBound(left, right *int64) bool {
+	return left == nil && right == nil || left != nil && right != nil && *left == *right
 }
 
 func (t Target) Validate() error {
@@ -56,8 +95,8 @@ func (t Target) Validate() error {
 	if kconfig {
 		return t.validateKConfig()
 	}
-	// Boolean GSettings values are the only desktop primitive in this contract.
-	if t.Type != "boolean" || t.Schema == "" || len(t.Schema) > 255 || t.Path == "/" || !strings.HasPrefix(t.Path, "/") || !strings.HasSuffix(t.Path, "/") || path.Clean(t.Path)+"/" != t.Path || len(t.Path) > 512 || t.Key == "" || len(t.Key) > 255 || strings.ContainsAny(t.Key, "/\\") || path.Clean(t.Key) != t.Key || (t.Key == ".." || t.Key == ".") {
+	// GSettings stays boolean-only: no reviewed GSettings key needs more.
+	if t.Type != "boolean" || t.Min != nil || t.Max != nil || t.Schema == "" || len(t.Schema) > 255 || t.Path == "/" || !strings.HasPrefix(t.Path, "/") || !strings.HasSuffix(t.Path, "/") || path.Clean(t.Path)+"/" != t.Path || len(t.Path) > 512 || t.Key == "" || len(t.Key) > 255 || strings.ContainsAny(t.Key, "/\\") || path.Clean(t.Key) != t.Key || (t.Key == ".." || t.Key == ".") {
 		return fmt.Errorf("invalid boolean GSettings target")
 	}
 	for _, part := range []string{t.Schema, t.Path, t.Key} {
@@ -75,13 +114,55 @@ func (t Target) Validate() error {
 // global cascade into that one file and could write a deleted-default marker.
 var kconfigFilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// validateKConfig checks the shape of a boolean KConfig target. The character
-// rules are KConfig's own file grammar, so they check format, not meaning: a
-// group or key with none of these characters has one canonical spelling.
+// validateKConfig checks the shape of a KConfig target. The character rules are
+// KConfig's own file grammar, so they check format, not meaning: a group or key
+// with none of these characters has one canonical spelling.
 func (t Target) validateKConfig() error {
-	if t.Type != "boolean" || len(t.File) > 255 || !kconfigFilePattern.MatchString(t.File) || t.File == "kdeglobals" ||
+	if len(t.File) > 255 || !kconfigFilePattern.MatchString(t.File) || t.File == "kdeglobals" ||
 		!validKConfigName(t.Group) || !validKConfigName(t.Key) {
-		return fmt.Errorf("invalid boolean KConfig target")
+		return fmt.Errorf("invalid KConfig target")
+	}
+	switch t.Type {
+	case "boolean":
+		if t.Min == nil && t.Max == nil {
+			return nil
+		}
+		return fmt.Errorf("a boolean KConfig target declares no bounds")
+	case "integer":
+		if t.Min == nil || t.Max == nil || *t.Min > *t.Max || *t.Min < MinInteger || *t.Max > MaxInteger {
+			return fmt.Errorf("an integer KConfig target declares min and max within signed 32 bits, with min not above max")
+		}
+		return nil
+	}
+	return fmt.Errorf("invalid KConfig target type %q", t.Type)
+}
+
+// RequireType refuses a value of another type than the target's. Stored and
+// prior state meets only this check, so revert restores exactly what was there.
+func (t Target) RequireType(v Value) error {
+	if err := v.Validate(); err != nil {
+		return fmt.Errorf("%s: %w", t.Identity(), err)
+	}
+	if v.Type != t.Type {
+		return fmt.Errorf("%s holds %s values, not %s", t.Identity(), t.Type, v.Type)
+	}
+	return nil
+}
+
+// Admits checks a desired value: its type and, for an integer, the declared
+// range. Absence holds no number, so every target admits it.
+func (t Target) Admits(v Value) error {
+	if err := t.RequireType(v); err != nil {
+		return err
+	}
+	if t.Type != "integer" || !v.Present {
+		return nil
+	}
+	if t.Min == nil || t.Max == nil {
+		return fmt.Errorf("%s declares no integer bounds", t.Identity())
+	}
+	if n := *v.Integer; n < *t.Min || n > *t.Max {
+		return fmt.Errorf("%s value %d is outside its declared range %d to %d", t.Identity(), n, *t.Min, *t.Max)
 	}
 	return nil
 }
@@ -127,28 +208,114 @@ func (t Target) Backing() string {
 	return UserDatabaseCoordinate
 }
 
-// Value preserves the explicit user override, including absence and false.
+// ParseInteger reads the one spelling of a signed 32-bit integer that this
+// contract accepts: "0" or an optional minus sign and a first digit from 1 to 9.
+// The payload and the KConfig classifier share it, so a stored "0300", "+5",
+// "5.0" or a number past 32 bits is unsupported and never normalized.
+func ParseInteger(text string) (int64, bool) {
+	if text == "0" {
+		return 0, true
+	}
+	digits := strings.TrimPrefix(text, "-")
+	if digits == "" || digits[0] < '1' || digits[0] > '9' || len(digits) > 10 {
+		return 0, false
+	}
+	for i := 1; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.ParseInt(text, 10, 32)
+	return n, err == nil
+}
+
+// Value preserves the explicit user override, including absence and false. A
+// boolean holds Value and an integer holds Integer; neither is set for absence.
 type Value struct {
+	Type    string
+	Present bool
+	Value   *bool
+	Integer *int64
+}
+
+// valueWire fixes the encoding: type, present, then value when there is one.
+// Boolean output must stay byte-identical, because journal digests hash it.
+type valueWire struct {
 	Type    string `json:"type"`
 	Present bool   `json:"present"`
-	Value   *bool  `json:"value,omitempty"`
+	Value   any    `json:"value,omitempty"`
+}
+
+func (v Value) MarshalJSON() ([]byte, error) {
+	wire := valueWire{Type: v.Type, Present: v.Present}
+	switch {
+	case v.Value != nil && v.Integer != nil:
+		return nil, fmt.Errorf("desktop state holds two values")
+	case v.Value != nil:
+		wire.Value = *v.Value
+	case v.Integer != nil:
+		wire.Value = *v.Integer
+	}
+	return json.Marshal(wire)
+}
+
+func (v *Value) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		Type    string          `json:"type"`
+		Present bool            `json:"present"`
+		Value   json.RawMessage `json:"value"`
+	}
+	// The caller's strictness does not reach a custom decoder, so repeat it here.
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&wire); err != nil {
+		return err
+	}
+	decoded := Value{Type: wire.Type, Present: wire.Present}
+	if len(wire.Value) != 0 {
+		switch text := string(wire.Value); wire.Type {
+		case "boolean":
+			if text != "true" && text != "false" {
+				return fmt.Errorf("desktop boolean value is not true or false")
+			}
+			b := text == "true"
+			decoded.Value = &b
+		case "integer":
+			n, ok := ParseInteger(text)
+			if !ok {
+				return fmt.Errorf("desktop integer value is not a canonical signed 32-bit decimal")
+			}
+			decoded.Integer = &n
+		default:
+			return fmt.Errorf("desktop value type %q is unsupported", wire.Type)
+		}
+	}
+	*v = decoded
+	return nil
 }
 
 func (v Value) Validate() error {
-	if v.Type != "boolean" || v.Present != (v.Value != nil) {
-		return fmt.Errorf("desktop state requires boolean type and a value exactly when present")
+	switch {
+	case v.Value != nil && v.Integer != nil:
+	case v.Type == "boolean" && v.Integer == nil && v.Present == (v.Value != nil):
+		return nil
+	case v.Type == "integer" && v.Value == nil && v.Present == (v.Integer != nil) && (v.Integer == nil || *v.Integer >= MinInteger && *v.Integer <= MaxInteger):
+		return nil
 	}
-	return nil
+	return fmt.Errorf("desktop state requires a boolean or integer type and a value of that type exactly when present")
 }
 func (v Value) Clone() Value {
 	if v.Value != nil {
 		b := *v.Value
 		v.Value = &b
 	}
+	v.Integer = cloneBound(v.Integer)
 	return v
 }
 func (v Value) Equal(other Value) bool {
-	return v.Type == other.Type && v.Present == other.Present && (v.Value == nil && other.Value == nil || v.Value != nil && other.Value != nil && *v.Value == *other.Value)
+	return v.Type == other.Type && v.Present == other.Present &&
+		(v.Value == nil && other.Value == nil || v.Value != nil && other.Value != nil && *v.Value == *other.Value) &&
+		sameBound(v.Integer, other.Integer)
 }
 func Encode(v Value) ([]byte, error) {
 	if err := v.Validate(); err != nil {
@@ -241,6 +408,9 @@ func Read(ctx context.Context, reader Reader, target Target) (Observation, error
 		return Observation{}, err
 	}
 	if err := observed.Validate(); err != nil {
+		return Observation{}, err
+	}
+	if err := target.RequireType(observed.User); err != nil {
 		return Observation{}, err
 	}
 	observed.User = observed.User.Clone()

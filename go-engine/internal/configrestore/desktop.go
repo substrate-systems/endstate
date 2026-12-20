@@ -30,7 +30,12 @@ func (s desktopSnapshot) validate() error {
 	if err := s.Target.Validate(); err != nil {
 		return err
 	}
-	return (desktopsettings.Observation{Scope: s.Scope, User: s.Value}).Validate()
+	if err := (desktopsettings.Observation{Scope: s.Scope, User: s.Value}).Validate(); err != nil {
+		return err
+	}
+	// Type only: a prior snapshot may hold a value outside the declared range,
+	// and rollback must still be able to restore it.
+	return s.Target.RequireType(s.Value)
 }
 func (s desktopSnapshot) digest() string {
 	data, _ := json.Marshal(s)
@@ -49,7 +54,7 @@ func readDesktopSnapshot(ctx context.Context, target desktopsettings.Target) (de
 	if err != nil {
 		return desktopSnapshot{}, err
 	}
-	return desktopSnapshot{Target: target, Scope: observation.Scope, Value: observation.User}, nil
+	return desktopSnapshot{Target: target.Clone(), Scope: observation.Scope, Value: observation.User}, nil
 }
 func decodeDesktopSnapshot(data []byte) (desktopSnapshot, error) {
 	if len(data) > maxDesktopSnapshotBytes {
@@ -88,7 +93,8 @@ func prepareDesktopSnapshot(ctx context.Context, result preparedInternal, action
 	if action.DesktopTarget == nil || action.DesktopValue == nil || action.Target != action.DesktopTarget.Identity() {
 		return result, fmt.Errorf("desktop action lacks trusted target or desired state")
 	}
-	if err := action.DesktopValue.Validate(); err != nil {
+	// The range binds the desired value only; the prior value is whatever the user has.
+	if err := action.DesktopTarget.Admits(*action.DesktopValue); err != nil {
 		return result, err
 	}
 	prior, err := readDesktopSnapshot(ctx, *action.DesktopTarget)
@@ -145,7 +151,7 @@ func journalDesktopSnapshot(action JournalAction, state JournalActionState) (des
 	if action.DesktopTarget == nil || state.Desktop == nil {
 		return desktopSnapshot{}, fmt.Errorf("desktop journal target or state is missing")
 	}
-	snapshot := desktopSnapshot{Target: *action.DesktopTarget, Scope: action.DesktopScope, Value: state.Desktop.Clone()}
+	snapshot := desktopSnapshot{Target: action.DesktopTarget.Clone(), Scope: action.DesktopScope, Value: state.Desktop.Clone()}
 	if err := snapshot.validate(); err != nil {
 		return snapshot, err
 	}
@@ -238,7 +244,7 @@ func commitDesktopAction(ctx context.Context, prepared Action, action JournalAct
 	if err != nil {
 		return err
 	}
-	if prepared.DesktopTarget == nil || *prepared.DesktopTarget != desired.Target || prepared.DesktopValue == nil || !prepared.DesktopValue.Equal(desired.Value) {
+	if prepared.DesktopTarget == nil || !prepared.DesktopTarget.Equal(desired.Target) || prepared.DesktopValue == nil || !prepared.DesktopValue.Equal(desired.Value) {
 		return fmt.Errorf("prepared desktop desired state differs from journal")
 	}
 	if _, err := classifyDesktopState(ctx, action); err != nil {

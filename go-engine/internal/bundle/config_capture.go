@@ -414,6 +414,10 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 		if err != nil {
 			return nil, captureError(ConfigCaptureIO, "desktop read: %v", err)
 		}
+		// A captured value must be one a restore would accept, or the bundle holds a payload that cannot apply.
+		if err := decl.Target.Admits(observed.User); err != nil {
+			return nil, captureError(ConfigCaptureContentPolicy, "desktop value violates its reviewed target: %v", err)
+		}
 		content, err := desktopsettings.Encode(observed.User)
 		if err != nil {
 			return nil, err

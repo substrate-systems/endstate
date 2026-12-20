@@ -4,6 +4,7 @@
 package kconfig
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -151,5 +152,68 @@ func TestKConfigHeaderKeepsEscapedSeparators(t *testing.T) {
 	}
 	if got := len(parse(data, 6, `a\;b`, "K").entries); got != 1 {
 		t.Fatalf("the header did not keep its backslash: %d entries", got)
+	}
+}
+
+func integerTarget(min, max int64) desktopsettings.Target {
+	return desktopsettings.Target{File: "kscreenlockerrc", Group: "Daemon", Key: "LockGrace", Type: "integer", Min: &min, Max: &max}
+}
+
+// An integer entry is read by its type grammar alone. A value outside the
+// declared range still classifies, because a prior snapshot must record exactly
+// what is stored, and a spelling KConfig would read differently is unsupported
+// rather than normalized.
+func TestKConfigClassifiesIntegerEntry(t *testing.T) {
+	target := integerTarget(0, 3600)
+	for _, test := range []struct{ name, content, want string }{
+		{"empty file", "", "absent"},
+		{"other key in the group", "[Daemon]\nTimeout=5\n", "absent"},
+		{"zero", "[Daemon]\nLockGrace=0\n", "0"},
+		{"in range", "[Daemon]\nLockGrace=300\n", "300"},
+		{"space around key and value", "[Daemon]\n  LockGrace = 300 \n", "300"},
+		{"CRLF endings", "[Daemon]\r\nLockGrace=300\r\n", "300"},
+		{"largest 32-bit value", "[Daemon]\nLockGrace=2147483647\n", "2147483647"},
+		{"smallest 32-bit value", "[Daemon]\nLockGrace=-2147483648\n", "-2147483648"},
+		{"above the declared maximum", "[Daemon]\nLockGrace=99999\n", "99999"},
+		{"below the declared minimum", "[Daemon]\nLockGrace=-5\n", "-5"},
+		{"leading zero", "[Daemon]\nLockGrace=0300\n", "unsupported"},
+		{"leading plus", "[Daemon]\nLockGrace=+5\n", "unsupported"},
+		{"negative zero", "[Daemon]\nLockGrace=-0\n", "unsupported"},
+		{"decimal point", "[Daemon]\nLockGrace=5.0\n", "unsupported"},
+		{"fraction", "[Daemon]\nLockGrace=1.5\n", "unsupported"},
+		{"exponent", "[Daemon]\nLockGrace=3e2\n", "unsupported"},
+		{"hexadecimal", "[Daemon]\nLockGrace=0x12c\n", "unsupported"},
+		{"digit group", "[Daemon]\nLockGrace=3 00\n", "unsupported"},
+		{"empty value", "[Daemon]\nLockGrace=\n", "unsupported"},
+		{"boolean spelling", "[Daemon]\nLockGrace=true\n", "unsupported"},
+		{"one past 32 bits", "[Daemon]\nLockGrace=2147483648\n", "unsupported"},
+		{"one below 32 bits", "[Daemon]\nLockGrace=-2147483649\n", "unsupported"},
+		{"far past 32 bits", "[Daemon]\nLockGrace=99999999999999999999\n", "unsupported"},
+		{"escaped digits", "[Daemon]\nLockGrace=3\\x30\n", "unsupported"},
+		{"second entry", "[Daemon]\nLockGrace=1\nLockGrace=2\n", "unsupported"},
+		{"locale variant", "[Daemon]\nLockGrace[de]=5\n", "unsupported"},
+		{"expansion marker", "[Daemon]\nLockGrace[$e]=5\n", "unsupported"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := parse([]byte(test.content), 6, target.Group, target.Key)
+			value, err := f.value(target)
+			got := "absent"
+			switch {
+			case err != nil:
+				got = "unsupported"
+			case value.Present:
+				got = fmt.Sprint(*value.Integer)
+			}
+			if got != test.want {
+				t.Fatalf("classified %q as %s, want %s", test.content, got, test.want)
+			}
+		})
+	}
+}
+
+// A boolean target keeps its two spellings: a number is not a boolean.
+func TestKConfigBooleanTargetRejectsNumbers(t *testing.T) {
+	if got := state(6, "[Windows]\n"+borderKey+"=1\n", ""); got != "unsupported" {
+		t.Fatalf("a number classified as %s for a boolean target", got)
 	}
 }

@@ -227,7 +227,7 @@ func cloneJournalActions(actions []JournalAction) []JournalAction {
 	for index, action := range actions {
 		result[index] = action
 		if action.DesktopTarget != nil {
-			target := *action.DesktopTarget
+			target := action.DesktopTarget.Clone()
 			result[index].DesktopTarget = &target
 		}
 		if action.Prior.Desktop != nil {
