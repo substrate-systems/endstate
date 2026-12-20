@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 )
 
@@ -253,6 +254,9 @@ func (s *Session) exec(_ context.Context, argv, env []string) (kconfig.Output, e
 	case len(tail) == 1 && tail[0] == "--delete":
 	case len(tail) == 3 && tail[0] == "--type" && tail[1] == "bool" && (tail[2] == "true" || tail[2] == "false"):
 		line = key + "=" + tail[2]
+	// An integer is the one untyped write: the value follows "--" in canonical decimal.
+	case len(tail) == 2 && tail[0] == "--" && isInteger(tail[1]):
+		line = key + "=" + tail[1]
 	default:
 		return reject()
 	}
@@ -264,6 +268,11 @@ func (s *Session) exec(_ context.Context, argv, env []string) (kconfig.Output, e
 		s.merge(file, group, key, line)
 	}
 	return kconfig.Output{}, nil
+}
+
+func isInteger(text string) bool {
+	_, ok := desktopsettings.ParseInteger(text)
+	return ok
 }
 
 // merge sets or removes one line in one group and leaves every other line alone.

@@ -3,13 +3,33 @@
 
 package modules
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+)
 
 func validateDesktopGeneration(mod *Module, generation *GenerationDef) error {
 	hasDetector := false
+	// The detector, capture and restore declarations of one key are one target:
+	// each is checked against the first, so a bound cannot differ between the read
+	// that captures a value and the write that restores it.
+	declared := map[string]desktopsettings.Target{}
+	agrees := func(target desktopsettings.Target) error {
+		if first, seen := declared[target.Identity()]; seen && !first.Equal(target) {
+			return fmt.Errorf("desktop target %s is declared twice with different fields", target.Identity())
+		}
+		declared[target.Identity()] = target
+		return nil
+	}
 	if mod.Config != nil {
 		for _, detector := range mod.Config.InstanceDetectors {
 			hasDetector = hasDetector || detector.Type == "desktop"
+			if detector.Type == "desktop" && detector.Desktop != nil {
+				if err := agrees(*detector.Desktop); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	desktopAllowed := mod.SourceSchemaVersion == 3 && mod.Platform == "linux" && mod.Realization == "endstate-restore" && hasDetector
@@ -23,6 +43,9 @@ func validateDesktopGeneration(mod *Module, generation *GenerationDef) error {
 				return err
 			}
 			if err := validatePortablePath(decl.Dest); err != nil {
+				return err
+			}
+			if err := agrees(decl.Target); err != nil {
 				return err
 			}
 			if targets[decl.Target.Identity()] {
@@ -42,6 +65,9 @@ func validateDesktopGeneration(mod *Module, generation *GenerationDef) error {
 			return fmt.Errorf("desktop restore requires schema-v3 Linux endstate-restore target")
 		}
 		if err := decl.Desktop.Validate(); err != nil {
+			return err
+		}
+		if err := agrees(*decl.Desktop); err != nil {
 			return err
 		}
 		if decl.Source == "" || decl.Target != "" || decl.Key != "" || decl.ValueName != "" || decl.ValueType != "" || decl.Data != "" || decl.Pattern != "" || len(decl.Exclude) != 0 {

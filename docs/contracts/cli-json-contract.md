@@ -759,9 +759,18 @@ A `desktop-value` restore declares `source` and `desktop`.
 A GNOME target contains `schema`, the backing directory `path`, `key`, and
 `type: "boolean"`. Its identity is `gsettings:<path><key>`, preserving case.
 Different schemas that name the same backing key have conflicting ownership.
-A KDE target instead contains `file`, `group`, `key`, and `type: "boolean"`.
+A KDE target instead contains `file`, `group`, `key`, and `type`, which is
+`"boolean"` or `"integer"`.
 `file` is one file name under `${xdg.config}`, never a path, and is not
 `kdeglobals`. Its identity is `kconfig:<file>[<group>]<key>`, preserving case.
+An `integer` target also contains `min` and `max`: signed 32-bit integers with
+`min` at most `max`, either of which may be `0`. A boolean target contains neither.
+The bounds apply to desired values only: captured output, the payload, restore, and
+apply. They never apply to a stored value, so a user whose stored number lies
+outside them can still apply a value and revert restores exactly what was there.
+The bounds are no part of the identity, and a key's detector, capture, and restore
+declarations must agree field for field, `min` and `max` included. A GNOME target
+is boolean only.
 A target declares exactly one of the two shapes. A filesystem target at the KDE
 file, or at a directory above it, conflicts with the value. Distinct keys in one
 file coexist.
@@ -769,9 +778,15 @@ file coexist.
 The portable payload contains only desired user state. Its canonical JSON is
 `{"type":"boolean","present":false}` or
 `{"type":"boolean","present":true,"value":false}`, with the boolean value
-as captured and one final newline. The maximum payload size is 1024 bytes.
+as captured and one final newline. An `integer` payload is
+`{"type":"integer","present":false}` or `{"type":"integer","present":true,"value":300}`:
+the value is a JSON number in canonical decimal (`0` or `-?[1-9][0-9]*`) within the
+signed 32-bit range. `min` and `max` never appear in a payload.
+The maximum payload size is 1024 bytes.
 Unknown fields, other types, duplicate fields, trailing data, and contradictory
-presence are invalid. Inherited defaults remain outside the portable payload.
+presence are invalid. A payload whose type differs from its target's type, or whose
+integer lies outside the target's bounds, is refused before any write, and the
+refusal names the key. Inherited defaults remain outside the portable payload.
 
 Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"` or
 `backend: "kconfig"` to match the target, and `platform: "linux"`, without
@@ -779,7 +794,10 @@ package identity or private runtime scope. A KDE instance reports the Plasma
 major version, `5` or `6`, as its instance version evidence.
 Standalone content verification compares the captured user override or absence.
 Desktop-bearing private journal intents use version 2 and bind prior and desired
-state to the resolved runtime scope. Existing intents retain version 1 unchanged.
+state to the resolved runtime scope. An intent that holds a non-boolean desktop
+target or value uses version 3, so an engine that knows booleans only refuses it by
+its header; boolean intents stay version 2 and byte-identical. Existing intents
+retain version 1 unchanged.
 Desktop production detection remains unavailable until its native acceptance gates pass.
 
 The GNOME backend reads, writes, and resets values through the `dconf` command and
@@ -800,10 +818,15 @@ refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
 directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
 foreign-owned file, or an unsupported stored entry. An empty, marked, localized,
-escaped, or duplicate entry is unsupported, never absence. Reads and captures do
+escaped, or duplicate entry is unsupported, never absence. For an `integer` target
+the stored entry must be canonical signed 32-bit decimal: `1.5`, `0300`, `+5`, an
+empty entry, or a number beyond 32 bits is unsupported, never truncated and never
+range checked. The writer receives an integer after `--`, so a negative number is
+never read as an option. Reads and captures do
 not need the writer tool. A restored KDE row in apply carries an item warning in
-`restoreItems[].warnings` that says KDE applies the value when KWin next reloads its
-configuration or the user logs in again. Revert results carry no such note.
+`restoreItems[].warnings` that says KDE applies the value when the program that reads
+the file next reloads its configuration or the user logs in again, and names that
+program: KWin for `kwinrc` and `kscreenlockerrc`. Revert results carry no such note.
 
 Generation resolution data and `config-resolution` events add optional `sourcePlatform`, `targetPlatform`, `mappingId`, and `targetConfigSetId`.
 `configSetId` retains source identity; `targetConfigSetId` identifies a mapped target set and otherwise defaults to the source set.

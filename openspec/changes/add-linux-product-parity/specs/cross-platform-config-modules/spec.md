@@ -595,7 +595,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **THEN** it SHALL read and classify the user KConfig file at `${xdg.config}/<file>` itself
 - **AND** it SHALL accept only a single entry for the target group and key without a locale or option marker
 - **AND** it SHALL treat a missing file or entry as absence
-- **AND** it SHALL report unsupported state for any stored value outside the target's type grammar, including an empty value: `true` or `false` for a boolean, canonical decimal text for an integer, and non-empty printable ASCII text of at most 255 bytes without a backslash and without leading or trailing space for a string
+- **AND** it SHALL report unsupported state for any stored value outside the target's type grammar, including an empty value: `true` or `false` for a boolean, canonical decimal text for an integer within the signed 32-bit range, `0` or `-?[1-9][0-9]*` from -2147483648 to 2147483647, and non-empty printable ASCII text of at most 255 bytes without a backslash and without leading or trailing space for a string
 - **AND** classification SHALL NOT apply declared bounds or formats, which govern desired values only
 - **AND** it SHALL report unsupported state if any key in the target group contains a backslash in its raw text
 
@@ -604,7 +604,8 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **THEN** it SHALL invoke the maintained KConfig writer for the proven Plasma major with fixed arguments and an absolute file path
 - **AND** it SHALL use a fixed timeout and an environment containing only the proven `HOME` and `LC_ALL=C`
 - **AND** success SHALL depend on a fresh engine read after the write, independently of the tool's exit status
-- **AND** it SHALL pass the value after `--`, one `--group` per group segment, and `--type bool` only for a boolean
+- **AND** it SHALL pass an integer or string value after `--`, one `--group` per group segment, and `--type bool` only for a boolean
+- **AND** a boolean write SHALL keep its argument vector without `--`, and every shipped integer or string generation SHALL select the Plasma 6 tier through the version selectors, because no task proves `kwriteconfig5` handling of `--`
 - **AND** for absence it SHALL remove only the user entry
 
 #### Scenario: The engine checks the KDE session environment
@@ -644,18 +645,19 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** capture, materialize and apply SHALL refuse a desired value outside the type or its bounds, naming the key
 - **AND** a prior snapshot SHALL be checked against the type grammar only, so revert restores the exact prior state
 - **AND** a stored non-canonical value, such as `1.5` or `0300` for an integer, SHALL report unsupported state and SHALL NOT be truncated or normalized
+- **AND** the detector, capture and restore declarations of one key SHALL agree field for field, `min` and `max` included, and a minimum or maximum of `0` SHALL survive encoding and the journal
 
 #### Scenario: A KDE target names a nested group
 - **WHEN** a KDE target declares `subgroups`
 - **THEN** the identity SHALL be `kconfig:<file>[<group>][<subgroup>]...<key>` and single-group identities SHALL NOT change
 - **AND** the engine SHALL write each segment as a group argument and SHALL NOT join segments into one name
-- **AND** a `[$i]` lock on any ancestor group SHALL refuse the plan before any write
+- **AND** a `[$i]` lock on the target's own nested group, matched on the joined group name, SHALL refuse the plan before any write, and a lock on an ancestor group SHALL NOT refuse it
 - **AND** a nested target SHALL be available only on the Plasma tier that the real-session acceptance proved
 
 #### Scenario: A kdeglobals state would strand rollback
 - **WHEN** a plan sets or restores absence for a `kdeglobals` key that a lower cascade file defines
 - **THEN** the engine SHALL refuse the plan before any write, because deleting the user entry would write a `[$d]` marker that the classifier rejects
-- **AND** it SHALL scan the union of the session's cascade and the writer tool's own default directories, and SHALL name the lower file that defines the key
+- **AND** it SHALL scan the union of the session's cascade and the writer tool's own default directories, including `system.kdeglobals` in each system config directory, and SHALL name the lower file that defines the key
 - **AND** it SHALL refuse `kdeglobals` when the session's config root differs from the one the writer tool uses
 
 #### Scenario: Journal version follows value types

@@ -162,7 +162,7 @@ func formatActionIndex(index int) string { return fmt.Sprintf("%06d", index) }
 func cloneAction(action Action) Action {
 	copy := action
 	if action.DesktopTarget != nil {
-		target := *action.DesktopTarget
+		target := action.DesktopTarget.Clone()
 		copy.DesktopTarget = &target
 	}
 	if action.DesktopValue != nil {

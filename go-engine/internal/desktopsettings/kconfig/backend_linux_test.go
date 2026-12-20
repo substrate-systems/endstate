@@ -415,3 +415,115 @@ func TestKConfigWriteFailsWhenTheToolOrTheReaderFails(t *testing.T) {
 		t.Fatalf("reader change: %v", err)
 	}
 }
+
+func ptr(n int64) *int64 { return &n }
+
+var lockGrace = desktopsettings.Target{File: "kscreenlockerrc", Group: "Daemon", Key: "LockGrace", Type: "integer", Min: ptr(0), Max: ptr(3600)}
+
+func integerValue(n int64) desktopsettings.Value {
+	return desktopsettings.Value{Type: "integer", Present: true, Integer: &n}
+}
+
+func readInteger(s *kconfigtest.Session) (desktopsettings.Observation, error) {
+	return kconfig.New(s.Host()).Read(context.Background(), lockGrace)
+}
+
+func writeInteger(s *kconfigtest.Session, scope string, value desktopsettings.Value) error {
+	return kconfig.New(s.Host()).Write(context.Background(), lockGrace, scope, value)
+}
+
+// The screen locker lives in KWin, so kscreenlockerrc takes the same session
+// proof as kwinrc: every refusal that stops a kwinrc write stops this one.
+func TestKConfigScreenLockerFileUsesTheKWinSessionProof(t *testing.T) {
+	s := kconfigtest.New(t)
+	s.Write("kscreenlockerrc", "[Daemon]\nLockGrace=300\n")
+	if observed, err := readInteger(s); err != nil || !observed.User.Equal(integerValue(300)) || observed.Version != "6" {
+		t.Fatalf("read through the KWin proof: %+v %v", observed, err)
+	}
+	for _, test := range []struct {
+		name   string
+		change func(*kconfigtest.Session)
+		reason desktopsettings.Reason
+	}{
+		{"no KWin on the bus", func(s *kconfigtest.Session) { s.NoReader = true }, desktopsettings.ReasonRuntimeUnavailable},
+		{"KWin uses another configuration directory", func(s *kconfigtest.Session) { s.KWin["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "elsewhere") }, desktopsettings.ReasonScopeUnproven},
+		{"lock in the system copy", func(s *kconfigtest.Session) { s.WriteSystem("kscreenlockerrc", "[Daemon][$i]\n") }, desktopsettings.ReasonProfileUnsupported},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			healthy, err := readInteger(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			test.change(s)
+			_, err = readInteger(s)
+			refused(t, s, err, test.reason)
+			refused(t, s, writeInteger(s, healthy.Scope, integerValue(1)), test.reason)
+		})
+	}
+}
+
+// The value goes after "--" so that a negative number is never read as an
+// option, and an integer carries no --type. A boolean keeps its argument vector.
+func TestKConfigWritesAnIntegerAfterTheEndOfOptions(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		value  desktopsettings.Value
+		tail   string
+		stored string
+	}{
+		{"positive", integerValue(300), "-- 300", "LockGrace=300"},
+		{"zero", integerValue(0), "-- 0", "LockGrace=0"},
+		{"negative", integerValue(-5), "-- -5", "LockGrace=-5"},
+		// Revert restores a prior outside the reviewed range, so a write never checks bounds.
+		{"outside the declared range", integerValue(99999), "-- 99999", "LockGrace=99999"},
+		{"absence", desktopsettings.Value{Type: "integer"}, "--delete", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			s.Write("kscreenlockerrc", "[Daemon]\nLockGrace=7\nOther=1\n")
+			observed, err := readInteger(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writeInteger(s, observed.Scope, test.value); err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("/fake/bin/kwriteconfig6 --file %s --group Daemon --key LockGrace %s", s.Path("kscreenlockerrc"), test.tail)
+			if len(s.Execs) != 1 || strings.Join(s.Execs[0].Argv, " ") != want || strings.Join(s.Execs[0].Env, " ") != "HOME="+s.Home+" LC_ALL=C" {
+				t.Fatalf("tool run %+v, want %q", s.Execs, want)
+			}
+			if strings.Contains(strings.Join(s.Execs[0].Argv, " "), "--type") {
+				t.Fatalf("an integer must carry no --type: %q", s.Execs[0].Argv)
+			}
+			if again, err := readInteger(s); err != nil || !again.User.Equal(test.value) {
+				t.Fatalf("fresh read after the write: %+v %v", again, err)
+			}
+			want2 := "[Daemon]\n" + test.stored + "\nOther=1\n"
+			if test.stored == "" {
+				want2 = "[Daemon]\nOther=1\n"
+			}
+			if got := s.Content("kscreenlockerrc"); got != want2 {
+				t.Fatalf("file %q, want %q", got, want2)
+			}
+		})
+	}
+}
+
+// A value of another type than the target never reaches the tool.
+func TestKConfigWriteRefusesAValueOfAnotherType(t *testing.T) {
+	s := kconfigtest.New(t)
+	observed, err := readInteger(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeInteger(s, observed.Scope, boolean(true, true)); err == nil {
+		t.Fatal("wrote a boolean over an integer target")
+	}
+	if err := write(s, observed.Scope, integerValue(1)); err == nil {
+		t.Fatal("wrote an integer over a boolean target")
+	}
+	if len(s.Execs) != 0 || len(s.Rejected) != 0 {
+		t.Fatalf("the tool ran: %q %q", s.Execs, s.Rejected)
+	}
+}

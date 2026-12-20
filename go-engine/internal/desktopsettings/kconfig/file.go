@@ -61,7 +61,9 @@ func (s *session) readUserFile() (userFile, error) {
 	return file, nil
 }
 
-// value is the boolean the user file holds for the target, or absence.
+// value is what the user file holds for the target, or absence. It checks the
+// target type's grammar and never the declared bounds: a stored value outside
+// them still classifies, so a prior snapshot records exactly what was there.
 func (f facts) value(target desktopsettings.Target) (desktopsettings.Value, error) {
 	unsupported := func(detail string) error {
 		return refuse(desktopsettings.ReasonValueUnsupported, target.Identity()+" "+detail)
@@ -74,11 +76,21 @@ func (f facts) value(target desktopsettings.Target) (desktopsettings.Value, erro
 	case len(f.entries) > 1:
 		return desktopsettings.Value{}, unsupported("is set more than once")
 	case len(f.entries) == 0:
-		return desktopsettings.Value{Type: "boolean"}, nil
+		return desktopsettings.Value{Type: target.Type}, nil
+	}
+	entry := f.entries[0]
+	switch target.Type {
+	case "integer":
+		// A marker or locale changes meaning, and any spelling but the canonical
+		// one may read differently in KConfig, so the engine refuses to guess.
+		number, ok := desktopsettings.ParseInteger(entry.value)
+		if !entry.plain || !ok {
+			return desktopsettings.Value{}, unsupported("holds a value that is not a canonical signed 32-bit decimal, or a marked or localized entry")
+		}
+		return desktopsettings.Value{Type: "integer", Present: true, Integer: &number}, nil
 	}
 	// Anything but the two spellings KConfig writes is not a value Endstate can
 	// restore: an empty text reads as true, and a marker or locale changes meaning.
-	entry := f.entries[0]
 	if !entry.plain || (entry.value != "true" && entry.value != "false") {
 		return desktopsettings.Value{}, unsupported("holds a value other than true or false, or a marked or localized entry")
 	}

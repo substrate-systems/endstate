@@ -320,7 +320,7 @@ func validateJournalIntentRequest(
 			Prior:            journalActionState(prior), Desired: journalActionState(desired), SourceDigest: prepared.SourceDigest(),
 		}
 		if action.DesktopTarget != nil {
-			target := *action.DesktopTarget
+			target := action.DesktopTarget.Clone()
 			actions[index].DesktopTarget = &target
 			if prior.desktop != nil {
 				actions[index].DesktopScope = prior.desktop.Scope

@@ -18,11 +18,25 @@ import (
 
 const systemdName = "org.freedesktop.systemd1"
 
-// readers names the bus owner of the program that reads each supported file.
-// The reader is a fact about that file: KWin reads kwinrc, while kdeglobals,
-// plasmarc or kcminputrc have other readers. A file without an entry has no
-// proven reader, so the backend refuses it until its own binding is reviewed.
-var readers = map[string]string{"kwinrc": "org.kde.KWin"}
+// reader is the program that reads a file: its name on the session bus, and the
+// name a result shows to the user.
+type reader struct{ busName, label string }
+
+var kwin = reader{"org.kde.KWin", "KWin"}
+
+// readers names the program that reads each supported file. The reader is a
+// fact about that file: kwinrc and kscreenlockerrc share the KWin session proof
+// by decision 31, which task 10.14 confirms on a live session, while plasmarc or
+// kcminputrc have other readers. A file without an entry has no proven reader,
+// so the backend refuses it until its own binding is reviewed.
+var readers = map[string]reader{"kwinrc": kwin, "kscreenlockerrc": kwin}
+
+// ReaderLabel names the program that reads file, for a result that says when a
+// written value takes effect. An unreviewed file has no reader to name.
+func ReaderLabel(file string) (string, bool) {
+	r, ok := readers[file]
+	return r.label, ok
+}
 
 // tierInfo is what the proven Plasma major decides: which writer tool runs and
 // how Qt treats a relative path in the session's environment.
@@ -74,13 +88,14 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	}
 	// A leading dash would make a positional argument a command option.
 	if target.File == "" || strings.HasPrefix(target.Group, "-") || strings.HasPrefix(target.Key, "-") {
-		return nil, fmt.Errorf("invalid boolean KConfig target")
+		return nil, fmt.Errorf("invalid KConfig target")
 	}
 	s := &session{host: b.host, target: target}
-	var ok bool
-	if s.reader, ok = readers[target.File]; !ok {
+	reviewed, ok := readers[target.File]
+	if !ok {
 		return nil, refuse(desktopsettings.ReasonProfileUnsupported, target.File+" has no reviewed reader process, so its session cannot be proven")
 	}
+	s.reader = reviewed.busName
 	environ := b.host.Environ()
 	own := sessionbus.ParseEnvironment(environ)
 	if s.home, s.configRoot, err = resolveRoot(own, "this process"); err != nil {

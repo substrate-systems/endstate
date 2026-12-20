@@ -379,7 +379,12 @@ func materializeOne(entry resolvedRestore, index int) ([]Action, error) {
 		if err != nil {
 			return nil, newError(CodeMaterialization, index, entry.target, err)
 		}
-		target := *entry.definition.Desktop
+		target := entry.definition.Desktop.Clone()
+		// A payload is transferred bytes: its type and range are checked against the
+		// reviewed target here, before any live read or write.
+		if err := target.Admits(value); err != nil {
+			return nil, newError(CodeMaterialization, index, entry.target, err)
+		}
 		return []Action{{Kind: ActionDesktopValue, Strategy: "desktop-value", Source: entry.sourceIdentity, Target: target.Identity(), DesktopTarget: &target, DesktopValue: &value, SnapshotRequired: true}}, nil
 	case "copy":
 		return []Action{{

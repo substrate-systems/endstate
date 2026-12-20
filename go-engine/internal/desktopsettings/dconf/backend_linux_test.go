@@ -119,6 +119,17 @@ func mustScope(t *testing.T, s *dconftest.Session) string {
 	return observed.Scope
 }
 
+// GSettings stays boolean-only: an integer must be refused before any command
+// runs, not dereferenced as a boolean.
+func TestDconfWriteRefusesAnIntegerValue(t *testing.T) {
+	s := dconftest.New(t)
+	scope := mustScope(t, s)
+	n := int64(5)
+	if err := write(s, scope, desktopsettings.Value{Type: "integer", Present: true, Integer: &n}); err == nil || s.Writes != 0 {
+		t.Fatalf("an integer reached the dconf writer: %v writes=%d", err, s.Writes)
+	}
+}
+
 // A raw value of another type must never be read as absence, or apply would overwrite it.
 func TestDconfReportsStoredValueOfAnotherTypeAsUnsupported(t *testing.T) {
 	s := dconftest.New(t)
