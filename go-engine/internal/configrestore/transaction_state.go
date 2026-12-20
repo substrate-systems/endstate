@@ -23,6 +23,18 @@ func verifyAllTransactionStates(
 	return nil
 }
 
+// verifyAllRolledBackStates is verifyAllTransactionStates for the prior state
+// after a rollback or a revert, where a created parent that holds other entries
+// is allowed to remain.
+func verifyAllRolledBackStates(ctx context.Context, actions []JournalAction, registry RegistryMutator) error {
+	for index, action := range actions {
+		if err := verifyRolledBackActionState(ctx, action, registry); err != nil {
+			return fmt.Errorf("action[%d] target %q: %w", index, action.Target, err)
+		}
+	}
+	return nil
+}
+
 func verifyTransactionActionState(
 	ctx context.Context,
 	action JournalAction,
@@ -34,6 +46,24 @@ func verifyTransactionActionState(
 			return err
 		}
 	}
+	return verifyTransactionTargetState(ctx, action, registry, desired)
+}
+
+func verifyRolledBackActionState(ctx context.Context, action JournalAction, registry RegistryMutator) error {
+	if action.Kind != ActionRegistrySet && action.Kind != ActionDesktopValue {
+		if err := verifyRolledBackTransactionParents(ctx, action.MissingParents); err != nil {
+			return err
+		}
+	}
+	return verifyTransactionTargetState(ctx, action, registry, false)
+}
+
+func verifyTransactionTargetState(
+	ctx context.Context,
+	action JournalAction,
+	registry RegistryMutator,
+	desired bool,
+) error {
 	if action.Kind == ActionDesktopValue {
 		want := action.Prior
 		if desired {

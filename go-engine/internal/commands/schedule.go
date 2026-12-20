@@ -434,7 +434,7 @@ func runScheduleStatus(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	registration := scheduleRegistrarFn().Inspect(ctx, cfg)
+	registration := scheduleRegistrarFn().Inspect(ctx, scheduleConfigAsEnableWrites(cfg))
 
 	cfg.NormalizePendingUploads()
 	pending := SchedulePendingUpload{Pending: len(cfg.PendingUploads) > 0, Count: len(cfg.PendingUploads)}
@@ -1033,6 +1033,22 @@ func canonicalSchedulePath(path string) (string, error) {
 		return "", err
 	}
 	return abs, nil
+}
+
+// scheduleConfigAsEnableWrites returns the config that status inspects the
+// registered command against. Enable bakes the caller's ENDSTATE_STATE_ROOT into
+// the command, so a timer registered before that existed, or under another
+// state root, must read as different from what enable writes now. Without it
+// the saved config would describe the old command and the app would never
+// re-register. A caller with no state root keeps the saved one.
+func scheduleConfigAsEnableWrites(cfg *schedule.Config) *schedule.Config {
+	stateRoot, err := canonicalSchedulePath(os.Getenv("ENDSTATE_STATE_ROOT"))
+	if err != nil || stateRoot == "" || stateRoot == cfg.StateRoot {
+		return cfg
+	}
+	inspected := *cfg
+	inspected.StateRoot = stateRoot
+	return &inspected
 }
 
 // A registered timer passes the resolved catalog root back as --root.

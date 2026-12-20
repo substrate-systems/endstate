@@ -8,4 +8,7 @@ type RevertResult struct {
 	Target     string `json:"target"`
 	Action     string `json:"action"` // reverted, deleted, skipped
 	BackupUsed string `json:"backupUsed,omitempty"`
+	// KeptParent is the folder the restore created that the revert leaves in
+	// place because it now holds files the restore did not write.
+	KeptParent string `json:"keptParent,omitempty"`
 }

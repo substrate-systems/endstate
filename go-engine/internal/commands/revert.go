@@ -87,9 +87,23 @@ func newRevertData(results []restore.RevertResult, dryRun bool, restoredRunID, j
 			item.Status, item.Reason = "reverted", "restored from backup"
 			data.RevertCount++
 		}
+		item.Reason += keptFolderNote(result.KeptParent, dryRun)
 		data.Results = append(data.Results, item)
 	}
 	return data
+}
+
+// keptFolderNote says which folder the restore created that the revert leaves
+// in place because it holds files of its own. A revert removes only what the
+// restore wrote.
+func keptFolderNote(keptParent string, dryRun bool) string {
+	if keptParent == "" {
+		return ""
+	}
+	if dryRun {
+		return "; would keep " + keptParent + " because it holds other files"
+	}
+	return "; kept " + keptParent + " because it holds other files"
 }
 
 type configRestoreRevertMember struct {
@@ -251,7 +265,7 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 			// a target (target_collision), so a member's state does not depend on
 			// the members reverted before it.
 			for index := len(members) - 1; index >= 0; index-- {
-				if _, preflightErr := previewRevertMember(guard, members[index], latestJournal, backupDir, true); preflightErr != nil {
+				if _, preflightErr := previewRevertMember(guard, members[index], latestJournal, backupDir, revertFailureMessage); preflightErr != nil {
 					return nil, preflightErr
 				}
 			}
@@ -259,7 +273,7 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 		for index := len(members) - 1; index >= 0; index-- {
 			member := members[index]
 			if dryRun {
-				previewResults, previewErr := previewRevertMember(guard, member, latestJournal, backupDir, false)
+				previewResults, previewErr := previewRevertMember(guard, member, latestJournal, backupDir, previewFailureMessage)
 				results = append(results, previewResults...)
 				if previewErr != nil {
 					return nil, previewErr
@@ -304,7 +318,7 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 			generation, revertErr := guard.RevertGenerationMember(context.Background(), member.member, replaced)
 			results = appendGenerationRevertResults(results, generation)
 			if revertErr != nil {
-				return nil, generationRevertFailure("Failed to revert generation-aware configuration.", revertErr)
+				return nil, generationRevertFailure(revertFailureMessage, revertErr)
 			}
 		}
 	} else {
@@ -378,23 +392,19 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 // previewRevertMember lists what revert would undo for one store member, in the
 // order the revert would act, without writing. An unregistered newest journal
 // is read in place because registering it would write. A live run calls it
-// first for every member, with live set, so that a refusal reads as the revert's
-// own failure.
+// first for every member, with revertFailureMessage, so that a refusal reads as
+// the revert's own failure; a dry run passes previewFailureMessage.
 func previewRevertMember(
 	guard *configrestore.Guard,
 	member configRestoreRevertMember,
 	latestJournal *restore.Journal,
 	backupDir string,
-	live bool,
+	failureMessage string,
 ) ([]restore.RevertResult, *envelope.Error) {
 	if member.legacyPath == "" {
 		generation, err := guard.PreviewGenerationMemberRevert(context.Background(), member.member)
 		if err != nil {
-			message := "Failed to preview generation-aware configuration revert."
-			if live {
-				message = "Failed to revert generation-aware configuration."
-			}
-			return nil, generationRevertFailure(message, err)
+			return nil, generationRevertFailure(failureMessage, err)
 		}
 		return appendGenerationRevertResults(nil, generation), nil
 	}
@@ -415,6 +425,11 @@ func previewRevertMember(
 	return planned, nil
 }
 
+const (
+	revertFailureMessage  = "Failed to revert generation-aware configuration."
+	previewFailureMessage = "Failed to preview generation-aware configuration revert."
+)
+
 var newRevertEmitterFn = events.NewEmitter
 var runDurableLegacyRevertFn = restore.RunRevertDurableWithValidation
 
@@ -434,7 +449,7 @@ func generationRevertFailure(message string, err error) *envelope.Error {
 	if errors.Is(err, configrestore.ErrTargetChangedSinceRestore) {
 		return envelope.NewError(envelope.ErrRestoreFailed, message).
 			WithDetail(map[string]string{"reason": "target_changed_since_restore", "diagnostic": err.Error()}).
-			WithRemediation("A setting was changed after the restore. Change it back to the value the restore wrote or to its earlier value, then revert again.")
+			WithRemediation("Change it back to the value the restore wrote or to its earlier value, then revert again.")
 	}
 	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(map[string]string{"reason": err.Error()})
 }
@@ -532,7 +547,7 @@ func appendGenerationRevertResults(results []restore.RevertResult, generation *c
 		if action.BackupUsed {
 			revertAction = "reverted"
 		}
-		results = append(results, restore.RevertResult{Target: action.Target, Action: revertAction})
+		results = append(results, restore.RevertResult{Target: action.Target, Action: revertAction, KeptParent: action.KeptParent})
 	}
 	return results
 }
@@ -560,13 +575,13 @@ func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertRe
 			emitter.EmitItem(result.Target, "restore", "would_revert", "dry_run", "Would restore from backup", "")
 			revertedCount++
 		case result.Action == "deleted" && dryRun:
-			emitter.EmitItem(result.Target, "restore", "would_revert", "dry_run", "Would delete created target", "")
+			emitter.EmitItem(result.Target, "restore", "would_revert", "dry_run", "Would delete created target"+keptFolderNote(result.KeptParent, true), "")
 			revertedCount++
 		case result.Action == "reverted":
 			emitter.EmitItem(result.Target, "restore", "installed", "", "Restored from backup", "")
 			revertedCount++
 		case result.Action == "deleted":
-			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target", "")
+			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target"+keptFolderNote(result.KeptParent, false), "")
 			revertedCount++
 		default:
 			emitter.EmitItem(result.Target, "restore", "skipped", "", "Nothing to revert", "")

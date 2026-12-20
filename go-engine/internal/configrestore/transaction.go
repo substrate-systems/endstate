@@ -314,12 +314,12 @@ func (e *TransactionExecutor) rollback(
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
 		}
-		if err := rollbackTransactionAction(ctx, action, request.Registry); err != nil {
+		if _, err := rollbackTransactionAction(ctx, action, request.Registry); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
 		}
-		if err := verifyTransactionActionState(ctx, action, request.Registry, false); err != nil {
+		if err := verifyRolledBackActionState(ctx, action, request.Registry); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("verify rollback action[%d]: %w", index, err))
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
@@ -329,7 +329,7 @@ func (e *TransactionExecutor) rollback(
 			ActionIndex: index, ValidationIndex: -1, Target: action.Target,
 		})
 	}
-	if err := verifyAllTransactionStates(ctx, actions, request.Registry, false); err != nil {
+	if err := verifyAllRolledBackStates(ctx, actions, request.Registry); err != nil {
 		rollbackErrors = append(rollbackErrors, fmt.Errorf("verify complete rollback: %w", err))
 	}
 	return errors.Join(rollbackErrors...)

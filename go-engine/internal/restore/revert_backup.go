@@ -65,7 +65,10 @@ func (b *RevertBackup) Save(target string) error {
 }
 
 // SaveRecord keeps content that describes a target which is not a file, such as
-// a registry value or a desktop setting, grouped by the target's identity.
+// a registry value or a desktop setting, grouped by the target's identity. The
+// first copy of a name keeps the plain path; a later copy of the same identity
+// and name goes into its own action-NNNNNN folder, as CreateBackup does for
+// files, so no copy overwrites another.
 func (b *RevertBackup) SaveRecord(identity, name string, content []byte) error {
 	if b == nil {
 		return fmt.Errorf("a revert backup is required before a target is replaced")
@@ -76,7 +79,22 @@ func (b *RevertBackup) SaveRecord(identity, name string, content []byte) error {
 	if err := boundary.mkdirAll("revert-backup-record-mkdir", dir, 0o755); err != nil {
 		return fmt.Errorf("create revert backup folder: %w", err)
 	}
-	if err := boundary.writeFile("revert-backup-record-write", filepath.Join(dir, name), content, 0o600); err != nil {
+	dest := filepath.Join(dir, name)
+	if _, err := boundary.lstat("revert-backup-record-lstat", dest); err == nil {
+		for ordinal := 1; ; ordinal++ {
+			actionDir := filepath.Join(dir, fmt.Sprintf("action-%06d", ordinal))
+			if err := boundary.mkdir("revert-backup-record-action-mkdir", actionDir, 0o755); os.IsExist(err) {
+				continue
+			} else if err != nil {
+				return fmt.Errorf("allocate unique revert backup folder: %w", err)
+			}
+			dest = filepath.Join(actionDir, name)
+			break
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect revert backup record: %w", err)
+	}
+	if err := boundary.writeFile("revert-backup-record-write", dest, content, 0o600); err != nil {
 		return fmt.Errorf("write revert backup record: %w", err)
 	}
 	b.saved = true

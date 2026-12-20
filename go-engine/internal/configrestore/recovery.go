@@ -681,11 +681,11 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	}
 	var rollbackErrors []error
 	for index := len(actions) - 1; index >= 0; index-- {
-		if err := rollbackTransactionAction(ctx, actions[index], g.registry); err != nil {
+		if _, err := rollbackTransactionAction(ctx, actions[index], g.registry); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
 		}
 	}
-	if err := verifyAllTransactionStates(ctx, actions, g.registry, false); err != nil {
+	if err := verifyAllRolledBackStates(ctx, actions, g.registry); err != nil {
 		rollbackErrors = append(rollbackErrors, fmt.Errorf("verify complete recovery: %w", err))
 	}
 	if err := errors.Join(rollbackErrors...); err != nil {

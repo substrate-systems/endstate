@@ -697,6 +697,41 @@ func TestRunScheduleLinuxRegistrationCarriesTheUserStateRoot(t *testing.T) {
 	}
 }
 
+// A timer registered before the state root travelled in the command has no
+// --state-root. The desktop app sets ENDSTATE_STATE_ROOT for its calls, so
+// status must compare the registered command with what enable writes now, or
+// the app never learns that the timer reads another state tree. Enable then
+// repairs it.
+func TestRunScheduleLinuxStatusFlagsATimerRegisteredWithoutTheStateRoot(t *testing.T) {
+	flags, _, manager := isolatedSchedule(t)
+	t.Setenv("ENDSTATE_STATE_ROOT", "")
+	if _, err := RunSchedule(flags); err != nil {
+		t.Fatalf("enable without a state root: %+v", err)
+	}
+	stateRoot := filepath.Join(flags.Root, "state")
+	t.Setenv("ENDSTATE_STATE_ROOT", stateRoot)
+
+	data, err := RunSchedule(ScheduleFlags{Subcommand: "status", Root: flags.Root})
+	if err != nil {
+		t.Fatalf("status: %+v", err)
+	}
+	if status := data.(*ScheduleStatusData); status.Registration.StateReason == "" {
+		t.Fatalf("status reports a timer without --state-root as matching: %+v", status.Registration)
+	}
+
+	manager.stateRoot = stateRoot
+	if _, err := RunSchedule(flags); err != nil {
+		t.Fatalf("re-enable: %+v", err)
+	}
+	data, err = RunSchedule(ScheduleFlags{Subcommand: "status", Root: flags.Root})
+	if err != nil {
+		t.Fatalf("status after re-enable: %+v", err)
+	}
+	if status := data.(*ScheduleStatusData); status.Registration.StateReason != "" {
+		t.Fatalf("status still flags the re-registered timer: %+v", status.Registration)
+	}
+}
+
 // An AppImage runs from a temporary mount that disappears when the app exits.
 // A timer that points into it would fail on its next trigger, so registration
 // refuses before it changes any scheduler state.

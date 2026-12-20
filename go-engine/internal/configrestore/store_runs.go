@@ -116,6 +116,7 @@ type GenerationRevertAction struct {
 	Kind       ActionKind
 	Target     string
 	BackupUsed bool
+	KeptParent string
 }
 
 // GenerationRevertResult reports the concrete actions restored for one member.
@@ -408,7 +409,7 @@ func (g *Guard) RevertGenerationMember(
 	if err := g.requireLeaseLocked(); err != nil {
 		return nil, err
 	}
-	semanticActions, actions, err := g.generationRevertPlanLocked(ctx, member)
+	semanticActions, actions, _, err := g.generationRevertPlanLocked(ctx, member)
 	if err != nil {
 		return nil, err
 	}
@@ -421,16 +422,17 @@ func (g *Guard) RevertGenerationMember(
 			revertErrors = append(revertErrors, fmt.Errorf("back up before revert action[%d]: %w", index, err))
 			continue
 		}
-		if err := rollbackTransactionAction(workContext, action, g.registry); err != nil {
+		keptParent, err := rollbackTransactionAction(workContext, action, g.registry)
+		if err != nil {
 			revertErrors = append(revertErrors, fmt.Errorf("revert action[%d]: %w", index, err))
 			continue
 		}
 		result.Actions = append(result.Actions, GenerationRevertAction{
 			Index: action.Index, Kind: action.Kind, Target: generationActionTarget(semanticActions[index]),
-			BackupUsed: action.Prior.Kind != StateAbsent,
+			BackupUsed: action.Prior.Kind != StateAbsent, KeptParent: keptParent,
 		})
 	}
-	if err := verifyAllTransactionStates(workContext, actions, g.registry, false); err != nil {
+	if err := verifyAllRolledBackStates(workContext, actions, g.registry); err != nil {
 		revertErrors = append(revertErrors, fmt.Errorf("verify complete generation revert: %w", err))
 	}
 	if err := errors.Join(revertErrors...); err != nil {
@@ -450,21 +452,23 @@ func (g *Guard) RevertGenerationMember(
 
 // generationRevertPlanLocked loads a committed generation member and checks
 // that every action can be rolled back from its current state. It writes
-// nothing, so a revert and a revert preview share it.
-func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMember) ([]JournalAction, []JournalAction, error) {
+// nothing, so a revert and a revert preview share it. keptParents holds, per
+// action, the restore-created parent the revert will leave in place.
+func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMember) (semanticActions, actions []JournalAction, keptParents []string, err error) {
 	intent, err := g.loadActiveGenerationMember(ctx, member)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	semanticActions := intent.Actions()
-	actions, err := resolveJournalActionsForHostIO(semanticActions, g.boundary)
+	semanticActions = intent.Actions()
+	actions, err = resolveJournalActionsForHostIO(semanticActions, g.boundary)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	if err := preflightGenerationRevert(ctx, actions, g.registry); err != nil {
-		return nil, nil, err
+	keptParents, err = preflightGenerationRevert(ctx, actions, g.registry)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	return semanticActions, actions, nil
+	return semanticActions, actions, keptParents, nil
 }
 
 // PreviewGenerationMemberRevert lists the actions RevertGenerationMember would
@@ -483,7 +487,7 @@ func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *Store
 	if err := g.requireReadLeaseLocked(); err != nil {
 		return nil, err
 	}
-	semanticActions, actions, err := g.generationRevertPlanLocked(ctx, member)
+	semanticActions, actions, keptParents, err := g.generationRevertPlanLocked(ctx, member)
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +496,7 @@ func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *Store
 		action := actions[index]
 		result.Actions = append(result.Actions, GenerationRevertAction{
 			Index: action.Index, Kind: action.Kind, Target: generationActionTarget(semanticActions[index]),
-			BackupUsed: action.Prior.Kind != StateAbsent,
+			BackupUsed: action.Prior.Kind != StateAbsent, KeptParent: keptParents[index],
 		})
 	}
 	result.ActionCount = len(result.Actions)
@@ -1000,7 +1004,15 @@ func generationActionTarget(action JournalAction) string {
 	return action.RegistryKey + "::" + action.RegistryValueName
 }
 
-func preflightGenerationRevert(ctx context.Context, actions []JournalAction, registry RegistryMutator) error {
+// preflightGenerationRevert refuses, before anything changes, every action
+// whose target or restore-created parents the revert could not roll back from
+// their current state. It returns, per action, the parent the revert will keep.
+// A parent counts as empty when only entries the revert removes remain in it:
+// the targets of this action and of the actions that revert before it, and the
+// inner parents it removes. This is what a live run does, in the same order.
+func preflightGenerationRevert(ctx context.Context, actions []JournalAction, registry RegistryMutator) ([]string, error) {
+	keptParents := make([]string, len(actions))
+	gone := make(map[string]struct{})
 	for index := len(actions) - 1; index >= 0; index-- {
 		action := actions[index]
 		var err error
@@ -1010,12 +1022,18 @@ func preflightGenerationRevert(ctx context.Context, actions []JournalAction, reg
 			_, err = classifyRegistryRollbackState(ctx, action, registry)
 		} else {
 			_, _, err = classifyFilesystemRollbackState(ctx, action)
+			if err == nil {
+				if action.Prior.Kind == StateAbsent {
+					gone[canonicalFilesystemTarget(action.Target)] = struct{}{}
+				}
+				keptParents[index], err = planTransactionParentRemoval(ctx, action.MissingParents, gone)
+			}
 		}
 		if err != nil {
-			return fmt.Errorf("preflight revert action[%d]: %w", index, err)
+			return nil, fmt.Errorf("preflight revert action[%d]: %w", index, err)
 		}
 	}
-	return nil
+	return keptParents, nil
 }
 
 // keepReplacedGenerationState copies the current target into the revert backup

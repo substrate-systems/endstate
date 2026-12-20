@@ -264,8 +264,31 @@ func durableLegacyVirtualTarget(entry JournalEntry) string {
 	return "filesystem\x00" + target
 }
 
+// legacyRegistryEntrySkipped reports whether a revert leaves a registry journal
+// entry alone: the restore took no backup of a target that already existed, so
+// it changed nothing to undo.
+func legacyRegistryEntrySkipped(entry JournalEntry) bool {
+	return !entry.BackupCreated && entry.TargetExistedBefore
+}
+
+// legacyRegistryRevertAction is the one decision a revert and its preview share
+// for a registry journal entry: skipped, reverted when a prior value comes
+// back, or deleted when the restore created the target. restoresPriorValue
+// comes from the backup the caller has read, and does not matter for a skipped
+// entry.
+func legacyRegistryRevertAction(entry JournalEntry, restoresPriorValue bool) string {
+	switch {
+	case legacyRegistryEntrySkipped(entry):
+		return "skipped"
+	case restoresPriorValue:
+		return "reverted"
+	default:
+		return "deleted"
+	}
+}
+
 func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot string, boundary legacyValidationBoundary) (RevertResult, error) {
-	if !entry.BackupCreated && entry.TargetExistedBefore {
+	if legacyRegistryEntrySkipped(entry) {
 		return RevertResult{Target: entry.TargetPath, Action: "skipped"}, nil
 	}
 	entryDigest, err := durableLegacyJournalEntryDigest(entry)
@@ -332,10 +355,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if current != prepared.Desired {
 		return RevertResult{}, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
 	}
-	action := "reverted"
-	if desired.Kind == "absent" {
-		action = "deleted"
-	}
+	action := legacyRegistryRevertAction(entry, desired.Kind != "absent")
 	completed := durableLegacyRevertCompleted{
 		Version: durableLegacyRevertVersion, EntryIndex: index, EntryDigest: entryDigest, Action: action,
 	}

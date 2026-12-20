@@ -1880,7 +1880,7 @@ endstate revert [--dry-run] [--json] [--events jsonl]
 | `results[].type` | Always `revert`. |
 | `results[].targetPath` | The file or registry target that the restore changed. |
 | `results[].status` | `reverted`, `dry-run` (would be reverted) or `skip`. |
-| `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. |
+| `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. When the restore created a folder that now holds files the restore did not write, the reason ends with `; kept <folder> because it holds other files` (`; would keep ...` in a dry run). |
 | `results[].action` | `reverted` (prior content restored), `deleted` (a target that the restore created was removed) or `skipped`. A dry run reports the action that a live run would take. |
 | `results[].backupUsed` | The backup that the revert reads to restore the prior content. Omitted when there is none. |
 | `journalUsed` | The absolute path of the legacy journal. A generation-aware run reports no journal path, so it can be empty while `results` lists the targets. |
@@ -1889,7 +1889,9 @@ endstate revert [--dry-run] [--json] [--events jsonl]
 
 A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder.
 
-For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. A client explains that the person changed the setting after the restore, and the remediation tells them to change it back and revert again.
+For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. A client explains from the message and the reason that the person changed the setting after the restore. The remediation is one instruction: change the setting back and revert again.
+
+A revert removes only what the restore wrote. When the restore created a folder for a target, the revert removes that folder only if the revert leaves it empty. A folder that now holds a file the restore did not write stays with its files, the revert still succeeds for that target, and the result's `reason` names the kept folder. A dry run and a live run name the same folders. A retry after a partial revert reaches the same result.
 
 ### Dry run
 
@@ -1903,7 +1905,7 @@ The `results[]` shape was not documented before this section. Its entries named 
 
 ### Nothing to revert
 
-When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all three counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/` when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo.
+When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all three counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo.
 
 A journal that exists but cannot be read, or a logs directory that cannot be listed, stays an error: `RESTORE_FAILED`, for a dry run too. Success then would hide files that the user still needs to recover.
 
@@ -2050,7 +2052,7 @@ non-healthy rather than reusing prior verification truth. Terminal writes use
 Unknown or failed reads never become false observations. `lastRunError` with code `LAST_RUN_READ_FAILED` distinguishes unreadable results from a never-run state.
 The `lastRun` field can be absent when no result exists. A saved run error remains separate from native inspection errors and verification drift.
 Status performs no recovery writes. Benign resource, security, environment, and logging drop-ins remain allowed and visible.
-An override to owned execution or cadence fields reports `REGISTRATION_OVERRIDDEN`; the engine preserves the policy files.
+An override to owned execution or cadence fields reports `REGISTRATION_OVERRIDDEN`; the engine preserves the policy files. On Linux, status compares the registered command with the command `enable` would write for the caller, including `--state-root` when the caller sets `ENDSTATE_STATE_ROOT`. A timer registered without that argument reports `REGISTRATION_OVERRIDDEN`, and `schedule enable` re-registers it.
 
 ### `schedule run` response
 

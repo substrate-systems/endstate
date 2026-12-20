@@ -250,6 +250,10 @@ func TestRunRevertRefusesAnEditedGenerationTargetBeforeChangingAnything(t *testi
 			if location, reported := detail["backupLocation"]; reported {
 				t.Fatalf("refused revert reports a backup folder %q, want none", location)
 			}
+			// The message above already says what failed, so the remediation is the one instruction.
+			if strings.Contains(envErr.Remediation, ". ") {
+				t.Fatalf("remediation %q restates the failure, want one instruction", envErr.Remediation)
+			}
 			if changed := treeDifference(before, treeSnapshot(t, repoRoot)); len(changed) > 0 {
 				t.Fatalf("refused revert changed files under the root: %v", changed)
 			}

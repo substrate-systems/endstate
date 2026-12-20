@@ -40,7 +40,7 @@ func plannedRevertAction(entry JournalEntry, boundary legacyValidationBoundary) 
 		return "skipped", nil
 	}
 	if entry.RestoreType == "registry-import" || entry.RestoreType == "registry-set" {
-		if !entry.BackupCreated && entry.TargetExistedBefore {
+		if legacyRegistryEntrySkipped(entry) {
 			return "skipped", nil
 		}
 		restoresPriorValue := entry.BackupCreated && entry.BackupPath != ""
@@ -55,10 +55,7 @@ func plannedRevertAction(entry JournalEntry, boundary legacyValidationBoundary) 
 			}
 			restoresPriorValue = backup.Existed
 		}
-		if restoresPriorValue {
-			return "reverted", nil
-		}
-		return "deleted", nil
+		return legacyRegistryRevertAction(entry, restoresPriorValue), nil
 	}
 	desired, _, mutates, err := durableLegacyDesiredState(entry, boundary)
 	if err != nil {

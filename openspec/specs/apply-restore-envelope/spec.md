@@ -174,3 +174,11 @@ A revert of a generation-aware restore SHALL refuse a target that holds neither 
 - **WHEN** a restore run has three generation-aware config sets, the oldest set's target is edited, and a live `revert` runs
 - **THEN** it fails with detail reason `target_changed_since_restore`
 - **AND** the newer sets stay restored, no set is marked reverted and no backup folder exists
+
+### Requirement: Revert Removes Only What The Restore Wrote
+A generation-aware `revert` SHALL remove a folder the restore created only when the revert leaves it empty. A created folder that holds other files SHALL stay with them, the revert SHALL still succeed for that target, and the result's `reason` SHALL name the kept folder. The dry run, the live run and a retry SHALL agree on every target and folder.
+
+#### Scenario: Created folder with an application file stays
+- **WHEN** a restore created `~/.config/app/`, the application then added a file there, and `revert` runs as a dry run, live and again
+- **THEN** each run reverts the restored target and the reason names the kept folder
+- **AND** the application's file is still in the folder
