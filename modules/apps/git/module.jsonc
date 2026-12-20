@@ -15,18 +15,11 @@
   
   "verify": [
     { "type": "command-exists", "command": "git" }
-    // Note: .gitconfig is optional - user may not have configured Git yet
+    // Note: the git config files are optional - user may not have configured Git yet
     // Verify only checks Git is installed, not that config exists
   ],
   
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/git/.gitconfig",
-      "target": "~/.gitconfig",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/git/.gitattributes",
@@ -59,8 +52,8 @@
   
   "capture": {
     "files": [
-      // Primary user config (Windows default location)
-      { "source": "~/.gitconfig", "dest": "apps/git/.gitconfig", "optional": true },
+      // ~/.gitconfig is not captured: it is managed outside Endstate, for example by a
+      // dotfile manager.
       { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
       
       // XDG config location (~/.config/git/)
@@ -88,17 +81,10 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "a Windows .gitconfig can set credential.helper=manager, core.autocrlf=true and C:/ paths; review them on Linux",
+      "note": "a Windows git config can set credential.helper=manager, core.autocrlf=true and C:/ paths; review them on Linux",
       "install": { "ref": "git" },
       "equivalents": { "apt": ["git"], "dnf": ["git"], "pacman": ["git"] },
       "restore": [
-        {
-          "type": "copy",
-          "source": "./payload/apps/git/.gitconfig",
-          "target": "~/.gitconfig",
-          "backup": true,
-          "optional": true
-        },
         {
           "type": "copy",
           "source": "./payload/apps/git/.gitattributes",
@@ -134,7 +120,7 @@
     }
   },
 
-  "notes": "Captures Git user configuration (aliases, editor, signing, merge settings). Credential files are explicitly excluded - users must re-authenticate after restore. Supports both ~/.gitconfig and ~/.config/git/ locations.",
+  "notes": "Captures the Git configuration kept under ~/.config/git/ (aliases, editor, signing, merge settings). Credential files are explicitly excluded - users must re-authenticate after restore. Also captures ~/.gitattributes; ~/.gitconfig is not captured; manage it outside Endstate, for example with a dotfile manager.",
   
   "curation": {
     "seed": {

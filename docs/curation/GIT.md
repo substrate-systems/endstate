@@ -26,7 +26,7 @@ The Git curation workflow:
 ### Run Locally (Use with Caution)
 
 ```powershell
-# Local curation - modifies your ~/.gitconfig
+# Local curation - modifies your ~/.config/git/config
 .\sandbox-tests\discovery-harness\curate-git.ps1 -Mode local -SkipInstall
 ```
 
@@ -210,7 +210,6 @@ The `apps.git` module captures:
 ```jsonc
 "capture": {
   "files": [
-    { "source": "~/.gitconfig", "dest": "apps/git/.gitconfig", "optional": true },
     { "source": "~/.gitattributes", "dest": "apps/git/.gitattributes", "optional": true },
     { "source": "~/.config/git/config", "dest": "apps/git/config", "optional": true },
     { "source": "~/.config/git/ignore", "dest": "apps/git/ignore", "optional": true },
@@ -231,7 +230,7 @@ The `apps.git` module captures:
 ]
 ```
 
-Note: Verify only checks Git is installed. Having a `.gitconfig` is optional since users may not have configured Git yet.
+Note: Verify only checks Git is installed. Having a git config file is optional since users may not have configured Git yet.
 
 ---
 

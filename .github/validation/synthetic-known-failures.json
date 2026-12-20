@@ -2675,8 +2675,8 @@
         "schemaVersion": 1,
         "code": "isolation_failure",
         "phase": "fixture",
-        "coordinate": "capture.files[2]",
-        "sha256": "aa3e69822195db7e39ef371d9bbb15a52dc418fe3bb592ac180cc394a7c6dc09"
+        "coordinate": "capture.files[1]",
+        "sha256": "257b76929fdfeb760b03d4977dab6fd7f401e7f4aaa30816a081161ee459dc11"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -4914,29 +4914,6 @@
       "detail": "Recorded from protected-main run 30770992696."
     }
   ],
-  "failureTransitions": [
-    {
-      "identity": {
-        "moduleId": "apps.git",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "from": {
-        "schemaVersion": 1,
-        "code": "isolation_failure",
-        "phase": "fixture",
-        "coordinate": "capture.files[2]",
-        "sha256": "aa3e69822195db7e39ef371d9bbb15a52dc418fe3bb592ac180cc394a7c6dc09"
-      },
-      "to": {
-        "schemaVersion": 1,
-        "code": "isolation_failure",
-        "phase": "fixture",
-        "coordinate": "capture.files[1]",
-        "sha256": "257b76929fdfeb760b03d4977dab6fd7f401e7f4aaa30816a081161ee459dc11"
-      },
-      "reason": "The apps.git module stops capturing ~/.gitconfig, so the capture entry for ~/.config/git/config moves from index 2 to index 1. The fixture failure for that entry is unchanged; only its coordinate shifts."
-    }
-  ],
+  "failureTransitions": [],
   "inventoryRemovals": []
 }
