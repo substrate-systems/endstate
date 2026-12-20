@@ -58,7 +58,13 @@ function Set-GitConfig {
         [string]$Scope = 'global'
     )
     
-    & git config --$Scope $Key $Value 2>$null
+    # The global scope writes ~/.config/git/config, the file the apps.git module captures.
+    # ~/.gitconfig is not captured, so seeding it would leave nothing to validate.
+    if ($Scope -eq 'global') {
+        & git config --file $script:SeedConfigFile $Key $Value 2>$null
+    } else {
+        & git config --$Scope $Key $Value 2>$null
+    }
     if ($LASTEXITCODE -ne 0) {
         Write-Output "[WARN] Failed to set $Key (exit code $LASTEXITCODE)"
         return $false
@@ -81,23 +87,15 @@ if (-not $env:HOME) {
 Write-Output "[SEED] HOME=$env:HOME  USERPROFILE=$env:USERPROFILE"
 Write-Output "[SEED] git path: $($gitCmd.Source)"
 
-# Diagnostic: verify git config --global actually works
-Write-Output "[SEED] Testing git config --global write..."
-& git config --global endstate.test "probe" 2>$null
+# Diagnostic: verify a write to the captured config file works
+$script:SeedConfigFile = Join-Path (Join-Path (Join-Path $env:HOME ".config") "git") "config"
+New-Item -ItemType Directory -Force -Path (Split-Path $script:SeedConfigFile) | Out-Null
+Write-Output "[SEED] Testing git config write to $script:SeedConfigFile ..."
+& git config --file $script:SeedConfigFile endstate.test "probe" 2>$null
 $probeExit = $LASTEXITCODE
 Write-Output "[SEED] Probe exit code: $probeExit"
-$probePath = Join-Path $env:USERPROFILE ".gitconfig"
-$probeExists = Test-Path $probePath
-Write-Output "[SEED] .gitconfig exists after probe: $probeExists (path: $probePath)"
-if (-not $probeExists) {
-    # Try with explicit --file flag as fallback
-    Write-Output "[SEED] Trying explicit --file flag..."
-    & git config --file $probePath endstate.test "probe" 2>$null
-    $probeExists2 = Test-Path $probePath
-    Write-Output "[SEED] .gitconfig exists after --file probe: $probeExists2"
-}
-# Clean up probe key
-& git config --global --unset endstate.test 2>$null
+Write-Output "[SEED] Config file exists after probe: $(Test-Path $script:SeedConfigFile)"
+& git config --file $script:SeedConfigFile --unset endstate.test 2>$null
 
 Write-Output ""
 Write-Output ("=" * 60)
@@ -199,16 +197,17 @@ Write-Step "Skipping credential helper (not configured for security)..."
 # POST-CONFIG DIAGNOSTIC
 # ============================================================================
 Write-Output "[SEED] Post-config diagnostic:"
-$configList = & git config --global --list 2>$null
+$configList = if ($Scope -eq 'global') { & git config --file $script:SeedConfigFile --list 2>$null } else { & git config --system --list 2>$null }
 if ($configList) {
     $configList | ForEach-Object { Write-Output "  $_" }
 } else {
-    Write-Output "  WARNING: git config --global --list returned nothing"
+    Write-Output "  WARNING: git config --$Scope --list returned nothing"
 }
-$gitconfigPath = Join-Path $env:HOME ".gitconfig"
-Write-Output "[SEED] .gitconfig exists: $(Test-Path $gitconfigPath)"
-if (Test-Path $gitconfigPath) {
-    Write-Output "[SEED] .gitconfig size: $((Get-Item $gitconfigPath).Length) bytes"
+if ($Scope -eq 'global') {
+    Write-Output "[SEED] Config file exists: $(Test-Path $script:SeedConfigFile)"
+    if (Test-Path $script:SeedConfigFile) {
+        Write-Output "[SEED] Config file size: $((Get-Item $script:SeedConfigFile).Length) bytes"
+    }
 }
 
 # ============================================================================
@@ -222,7 +221,7 @@ Write-Output ""
 
 # Show resulting config
 Write-Step "Resulting configuration:"
-$configPath = if ($Scope -eq 'global') { "$env:USERPROFILE\.gitconfig" } else { "$env:ProgramData\Git\config" }
+$configPath = if ($Scope -eq 'global') { $script:SeedConfigFile } else { "$env:ProgramData\Git\config" }
 if (Test-Path $configPath) {
     Write-Output ""
     Get-Content $configPath | ForEach-Object { Write-Output "  $_" }
@@ -235,7 +234,7 @@ if (Test-Path $configPath) {
     Write-Output "[DIAG] git config --global --list:"
     try { & git config --global --list 2>&1 | ForEach-Object { Write-Output "  $_" } } catch { Write-Output "  (failed: $_)" }
     Write-Output "[DIAG] Checking common config locations:"
-    @("$env:USERPROFILE\.gitconfig", "$env:HOME\.gitconfig", "$env:PROGRAMDATA\Git\config", "$env:APPDATA\.gitconfig") | ForEach-Object {
+    @($script:SeedConfigFile, "$env:PROGRAMDATA\Git\config") | ForEach-Object {
         $exists = Test-Path $_
         $size = if ($exists) { (Get-Item $_).Length } else { 'N/A' }
         Write-Output "  $_ exists=$exists size=$size"
