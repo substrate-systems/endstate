@@ -64,7 +64,7 @@ func NewCompatibilityResolver(catalog map[string]*modules.Module, diagnostics []
 			pinned.instanceDetectors = append([]modules.InstanceDetectorDef(nil), current.Config.InstanceDetectors...)
 			for index := range pinned.instanceDetectors {
 				if target := current.Config.InstanceDetectors[index].Desktop; target != nil {
-					copy := *target
+					copy := target.Clone()
 					pinned.instanceDetectors[index].Desktop = &copy
 				}
 			}
@@ -398,6 +398,9 @@ func cloneCaptureDef(capture *modules.CaptureDef) *modules.CaptureDef {
 	cloned.RegistryKeys = append([]modules.CaptureRegistryKey(nil), capture.RegistryKeys...)
 	cloned.RegistryValues = append([]modules.CaptureRegistryValue(nil), capture.RegistryValues...)
 	cloned.DesktopValues = append([]modules.CaptureDesktopValue(nil), capture.DesktopValues...)
+	for index := range cloned.DesktopValues {
+		cloned.DesktopValues[index].Target = capture.DesktopValues[index].Target.Clone()
+	}
 	cloned.ExcludeGlobs = append([]string(nil), capture.ExcludeGlobs...)
 	return &cloned
 }
@@ -410,7 +413,7 @@ func cloneRestoreDefs(restores []modules.RestoreDef) []modules.RestoreDef {
 	for index := range cloned {
 		cloned[index].Exclude = append([]string(nil), restores[index].Exclude...)
 		if restores[index].Desktop != nil {
-			target := *restores[index].Desktop
+			target := restores[index].Desktop.Clone()
 			cloned[index].Desktop = &target
 		}
 	}

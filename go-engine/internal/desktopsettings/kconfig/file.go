@@ -57,7 +57,7 @@ func (s *session) readUserFile() (userFile, error) {
 	if err != nil {
 		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is unreadable, too large or changed while it was read").Because(err)
 	}
-	file.facts = parse(data, s.tier, s.target.Group, s.target.Key)
+	file.facts = parse(data, s.tier, groupName(s.target), s.target.Key)
 	return file, nil
 }
 
@@ -88,6 +88,15 @@ func (f facts) value(target desktopsettings.Target) (desktopsettings.Value, erro
 			return desktopsettings.Value{}, unsupported("holds a value that is not a canonical signed 32-bit decimal, or a marked or localized entry")
 		}
 		return desktopsettings.Value{Type: "integer", Present: true, Integer: &number}, nil
+	case "string":
+		// Only the stored grammar is checked, never the declared format: a prior
+		// outside the format must still be recorded and restored. A backslash is
+		// outside the grammar, so KConfig's escapes never change the text.
+		if !entry.plain || !desktopsettings.ValidString(entry.value) {
+			return desktopsettings.Value{}, unsupported("holds text outside the stored grammar (printable ASCII, 1 to 255 bytes, no backslash, no edge space), or a marked or localized entry")
+		}
+		text := entry.value
+		return desktopsettings.Value{Type: "string", Present: true, Text: &text}, nil
 	}
 	// Anything but the two spellings KConfig writes is not a value Endstate can
 	// restore: an empty text reads as true, and a marker or locale changes meaning.

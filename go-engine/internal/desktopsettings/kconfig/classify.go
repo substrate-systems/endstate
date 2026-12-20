@@ -6,6 +6,8 @@ package kconfig
 import (
 	"bytes"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 )
 
 // This file ports the parts of KConfig's INI reader (kconfigini.cpp, KF 5.116
@@ -41,6 +43,12 @@ type facts struct {
 	entries      []entry // lines for the key in the group, in order
 	hidden       bool    // the parse limit hid a line that may name the key
 	limitReached bool    // the parse limit was reached anywhere in the file
+}
+
+// groupName is the name KConfig gives the target's group: the segments of a
+// nested header joined by 0x1d, which is what parseHeader builds.
+func groupName(target desktopsettings.Target) string {
+	return strings.Join(target.Groups(), "\x1d")
 }
 
 // parse classifies data for one group and key. tier is the KConfig major (5 or 6).

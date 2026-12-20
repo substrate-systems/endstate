@@ -91,8 +91,8 @@ func newJournalIntentDisk(lineage JournalLineage, actions []JournalAction, valid
 }
 
 // Only desktop-bearing intents use v2 or later; old action encodings stay
-// unchanged. Version 3 marks an intent that holds a non-boolean value, so an
-// engine that only knows booleans refuses it by its header.
+// unchanged. Version 3 marks an intent that holds a non-boolean value or a
+// nested group, so an engine that knows neither refuses it by its header.
 func journalIntentVersion(actions []JournalAction) int {
 	version := 1
 	for _, action := range actions {
@@ -100,15 +100,15 @@ func journalIntentVersion(actions []JournalAction) int {
 			continue
 		}
 		version = 2
-		if journalActionHoldsNonBoolean(action) {
+		if journalActionNeedsVersion3(action) {
 			return 3
 		}
 	}
 	return version
 }
 
-func journalActionHoldsNonBoolean(action JournalAction) bool {
-	if action.DesktopTarget != nil && action.DesktopTarget.Type != "boolean" {
+func journalActionNeedsVersion3(action JournalAction) bool {
+	if action.DesktopTarget != nil && (action.DesktopTarget.Type != "boolean" || len(action.DesktopTarget.Subgroups) > 0) {
 		return true
 	}
 	for _, state := range []*desktopsettings.Value{action.Prior.Desktop, action.Desired.Desktop} {

@@ -1,8 +1,8 @@
 // Copyright 2026 Substrate Systems OÜ
 // SPDX-License-Identifier: Apache-2.0
 
-// Package kconfig reads, writes, and removes one KConfig user value, a boolean or
-// a bounded integer.
+// Package kconfig reads, writes, and removes one KConfig user value, a boolean,
+// a bounded integer or a bounded string, in a group that may be nested.
 // The engine reads and classifies the user's file itself, because the
 // maintained read tool returns the cascaded value and hides markers, locale
 // variants and empty values. It writes through the maintained kwriteconfig6 or
@@ -100,13 +100,21 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 	if current.Equal(value) {
 		return nil
 	}
+	// A lower layer can appear after the plan was checked, so the write checks again.
+	if err := s.checkWritePolicy(current, value); err != nil {
+		return err
+	}
 	// Only a write needs the tool, so a read and a capture work without it.
 	tool, err := s.host.LookPath(s.tool)
 	if err != nil {
 		return refuse(desktopsettings.ReasonRuntimeUnavailable, "the "+s.tool+" command is not installed").Because(err).
 			Fix("install the package that provides " + s.tool)
 	}
-	argv := []string{tool, "--file", s.userPath, "--group", target.Group, "--key", target.Key}
+	argv := []string{tool, "--file", s.userPath}
+	for _, group := range target.Groups() {
+		argv = append(argv, "--group", group)
+	}
+	argv = append(argv, "--key", target.Key)
 	switch {
 	case !value.Present:
 		argv = append(argv, "--delete")
@@ -114,6 +122,10 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 		// "--" keeps a negative number from being read as an option. A boolean can
 		// never look like one, so its argument vector stays as it was.
 		argv = append(argv, "--", strconv.FormatInt(*value.Integer, 10))
+	case target.Type == "string":
+		// The stored grammar admits a leading dash, so "--" guards a string too;
+		// without --type the tool stores the text as it is given.
+		argv = append(argv, "--", *value.Text)
 	default:
 		argv = append(argv, "--type", "bool", fmt.Sprint(*value.Value))
 	}

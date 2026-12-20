@@ -1,0 +1,67 @@
+// Reviewed KDE nested-group integers, kept dark as test data. They move into the
+// shipped module catalogue only after the real-session gate (task 10.14) passes.
+//
+// The key lives in a nested group, [AC][Display] and [Battery][Display], so the
+// target names its subgroups and the same key under another parent is another
+// value. The range below is invented for the test; the shipped range comes from
+// the acceptance run.
+//
+// Reviewed values: powerdevilrc [AC][Display] TurnOffDisplayIdleTimeoutSec and
+// [Battery][Display] TurnOffDisplayIdleTimeoutSec (integer, 0 to 7200). They hold
+// an idle-timing preference only: no account, history, device, or session state.
+// The module declares no filesystem capture or restore.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.kde-display-off",
+  "displayName": "KDE turns the display off when idle",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"file": "powerdevilrc", "group": "AC", "subgroups": ["Display"], "key": "TurnOffDisplayIdleTimeoutSec", "type": "integer", "min": 0, "max": 7200}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"file": "powerdevilrc", "group": "AC", "subgroups": ["Display"], "key": "TurnOffDisplayIdleTimeoutSec", "type": "integer", "min": 0, "max": 7200},
+                      "dest": "display-off-ac.json"
+                    },
+                    {
+                      "target": {"file": "powerdevilrc", "group": "Battery", "subgroups": ["Display"], "key": "TurnOffDisplayIdleTimeoutSec", "type": "integer", "min": 0, "max": 7200},
+                      "dest": "display-off-battery.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "display-off-ac.json",
+                    "desktop": {"file": "powerdevilrc", "group": "AC", "subgroups": ["Display"], "key": "TurnOffDisplayIdleTimeoutSec", "type": "integer", "min": 0, "max": 7200}
+                  },
+                  {
+                    "type": "desktop-value",
+                    "source": "display-off-battery.json",
+                    "desktop": {"file": "powerdevilrc", "group": "Battery", "subgroups": ["Display"], "key": "TurnOffDisplayIdleTimeoutSec", "type": "integer", "min": 0, "max": 7200}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

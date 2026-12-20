@@ -645,20 +645,36 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** capture, materialize and apply SHALL refuse a desired value outside the type or its bounds, naming the key
 - **AND** a prior snapshot SHALL be checked against the type grammar only, so revert restores the exact prior state
 - **AND** a stored non-canonical value, such as `1.5` or `0300` for an integer, SHALL report unsupported state and SHALL NOT be truncated or normalized
-- **AND** the detector, capture and restore declarations of one key SHALL agree field for field, `min` and `max` included, and a minimum or maximum of `0` SHALL survive encoding and the journal
+- **AND** the detector, capture and restore declarations of one key SHALL agree field for field, `min`, `max`, `format` and `subgroups` included, and a minimum or maximum of `0` SHALL survive encoding and the journal
+- **AND** an integer or string target SHALL need the Plasma 6 tier, and on a Plasma 5 session the engine SHALL refuse it for a read and for a write before running any command, naming the tier
+
+#### Scenario: A KDE string target declares a closed format
+- **WHEN** a KDE module declares a string target
+- **THEN** its `format` SHALL be `desktop-file-id`, `plugin-id` or `program-name`, each a positive grammar over a subset of the stored-string grammar
+- **AND** a desired value outside the format SHALL be refused at capture, materialize and apply, naming the key and the format and never the value
+- **AND** a stored value that satisfies the stored-string grammar SHALL classify as that value whatever the format, so revert restores exactly what was there
+
+#### Scenario: A Double schema key is managed as whole numbers
+- **WHEN** a module declares `kscreenlockerrc` `[Daemon]` `Timeout`, a Double in the Plasma schema, as an integer target
+- **THEN** the engine SHALL accept only canonical integer text, in whole minutes, within the declared bounds
+- **AND** a stored `1.5` or any other non-canonical spelling, such as `5.0`, `05`, `+5` or `1e1`, SHALL report unsupported state and SHALL NOT be truncated
 
 #### Scenario: A KDE target names a nested group
 - **WHEN** a KDE target declares `subgroups`
 - **THEN** the identity SHALL be `kconfig:<file>[<group>][<subgroup>]...<key>` and single-group identities SHALL NOT change
 - **AND** the engine SHALL write each segment as a group argument and SHALL NOT join segments into one name
 - **AND** a `[$i]` lock on the target's own nested group, matched on the joined group name, SHALL refuse the plan before any write, and a lock on an ancestor group SHALL NOT refuse it
-- **AND** a nested target SHALL be available only on the Plasma tier that the real-session acceptance proved
+- **AND** a nested target SHALL need the Plasma 6 tier, and on a Plasma 5 session the engine SHALL refuse it for a read and for a write before running any command, naming the tier
+- **AND** a segment SHALL follow the character and leading-dash rules of `group`, and a target SHALL hold at most 8 subgroups
 
 #### Scenario: A kdeglobals state would strand rollback
 - **WHEN** a plan sets or restores absence for a `kdeglobals` key that a lower cascade file defines
 - **THEN** the engine SHALL refuse the plan before any write, because deleting the user entry would write a `[$d]` marker that the classifier rejects
 - **AND** it SHALL scan the union of the session's cascade and the writer tool's own default directories, including `system.kdeglobals` in each system config directory, and SHALL name the lower file that defines the key
-- **AND** it SHALL refuse `kdeglobals` when the session's config root differs from the one the writer tool uses
+- **AND** it SHALL refuse a change of `kdeglobals` when the session's config root differs from the one the writer tool uses, and SHALL refuse an absence state when it cannot read a lower layer
+- **AND** the refusal SHALL come when the set is prepared, in a preview as in a live run, before any snapshot or write, and SHALL apply again at write time for a layer that appears after the plan
+- **AND** a change between two values SHALL NOT be refused, and the user's own copy SHALL NOT count as a lower layer
+- **AND** a `[$d]` deletion marker SHALL stay unsupported state
 
 #### Scenario: Journal version follows value types
 - **WHEN** a desktop intent holds only boolean single-group values

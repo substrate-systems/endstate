@@ -54,8 +54,8 @@ type Session struct {
 
 	MissingTool map[string]bool
 	NoBus       bool
-	// NoReader leaves org.kde.KWin unowned. ParentIsSystemd makes the parent
-	// own org.freedesktop.systemd1.
+	// NoReader leaves every reader name unowned. ParentIsSystemd makes the
+	// parent own org.freedesktop.systemd1.
 	NoReader, ParentIsSystemd bool
 	KWinProcessUID, ParentUID *uint32
 	// ReparentAfterRead gives KWin another parent from its second /proc read of
@@ -215,7 +215,9 @@ type connection struct{ s *Session }
 func (connection) Close() error { return nil }
 func (c connection) NameOwner(_ context.Context, name string) (string, error) {
 	switch {
-	case name == "org.kde.KWin" && !c.s.NoReader:
+	// One fake reader process answers for KWin and for PowerDevil: a test states
+	// the environment of whichever program reads the file it targets.
+	case (name == "org.kde.KWin" || name == "org.kde.Solid.PowerManagement") && !c.s.NoReader:
 		return c.s.Owner, nil
 	case name == "org.freedesktop.systemd1" && c.s.ParentIsSystemd:
 		return ":1.1", nil
@@ -239,23 +241,30 @@ func (s *Session) exec(_ context.Context, argv, env []string) (kconfig.Output, e
 		s.Rejected = append(s.Rejected, append([]string(nil), argv...))
 		return kconfig.Output{}, fmt.Errorf("fake session: unexpected command %q with environment %q", argv, env)
 	}
-	if len(env) != 2 || env[0] != "HOME="+s.Home || env[1] != "LC_ALL=C" || len(argv) < 8 {
+	if len(env) != 2 || env[0] != "HOME="+s.Home || env[1] != "LC_ALL=C" || len(argv) < 8 || filepath.Base(argv[0]) != "kwriteconfig6" && filepath.Base(argv[0]) != "kwriteconfig5" {
 		return reject()
 	}
-	if tool := filepath.Base(argv[0]); tool != "kwriteconfig6" && tool != "kwriteconfig5" {
+	// The vector is --file F, one --group per segment, --key K, then the value.
+	file := argv[2]
+	if argv[1] != "--file" || !filepath.IsAbs(file) {
 		return reject()
 	}
-	file, group, key, tail := argv[2], argv[4], argv[6], argv[7:]
-	if argv[1] != "--file" || argv[3] != "--group" || argv[5] != "--key" || !filepath.IsAbs(file) {
+	var groups []string
+	rest := argv[3:]
+	for len(rest) >= 2 && rest[0] == "--group" {
+		groups, rest = append(groups, rest[1]), rest[2:]
+	}
+	if len(groups) == 0 || len(rest) < 3 || rest[0] != "--key" {
 		return reject()
 	}
+	key, tail := rest[1], rest[2:]
 	var line string // "" deletes the entry
 	switch {
 	case len(tail) == 1 && tail[0] == "--delete":
 	case len(tail) == 3 && tail[0] == "--type" && tail[1] == "bool" && (tail[2] == "true" || tail[2] == "false"):
 		line = key + "=" + tail[2]
-	// An integer is the one untyped write: the value follows "--" in canonical decimal.
-	case len(tail) == 2 && tail[0] == "--" && isInteger(tail[1]):
+	// An integer or a string is untyped: the value follows "--", in the stored grammar.
+	case len(tail) == 2 && tail[0] == "--" && desktopsettings.ValidString(tail[1]):
 		line = key + "=" + tail[1]
 	default:
 		return reject()
@@ -265,23 +274,19 @@ func (s *Session) exec(_ context.Context, argv, env []string) (kconfig.Output, e
 		return kconfig.Output{ExitCode: 1, Stderr: "cannot write"}, nil
 	}
 	if !s.SilentExec {
-		s.merge(file, group, key, line)
+		s.merge(file, groups, key, line)
 	}
 	return kconfig.Output{}, nil
 }
 
-func isInteger(text string) bool {
-	_, ok := desktopsettings.ParseInteger(text)
-	return ok
-}
-
 // merge sets or removes one line in one group and leaves every other line alone.
-func (s *Session) merge(file, group, key, line string) {
+// A nested group is one header with a bracket pair per segment, as KConfig writes it.
+func (s *Session) merge(file string, groups []string, key, line string) {
 	var lines []string
 	if data, err := os.ReadFile(file); err == nil {
 		lines = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	}
-	header, inGroup, found, out := "["+group+"]", false, false, []string{}
+	header, inGroup, found, out := "["+strings.Join(groups, "][")+"]", false, false, []string{}
 	for _, text := range lines {
 		trimmed := strings.TrimSpace(text)
 		if strings.HasPrefix(trimmed, "[") {

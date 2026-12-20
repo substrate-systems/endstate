@@ -1216,7 +1216,11 @@ needs more and unused fields stay unbuilt.
   Boolean payloads stay byte-identical, so captured bundles stay valid.
 - **Nested groups.** A target keeps `group` and adds `subgroups` (an array, depth at
   most 8). The identity becomes `kconfig:<file>[g1][g2]...<key>`; single-group
-  identities do not change. Nested targets need the Plasma 6 tier. Every segment obeys
+  identities do not change. Nested targets need the Plasma 6 tier: on a Plasma 5
+  session the backend refuses an integer, a string and a nested target for a read and
+  for a write before it runs any command, and the cause names the tier (built in task
+  10.11; it also closes the review finding that a Plasma 5 session could reach an
+  integer write). Every segment obeys
   the leading-dash and character rules of `group`. A `[$i]` lock on the
   target's own nested group, matched on the joined group name, is a lock on the target.
   The existing cascade rule refuses it before any write, because KDE ignores the user
@@ -1233,7 +1237,7 @@ needs more and unused fields stay unbuilt.
   Plasma 5 tier are therefore unproven. Every shipped integer or string generation selects
   the Plasma 6 tier through the existing version selectors, so no Plasma 5 session reaches
   it; a Plasma 5 integer or string tier needs its own acceptance task, which is deferred.
-- **Journals.** A desktop intent that holds a non-boolean value or subgroups writes
+- **Journals.** A desktop intent that holds a non-boolean value or a target with subgroups writes
   journal version 3. Boolean intents stay version 2 and byte-identical. Decode
   accepts versions 1, 2 and 3, and an older engine refuses a version 3 journal by its
   header.
@@ -1253,25 +1257,43 @@ needs more and unused fields stay unbuilt.
   when the session's config root is not the one the tool writes. A package update that
   adds the key to a lower file between apply and rollback still produces a marker; that
   residual is named, and rollback then reports the failure. The refusal comes before
-  any write. Its cost: a terminal key that a lower layer defines cannot be set while the user
+  any write, and the same check runs again at write time for a layer that appears after
+  the plan. The backend implements the plan-time check as an optional `PlanChecker`
+  interface that the restore transaction calls while it prepares a set, so a preview and
+  a live run refuse alike before any snapshot. A deviation from this text as first
+  written: the user's own `${xdg.config}/kdeglobals` is the target file and is skipped
+  in the lock scan of the cascade, an absence state is also refused when a lower layer is
+  unreadable, and the root-mismatch refusal covers writes of `kdeglobals` only, never
+  reads. Its cost: a terminal key that a lower layer defines cannot be set while the user
   copy holds no entry for it, not only set to absence, because its prior state is absence
   and revert would have to delete the user entry. A user who already has an entry has a
   value as prior state, and apply and revert work. Reviewed keys carry closed formats, and keys that must
   change together apply in one generation. Edits by other writers (System Settings,
   theme and font tools, applications) report as drift.
 - **Readers.** `kscreenlockerrc` and `kdeglobals` use the KWin environment proof that
-  exists; the KConfig backend binds `kscreenlockerrc` to it, and the apply result names
-  the reader of each written file in its applies-later warning. A powerdevil file needs its own reader proof, confirmed by the real-session
-  acceptance.
+  exists; the KConfig backend binds `kscreenlockerrc` and `kdeglobals` to it, and the apply result names
+  the reader of each written file in its applies-later warning. `powerdevilrc` is bound
+  to a PowerDevil reader proof, the process that owns `org.kde.Solid.PowerManagement`
+  on the session bus. That bus name is an assumption from the Plasma 6 sources, not a
+  fact proved on a live session: it is unverified until task 10.14, and a wrong name
+  makes `powerdevilrc` report unavailable and never write.
 - **Dark until acceptance.** The production backend stays unset and no capability is
   advertised. Integer and string modules live in test data until the decision 31
   acceptance (task 10.14) passes on a live Plasma 6 session. Task 10.9 keeps its own
   scope, so the boolean GNOME and KDE tiers promote without waiting for decision 31. Acceptance records which settings take effect live and
   which at the next login, and the result text says so.
 - **First slice.** `kscreenlockerrc` `[Daemon]` `LockGrace` (a pure integer in one
-  group) proves the types, bounds, journal and writer end to end. `Timeout` is a
-  decimal in the Plasma schema, so it follows only with canonical-integer acceptance.
-  Powerdevil groups and the kdeglobals terminal keys follow in separate tasks.
+  group) proves the types, bounds, journal and writer end to end (task 10.10). Task 10.11
+  adds nested groups with the per-power-profile screen-off timeout
+  (`powerdevilrc` `[AC][Display]` and `[Battery][Display]` `TurnOffDisplayIdleTimeoutSec`), task 10.12 the string
+  type with the `kdeglobals` terminal keys (`TerminalApplication` as `program-name`,
+  `TerminalService` as `desktop-file-id`), and task 10.13 `kscreenlockerrc` `[Daemon]`
+  `Timeout`. `Timeout` is a Double in the Plasma schema, in minutes; the engine manages it
+  as an integer target that accepts canonical integer text only, so a stored `1.5` is
+  unsupported and never truncated. Whether the real writer and the real session accept
+  integer text for that Double is part of task 10.14. The bounds in the fixtures
+  are invented test bounds, not reviewed product values, and no fixture ships in
+  `modules/apps`.
 
 ## Risks / Trade-offs
 

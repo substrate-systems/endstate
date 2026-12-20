@@ -217,3 +217,100 @@ func TestKConfigBooleanTargetRejectsNumbers(t *testing.T) {
 		t.Fatalf("a number classified as %s for a boolean target", got)
 	}
 }
+
+func nestedTarget(subgroups ...string) desktopsettings.Target {
+	min, max := int64(0), int64(3600)
+	return desktopsettings.Target{File: "powerdevilrc", Group: "AC", Subgroups: subgroups, Key: "TurnOffDisplayIdleTimeoutSec", Type: "integer", Min: &min, Max: &max}
+}
+
+const nestedKey = "TurnOffDisplayIdleTimeoutSec"
+
+// A nested header names the target only when every segment matches, in order.
+// The classifier joins segments as KConfig does, so a value in the parent, a
+// sibling or another parent is never read as the target's, and a lock on the
+// target's own group locks it while a lock on an ancestor does not.
+func TestKConfigClassifiesNestedGroups(t *testing.T) {
+	target := nestedTarget("Display")
+	for _, test := range []struct {
+		name, content, want string
+		locked              bool
+	}{
+		{"nested entry", "[AC][Display]\n" + nestedKey + "=300\n", "300", false},
+		{"same key in the parent group", "[AC]\n" + nestedKey + "=300\n", "absent", false},
+		{"same key in a sibling group", "[AC][Brightness]\n" + nestedKey + "=300\n", "absent", false},
+		{"same nested group under another parent", "[Battery][Display]\n" + nestedKey + "=300\n", "absent", false},
+		{"same name as a top-level group", "[Display]\n" + nestedKey + "=300\n", "absent", false},
+		{"deeper group", "[AC][Display][Deep]\n" + nestedKey + "=300\n", "absent", false},
+		{"nested entry beside the parent's", "[AC]\n" + nestedKey + "=7\n[AC][Display]\n" + nestedKey + "=300\n", "300", false},
+		{"escaped segment", "[AC][Disp\\x6cay]\n" + nestedKey + "=300\n", "300", false},
+		{"parent entry after the nested header", "[AC][Display]\nOther=1\n[AC]\n" + nestedKey + "=300\n", "absent", false},
+		{"second entry under a repeated header", "[AC][Display]\n" + nestedKey + "=1\n[AC][Display]\n" + nestedKey + "=2\n", "unsupported", false},
+		{"lock on the target's own group", "[AC][Display][$i]\n" + nestedKey + "=300\n", "300", true},
+		{"lock on the parent group", "[AC][$i]\n[AC][Display]\n" + nestedKey + "=300\n", "300", false},
+		{"lock on a deeper group", "[AC][Display][Deep][$i]\n[AC][Display]\n" + nestedKey + "=300\n", "300", false},
+		{"lock on the file", "[$i]\n[AC][Display]\n" + nestedKey + "=300\n", "300", true},
+		{"key lock in the nested group", "[AC][Display]\n" + nestedKey + "[$i]=300\n", "unsupported", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := parse([]byte(test.content), 6, groupName(target), target.Key)
+			value, err := f.value(target)
+			got := "absent"
+			switch {
+			case err != nil:
+				got = "unsupported"
+			case value.Present:
+				got = fmt.Sprint(*value.Integer)
+			}
+			if got != test.want || f.locks(userCopy) != test.locked {
+				t.Fatalf("classified %q as %s locked=%v, want %s locked=%v", test.content, got, f.locks(userCopy), test.want, test.locked)
+			}
+		})
+	}
+}
+
+func stringTarget(format string) desktopsettings.Target {
+	return desktopsettings.Target{File: "kdeglobals", Group: "General", Key: "TerminalService", Type: "string", Format: format}
+}
+
+// A string entry is read by the stored grammar alone, so what KConfig would
+// decode or trim differently is unsupported, and a stored value outside the
+// declared format still classifies: a prior snapshot records exactly what is there.
+func TestKConfigClassifiesStringEntry(t *testing.T) {
+	target := stringTarget("desktop-file-id")
+	for _, test := range []struct{ name, content, want string }{
+		{"empty file", "", "absent"},
+		{"desktop file id", "[General]\nTerminalService=org.kde.konsole.desktop\n", "org.kde.konsole.desktop"},
+		{"space around key and value", "[General]\n  TerminalService = konsole.desktop \n", "konsole.desktop"},
+		{"space inside", "[General]\nTerminalService=my app.desktop\n", "my app.desktop"},
+		{"stored text outside the format", "[General]\nTerminalService=/usr/bin/xterm -e\n", "/usr/bin/xterm -e"},
+		{"longest value", "[General]\nTerminalService=" + strings.Repeat("a", 255) + "\n", strings.Repeat("a", 255)},
+		{"one byte too long", "[General]\nTerminalService=" + strings.Repeat("a", 256) + "\n", "unsupported"},
+		{"empty value", "[General]\nTerminalService=\n", "unsupported"},
+		{"backslash", "[General]\nTerminalService=a\\sb\n", "unsupported"},
+		{"escaped letters", "[General]\nTerminalService=\\x6bonsole\n", "unsupported"},
+		{"tab inside", "[General]\nTerminalService=a\tb\n", "unsupported"},
+		{"non-ASCII", "[General]\nTerminalService=caf\u00e9.desktop\n", "unsupported"},
+		{"control character", "[General]\nTerminalService=a\x01b\n", "unsupported"},
+		{"deletion marker", "[General]\nTerminalService[$d]\n", "unsupported"},
+		{"deletion marker with a value", "[General]\nTerminalService[$d]=x.desktop\n", "unsupported"},
+		{"locale variant", "[General]\nTerminalService[de]=x.desktop\n", "unsupported"},
+		{"expansion marker", "[General]\nTerminalService[$e]=x.desktop\n", "unsupported"},
+		{"second entry", "[General]\nTerminalService=a.desktop\nTerminalService=b.desktop\n", "unsupported"},
+		{"same key in another group", "[Other]\nTerminalService=a.desktop\n", "absent"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := parse([]byte(test.content), 6, groupName(target), target.Key)
+			value, err := f.value(target)
+			got := "absent"
+			switch {
+			case err != nil:
+				got = "unsupported"
+			case value.Present:
+				got = *value.Text
+			}
+			if got != test.want {
+				t.Fatalf("classified %q as %q, want %q", test.content, got, test.want)
+			}
+		})
+	}
+}

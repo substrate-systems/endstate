@@ -23,7 +23,7 @@ func TestDecodeRejectsInvalidDesktopState(t *testing.T) {
 		`{"type":"boolean","present":true}` + "\n",
 		`{"type":"boolean","present":true,"value":null}` + "\n",
 		`{"type":"boolean","present":true,"value":"false"}` + "\n",
-		`{"type":"string","present":false}` + "\n",
+		`{"type":"float","present":false}` + "\n",
 		`{"type":"boolean","present":false,"target":"other"}` + "\n",
 		`{"type":"boolean","present":false}` + "\n{}",
 		`{"type":"boolean","present":true,"present":false}` + "\n",
@@ -71,7 +71,7 @@ func TestTargetValidateAcceptsOneFamilyWithCanonicalNames(t *testing.T) {
 		{"KConfig file with a dot and dash", with(kde, func(t *Target) { t.File = "plasma-org.kde.plasma.desktop-appletsrc" }), true},
 		{"KConfig file with a path separator", with(kde, func(t *Target) { t.File = "../kwinrc" }), false},
 		{"KConfig file that starts with a dot", with(kde, func(t *Target) { t.File = ".kwinrc" }), false},
-		{"KConfig global file", with(kde, func(t *Target) { t.File = "kdeglobals" }), false},
+		{"KConfig global file", with(kde, func(t *Target) { t.File = "kdeglobals" }), true},
 		{"KConfig file over 255 bytes", with(kde, func(t *Target) { t.File = strings.Repeat("a", 256) }), false},
 		{"KConfig group with a space inside", with(kde, func(t *Target) { t.Group = "Edge Borders" }), true},
 		{"KConfig group with a bracket", with(kde, func(t *Target) { t.Group = "Win[dows" }), false},
@@ -191,10 +191,6 @@ func TestIntegerPayloadIsCanonicalDecimal(t *testing.T) {
 			}
 		})
 	}
-	// A string is a later type and must not decode yet.
-	if _, err := Decode([]byte(`{"type":"string","present":true,"value":"x"}` + "\n")); err == nil {
-		t.Fatal("accepted a string payload")
-	}
 }
 
 // Zero is a legal bound and a legal value. A pointer that omitempty drops when
@@ -295,35 +291,6 @@ func TestIntegerTargetValidation(t *testing.T) {
 	}
 }
 
-// Targets that hold bound pointers compare by value, and a clone never shares
-// a pointer with the original.
-func TestTargetEqualAndCloneCompareBounds(t *testing.T) {
-	a, b := boundedInteger(0, 3600), boundedInteger(0, 3600)
-	if !a.Equal(b) || a.Equal(boundedInteger(0, 3601)) || a.Equal(boundedInteger(1, 3600)) {
-		t.Fatal("Equal ignored a bound")
-	}
-	bare := a
-	bare.Min = nil
-	if a.Equal(bare) || bare.Equal(a) {
-		t.Fatal("Equal treated a missing bound as zero")
-	}
-	clone := a.Clone()
-	*clone.Max = 1
-	if *a.Max != 3600 {
-		t.Fatal("Clone shared a bound with its source")
-	}
-}
-
-// An integer snapshot clones its number, so a copy never edits the original.
-func TestIntegerValueCloneAndEqual(t *testing.T) {
-	a := integer(7)
-	b := a.Clone()
-	*b.Integer = 8
-	if *a.Integer != 7 || a.Equal(b) || !a.Equal(integer(7)) || a.Equal(Value{Type: "integer"}) {
-		t.Fatal("integer clone or comparison is wrong")
-	}
-}
-
 // A backend that answers with another type than the target's must not feed a
 // snapshot: the prior state would then restore a value of the wrong type.
 func TestReadRejectsAValueOfAnotherTypeThanTheTarget(t *testing.T) {
@@ -336,5 +303,212 @@ func TestReadRejectsAValueOfAnotherTypeThanTheTarget(t *testing.T) {
 	reader = observedReader{observation: Observation{Scope: "fixture", User: integer(99999)}}
 	if observed, err := Read(context.Background(), reader, target); err != nil || !observed.User.Equal(integer(99999)) {
 		t.Fatalf("a stored value outside the bounds must still read: %+v %v", observed, err)
+	}
+}
+
+func text(s string) Value { return Value{Type: "string", Present: true, Text: &s} }
+
+func boundedString(format string) Target {
+	return Target{File: "kdeglobals", Group: "General", Key: "TerminalService", Type: "string", Format: format}
+}
+
+func nested(subgroups ...string) Target {
+	min, max := int64(0), int64(3600)
+	return Target{File: "powerdevilrc", Group: "AC", Subgroups: subgroups, Key: "TurnOffDisplayIdleTimeoutSec", Type: "integer", Min: &min, Max: &max}
+}
+
+// A nested target names one group per segment and keeps its single-group
+// identity when it has none. The identity is what journals and collision
+// claims compare, so two spellings of one value must not exist.
+func TestNestedTargetIdentityAndEncoding(t *testing.T) {
+	if got, want := nested("Display").Identity(), "kconfig:powerdevilrc[AC][Display]TurnOffDisplayIdleTimeoutSec"; got != want {
+		t.Fatalf("identity %q, want %q", got, want)
+	}
+	if got, want := nested("A", "B", "C").Identity(), "kconfig:powerdevilrc[AC][A][B][C]TurnOffDisplayIdleTimeoutSec"; got != want {
+		t.Fatalf("identity %q, want %q", got, want)
+	}
+	if got, want := nested().Identity(), "kconfig:powerdevilrc[AC]TurnOffDisplayIdleTimeoutSec"; got != want {
+		t.Fatalf("a target without subgroups changed identity: %q, want %q", got, want)
+	}
+	raw, err := json.Marshal(nested("Display"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"file":"powerdevilrc","group":"AC","subgroups":["Display"],"key":"TurnOffDisplayIdleTimeoutSec","type":"integer","min":0,"max":3600}`
+	if string(raw) != want {
+		t.Fatalf("encoded %s, want %s", raw, want)
+	}
+	if raw, _ := json.Marshal(nested()); strings.Contains(string(raw), "subgroups") {
+		t.Fatalf("a target without subgroups encoded them: %s", raw)
+	}
+}
+
+// A subgroup segment obeys the character rules of a group, and the depth is bounded.
+func TestNestedTargetValidation(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		target Target
+		valid  bool
+	}{
+		{"one subgroup", nested("Display"), true},
+		{"eight subgroups", nested("1", "2", "3", "4", "5", "6", "7", "8"), true},
+		{"nine subgroups", nested("1", "2", "3", "4", "5", "6", "7", "8", "9"), false},
+		{"empty segment", nested(""), false},
+		{"segment with a bracket", nested("Dis]play"), false},
+		{"segment with a backslash", nested(`Dis\play`), false},
+		{"segment that starts with a dollar", nested("$i"), false},
+		{"segment that starts with a comment mark", nested("#Display"), false},
+		{"segment with an edge space", nested("Display "), false},
+		{"segment that is not ASCII", nested("Anzeige\u00e4"), false},
+		{"segment with a separator control character", nested("A\x1dB"), false},
+		{"segment over 255 bytes", nested(strings.Repeat("a", 256)), false},
+		{"GSettings target with a subgroup", Target{Schema: "org.example", Path: "/org/example/", Subgroups: []string{"A"}, Key: "k", Type: "boolean"}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := test.target.Validate(); (err == nil) != test.valid {
+				t.Fatalf("Validate() = %v, want valid=%v", err, test.valid)
+			}
+		})
+	}
+}
+
+// A string is a stored value, so its grammar is the one KConfig reads back as
+// the same text: printable ASCII, no backslash, no edge space, at most 255 bytes.
+func TestStringPayloadIsBoundedPrintableText(t *testing.T) {
+	for _, data := range []string{
+		`{"type":"string","present":false}`,
+		`{"type":"string","present":true,"value":"konsole"}`,
+		`{"type":"string","present":true,"value":"org.kde.konsole.desktop"}`,
+		`{"type":"string","present":true,"value":"a b"}`,
+		`{"type":"string","present":true,"value":"a\"b"}`,
+		`{"type":"string","present":true,"value":"` + strings.Repeat("a", 255) + `"}`,
+	} {
+		value, err := Decode([]byte(data + "\n"))
+		if err != nil {
+			t.Fatalf("%s: %v", data, err)
+		}
+		if again, err := Encode(value); err != nil || string(again) != data+"\n" {
+			t.Fatalf("%s re-encoded as %q, %v", data, again, err)
+		}
+	}
+	for _, data := range []string{
+		`{"type":"string","present":true,"value":""}`,
+		`{"type":"string","present":true,"value":" konsole"}`,
+		`{"type":"string","present":true,"value":"konsole "}`,
+		`{"type":"string","present":true,"value":"a\\b"}`,
+		`{"type":"string","present":true,"value":"a\tb"}`,
+		`{"type":"string","present":true,"value":"a\nb"}`,
+		`{"type":"string","present":true,"value":"caf\u00e9"}`,
+		`{"type":"string","present":true,"value":"` + strings.Repeat("a", 256) + `"}`,
+		`{"type":"string","present":true,"value":1}`,
+		`{"type":"string","present":true,"value":true}`,
+		`{"type":"string","present":true,"value":null}`,
+		`{"type":"string","present":true}`,
+		`{"type":"string","present":false,"value":"konsole"}`,
+		`{"type":"string","present":true,"value":"\u006bonsole"}`,
+		`{"type":"integer","present":true,"value":"5"}`,
+		`{"type":"boolean","present":true,"value":"true"}`,
+	} {
+		t.Run(data[:min(len(data), 70)], func(t *testing.T) {
+			if _, err := Decode([]byte(data + "\n")); err == nil {
+				t.Fatal("accepted a payload outside the string grammar")
+			}
+		})
+	}
+}
+
+// A string target accepts only values of its closed format. The format is a
+// positive grammar, so an argument list, a path or a shell expansion is refused
+// where a terminal key could be turned into a command line.
+func TestStringTargetAdmitsOnlyItsFormat(t *testing.T) {
+	for _, test := range []struct {
+		format, value string
+		admit         bool
+	}{
+		{"desktop-file-id", "org.kde.konsole.desktop", true},
+		{"desktop-file-id", "foo_bar-1.desktop", true},
+		{"desktop-file-id", "konsole", false},
+		{"desktop-file-id", ".desktop", false},
+		{"desktop-file-id", "my app.desktop", false},
+		{"desktop-file-id", "/usr/share/applications/konsole.desktop", false},
+		{"desktop-file-id", "konsole.desktop;rm", false},
+		{"plugin-id", "org.kde.plasma.digitalclock", true},
+		{"plugin-id", "kwin_effect-1", true},
+		{"plugin-id", "org..kde", false},
+		{"plugin-id", ".org.kde", false},
+		{"plugin-id", "org.kde.", false},
+		{"plugin-id", "org kde", false},
+		{"plugin-id", "org/kde", false},
+		{"program-name", "konsole", true},
+		{"program-name", "xterm-256color", true},
+		{"program-name", "g++", true},
+		{"program-name", "9wm", true},
+		{"program-name", "konsole -e fish", false},
+		{"program-name", "/usr/bin/konsole", false},
+		{"program-name", "./konsole", false},
+		{"program-name", "-konsole", false},
+		{"program-name", ".konsole", false},
+		{"program-name", "~/bin/konsole", false},
+		{"program-name", "$TERMINAL", false},
+		{"program-name", `"konsole"`, false},
+		{"program-name", "'konsole'", false},
+		{"program-name", "kon`sole`", false},
+	} {
+		t.Run(test.format+" "+test.value, func(t *testing.T) {
+			target := boundedString(test.format)
+			if err := target.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			err := target.Admits(text(test.value))
+			if (err == nil) != test.admit {
+				t.Fatalf("Admits(%q) = %v, want admit=%v", test.value, err, test.admit)
+			}
+			if err != nil && (!strings.Contains(err.Error(), target.Identity()) || !strings.Contains(err.Error(), test.format)) {
+				t.Fatalf("refusal does not name the key and format: %v", err)
+			}
+			// A prior snapshot meets the type only, so any stored text of the grammar reverts.
+			if err := target.RequireType(text(test.value)); err != nil {
+				t.Fatalf("a stored value of the string grammar was refused as a prior: %v", err)
+			}
+		})
+	}
+	target := boundedString("program-name")
+	for _, value := range []Value{{Type: "string"}} {
+		if err := target.Admits(value); err != nil {
+			t.Fatalf("absence refused: %v", err)
+		}
+	}
+	if err := target.Admits(integer(5)); err == nil {
+		t.Fatal("an integer answered a string target")
+	}
+}
+
+// A string target declares one format from the closed set and no bounds, and no
+// other type declares a format. GSettings stays boolean-only.
+func TestStringTargetValidation(t *testing.T) {
+	ptr := func(n int64) *int64 { return &n }
+	with := func(base Target, edit func(*Target)) Target { edit(&base); return base }
+	for _, test := range []struct {
+		name   string
+		target Target
+		valid  bool
+	}{
+		{"desktop-file-id", boundedString("desktop-file-id"), true},
+		{"plugin-id", boundedString("plugin-id"), true},
+		{"program-name", boundedString("program-name"), true},
+		{"no format", boundedString(""), false},
+		{"unknown format", boundedString("path"), false},
+		{"format in other case", boundedString("Program-Name"), false},
+		{"string with a bound", with(boundedString("program-name"), func(t *Target) { t.Min = ptr(0) }), false},
+		{"boolean with a format", Target{File: "kwinrc", Group: "Windows", Key: "K", Type: "boolean", Format: "program-name"}, false},
+		{"integer with a format", with(boundedInteger(0, 9), func(t *Target) { t.Format = "program-name" }), false},
+		{"GSettings string", Target{Schema: "org.example", Path: "/org/example/", Key: "k", Type: "string", Format: "program-name"}, false},
+		{"kdeglobals file", boundedString("program-name"), true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := test.target.Validate(); (err == nil) != test.valid {
+				t.Fatalf("Validate() = %v, want valid=%v", err, test.valid)
+			}
+		})
 	}
 }

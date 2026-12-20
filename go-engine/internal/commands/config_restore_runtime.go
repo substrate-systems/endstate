@@ -274,7 +274,7 @@ func cloneConfigModuleConfigDef(value *modules.ConfigDef) *modules.ConfigDef {
 	cloned.InstanceDetectors = cloneConfigSlice(value.InstanceDetectors)
 	for index := range cloned.InstanceDetectors {
 		if target := value.InstanceDetectors[index].Desktop; target != nil {
-			copy := *target
+			copy := target.Clone()
 			cloned.InstanceDetectors[index].Desktop = &copy
 		}
 	}
@@ -320,7 +320,7 @@ func cloneConfigModuleRestoreDefs(values []modules.RestoreDef) []modules.Restore
 	for index := range cloned {
 		cloned[index].Exclude = cloneConfigSlice(values[index].Exclude)
 		if values[index].Desktop != nil {
-			target := *values[index].Desktop
+			target := values[index].Desktop.Clone()
 			cloned[index].Desktop = &target
 		}
 	}
@@ -334,6 +334,9 @@ func cloneConfigModuleCaptureDef(value *modules.CaptureDef) *modules.CaptureDef 
 	cloned := *value
 	cloned.Files = cloneConfigSlice(value.Files)
 	cloned.DesktopValues = cloneConfigSlice(value.DesktopValues)
+	for index := range cloned.DesktopValues {
+		cloned.DesktopValues[index].Target = value.DesktopValues[index].Target.Clone()
+	}
 	cloned.RegistryKeys = cloneConfigSlice(value.RegistryKeys)
 	cloned.RegistryValues = cloneConfigSlice(value.RegistryValues)
 	cloned.ExcludeGlobs = cloneConfigSlice(value.ExcludeGlobs)
