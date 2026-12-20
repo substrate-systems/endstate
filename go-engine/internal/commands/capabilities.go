@@ -185,7 +185,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"revert": {
 				Supported: true,
-				Flags:     []string{"--json", "--events"},
+				Flags:     []string{"--dry-run", "--json", "--events"},
 			},
 			"backup": {
 				Supported: true,
@@ -197,7 +197,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"schedule": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--json"},
+				Flags:     []string{"--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
 			},
 			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {
@@ -289,5 +289,16 @@ func driversFor(goos string) []string {
 func scheduleRegistrationAvailability() schedule.Availability {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return scheduleRegistrarFn().Availability(ctx, nil)
+	availability := scheduleRegistrarFn().Availability(ctx, nil)
+	// Enable refuses an executable that runs from an AppImage mount before it
+	// touches the scheduler, so the handshake reports that refusal up front.
+	if exePath, err := scheduleExecutableFn(); err == nil {
+		if refusal := scheduleEphemeralExecutableError(exePath); refusal != nil {
+			availability.Supported = false
+			availability.Reason = scheduleEphemeralExecutableReason
+			availability.Detail = refusal.Message
+			availability.Remedy = refusal.Remediation
+		}
+	}
+	return availability
 }

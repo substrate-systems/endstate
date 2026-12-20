@@ -72,7 +72,7 @@ func TestRunRevertGenerationOnlyHistoryDoesNotRequireLegacyJournal(t *testing.T)
 	if envErr != nil {
 		t.Fatalf("generation-only RunRevert: %+v", envErr)
 	}
-	if result := got.(*RevertData); len(result.Results) != 1 || result.Results[0].Target != target {
+	if result := got.(*RevertData); len(result.Results) != 1 || result.Results[0].TargetPath != target {
 		t.Fatalf("generation-only revert result = %+v", result)
 	}
 	if data, err := os.ReadFile(target); err != nil || !bytes.Equal(data, prior) {
@@ -311,7 +311,7 @@ func TestConfigGenerationCaptureMigrationRestoreRevertRoundTrip(t *testing.T) {
 	if revertErr != nil {
 		t.Fatalf("RunRevert: %+v\nevents:\n%s", revertErr, revertEvents)
 	}
-	if revertData == nil || len(revertData.Results) != 1 || revertData.Results[0].Target != targetPath || revertData.Results[0].Action != "reverted" {
+	if revertData == nil || len(revertData.Results) != 1 || revertData.Results[0].TargetPath != targetPath || revertData.Results[0].Action != "reverted" {
 		t.Fatalf("revert terminal results = %+v", revertData)
 	}
 	if revertedBytes, err := os.ReadFile(targetPath); err != nil || !bytes.Equal(revertedBytes, preRunBytes) {
@@ -322,8 +322,8 @@ func TestConfigGenerationCaptureMigrationRestoreRevertRoundTrip(t *testing.T) {
 	if afterRevert := roundTripFileSHA256(t, captureResult.OutputPath); afterRevert != bundleHash {
 		t.Fatalf("bundle hash changed after revert: before %s after %s", bundleHash, afterRevert)
 	}
-	if _, secondRevertErr := RunRevert(RevertFlags{}); secondRevertErr == nil {
-		t.Fatal("generation journal was not consumed after one revert")
+	if second, secondRevertErr := RunRevert(RevertFlags{}); secondRevertErr != nil || len(second.(*RevertData).Results) != 0 {
+		t.Fatalf("generation journal was replayed or the repeat failed: %+v, %+v", second, secondRevertErr)
 	}
 	if afterSecondRevert, err := os.ReadFile(targetPath); err != nil || !bytes.Equal(afterSecondRevert, preRunBytes) {
 		t.Fatalf("one-shot revert changed target = %q, %v", afterSecondRevert, err)

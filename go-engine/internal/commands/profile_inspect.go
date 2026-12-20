@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -56,6 +57,7 @@ type ProfileInspectSettingsApp struct {
 	ModuleIDs          []string `json:"moduleIds"`
 	CandidateAppIDs    []string `json:"candidateAppIds"`
 	CapturedEntryCount int      `json:"capturedEntryCount"`
+	SettingIDs         []string `json:"settingIds"`
 }
 
 type ProfileInspectWarning struct {
@@ -131,6 +133,7 @@ type inspectedModule struct {
 	count         int
 	captureIDs    map[string]struct{}
 	snapshotLabel string
+	settingIDs    []string
 }
 
 func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult, error) {
@@ -179,6 +182,8 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 	metadata, warnings := readProfileInspectMetadata(filepath.Dir(path), deps.readFile)
 	owned := collectProfileInspectOwnership(mf, metadata)
 	applyProfileInspectExclusions(owned, mf.ExcludeConfigs)
+	// excludeConfigs removes config modules; apply never filters portable settings by it.
+	addProfileInspectPortableSettings(owned, mf.Settings, mf.Apps)
 
 	apps := profileInspectApps(profileInspectExcludedApps(mf.Apps, mf.Exclude))
 	if len(owned) > 0 && deps.loadCatalog != nil {
@@ -288,20 +293,7 @@ func profileInspectRootIsLink(path string) bool {
 
 func collectProfileInspectOwnership(mf *manifest.Manifest, metadata bundle.BundleMetadata) map[string]*inspectedModule {
 	owned := map[string]*inspectedModule{}
-	add := func(raw string, count int) *inspectedModule {
-		key := canonicalProfileInspectModule(raw)
-		if key == "" {
-			return nil
-		}
-		item := owned[key]
-		if item == nil {
-			item = &inspectedModule{key: key, captureIDs: map[string]struct{}{}}
-			owned[key] = item
-		}
-		item.rawIDs = sortedProfileInspectStrings(append(item.rawIDs, raw))
-		item.count += count
-		return item
-	}
+	add := func(raw string, count int) *inspectedModule { return addProfileInspectOwner(owned, raw, count) }
 	version := profileInspectManifestVersion(mf)
 	if version == 2 {
 		for _, capture := range mf.ConfigCaptures {
@@ -349,6 +341,51 @@ func collectProfileInspectOwnership(mf *manifest.Manifest, metadata bundle.Bundl
 		add(module, 0)
 	}
 	return owned
+}
+
+func addProfileInspectOwner(owned map[string]*inspectedModule, raw string, count int) *inspectedModule {
+	key := canonicalProfileInspectModule(raw)
+	if key == "" {
+		return nil
+	}
+	item := owned[key]
+	if item == nil {
+		item = &inspectedModule{key: key, captureIDs: map[string]struct{}{}}
+		owned[key] = item
+	}
+	item.rawIDs = sortedProfileInspectStrings(append(item.rawIDs, raw))
+	item.count += count
+	return item
+}
+
+// addProfileInspectPortableSettings counts each portable setting once under the
+// module it names. A portable bundle carries no config capture to prove who owns
+// the module, so the owner refs come from the app the setting names, taken from
+// every manifest app so that a setting for an excluded app reads as not in the
+// profile rather than as unidentified.
+func addProfileInspectPortableSettings(owned map[string]*inspectedModule, settings []manifest.PortableSetting, apps []manifest.App) {
+	counted := map[[3]string]struct{}{}
+	for _, setting := range settings {
+		identity := [3]string{setting.AppID, canonicalProfileInspectModule(setting.ModuleID), setting.ID}
+		if _, duplicate := counted[identity]; duplicate {
+			continue
+		}
+		counted[identity] = struct{}{}
+		item := addProfileInspectOwner(owned, setting.ModuleID, 1)
+		if item == nil {
+			continue
+		}
+		item.settingIDs = append(item.settingIDs, setting.ID)
+		for _, app := range apps {
+			if app.ID != setting.AppID {
+				continue
+			}
+			for _, ref := range app.Refs {
+				item.refs = append(item.refs, ref)
+			}
+		}
+		item.refs = sortedProfileInspectStrings(item.refs)
+	}
 }
 
 func applyProfileInspectExclusions(owned map[string]*inspectedModule, excluded []string) {
@@ -453,7 +490,7 @@ func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileIns
 		if label == "" {
 			label = humanizeProfileInspect(key)
 		}
-		rows = append(rows, ProfileInspectSettingsApp{ID: rowID, DisplayName: label, AssociationStatus: status, OwnerID: owner, AppID: appID, AppIncluded: status == "included", PackageRefs: refs, ModuleIDs: item.rawIDs, CandidateAppIDs: candidates, CapturedEntryCount: item.count})
+		rows = append(rows, ProfileInspectSettingsApp{ID: rowID, DisplayName: label, AssociationStatus: status, OwnerID: owner, AppID: appID, AppIncluded: status == "included", PackageRefs: refs, ModuleIDs: item.rawIDs, CandidateAppIDs: candidates, CapturedEntryCount: item.count, SettingIDs: append([]string{}, item.settingIDs...)})
 	}
 	return groupProfileInspectSettings(rows)
 }
@@ -479,7 +516,10 @@ func groupProfileInspectSettings(rows []ProfileInspectSettingsApp) []ProfileInsp
 			row.ModuleIDs = append(row.ModuleIDs, item.ModuleIDs...)
 			row.PackageRefs = append(row.PackageRefs, item.PackageRefs...)
 			row.CapturedEntryCount += item.CapturedEntryCount
+			row.SettingIDs = append(row.SettingIDs, item.SettingIDs...)
 		}
+		slices.Sort(row.SettingIDs)
+		row.SettingIDs = slices.Compact(row.SettingIDs)
 		row.ModuleIDs = sortedProfileInspectStrings(row.ModuleIDs)
 		row.PackageRefs = sortedProfileInspectStrings(row.PackageRefs)
 		grouped = append(grouped, row)

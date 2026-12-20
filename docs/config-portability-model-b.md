@@ -82,7 +82,7 @@ Revert algorithm (processes journal entries in **reverse order**):
 - **If target was created by restore** (`targetExistedBefore=false`): Delete target
 - **Otherwise**: Skip (no backup and target existed before)
 
-Safety: Creates backup before reverting (even when deleting).
+Safety: before the revert replaces or deletes a target, it copies the target as it is at that moment into `state/backups/<revert-run>/`, even when the revert deletes it. The command reports that folder as `backupLocation`, or `null` when the revert replaced nothing.
 
 ## Restore Journaling
 
@@ -200,7 +200,7 @@ Automatically finds the latest restore journal.
    - Includes `manifest.snapshot.jsonc` for reference
 
 4. **Revert is safe**:
-   - Creates safety backups before reverting
+   - Copies each target it replaces or deletes into `state/backups/<revert-run>/` first
    - Only reverts entries that were actually restored
    - Deletes targets that were created by restore
 

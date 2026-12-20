@@ -120,3 +120,57 @@ The JSON envelope SHALL report a command/config-set failure when durable journal
 - **WHEN** backup/staging succeeds but journal intent persistence fails
 - **THEN** the result is failed with reason `journal_intent_failed`
 - **AND** no target mutation is reported
+
+### Requirement: Revert Previews With A Dry Run That Writes Nothing
+`revert --dry-run` SHALL list each item that a live `revert` of the same history would undo, with the same target and action and with status `dry-run`. It SHALL write no target, backup, journal, store record, store directory or temporary file, and SHALL NOT recover an interrupted restore. When a recovery is pending it SHALL fail with `RESTORE_FAILED` and detail reason `recovery_required`.
+
+#### Scenario: Dry run lists the items that a live revert undoes
+- **WHEN** `revert --dry-run` runs on a history with restored targets
+- **THEN** each result has status `dry-run` and the target and action that a live `revert` reports for it
+- **AND** every file under the engine root is unchanged afterwards, including a publication temporary file left by a crashed restore
+
+#### Scenario: Clients detect the flag before sending it
+- **WHEN** a client reads `capabilities --json`
+- **THEN** `commands.revert.flags` lists `--dry-run` on an engine that previews, and a client sends the flag only when it is listed
+
+#### Scenario: Interrupted restore blocks the preview
+- **WHEN** a restore was interrupted before its terminal record and `revert --dry-run` runs
+- **THEN** the command fails with `RESTORE_FAILED` and detail reason `recovery_required`
+- **AND** the interrupted restore is left as it was
+
+### Requirement: Revert With Nothing To Undo Succeeds
+`revert` SHALL succeed with `revertedRestoreRunId` `null`, all counts `0`, `backupLocation` `null`, `results` `[]` and `journalUsed` `""` when no restore journal exists or the newest one is already reverted, for a dry run and a live run alike. A journal that cannot be read, or a logs directory that cannot be listed, SHALL stay a `RESTORE_FAILED` error.
+
+#### Scenario: No restore has run
+- **WHEN** `revert` runs and no restore journal exists
+- **THEN** it succeeds with `revertedRestoreRunId` `null` and an empty `results`
+- **AND** a streaming run still emits the `summary` event with zero totals
+
+#### Scenario: Unreadable journal is not nothing to revert
+- **WHEN** the newest journal cannot be read
+- **THEN** `revert` fails with `RESTORE_FAILED`, for a dry run too
+
+### Requirement: Revert Backs Up What It Replaces
+A live `revert` SHALL copy each target it replaces or deletes into a new folder `state/backups/<revert-run>/` before it changes the target, through the same backup layout as a restore, and SHALL report that folder as `backupLocation`. `backupLocation` SHALL be `null` when the revert replaced nothing. Revert SHALL NOT overwrite or delete a target without that copy.
+
+#### Scenario: Edit after a legacy restore survives the revert
+- **WHEN** a file restored through a legacy journal is edited and `revert` then undoes the restore
+- **THEN** the file holds its pre-restore content
+- **AND** the edited bytes are in the folder named by `backupLocation`
+
+#### Scenario: Nothing replaced leaves no backup folder
+- **WHEN** every restored target is already gone and `revert` runs
+- **THEN** `backupLocation` is `null` and no revert backup folder is created
+
+### Requirement: Generation-Aware Revert Refuses An Edited Target
+A revert of a generation-aware restore SHALL refuse a target that holds neither the state the restore wrote nor the state before it. The dry run and the live run SHALL fail with `RESTORE_FAILED` and detail reason `target_changed_since_restore`. A live run SHALL check every config set of the restore run before it changes the first, so a refusal in any set changes nothing in the whole run and takes no backup copy.
+
+#### Scenario: Edit after a generation-aware restore is refused
+- **WHEN** a target restored by a generation-aware restore is edited and `revert` runs, as a dry run or live
+- **THEN** it fails with `RESTORE_FAILED` and detail reason `target_changed_since_restore`
+- **AND** the edited file and every other file under the engine root are unchanged
+
+#### Scenario: Edit to the oldest of several config sets leaves the run untouched
+- **WHEN** a restore run has three generation-aware config sets, the oldest set's target is edited, and a live `revert` runs
+- **THEN** it fails with detail reason `target_changed_since_restore`
+- **AND** the newer sets stay restored, no set is marked reverted and no backup folder exists

@@ -60,7 +60,34 @@ Because scheduler-executed actions cannot set environment variables, `schedule e
 #### Scenario: Baked root matches the enabling process
 - **WHEN** `schedule enable` runs with an effective engine root `R`
 - **THEN** the registered task command line contains `schedule run --root "R"`
-- **AND** a run invoked by the task reads and writes state under `R`
+- **AND** a run invoked by the task reads and writes state under `R` when `ENDSTATE_STATE_ROOT` is unset
+
+### Requirement: Scheduled runs carry the user state root
+
+When the enabling process sets `ENDSTATE_STATE_ROOT`, `schedule enable` SHALL bake the absolute path into the registered command line as `--state-root <path>` and save it in the schedule configuration. `schedule run --state-root <path>` SHALL treat that value as an `ENDSTATE_STATE_ROOT` override for its own invocation, and a relative value SHALL return `INTERNAL_ERROR`.
+
+#### Scenario: Baked state root matches the enabling process
+- **WHEN** `schedule enable` runs with `ENDSTATE_STATE_ROOT` set to `S`
+- **THEN** the registered command line contains `--state-root "S"`
+- **AND** a run invoked by the task without `ENDSTATE_STATE_ROOT` reads and writes state under `S`
+
+### Requirement: Registration is refused from an AppImage mount
+
+On Linux, `schedule enable` SHALL refuse with `NOT_SUPPORTED` and a remediation to install the deb package or the CLI and register again when `APPDIR` is set and the running executable lies inside it. The refusal SHALL happen before any lock, configuration write, or native change, because an AppImage mount does not outlive the app. It SHALL NOT register a copy: it would put a GUI-pinned `endstate` on PATH, could replace the person's CLI and would go stale when the AppImage updates.
+
+#### Scenario: Registration from an AppImage is refused
+- **WHEN** `schedule enable` runs on Linux with `APPDIR` set to a directory that contains the running executable
+- **THEN** it fails with `NOT_SUPPORTED` and a remediation naming the deb package or the CLI
+- **AND** no schedule configuration or native unit is written
+
+### Requirement: Capabilities report the AppImage refusal up front
+
+On Linux, when `APPDIR` is set and the running executable lies inside it, `features.schedule.registration` SHALL report `supported: false` with `reason` `EPHEMERAL_EXECUTABLE`, the cause in `detail` and the remedy in `remedy`, so a client shows the cause before the person fills in the schedule form. On every other platform, and for an executable outside `APPDIR`, the report SHALL be unchanged.
+
+#### Scenario: AppImage executable reports registration unsupported
+- **WHEN** a client invokes `capabilities --json` on Linux with `APPDIR` set to a directory that contains the running executable
+- **THEN** `features.schedule.registration.supported` is `false`
+- **AND** `features.schedule.registration.reason` is `EPHEMERAL_EXECUTABLE` and `remedy` names the deb package or the CLI
 
 ### Requirement: schedule run verifies, optionally pushes, and records its result
 
@@ -103,7 +130,7 @@ The capabilities envelope SHALL advertise scheduling additively: `features.sched
 
 #### Scenario: Windows advertises scheduling
 - **WHEN** a client invokes `capabilities --json` on Windows
-- **THEN** `features.schedule.supported` is `true` and `commands.schedule.flags` includes `--manifest`, `--interval`, `--time`, `--auto-push`, `--root`, `--json`
+- **THEN** `features.schedule.supported` is `true` and `commands.schedule.flags` includes `--manifest`, `--interval`, `--time`, `--auto-push`, `--root`, `--state-root`, `--json`
 
 #### Scenario: Unsupported platform stays dark and fails stably
 - **WHEN** `schedule enable`, `schedule disable`, or `schedule run` is invoked on a non-Windows platform

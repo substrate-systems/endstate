@@ -17,8 +17,14 @@ type Intent struct {
 }
 
 // RunArgs is the shared native payload. The saved config selects the manifest.
-func RunArgs(root string) []string {
-	return []string{"schedule", "run", "--root", root, "--json"}
+// A native scheduler starts the command without the registering call's
+// environment, so the user state root travels as an argument like the root does.
+func RunArgs(root, stateRoot string) []string {
+	args := []string{"schedule", "run", "--root", root}
+	if stateRoot != "" {
+		args = append(args, "--state-root", stateRoot)
+	}
+	return append(args, "--json")
 }
 
 type Availability struct {
@@ -26,6 +32,9 @@ type Availability struct {
 	Backend   string `json:"backend,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 	Detail    string `json:"detail,omitempty"`
+	// Remedy is the step that makes registration available, when the cause is
+	// one that the person can fix.
+	Remedy string `json:"remedy,omitempty"`
 }
 
 type Registration struct {

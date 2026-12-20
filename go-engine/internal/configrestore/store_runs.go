@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -198,27 +200,9 @@ func (g *Guard) PrepareLegacyMemberRevert(ctx context.Context, member *StoreMemb
 	if err := g.requireLeaseLocked(); err != nil {
 		return "", nil, err
 	}
-	disk, err := g.loadLegacyMember(member)
+	disk, journalData, err := g.pinnedLegacyJournalLocked(member)
 	if err != nil {
 		return "", nil, err
-	}
-	revertPath := filepath.Join(g.legacyReverts, disk.MemberID+".json")
-	if reverted, err := memberReverted(revertPath, StoreMemberLegacy, disk.MemberID, disk.MemberDigest, g.boundary); err != nil {
-		return "", nil, err
-	} else if reverted {
-		return "", nil, ErrStoreMemberReverted
-	}
-	journalPath, err := resolveLegacyJournalIdentity(disk.JournalPath, g.boundary)
-	if err != nil {
-		return "", nil, err
-	}
-	journalData, _, err := safepath.ReadRegularFile(journalPath)
-	if err != nil {
-		return "", nil, fmt.Errorf("read registered legacy journal: %w", err)
-	}
-	journalHash := sha256.Sum256(journalData)
-	if hex.EncodeToString(journalHash[:]) != disk.JournalDigest {
-		return "", nil, fmt.Errorf("registered legacy journal changed")
 	}
 	root := filepath.Join(g.legacyRevertWork, disk.MemberID)
 	if err := validateBoundaryHostIO(g.boundary, root); err != nil {
@@ -248,6 +232,56 @@ func (g *Guard) PrepareLegacyMemberRevert(ctx context.Context, member *StoreMemb
 	return root, append([]byte(nil), journalData...), nil
 }
 
+// pinnedLegacyJournalLocked loads a registered legacy member and the exact
+// journal bytes whose digest was recorded at registration. It returns
+// ErrStoreMemberReverted for a consumed member and writes nothing.
+func (g *Guard) pinnedLegacyJournalLocked(member *StoreMember) (legacyMemberDisk, []byte, error) {
+	disk, err := g.loadLegacyMember(member)
+	if err != nil {
+		return legacyMemberDisk{}, nil, err
+	}
+	revertPath := filepath.Join(g.legacyReverts, disk.MemberID+".json")
+	if reverted, err := memberReverted(revertPath, StoreMemberLegacy, disk.MemberID, disk.MemberDigest, g.boundary); err != nil {
+		return legacyMemberDisk{}, nil, err
+	} else if reverted {
+		return legacyMemberDisk{}, nil, ErrStoreMemberReverted
+	}
+	journalPath, err := resolveLegacyJournalIdentity(disk.JournalPath, g.boundary)
+	if err != nil {
+		return legacyMemberDisk{}, nil, err
+	}
+	journalData, _, err := safepath.ReadRegularFile(journalPath)
+	if err != nil {
+		return legacyMemberDisk{}, nil, fmt.Errorf("read registered legacy journal: %w", err)
+	}
+	journalHash := sha256.Sum256(journalData)
+	if hex.EncodeToString(journalHash[:]) != disk.JournalDigest {
+		return legacyMemberDisk{}, nil, fmt.Errorf("registered legacy journal changed")
+	}
+	return disk, journalData, nil
+}
+
+// PreviewLegacyMemberRevert returns the pinned journal bytes of a registered
+// legacy member without creating its revert work directory or any record.
+func (g *Guard) PreviewLegacyMemberRevert(ctx context.Context, member *StoreMember) ([]byte, error) {
+	if g == nil {
+		return nil, fmt.Errorf("live config restore guard is nil")
+	}
+	if err := checkSnapshotContext(ctx); err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.requireReadLeaseLocked(); err != nil {
+		return nil, err
+	}
+	_, journalData, err := g.pinnedLegacyJournalLocked(member)
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte(nil), journalData...), nil
+}
+
 // LegacyJournalConsumed reports whether the exact current bytes at path are
 // already bound to a durably consumed legacy member. It never registers new
 // history and is used to exclude completed standalone journals from ordering.
@@ -260,8 +294,11 @@ func (g *Guard) LegacyJournalConsumed(ctx context.Context, path string) (bool, e
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if err := g.requireLeaseLocked(); err != nil {
+	if err := g.requireReadLeaseLocked(); err != nil {
 		return false, err
+	}
+	if g.storeAbsent {
+		return false, nil
 	}
 	if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return false, fmt.Errorf("legacy journal path must be a clean absolute path")
@@ -295,8 +332,8 @@ func (g *Guard) findLegacyJournalLocked(journalPath, journalDigest string) (*Sto
 	if err := validateBoundaryHostIO(g.boundary, g.legacyMembers); err != nil {
 		return nil, err
 	}
-	if err := reconcileStorePublicationTemps(g.legacyMembers, g.boundary); err != nil {
-		return nil, fmt.Errorf("reconcile registered legacy publication temps: %w", err)
+	if err := g.reconcileLegacyMemberTemps(); err != nil {
+		return nil, err
 	}
 	entries, err := os.ReadDir(g.legacyMembers)
 	if err != nil {
@@ -337,17 +374,29 @@ func (g *Guard) ActiveStoreRuns(ctx context.Context) ([]*StoreRun, error) {
 	ctx = withHostBoundary(ctx, g.boundary)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if err := g.requireLeaseLocked(); err != nil {
+	if err := g.requireReadLeaseLocked(); err != nil {
 		return nil, err
+	}
+	if g.storeAbsent {
+		return []*StoreRun{}, nil
 	}
 	return g.activeStoreRunsLocked(ctx)
 }
 
 // RevertGenerationMember restores one committed generation transaction to its
 // exact prior state and only then publishes its immutable consumption record.
-func (g *Guard) RevertGenerationMember(ctx context.Context, member *StoreMember) (*GenerationRevertResult, error) {
+// Before an action replaces or deletes the current target, replaced keeps a
+// copy of it; the revert refuses to run without one.
+func (g *Guard) RevertGenerationMember(
+	ctx context.Context,
+	member *StoreMember,
+	replaced *restore.RevertBackup,
+) (*GenerationRevertResult, error) {
 	if g == nil {
 		return nil, fmt.Errorf("live config restore guard is nil")
+	}
+	if replaced == nil {
+		return nil, fmt.Errorf("a revert backup is required")
 	}
 	if err := checkSnapshotContext(ctx); err != nil {
 		return nil, err
@@ -359,16 +408,8 @@ func (g *Guard) RevertGenerationMember(ctx context.Context, member *StoreMember)
 	if err := g.requireLeaseLocked(); err != nil {
 		return nil, err
 	}
-	intent, err := g.loadActiveGenerationMember(ctx, member)
+	semanticActions, actions, err := g.generationRevertPlanLocked(ctx, member)
 	if err != nil {
-		return nil, err
-	}
-	semanticActions := intent.Actions()
-	actions, err := resolveJournalActionsForHostIO(semanticActions, g.boundary)
-	if err != nil {
-		return nil, err
-	}
-	if err := preflightGenerationRevert(ctx, actions, g.registry); err != nil {
 		return nil, err
 	}
 	result := &GenerationRevertResult{Actions: make([]GenerationRevertAction, 0, len(actions))}
@@ -376,6 +417,10 @@ func (g *Guard) RevertGenerationMember(ctx context.Context, member *StoreMember)
 	var revertErrors []error
 	for index := len(actions) - 1; index >= 0; index-- {
 		action := actions[index]
+		if err := keepReplacedGenerationState(workContext, action, replaced, g.registry); err != nil {
+			revertErrors = append(revertErrors, fmt.Errorf("back up before revert action[%d]: %w", index, err))
+			continue
+		}
 		if err := rollbackTransactionAction(workContext, action, g.registry); err != nil {
 			revertErrors = append(revertErrors, fmt.Errorf("revert action[%d]: %w", index, err))
 			continue
@@ -398,6 +443,57 @@ func (g *Guard) RevertGenerationMember(ctx context.Context, member *StoreMember)
 	root := filepath.Join(g.transactions, member.memberID)
 	if err := publishImmutableStoreRecord(root, "reverted.json", encoded, g.boundary); err != nil {
 		return result, fmt.Errorf("publish generation revert record: %w", err)
+	}
+	result.ActionCount = len(result.Actions)
+	return result, nil
+}
+
+// generationRevertPlanLocked loads a committed generation member and checks
+// that every action can be rolled back from its current state. It writes
+// nothing, so a revert and a revert preview share it.
+func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMember) ([]JournalAction, []JournalAction, error) {
+	intent, err := g.loadActiveGenerationMember(ctx, member)
+	if err != nil {
+		return nil, nil, err
+	}
+	semanticActions := intent.Actions()
+	actions, err := resolveJournalActionsForHostIO(semanticActions, g.boundary)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := preflightGenerationRevert(ctx, actions, g.registry); err != nil {
+		return nil, nil, err
+	}
+	return semanticActions, actions, nil
+}
+
+// PreviewGenerationMemberRevert lists the actions RevertGenerationMember would
+// roll back, in the same order, and changes no target and no store record.
+func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *StoreMember) (*GenerationRevertResult, error) {
+	if g == nil {
+		return nil, fmt.Errorf("live config restore guard is nil")
+	}
+	if err := checkSnapshotContext(ctx); err != nil {
+		return nil, err
+	}
+	ctx = withHostBoundary(ctx, g.boundary)
+	ctx = desktopsettings.WithBackend(ctx, g.desktop)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.requireReadLeaseLocked(); err != nil {
+		return nil, err
+	}
+	semanticActions, actions, err := g.generationRevertPlanLocked(ctx, member)
+	if err != nil {
+		return nil, err
+	}
+	result := &GenerationRevertResult{Actions: make([]GenerationRevertAction, 0, len(actions))}
+	for index := len(actions) - 1; index >= 0; index-- {
+		action := actions[index]
+		result.Actions = append(result.Actions, GenerationRevertAction{
+			Index: action.Index, Kind: action.Kind, Target: generationActionTarget(semanticActions[index]),
+			BackupUsed: action.Prior.Kind != StateAbsent,
+		})
 	}
 	result.ActionCount = len(result.Actions)
 	return result, nil
@@ -466,6 +562,23 @@ func (g *Guard) retireLegacyMemberRevertWork(ctx context.Context, memberID strin
 
 func (g *Guard) requireLeaseLocked() error {
 	if g.closed || g.lock == nil || !g.lock.Locked() {
+		return fmt.Errorf("live config restore guard is closed")
+	}
+	return nil
+}
+
+// requireReadLeaseLocked accepts the exclusive live lease or a preview guard's
+// shared lease, so read-only methods serve both. A preview guard with no lock
+// file has no store to protect; every mutating method still needs the
+// exclusive lease and refuses it.
+func (g *Guard) requireReadLeaseLocked() error {
+	if g.closed {
+		return fmt.Errorf("live config restore guard is closed")
+	}
+	if g.preview && g.lock == nil {
+		return nil
+	}
+	if g.lock == nil || !(g.lock.Locked() || g.lock.RLocked()) {
 		return fmt.Errorf("live config restore guard is closed")
 	}
 	return nil
@@ -569,6 +682,12 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 		}
 		terminalPath := journalMarkerPath(filepath.Join(root, "journal"), JournalCommitted, intent.Digest())
 		terminal, err := readJournalMarkerFile(root, terminalPath, intent)
+		if errors.Is(err, os.ErrNotExist) {
+			// An intent with no terminal marker is an interrupted restore. A live
+			// command recovers it; a preview, which must not, reports it by name so
+			// a client can tell it apart from an unreadable store.
+			return nil, &RecoveryError{TransactionID: descriptor.TransactionID, Err: err}
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read transaction %q terminal: %w", entry.Name(), err)
 		}
@@ -601,8 +720,8 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 	if err := validateHostIO(ctx, g.legacyMembers); err != nil {
 		return nil, err
 	}
-	if err := reconcileStorePublicationTemps(g.legacyMembers, g.boundary); err != nil {
-		return nil, fmt.Errorf("reconcile registered legacy publication temps: %w", err)
+	if err := g.reconcileLegacyMemberTemps(); err != nil {
+		return nil, err
 	}
 	legacyEntries, err := os.ReadDir(g.legacyMembers)
 	if err != nil {
@@ -613,6 +732,10 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 			return nil, err
 		}
 		name := entry.Name()
+		if g.preview && isStorePublicationTemp(name) {
+			// A preview leaves the interrupted publication's temp for a live command.
+			continue
+		}
 		memberID := name
 		if filepath.Ext(name) == ".json" {
 			memberID = name[:len(name)-len(".json")]
@@ -697,6 +820,19 @@ func memberReverted(path string, kind StoreMemberKind, memberID, sourceDigest st
 		return false, fmt.Errorf("member revert record identifies a different member")
 	}
 	return true, nil
+}
+
+// reconcileLegacyMemberTemps removes crash-residue publication temps for a live
+// guard. A preview guard only reads: two previews share the store, so a removal
+// would race, and the preview contract is that it writes nothing.
+func (g *Guard) reconcileLegacyMemberTemps() error {
+	if g.preview {
+		return nil
+	}
+	if err := reconcileStorePublicationTemps(g.legacyMembers, g.boundary); err != nil {
+		return fmt.Errorf("reconcile registered legacy publication temps: %w", err)
+	}
+	return nil
 }
 
 func reconcileStorePublicationTemps(directory string, boundary HostBoundary) error {
@@ -880,4 +1016,54 @@ func preflightGenerationRevert(ctx context.Context, actions []JournalAction, reg
 		}
 	}
 	return nil
+}
+
+// keepReplacedGenerationState copies the current target into the revert backup
+// when the rollback is about to replace or delete it. A target already at its
+// prior state, or absent, has nothing to keep. A target that classification
+// cannot place is left to the rollback, which classifies it again, refuses it
+// and writes nothing, so there is nothing to keep either.
+func keepReplacedGenerationState(
+	ctx context.Context,
+	action JournalAction,
+	replaced *restore.RevertBackup,
+	registry RegistryMutator,
+) error {
+	switch action.Kind {
+	case ActionDesktopValue:
+		if class, err := classifyDesktopState(ctx, action); err != nil || class == rollbackStatePrior {
+			return nil
+		}
+		if action.DesktopTarget == nil {
+			return fmt.Errorf("desktop action lacks its target")
+		}
+		current, err := readDesktopSnapshot(ctx, *action.DesktopTarget)
+		if err != nil || !current.Value.Present {
+			return err
+		}
+		data, err := json.Marshal(current)
+		if err != nil {
+			return err
+		}
+		return replaced.SaveRecord(action.Target, "current-desktop.json", append(data, '\n'))
+	case ActionRegistrySet:
+		if class, err := classifyRegistryRollbackState(ctx, action, registry); err != nil || class == rollbackStatePrior {
+			return nil
+		}
+		current, err := readTransactionRegistrySnapshot(ctx, registry, action.RegistryKey, action.RegistryValueName)
+		if err != nil || !current.Exists {
+			return err
+		}
+		data, err := json.Marshal(current)
+		if err != nil {
+			return err
+		}
+		return replaced.SaveRecord(action.RegistryKey+"\\"+action.RegistryValueName, "current-registry.json", append(data, '\n'))
+	default:
+		class, current, err := classifyFilesystemRollbackState(ctx, action)
+		if err != nil || class == rollbackStatePrior || current.Kind == StateAbsent {
+			return nil
+		}
+		return replaced.Save(action.Target)
+	}
 }

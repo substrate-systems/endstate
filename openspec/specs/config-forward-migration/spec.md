@@ -38,7 +38,7 @@ Migration definitions SHALL contain only engine-defined declarative operations. 
 ### Requirement: Every Migration Runs on a Copy and Is Validated
 The engine SHALL verify payload integrity, copy the config set to a fresh staging root, apply migration edges only within staging, validate every edge output, and validate the final target generation before resolving host writes. Supported validation primitives SHALL include `file-exists`, `json-parse`, `json-path-exists`, `ini-parse`, and `ini-key-exists`.
 
-Host-path validation SHALL canonicalize fixed operating-system root aliases before walking path components. On macOS, the system-managed `/var` alias SHALL resolve to `/private/var` for validation and concrete identity. Links or reparse points below the canonical root SHALL remain unsupported.
+Host-path validation SHALL canonicalize fixed operating-system root aliases before walking path components. On macOS, the system-managed `/var` alias SHALL resolve to `/private/var` for validation and concrete identity. Links or reparse points below the canonical root SHALL remain unsupported, except that on Linux and macOS a link that is a proper ancestor of the user's home directory (for example `/home` linking to `/var/home`) SHALL be accepted. The home directory is the lexical `$HOME` that `os.UserHomeDir` returns, not a resolved path. The home directory itself and every link below it SHALL remain unsupported.
 
 #### Scenario: Original captured payload remains unchanged
 - **WHEN** a migration succeeds or fails

@@ -228,3 +228,19 @@ func TestRunCapabilities_AdvertisesProfileInspection(t *testing.T) {
 		t.Fatalf("features.profileInspection = %#v, want true", features["profileInspection"])
 	}
 }
+
+// A client that offers "run the check now against another state folder" reads
+// the schedule flags to know the engine accepts --state-root.
+func TestRunCapabilities_ScheduleFlagsIncludeStateRoot(t *testing.T) {
+	result, err := RunCapabilities()
+	if err != nil {
+		t.Fatalf("RunCapabilities returned error: %v", err)
+	}
+	flags := result.(CapabilitiesData).Commands["schedule"].Flags
+	for _, flag := range flags {
+		if flag == "--state-root" {
+			return
+		}
+	}
+	t.Errorf("commands.schedule.flags does not contain --state-root; got %v", flags)
+}

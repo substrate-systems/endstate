@@ -686,7 +686,7 @@ func TestValidationCrashRecoveryRebuildsSemanticJournalAuthority(t *testing.T) {
 	if len(runs) != 1 || len(runs[0].Members()) != 1 {
 		t.Fatalf("active runs = %#v", runs)
 	}
-	revert, err := recovered.RevertGenerationMember(context.Background(), runs[0].Members()[0])
+	revert, err := recovered.RevertGenerationMember(context.Background(), runs[0].Members()[0], testRevertBackup(t))
 	if err != nil {
 		t.Fatalf("RevertGenerationMember() error = %v", err)
 	}

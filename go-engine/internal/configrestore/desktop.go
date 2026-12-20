@@ -219,7 +219,7 @@ func classifyDesktopState(ctx context.Context, action JournalAction) (rollbackSt
 	if actual.digest() == desired.digest() {
 		return rollbackStateDesired, nil
 	}
-	return 0, fmt.Errorf("%w: value differs from prior and desired", desktopsettings.ErrConflict)
+	return 0, fmt.Errorf("%w: %w: value differs from prior and desired", ErrTargetChangedSinceRestore, desktopsettings.ErrConflict)
 }
 func writeDesktopState(ctx context.Context, action JournalAction, state JournalActionState) error {
 	snapshot, err := journalDesktopSnapshot(action, state)

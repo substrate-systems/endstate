@@ -38,6 +38,7 @@ func TestRunScheduleLinuxManualDisabledWithoutManager(t *testing.T) {
 // command handlers, verification and run locking use production code.
 type isolatedScheduleManager struct {
 	dir, root, executable string
+	stateRoot             string
 	paths                 []string
 	enabled, active       bool
 	failCommand, failRead string
@@ -108,7 +109,12 @@ func (m *isolatedScheduleManager) Properties(_ context.Context, name, kind strin
 		}
 		values = map[string]interface{}{"LoadState": load, "FragmentPath": fragment, "DropInPaths": m.dropIns, "ActiveState": active, "UnitFileState": enabled}
 	case "Service":
-		values = map[string]interface{}{"Result": "success", "ExecMainStatus": int32(0), "Type": "oneshot", "Restart": "no", "WorkingDirectory": "", "RemainAfterExit": false, "ExecStartEx": []schedule.ExecCommandEx{{Path: m.executable, Args: []string{m.executable, "schedule", "run", "--root", m.root, "--json"}, Flags: []string{"no-env-expand"}}}}
+		args := []string{m.executable, "schedule", "run", "--root", m.root}
+		if m.stateRoot != "" {
+			args = append(args, "--state-root", m.stateRoot)
+		}
+		args = append(args, "--json")
+		values = map[string]interface{}{"Result": "success", "ExecMainStatus": int32(0), "Type": "oneshot", "Restart": "no", "WorkingDirectory": "", "RemainAfterExit": false, "ExecStartEx": []schedule.ExecCommandEx{{Path: m.executable, Args: args, Flags: []string{"no-env-expand"}}}}
 		for _, field := range []string{"ExecCondition", "ExecStartPre", "ExecStartPost", "ExecReload", "ExecStop", "ExecStopPost"} {
 			values[field] = []schedule.ExecCommand{}
 		}
@@ -653,5 +659,110 @@ func TestRunScheduleLinuxDisableStopsLoadedTimerWithMissingFragment(t *testing.T
 	}
 	if manager.active || manager.enabled || scheduleConfigForTest(t, flags.Root).Enabled {
 		t.Fatal("missing fragment was mistaken for a stopped native timer")
+	}
+}
+
+// A scheduled run starts from the user manager, which never sees the
+// environment of the call that registered it. The desktop app sets
+// ENDSTATE_STATE_ROOT for its own calls, so the registration must carry that
+// directory or the timer reads and writes a different state tree.
+func TestRunScheduleLinuxRegistrationCarriesTheUserStateRoot(t *testing.T) {
+	flags, _, manager := isolatedSchedule(t)
+	stateRoot := filepath.Join(t.TempDir(), "app-state")
+	t.Setenv("ENDSTATE_STATE_ROOT", stateRoot)
+	manager.stateRoot = stateRoot
+
+	if _, err := RunSchedule(flags); err != nil {
+		t.Fatalf("enable: %+v", err)
+	}
+	service, readErr := os.ReadFile(filepath.Join(manager.dir, schedule.ServiceName))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !strings.Contains(string(service), `"--state-root" "`+stateRoot+`"`) {
+		t.Fatalf("registered command does not carry the state root %q:\n%s", stateRoot, service)
+	}
+	cfg, cfgErr := schedule.ReadConfig(schedule.ConfigPath(stateRoot))
+	if cfgErr != nil || cfg == nil || !cfg.Enabled || cfg.StateRoot != stateRoot {
+		t.Fatalf("config under the state root = %+v, %v", cfg, cfgErr)
+	}
+	// Status re-derives the expected command from the saved config; the baked
+	// state root must survive that round trip, or a healthy timer reads as overridden.
+	data, err := RunSchedule(ScheduleFlags{Subcommand: "status", Root: flags.Root})
+	if err != nil {
+		t.Fatalf("status: %+v", err)
+	}
+	if status := data.(*ScheduleStatusData); status.Registration.StateReason != "" {
+		t.Fatalf("status flags the registered command: %+v", status.Registration)
+	}
+}
+
+// An AppImage runs from a temporary mount that disappears when the app exits.
+// A timer that points into it would fail on its next trigger, so registration
+// refuses before it changes any scheduler state.
+func TestRunScheduleLinuxRefusesExecutableInsideAppImageMount(t *testing.T) {
+	flags, _, manager := isolatedSchedule(t)
+	mount := filepath.Join(t.TempDir(), ".mount_Endstate1a2b3c")
+	t.Setenv("APPDIR", mount)
+	previous := scheduleExecutableFn
+	scheduleExecutableFn = func() (string, error) { return filepath.Join(mount, "usr", "bin", "endstate"), nil }
+	t.Cleanup(func() { scheduleExecutableFn = previous })
+
+	_, err := RunSchedule(flags)
+	if err == nil || err.Code != envelope.ErrNotSupported {
+		t.Fatalf("enable from an AppImage mount = %+v, want NOT_SUPPORTED", err)
+	}
+	if !strings.Contains(err.Message, "AppImage") || !strings.Contains(err.Remediation, "deb") || !strings.Contains(err.Remediation, "register") {
+		t.Fatalf("refusal does not name the cause and the remedy: %+v", err)
+	}
+	if len(manager.commands) != 0 {
+		t.Fatalf("scheduler was touched before the refusal: %v", manager.commands)
+	}
+	if _, statErr := os.Stat(schedule.ConfigPath(filepath.Join(flags.Root, "state"))); !os.IsNotExist(statErr) {
+		t.Fatalf("a schedule config was written before the refusal: %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(manager.dir, schedule.ServiceName)); !os.IsNotExist(statErr) {
+		t.Fatalf("a unit was written before the refusal: %v", statErr)
+	}
+
+	// The same executable outside the mount registers normally, with APPDIR still set.
+	scheduleExecutableFn = previous
+	if _, err := RunSchedule(flags); err != nil {
+		t.Fatalf("enable from an installed executable with APPDIR set: %+v", err)
+	}
+}
+
+// The capabilities handshake tells a client up front that this executable
+// cannot register a schedule, so the GUI shows the cause before the person
+// fills in the form rather than after Enable fails.
+func TestRunCapabilitiesReportsScheduleRegistrationUnsupportedInsideAppImageMount(t *testing.T) {
+	isolatedSchedule(t)
+	mount := filepath.Join(t.TempDir(), ".mount_Endstate1a2b3c")
+	t.Setenv("APPDIR", mount)
+	previous := scheduleExecutableFn
+	t.Cleanup(func() { scheduleExecutableFn = previous })
+
+	scheduleExecutableFn = func() (string, error) { return filepath.Join(mount, "usr", "bin", "endstate"), nil }
+	caps, envErr := RunCapabilities()
+	if envErr != nil {
+		t.Fatal(envErr)
+	}
+	registration := caps.(CapabilitiesData).Features.Schedule.Registration
+	// The GUI reads remedy, then falls back to detail.
+	if registration.Supported || registration.Reason != "EPHEMERAL_EXECUTABLE" ||
+		!strings.Contains(registration.Remedy, "deb") || !strings.Contains(registration.Detail, "AppImage") {
+		t.Fatalf("registration inside the AppImage mount = %+v, want unsupported with reason EPHEMERAL_EXECUTABLE, the cause in detail and the remedy in remedy", registration)
+	}
+	if registration.Backend != "systemd-user" {
+		t.Fatalf("registration backend = %q, want the backend that would have run", registration.Backend)
+	}
+
+	scheduleExecutableFn = previous
+	caps, envErr = RunCapabilities()
+	if envErr != nil {
+		t.Fatal(envErr)
+	}
+	if registration := caps.(CapabilitiesData).Features.Schedule.Registration; !registration.Supported || registration.Reason != "" {
+		t.Fatalf("registration from an installed executable with APPDIR set = %+v, want supported", registration)
 	}
 }

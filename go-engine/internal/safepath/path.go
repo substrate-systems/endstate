@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -141,13 +142,36 @@ func rejectRootChainLinks(root string) (os.FileInfo, error) {
 			return nil, pathError(CodeUnsafeRoot, root, errors.Join(ErrUnsafeRoot, err))
 		}
 		if isLinkOrReparse(info) {
-			return nil, pathError(CodeLinkUnsupported, current, ErrLinkUnsupported)
+			if !IsHomeAncestorLink(current) {
+				return nil, pathError(CodeLinkUnsupported, current, ErrLinkUnsupported)
+			}
+			if info, err = os.Stat(current); err != nil {
+				return nil, pathError(CodeUnsafeRoot, root, errors.Join(ErrUnsafeRoot, err))
+			}
 		}
 		if current == root {
 			rootInfo = info
 		}
 	}
 	return rootInfo, nil
+}
+
+// IsHomeAncestorLink reports whether component, a link or reparse point, is a
+// proper ancestor of the user's home directory. Such a link is the user's own
+// layout (/home is a link to /var/home on image-based Linux desktops), so root
+// and target validation accept it. The home directory itself and every link
+// below it stay refused, because a profile or another program can plant those.
+// Windows keeps refusing every reparse point.
+func IsHomeAncestorLink(component string) bool {
+	if runtime.GOOS == "windows" {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return false
+	}
+	component, home = filepath.Clean(component), filepath.Clean(home)
+	return component != home && contained(component, home)
 }
 
 // NormalizePortable validates and canonicalizes a portable relative path

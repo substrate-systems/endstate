@@ -39,6 +39,11 @@ type Guard struct {
 	registry         RegistryMutator
 	boundary         HostBoundary
 	closed           bool
+	// preview marks a read-only guard from BeginPreviewWithBoundary. It holds
+	// a shared lock at most, so every mutating method refuses it.
+	preview bool
+	// storeAbsent marks a preview of a state directory that has no store.
+	storeAbsent bool
 }
 
 // BeginLive acquires the global config-mutation lock for stateDir, recovers

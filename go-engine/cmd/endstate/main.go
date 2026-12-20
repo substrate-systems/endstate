@@ -60,7 +60,7 @@ Per-command flags:
   --manifest <path>    Path to manifest file (apply, verify, plan, capture, restore)
                        Alias: --profile <path> (apply, verify, plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
-  --dry-run            Preview changes without applying them (apply, restore)
+  --dry-run            Preview changes without applying them (apply, restore, revert)
   --enable-restore     Enable restore operations during apply, and home-manager config rollback (opt-in)
   --out <path>         Output file path (capture)
   --name <name>        Manifest name (capture)
@@ -95,7 +95,7 @@ Subcommands:
   schedule enable      Register drift-check task (--manifest, --interval, --time, --auto-push, --backup-id)
   schedule disable     Remove drift-check task
   schedule status      Report schedule config and last run outcome
-  schedule run         Execute drift-check now (--root, --json)
+  schedule run         Execute drift-check now (--root, --state-root, --json)
   schedule discard-upload Stop retrying one uncertain legacy Cloud upload (--artifact-sha256, --confirm)
   profile list         List discovered profiles
   profile path <name>  Resolve profile path
@@ -197,6 +197,7 @@ type parsedArgs struct {
 	scheduleTime     string // --time HH:MM
 	autoPush         bool   // --auto-push
 	root             string // --root <path> (engine root for schedule and nested operations)
+	stateRoot        string // --state-root <path> (user state directory for a scheduled run)
 
 	// Positional args after command (used by profile / backup / account subcommands)
 	positionalArgs []string
@@ -344,6 +345,11 @@ func parseArgs(args []string) parsedArgs {
 		case "--root":
 			if i+1 < len(args) {
 				p.root = args[i+1]
+				i++
+			}
+		case "--state-root":
+			if i+1 < len(args) {
+				p.stateRoot = args[i+1]
 				i++
 			}
 		case "--WithConfig":
@@ -507,7 +513,7 @@ func commandUsage(cmd string) string {
 	case "restore":
 		return "Usage: endstate restore [--manifest <path>] [--enable-restore] [--dry-run] [--export <path>] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--json] [--events jsonl]\n\nRestore configuration files. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence.\n"
 	case "revert":
-		return "Usage: endstate revert [--json] [--events jsonl]\n\nRevert last restore operation using journal.\n"
+		return "Usage: endstate revert [--dry-run] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything.\n"
 	case "export-config":
 		return "Usage: endstate export-config [--manifest <path>] [--export <path>] [--dry-run] [--json] [--events jsonl]\n\nExport configuration files from system to portable directory.\n"
 	case "validate-export":
@@ -527,7 +533,7 @@ func commandUsage(cmd string) string {
 	case "bootstrap":
 		return "Usage: endstate bootstrap\n\nBootstrap Endstate installation.\n"
 	case "schedule":
-		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     Remove the drift-check scheduled task\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>]         Execute drift-check now; write last-run.json; exit 0 on drift\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
+		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     Remove the drift-check scheduled task\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>] [--state-root <path>]\n                              Execute drift-check now; write last-run.json; exit 0 on drift\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
 	default:
 		return usageText
 	}
@@ -646,6 +652,26 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 				_ = os.Setenv("ENDSTATE_ROOT", previous)
 			} else {
 				_ = os.Unsetenv("ENDSTATE_ROOT")
+			}
+		}()
+	}
+
+	// The registered timer bakes the registering call's ENDSTATE_STATE_ROOT as an
+	// argument. Nested verify/capture/backup calls read the environment, so set it
+	// for the invocation only.
+	if p.command == "schedule" && p.stateRoot != "" {
+		if !filepath.IsAbs(p.stateRoot) {
+			return renderCLIResult(p, nil, envelope.NewError(envelope.ErrInternalError, "Invalid schedule state root: the path must be absolute"), validationContext, stdout, runStderr)
+		}
+		previous, existed := os.LookupEnv("ENDSTATE_STATE_ROOT")
+		if err := os.Setenv("ENDSTATE_STATE_ROOT", p.stateRoot); err != nil {
+			return renderCLIResult(p, nil, envelope.NewError(envelope.ErrInternalError, "Invalid schedule state root: "+err.Error()), validationContext, stdout, runStderr)
+		}
+		defer func() {
+			if existed {
+				_ = os.Setenv("ENDSTATE_STATE_ROOT", previous)
+			} else {
+				_ = os.Unsetenv("ENDSTATE_STATE_ROOT")
 			}
 		}()
 	}
@@ -1027,6 +1053,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	case "revert":
 		return commands.RunRevert(commands.RevertFlags{
 			Events: p.events,
+			DryRun: p.dryRun,
 		})
 
 	case "export-config":

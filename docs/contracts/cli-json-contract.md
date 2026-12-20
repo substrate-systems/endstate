@@ -345,7 +345,8 @@ The standard envelope retains `command: "profile"` and schema 1.x. On success, `
       "packageRefs": ["Obsidian.Obsidian"],
       "moduleIds": ["obsidian"],
       "candidateAppIds": ["app:obsidian-obsidian:1"],
-      "capturedEntryCount": 3
+      "capturedEntryCount": 3,
+      "settingIds": []
     }
   ],
   "warnings": []
@@ -357,6 +358,8 @@ The standard envelope retains `command: "profile"` and schema 1.x. On success, `
 `apps[]` entries include opaque unique `id` plus raw `manifestAppId`. Before presentation sorting, `id` is `app:<case-folded-manifest-app-id-or-unnamed>:<one-based-occurrence-among-that-case-folded-id-in-resolved-manifest-order>`. `associationStatus` is exactly `included`, `not_in_profile`, `ambiguous`, or `unresolved`. Each owned module selects one verified owner-ref tier: `configCaptures[].sourceInstance.evidence.ref`, successfully verified embedded snapshot refs, then trusted-catalog refs for that already-owned module. The first non-empty tier wins; lower tiers cannot add candidates or override it. Selected refs are trimmed, case-insensitively deduplicated, and sorted. An Apps candidate exactly case-insensitively intersects selected refs: one is included, multiple ambiguous, zero with refs not-in-profile, and no refs unresolved.
 
 `ownerId` is non-null only for included/not-in-profile; `appId` is non-null only for included; `appIncluded` is true iff included; and `candidateAppIds` is the single Apps row `id` for included, sorted Apps row IDs for ambiguous, and empty otherwise. Settings row IDs are `settings:<app-row-id>` for included, `settings:<absent-owner-key>` for not-in-profile, and `settings:module:<canonical-module-key>` for ambiguous/unresolved. An included `ownerId` is its Apps row `id`; an absent-owner key is `package:` plus the complete sorted case-folded selected-ref set joined by `|`, and modules group only when this whole key is identical. Only `included` can make `apps[].hasSettings` true. `included` and `not_in_profile` contribute to `verifiedSettingsAppCount`; `ambiguous` and `unresolved` contribute to `unidentifiedSettingsRowCount`.
+
+Portable settings (top-level `settings[]`, written by `capture --portable`) count as ownership too, in v1 and v2 manifests. Each distinct `(appId, moduleId, id)` adds one to its module's `capturedEntryCount` and its `id` to the row's `settingIds`. The owner refs of such a module are the `refs` values of the manifest app whose `id` equals the setting's `appId`, taken from the unfiltered apps so that a setting for a root-excluded app reads `not_in_profile`; they join the first owner-ref tier with any capture evidence refs, and root `excludeConfigs` does not remove them because apply does not filter portable settings by it. `settingIds` is sorted, deduplicated and never null; it is empty for a row without portable settings and never carries values.
 
 Ownership canonicalizes module IDs by trimming whitespace, lowercasing for comparison, and stripping one leading `apps.`; it unions and deduplicates all applicable saved-profile sources. V2 sources are `configCaptures[].moduleId` and `legacyConfigLanes[].moduleId`; v1 sources are `restore[].fromModule`, `configModules[]`, sibling `metadata.json.configModulesIncluded[]`, and the first segment after `configs/` in restore `source`. The trusted current catalog can enrich already-owned modules with labels and verified package refs but cannot create ownership or run matchers. Root-only exact `refs.windows` `exclude` applies to Apps and root-only `excludeConfigs` to ownership; included exclusions are ignored.
 
@@ -1822,6 +1825,90 @@ With no `--to`, rollback finds the newest non-rollback generation and selects ev
 
 ---
 
+## Command: `revert`
+
+Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages; `rollback` does that.
+
+```powershell
+endstate revert [--dry-run] [--json] [--events jsonl]
+```
+
+### Response
+
+```json
+{
+  "command": "revert",
+  "success": true,
+  "data": {
+    "dryRun": false,
+    "revertedRestoreRunId": "restore-20260101-120000",
+    "revertCount": 1,
+    "skipCount": 1,
+    "failCount": 0,
+    "backupLocation": "C:\\Users\\me\\endstate\\state\\backups\\revert-20260102-090000",
+    "results": [
+      {
+        "id": "C:\\Users\\me\\settings.json",
+        "type": "revert",
+        "targetPath": "C:\\Users\\me\\settings.json",
+        "status": "reverted",
+        "reason": "restored from backup",
+        "action": "reverted",
+        "backupUsed": "C:\\Users\\me\\endstate\\state\\backups\\restore-20260101-120000\\settings.json"
+      },
+      {
+        "id": "C:\\Users\\me\\unchanged.json",
+        "type": "revert",
+        "targetPath": "C:\\Users\\me\\unchanged.json",
+        "status": "skip",
+        "reason": "nothing to revert",
+        "action": "skipped"
+      }
+    ],
+    "journalUsed": "C:\\Users\\me\\endstate\\logs\\restore-journal-restore-20260101-120000.json"
+  }
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `dryRun` | `true` when the caller passed `--dry-run`. |
+| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when there is nothing to revert. |
+| `revertCount`, `skipCount`, `failCount` | Count of `results` whose `status` is `reverted` or `dry-run`, `skip`, and failed. A failed entry fails the command with `RESTORE_FAILED`, so a success response carries `failCount` `0`. |
+| `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
+| `results[].id` | The target path, which identifies the item. |
+| `results[].type` | Always `revert`. |
+| `results[].targetPath` | The file or registry target that the restore changed. |
+| `results[].status` | `reverted`, `dry-run` (would be reverted) or `skip`. |
+| `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. |
+| `results[].action` | `reverted` (prior content restored), `deleted` (a target that the restore created was removed) or `skipped`. A dry run reports the action that a live run would take. |
+| `results[].backupUsed` | The backup that the revert reads to restore the prior content. Omitted when there is none. |
+| `journalUsed` | The absolute path of the legacy journal. A generation-aware run reports no journal path, so it can be empty while `results` lists the targets. |
+
+### Backup before revert
+
+A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder.
+
+For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. A client explains that the person changed the setting after the restore, and the remediation tells them to change it back and revert again.
+
+### Dry run
+
+`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two.
+
+A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When such a recovery is pending, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
+
+Older engines ran the real revert when they were sent `--dry-run`. A client checks that `commands.revert.flags` in the capabilities response lists `--dry-run` before it sends the flag, and offers no preview when the flag is absent.
+
+The `results[]` shape was not documented before this section. Its entries named the path `target` and now name it `targetPath`, and the schema version stays `1.0` for that reason: no earlier contract promised the old shape.
+
+### Nothing to revert
+
+When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all three counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/` when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo.
+
+A journal that exists but cannot be read, or a logs directory that cannot be listed, stays an error: `RESTORE_FAILED`, for a dry run too. Success then would hide files that the user still needs to recover.
+
+---
+
 ## Command: `schedule`
 
 Manages short-lived drift checks through Windows Task Scheduler or a Linux systemd user timer.
@@ -1831,7 +1918,7 @@ Five subcommands: `enable`, `disable`, `status`, `run`, `discard-upload`. Additi
 endstate schedule enable --manifest ./manifest.jsonc [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>] [--json]
 endstate schedule disable [--json]
 endstate schedule status [--json]
-endstate schedule run [--manifest <path>] [--root <path>] [--json]
+endstate schedule run [--manifest <path>] [--root <path>] [--state-root <path>] [--json]
 endstate schedule discard-upload --artifact-sha256 <sha> --confirm [--root <path>] [--json]
 ```
 
@@ -1840,7 +1927,7 @@ endstate schedule discard-upload --artifact-sha256 <sha> --confirm [--root <path
 Windows and Linux support manual `run`, upload replay, and `discard-upload` independently of native registration. Saved `enabled` intent still governs manual runs.
 `status` reads saved intent, queue state, and results even when native inspection is unavailable. Other hosts retain `NOT_SUPPORTED` for manual operations.
 
-`features.schedule.supported` advertises shared manual operations. `features.schedule.registration` contains `supported`, `backend`, and optional `reason` and `detail`.
+`features.schedule.supported` advertises shared manual operations. `features.schedule.registration` contains `supported`, `backend`, and optional `reason`, `detail` and `remedy`. `detail` states the cause. `remedy` states the step that makes registration available, and is present only when the person can take that step. A client shows `remedy`, and falls back to `detail` when `remedy` is absent.
 Backends are `windows-task-scheduler` and `systemd-user`. Linux registration requires an existing user bus, user manager, and selected directory in `Manager.UnitPath`.
 Availability never launches a bus or user manager. The engine uses no cron fallback, system unit, sudo, or lingering change.
 
@@ -1867,6 +1954,13 @@ Spaces, dollar signs, and percent signs in executable paths remain literal. Root
 Registration is idempotent: `enable` reasserts one task or timer with the current executable and configuration.
 The native argument vector is `schedule run --root R --json`. It reads the manifest from saved configuration, so automatic capture can replace the baseline.
 The CLI propagates the explicit root into nested verification, capture, and backup operations.
+
+A native scheduler starts the command without the environment of the call that registered it. When that call sets `ENDSTATE_STATE_ROOT`, as the desktop app does, `enable` bakes the absolute path into the vector as `--state-root S`: `schedule run --root R --state-root S --json`.
+It also saves the path as `stateRoot` in the schedule configuration, so `status` and `disable` rebuild the same command. The scheduled run sets `ENDSTATE_STATE_ROOT` to `S` for its own invocation, including nested verification, capture, and backup, so it reads and writes the state directory of the registering call.
+Without `ENDSTATE_STATE_ROOT` the vector is unchanged. `--state-root` takes an absolute path; a relative path returns `INTERNAL_ERROR`.
+
+On Linux, `enable` refuses to register when `APPDIR` is set and the running executable lies inside it. An AppImage runs from a temporary mount that disappears when the app closes, so a timer that points into it fails on its next trigger.
+The refusal returns `NOT_SUPPORTED` with detail `{"phase": "preflight", "reason": "EPHEMERAL_EXECUTABLE", "executable": "<path>"}` and a remediation to install the deb package or the CLI and register the schedule again. It happens before any lock, configuration write, or native change. The capabilities response reports the same refusal as `features.schedule.registration` with `supported` `false` and `reason` `EPHEMERAL_EXECUTABLE`. The engine does not register a copy of the executable instead: that would put a GUI-pinned `endstate` on the person's PATH, could replace their own CLI, and would go stale when the AppImage updates.
 
 Linux generates `endstate-drift-check.service` and `endstate-drift-check.timer` under the selected user unit directory.
 The Linux `taskName` is `endstate-drift-check.timer`; Windows retains `Endstate\DriftCheck`.
@@ -1986,7 +2080,7 @@ No NDJSON events are emitted by `schedule run` (headless; event contract v1 is u
 
 | Code | Trigger |
 |------|---------|
-| `NOT_SUPPORTED` | Registration backend unavailable, or manual operations unsupported on the host |
+| `NOT_SUPPORTED` | Registration backend unavailable, manual operations unsupported on the host, or `enable` run from an AppImage mount (`reason: EPHEMERAL_EXECUTABLE`) |
 | `TASK_REGISTRATION_FAILED` | Native registration failed; detail contains `phase`, `reason`, and `detail` |
 | `SCHEDULE_DISABLED` | `schedule run` was invoked but no schedule is enabled; run `schedule enable` first |
 | `MANIFEST_NOT_FOUND` | `--manifest` missing or path does not exist |
@@ -2001,7 +2095,7 @@ Both files are written atomically (temp+rename):
 Linux `registration` evidence contains `backend`, `ownerRoot`, `unitDir`, `version`, `executable`, `operation`, `phase`, optional `cleanupPhase`, and per-unit `previous`/`desired` hashes.
 A phase records an attempted operation; it does not prove completion. Recovery checks each file independently against admitted hashes and rejects any third state.
 Stable failure reasons include `INVALID_INTENT`, `CONFIG_WRITE_FAILED`, `OWNERSHIP_CONFLICT`, `REGISTRATION_OVERRIDDEN`, `INSPECTION_FAILED`, and `NATIVE_OPERATION_FAILED`.
-Unavailable reasons include `USER_MANAGER_UNAVAILABLE`, `UNIT_NAMESPACE_UNAVAILABLE`, `SCHEDULER_UNAVAILABLE`, and `PLATFORM_UNSUPPORTED`.
+Unavailable reasons include `USER_MANAGER_UNAVAILABLE`, `UNIT_NAMESPACE_UNAVAILABLE`, `SCHEDULER_UNAVAILABLE`, `PLATFORM_UNSUPPORTED`, and, on Linux, `EPHEMERAL_EXECUTABLE`. The last takes precedence when `APPDIR` is set and the running executable lies inside it, and `detail` then carries the cause and `remedy` carries the remedy that `enable` returns.
 
 If a legacy singular pending artifact was also the configured local baseline and
 is corrupt or absent, the scheduler quarantines it, publishes a fresh local

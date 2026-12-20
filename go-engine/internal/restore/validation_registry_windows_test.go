@@ -561,7 +561,7 @@ func TestValidationDurableRegistrySetRevertMapsOnlyAtNativeBoundary(t *testing.T
 		TargetPath: semanticKey + `\Setting`, TargetExistedBefore: true, BackupCreated: true,
 		BackupPath: semanticBackup, Action: "restored", RestoreType: "registry-set",
 	}}}
-	results, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context)
+	results, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context, testRevertBackup(t, context))
 	if err != nil || len(results) != 1 || results[0].Action != "reverted" || current != "prior" {
 		t.Fatalf("durable registry-set revert = %+v current=%q err=%v", results, current, err)
 	}
@@ -664,7 +664,7 @@ func TestValidationDurableRegistryImportCrashRecoveryKeepsScratchSemantic(t *tes
 		return nil
 	}
 	t.Cleanup(func() { durableRevertCheckpoint = originalCheckpoint })
-	if _, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context); err == nil {
+	if _, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context, testRevertBackup(t, context)); err == nil {
 		t.Fatal("durable registry crash checkpoint did not fire")
 	}
 	prepared, err := os.ReadFile(filepath.Join(workRoot, "entry-000000.json"))
@@ -681,7 +681,7 @@ func TestValidationDurableRegistryImportCrashRecoveryKeepsScratchSemantic(t *tes
 		t.Fatalf("prepared registry identities are not semantic: %s", prepared)
 	}
 	durableRevertCheckpoint = originalCheckpoint
-	results, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context)
+	results, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context, testRevertBackup(t, context))
 	if err != nil || len(results) != 1 || results[0].Action != "reverted" {
 		t.Fatalf("durable registry recovery = %+v, %v", results, err)
 	}
@@ -722,7 +722,7 @@ func TestValidationDurableRegistryRejectsHKLMBeforeNativeCallbacks(t *testing.T)
 		TargetPath: `HKLM\Software\Vendor\Injected`, TargetExistedBefore: false,
 		Action: "restored", RestoreType: "registry-import",
 	}}}
-	if _, err := RunRevertDurableWithValidation(journal, "", workRoot, context); err == nil {
+	if _, err := RunRevertDurableWithValidation(journal, "", workRoot, context, testRevertBackup(t, context)); err == nil {
 		t.Fatal("tampered HKLM durable journal was accepted")
 	}
 	entries, err := os.ReadDir(workRoot)

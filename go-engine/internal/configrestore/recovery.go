@@ -27,6 +27,11 @@ import (
 // proven restored. Callers must not begin new config mutation after this error.
 var ErrRecoveryRequired = errors.New("config restore recovery required")
 
+// ErrTargetChangedSinceRestore marks a rollback that refuses a target whose
+// current state is neither the recorded prior nor the recorded desired state:
+// something edited it after the restore. The rollback leaves it as it is.
+var ErrTargetChangedSinceRestore = errors.New("target changed since the restore")
+
 // RecoveryError identifies the transaction that remains pending.
 type RecoveryError struct {
 	TransactionID string

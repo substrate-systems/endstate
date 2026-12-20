@@ -336,6 +336,36 @@ func TestCollectConfigSetRejectsSourceAndStagingLinks(t *testing.T) {
 	})
 }
 
+// /home is a link to /var/home on image-based Linux desktops. A capture source
+// under such a home is collected, while a link below the home directory keeps
+// being refused.
+func TestCollectConfigSetAcceptsLinkInHomeAncestryButNotBelowIt(t *testing.T) {
+	realParent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	requireCaptureSymlink(t, realParent, link)
+	home := filepath.Join(link, "home")
+	writeCaptureFile(t, filepath.Join(realParent, "home", "settings.json"), []byte("kept"))
+	t.Setenv("HOME", home)
+	capture := func(source string) error {
+		plan := testConfigSetCapturePlan(home, &modules.CaptureDef{Files: []modules.CaptureFile{{
+			Source: `${instance.root}/` + source, Dest: "settings.json",
+		}}})
+		_, err := CollectConfigSet(plan, t.TempDir())
+		return err
+	}
+
+	if err := capture("settings.json"); err != nil {
+		t.Fatalf("source under a linked home ancestor: %v", err)
+	}
+	requireCaptureSymlink(t, t.TempDir(), filepath.Join(realParent, "home", "linked"))
+	if err := capture("linked/settings.json"); err == nil || !strings.Contains(strings.ToLower(err.Error()), "link") {
+		t.Fatalf("source below a link in home: error = %v", err)
+	}
+}
+
 func TestCollectConfigSetRejectsSourceSwappedToLinkAfterPreflight(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "prefs.json")

@@ -165,6 +165,7 @@ Tracks progress of individual items (apps, configs, etc.).
 - `name` (string, optional): Human-readable display name (e.g., `"Visual Studio Code"`). When absent, consumers should format the `id` field for display.
 - `status` (string, required): One of:
   - `"to_install"` - Preview: will be installed
+  - `"would_revert"` - Preview (`revert --dry-run`): the item would be undone
   - `"installing"` - In progress
   - `"installed"` - Successfully installed
   - `"present"` - Already on system
@@ -172,6 +173,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"failed"` - Failed
 - `reason` (string | null, required): Optional reason code:
   - `"already_installed"`
+  - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
   - `"filtered"`
   - `"filtered_runtime"`
   - `"filtered_store"`
