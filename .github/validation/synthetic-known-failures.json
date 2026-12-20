@@ -4886,14 +4886,5 @@
     }
   ],
   "failureTransitions": [],
-  "inventoryRemovals": [
-    {
-      "identity": {
-        "moduleId": "apps.git",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.git becomes install-only. It no longer captures or restores ~/.gitconfig, ~/.gitattributes or ~/.config/git/, which belong to the user's dotfile manager. With no capture entries the module has no config round trip to prove, so the synthetic Windows config round trip is dropped and an install-contract scenario replaces it."
-    }
-  ]
+  "inventoryRemovals": []
 }
