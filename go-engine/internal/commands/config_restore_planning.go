@@ -80,7 +80,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 	moduleIDs := selectedConfigRestoreModuleIDs(sources)
 	targetsByModule := make(map[string][]planner.TargetInstance, len(moduleIDs))
 	failedModules := make(map[string]struct{}, len(evidence.FailedModules))
-	failureDetails := map[string]string{}
+	failures := map[string]configRestoreTargetFailure{}
 	for moduleID := range evidence.FailedModules {
 		failedModules[moduleID] = struct{}{}
 	}
@@ -109,7 +109,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 		if err != nil {
 			targetsByModule[moduleID] = []planner.TargetInstance{}
 			failedModules[moduleID] = struct{}{}
-			failureDetails[moduleID] = sanitizeConfigRestoreDetectionDetail(err.Error())
+			failures[moduleID] = classifyConfigRestoreTargetFailure(err)
 			continue
 		}
 		targetsByModule[moduleID] = targets
@@ -120,7 +120,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 		targetsByModule,
 		session.runtime.inputs.targetMappings,
 	)
-	applyTargetDetectionFailures(&plan, failedModules, failureDetails)
+	applyTargetDetectionFailures(&plan, failedModules, failures)
 	mergeFilteredConfigRestoreSources(&plan, session.runtime.inputs.generationSources)
 	return plan
 }
@@ -148,7 +148,24 @@ func selectedConfigRestoreModuleIDs(sources []planner.SourceCapture) []string {
 	return moduleIDs
 }
 
-func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[string]struct{}, details map[string]string) {
+// configRestoreTargetFailure is why a module's targets could not be discovered: the
+// reason its sets report and the bounded cause for their resolution message.
+type configRestoreTargetFailure struct {
+	Reason planner.ResolutionReason
+	Cause  string
+}
+
+// classifyConfigRestoreTargetFailure reports a failed target discovery as a desktop
+// refusal under its own reason, and any other failure as a detection failure whose
+// cause has host paths redacted.
+func classifyConfigRestoreTargetFailure(err error) configRestoreTargetFailure {
+	if failure, ok := classifyConfigRestoreDesktopFailure(err); ok {
+		return configRestoreTargetFailure{Reason: failure.Reason, Cause: failure.Cause}
+	}
+	return configRestoreTargetFailure{Reason: planner.ReasonTargetDetectionFailed, Cause: sanitizeConfigRestoreDetectionDetail(err.Error())}
+}
+
+func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[string]struct{}, failures map[string]configRestoreTargetFailure) {
 	if plan == nil || len(failedModules) == 0 {
 		return
 	}
@@ -168,7 +185,11 @@ func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[st
 			}
 		}
 		reason := planner.ReasonTargetDetectionFailed
-		set.DetectionDetail = details[set.Source.ModuleID]
+		failure := failures[set.Source.ModuleID]
+		if failure.Reason != "" {
+			reason = failure.Reason
+		}
+		set.CauseDetail = failure.Cause
 		set.TargetInstances = []planner.TargetInstance{}
 		set.TargetGenerationDef = nil
 		set.MigrationEdges = nil

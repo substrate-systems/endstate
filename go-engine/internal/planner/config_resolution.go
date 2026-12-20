@@ -74,6 +74,7 @@ const (
 	ReasonJournalCompletionFailed           ResolutionReason = "journal_completion_failed"
 	ReasonSettingsStrategyUnavailable       ResolutionReason = "settings_strategy_unavailable"
 	ReasonHomeManagerImportRequired         ResolutionReason = "home_manager_import_required"
+	ReasonDesktopChangeRefused              ResolutionReason = "desktop_change_refused"
 	ReasonAlreadyUpToDate                   ResolutionReason = "already_up_to_date"
 )
 
@@ -243,7 +244,7 @@ func SummarizeConfigResolutions(resolutions []ConfigResolution) ConfigResolution
 type PlanSet struct {
 	SettingsStrategy     string           `json:"-"`
 	ExecutionRemediation string           `json:"-"`
-	DetectionDetail      string           `json:"-"` // sanitized cause of a target-detection failure; shown only in the resolution message
+	CauseDetail          string           `json:"-"` // sanitized cause of a target-detection failure or a refused desktop change; shown only in the resolution message
 	ExecutionDetail      string           `json:"-"` // names what withheld a settings writer; shown only in the resolution message
 	Source               SourceCapture    `json:"source"`
 	TargetInstances      []TargetInstance `json:"targetInstances"`

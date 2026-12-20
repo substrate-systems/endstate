@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 const terminalModuleID = "desktop.kde-terminal"
@@ -59,7 +60,7 @@ func TestTerminalWorkflowOverKdeglobals(t *testing.T) {
 // Deleting a key that a lower file defines would leave a deletion marker that the
 // engine cannot read back, so no change whose prior or desired state is absence
 // is made while a lower layer defines the key. The refusal comes before any write
-// and in a preview, names the lower file, and never the home directory.
+// and in a preview, and names the lower file without disclosing the home directory.
 func TestTerminalRefusedWhileALowerLayerDefinesTheKey(t *testing.T) {
 	root := terminalRepo(t)
 	source := kconfigtest.New(t)
@@ -67,32 +68,57 @@ func TestTerminalRefusedWhileALowerLayerDefinesTheKey(t *testing.T) {
 	useKDE(source)
 	extracted := capturedBundle(t, root, terminalModuleID)
 
+	// The refusal is the set's own outcome: a skipped set whose reason says the
+	// change was refused and whose message names the file to act on. It is neither a
+	// failed backup nor a failed detection, and nothing was written.
 	refused := func(t *testing.T, desktop *kconfigtest.Session, before, lowerFile string) {
 		t.Helper()
 		for _, preview := range []bool{true, false} {
-			var items []string
+			var resolutions []planner.ConfigResolution
+			var items []restore.RestoreResult
 			if preview {
 				raw, err := RunRestore(RestoreFlags{Manifest: extracted, EnableRestore: true, DryRun: true})
 				if err != nil {
 					t.Fatalf("RunRestore preview: %+v", err)
 				}
 				data := raw.(*RestoreData)
-				for _, item := range data.RestoreItems {
-					items = append(items, item.Error)
-				}
+				resolutions, items = data.ConfigResolutions, data.RestoreItems
 			} else {
 				raw, err := RunApply(ApplyFlags{Manifest: extracted, EnableRestore: true, RestoreFilter: terminalModuleID, NoBootstrap: true})
 				if err != nil {
 					t.Fatalf("RunApply: %+v", err)
 				}
 				data := raw.(*ApplyResult)
-				for _, item := range data.RestoreItems {
-					items = append(items, item.Error)
-				}
+				resolutions, items = data.ConfigResolutions, data.RestoreItems
 			}
-			detail := strings.Join(items, " ")
-			if !strings.Contains(detail, "desktop_profile_unsupported") || !strings.Contains(detail, lowerFile) || strings.Contains(detail, desktop.Home) {
-				t.Fatalf("preview=%v: the refusal does not name the lower file, or discloses the home directory: %s", preview, detail)
+			if len(resolutions) != 1 {
+				t.Fatalf("preview=%v: want one resolution, got %+v", preview, resolutions)
+			}
+			resolution := resolutions[0]
+			if resolution.Status != planner.StatusSkipped || resolution.Reason == nil || *resolution.Reason != planner.ReasonDesktopChangeRefused {
+				t.Fatalf("preview=%v: the refusal reports status %q reason %v, want skipped and desktop_change_refused", preview, resolution.Status, resolution.Reason)
+			}
+			// The message says the change was refused, never that detection or a backup
+			// failed, and names the key and the lower file that defines it. The home
+			// directory shows as "~", and a system path shows as it is.
+			if !strings.Contains(resolution.Message, "did not change this desktop setting") || !strings.Contains(resolution.Message, "desktop_profile_unsupported") ||
+				!strings.Contains(resolution.Message, "TerminalApplication") || !strings.Contains(resolution.Message, lowerFile) ||
+				strings.Contains(resolution.Message, "detection") || strings.Contains(resolution.Message, "compatibility") || strings.Contains(resolution.Message, "backups") ||
+				strings.Contains(resolution.Message, desktop.Home) {
+				t.Fatalf("preview=%v: the resolution message is false or does not name the file to act on: %s", preview, resolution.Message)
+			}
+			if resolution.Remediation == nil || strings.Contains(*resolution.Remediation, "detection") || strings.Contains(*resolution.Remediation, "backup") {
+				t.Fatalf("preview=%v: the remediation does not fit a refused change: %v", preview, resolution.Remediation)
+			}
+			// Each item says why it was not restored and never claims to be up to date,
+			// which is what any skipped set otherwise reports.
+			if len(items) == 0 {
+				t.Fatalf("preview=%v: a refused set reports no restore item", preview)
+			}
+			for _, item := range items {
+				if item.Status != "failed" || !strings.Contains(item.Error, "desktop_profile_unsupported") || !strings.Contains(item.Error, lowerFile) || strings.Contains(item.Error, "backup_failed") || strings.Contains(item.Error, desktop.Home) {
+					t.Fatalf("preview=%v: the item does not report the refusal as its own error: %+v", preview, item)
+				}
 			}
 			if len(desktop.Execs) != 0 || desktop.Content("kdeglobals") != before {
 				t.Fatalf("preview=%v: a refused change wrote: runs=%d file=%q", preview, len(desktop.Execs), desktop.Content("kdeglobals"))
@@ -101,14 +127,21 @@ func TestTerminalRefusedWhileALowerLayerDefinesTheKey(t *testing.T) {
 	}
 
 	t.Run("lower layer defines the key and the user copy holds no entry", func(t *testing.T) {
+		lower := "[General]\nTerminalApplication=xterm\n"
+		before := terminalFile([]string{"absent", "absent"})
 		for _, layer := range []string{"kdeglobals", "system.kdeglobals"} {
 			desktop := kconfigtest.New(t)
-			desktop.WriteSystem(layer, "[General]\nTerminalApplication=xterm\n")
-			before := terminalFile([]string{"absent", "absent"})
+			desktop.WriteSystem(layer, lower)
 			desktop.Write("kdeglobals", before)
 			useKDE(desktop)
 			refused(t, desktop, before, filepath.Join(desktop.SystemDir, layer))
 		}
+		// A lower layer inside the home directory is named relative to it.
+		desktop := kconfigtest.New(t)
+		desktop.Write("system.kdeglobals", lower)
+		desktop.Write("kdeglobals", before)
+		useKDE(desktop)
+		refused(t, desktop, before, "~/.config/system.kdeglobals")
 	})
 
 	t.Run("lower layer defines the key and the user copy holds an entry", func(t *testing.T) {
@@ -194,8 +227,9 @@ func TestTerminalStoredValueOutsideTheGrammarIsUnsupported(t *testing.T) {
 				t.Fatalf("RunApply: %+v", err)
 			}
 			resolutions := applied.(*ApplyResult).ConfigResolutions
-			if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || !strings.Contains(resolutions[0].Message, "desktop_value_unsupported") {
-				t.Fatalf("apply did not skip as unsupported: %+v", resolutions)
+			if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || resolutions[0].Reason == nil || *resolutions[0].Reason != planner.ReasonDesktopChangeRefused ||
+				!strings.Contains(resolutions[0].Message, "desktop_value_unsupported") {
+				t.Fatalf("apply did not skip as a refused change that names the unsupported value: %+v", resolutions)
 			}
 			if len(desktop.Execs) != 0 || desktop.Content("kdeglobals") != before {
 				t.Fatalf("unsupported state was written over: runs=%d file=%q", len(desktop.Execs), desktop.Content("kdeglobals"))
@@ -208,6 +242,35 @@ func TestTerminalStoredValueOutsideTheGrammarIsUnsupported(t *testing.T) {
 				t.Fatal("capture left a bundle behind")
 			}
 		})
+	}
+}
+
+// Every kdeglobals target needs Plasma 6, so a Plasma 5 session refuses the set before
+// any command runs. It is the same refused change that a Plasma 6 lock is: the
+// session was read and the engine will not change it, not a detection failure.
+func TestTerminalIsRefusedOnPlasma5(t *testing.T) {
+	root := terminalRepo(t)
+	source := kconfigtest.New(t)
+	source.Write("kdeglobals", terminalFile([]string{"konsole", "org.kde.konsole.desktop"}))
+	useKDE(source)
+	extracted := capturedBundle(t, root, terminalModuleID)
+
+	desktop := kconfigtest.New(t)
+	desktop.KWin["KDE_SESSION_VERSION"], desktop.Parent["KDE_SESSION_VERSION"] = "5", "5"
+	before := terminalFile([]string{"absent", "absent"})
+	desktop.Write("kdeglobals", before)
+	useKDE(desktop)
+	applied, err := RunApply(ApplyFlags{Manifest: extracted, EnableRestore: true, RestoreFilter: terminalModuleID, NoBootstrap: true})
+	if err != nil {
+		t.Fatalf("RunApply: %+v", err)
+	}
+	resolutions := applied.(*ApplyResult).ConfigResolutions
+	if len(resolutions) != 1 || resolutions[0].Status != planner.StatusSkipped || resolutions[0].Reason == nil || *resolutions[0].Reason != planner.ReasonDesktopChangeRefused ||
+		!strings.Contains(resolutions[0].Message, "Plasma 5") || strings.Contains(resolutions[0].Message, "detection") {
+		t.Fatalf("apply did not skip as a refused change and name the tier: %+v", resolutions)
+	}
+	if len(desktop.Execs) != 0 || desktop.Content("kdeglobals") != before {
+		t.Fatalf("a Plasma 5 session was written: runs=%d file=%q", len(desktop.Execs), desktop.Content("kdeglobals"))
 	}
 }
 

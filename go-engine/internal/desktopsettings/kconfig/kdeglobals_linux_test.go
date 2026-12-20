@@ -131,6 +131,49 @@ func TestKdeglobalsRefusesAbsenceWhileALowerLayerDefinesTheKey(t *testing.T) {
 	}
 }
 
+// A refusal names the lower file that defines the key, as "~/..." for a file under the
+// home directory, however the session spells that directory. Fedora Atomic spells it
+// /var/home/user while /home is a symlink to it, and a refusal that kept the other
+// spelling would disclose the home path in a result.
+func TestKdeglobalsRefusalNamesAHomeLayerWhicheverWayTheHomeIsSpelled(t *testing.T) {
+	for name, aliased := range map[string]string{
+		"the session's home is the alias":         "home",
+		"the lower layer is reached by the alias": "layer",
+		"no alias": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			alias := filepath.Join(filepath.Dir(s.Home), "home-alias")
+			if err := os.Symlink(s.Home, alias); err != nil {
+				t.Fatal(err)
+			}
+			layerDir := filepath.Join(s.Home, "session-dirs")
+			if err := os.MkdirAll(layerDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(layerDir, "kdeglobals"), []byte(terminalDefault), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			switch aliased {
+			case "home":
+				for _, environ := range []map[string]string{s.Reader, s.KWin, s.Parent} {
+					environ["HOME"] = alias
+				}
+				s.KWin["XDG_CONFIG_DIRS"] = layerDir
+			case "layer":
+				s.KWin["XDG_CONFIG_DIRS"] = filepath.Join(alias, "session-dirs")
+			default:
+				s.KWin["XDG_CONFIG_DIRS"] = layerDir
+			}
+			err := checkPlan(s, absentText(), textValue("xterm"))
+			refused(t, s, err, desktopsettings.ReasonProfileUnsupported)
+			if !strings.Contains(err.Error(), "~/session-dirs/kdeglobals") || strings.Contains(err.Error(), alias) {
+				t.Fatalf("the refusal does not name the lower file under the home directory as ~/session-dirs/kdeglobals: %v", err)
+			}
+		})
+	}
+}
+
 // Without a lower definition, absence is safe: the delete writes no marker, and
 // a lower file that defines another key or another group changes nothing.
 func TestKdeglobalsAllowsAbsenceWhenNoLowerLayerDefinesTheKey(t *testing.T) {

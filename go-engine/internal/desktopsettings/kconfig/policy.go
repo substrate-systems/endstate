@@ -97,10 +97,33 @@ func (s *session) lowerLayers() []string {
 	return layers
 }
 
-// label names a file in a refusal without disclosing the home directory.
+// label names a file in a refusal without disclosing the home directory. A file
+// under the home directory shows as "~/...", whichever way the two paths spell the
+// directory: where /home is a symlink to /var/home, a layer that the session reaches
+// by one spelling still sits in the home directory that another names. The paths
+// compare as written first and resolved second, and a path that cannot be resolved
+// keeps its own spelling.
 func (s *session) label(path string) string {
-	if rel, err := filepath.Rel(s.home, path); err == nil && !strings.HasPrefix(rel, "..") {
-		return "~/" + filepath.ToSlash(rel)
+	if rel, ok := homeRelative(s.home, path); ok {
+		return rel
+	}
+	if rel, ok := homeRelative(resolvedOrSelf(s.home), resolvedOrSelf(path)); ok {
+		return rel
+	}
+	return path
+}
+
+func homeRelative(home, path string) (string, bool) {
+	rel, err := filepath.Rel(home, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return "~/" + filepath.ToSlash(rel), true
+}
+
+func resolvedOrSelf(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
 	}
 	return path
 }

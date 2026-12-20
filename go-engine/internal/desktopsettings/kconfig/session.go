@@ -52,10 +52,17 @@ type tierInfo struct {
 	// ignoresRelative is true when Qt ignores a relative XDG_CONFIG_HOME and
 	// skips a relative XDG_CONFIG_DIRS entry, as the engine's own rule does.
 	ignoresRelative bool
-	// typed is true when the tier writes an integer or a string and a nested
-	// group: those need kwriteconfig6's "--" and repeated --group, which nothing
-	// proves for kwriteconfig5, so the Plasma 5 tier serves a boolean only.
-	typed bool
+	// full is true when the tier serves every reviewed target. An integer, a
+	// string and a nested group need kwriteconfig6's "--" and repeated --group,
+	// and the kdeglobals write policy rests on how kwriteconfig6 writes a deletion
+	// marker. Nothing proves either for kwriteconfig5, so the Plasma 5 tier serves
+	// only a top-level boolean outside kdeglobals.
+	full bool
+}
+
+// serves reports whether the tier can read and write the target.
+func (t tierInfo) serves(target desktopsettings.Target) bool {
+	return t.full || (target.Type == "boolean" && len(target.Subgroups) == 0 && target.File != "kdeglobals")
 }
 
 // tiers holds the Plasma majors this boundary supports, keyed by the text of
@@ -63,7 +70,7 @@ type tierInfo struct {
 // that tier refuses a relative path instead of guessing how Qt reads it.
 var tiers = map[string]tierInfo{
 	"5": {major: 5, tool: "kwriteconfig5"},
-	"6": {major: 6, tool: "kwriteconfig6", ignoresRelative: true, typed: true},
+	"6": {major: 6, tool: "kwriteconfig6", ignoresRelative: true, full: true},
 }
 
 // session is one proven view of the desktop: the bus connection, the program
@@ -133,8 +140,8 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	}
 	// Refused before any command runs, for a read as for a write: a target that
 	// cannot be changed here must not be captured as if it could be restored.
-	if !tier.typed && (target.Type != "boolean" || len(target.Subgroups) > 0) {
-		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets, and %s is not one", tier.major, target.Identity())).
+	if !tier.serves(target) {
+		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets outside kdeglobals, and %s is not one", tier.major, target.Identity())).
 			Fix("use a Plasma 6 session")
 	}
 	s.tier, s.tool, s.version = tier.major, tier.tool, source["KDE_SESSION_VERSION"]

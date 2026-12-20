@@ -490,8 +490,21 @@ func emitConfigRestoreDetectionFailures(
 }
 
 func sanitizeConfigRestoreDetectionDetail(detail string) string {
-	detail = strings.Join(strings.Fields(strings.ToValidUTF8(detail, "�")), " ")
-	detail = redactConfigRestoreHostPaths(detail)
+	return boundConfigRestoreDetail(redactConfigRestoreHostPaths(normalizeConfigRestoreDetail(detail)))
+}
+
+// sanitizeConfigRestoreRefusal bounds the cause of a desktop refusal without
+// redacting paths: the backend words its refusals to name a file as "~/..." under the
+// home directory or by its system path, and the person needs that name to act.
+func sanitizeConfigRestoreRefusal(detail string) string {
+	return boundConfigRestoreDetail(normalizeConfigRestoreDetail(detail))
+}
+
+func normalizeConfigRestoreDetail(detail string) string {
+	return strings.Join(strings.Fields(strings.ToValidUTF8(detail, "�")), " ")
+}
+
+func boundConfigRestoreDetail(detail string) string {
 	if len(detail) <= configRestoreDetectionDetailLimit {
 		return detail
 	}
@@ -781,7 +794,7 @@ func inspectDryRunConfigRestoreSet(
 		Set: set, TransactionRoot: root, RegistryReader: registry, Boundary: boundary,
 	})
 	if err != nil {
-		return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
+		return prepareFailedConfigRestoreSet(err)
 	}
 	if preparedConfigRestoreAlreadyCurrent(prepared) {
 		reason := planner.ReasonAlreadyUpToDate
@@ -796,6 +809,7 @@ func applyConfigRestoreSetOutcome(set *planner.PlanSet, outcome configRestoreSet
 	}
 	set.Resolution.Status = outcome.Status
 	set.Resolution.Reason = outcome.Reason
+	set.CauseDetail = outcome.Refusal
 	set.Resolution = planner.ProjectConfigResolution(*set)
 }
 
@@ -849,10 +863,13 @@ func configRestoreResultsForSet(
 	results := make([]restore.RestoreResult, 0, len(materialized.Actions))
 	for index, action := range materialized.Actions {
 		status := "restored"
-		switch outcome.Status {
-		case planner.StatusSkipped:
+		switch {
+		// A refused set is skipped, but its items were not restored and are not up to date.
+		case outcome.Refusal != "":
+			status = "failed"
+		case outcome.Status == planner.StatusSkipped:
 			status = "skipped_up_to_date"
-		case planner.StatusFailed, planner.StatusRolledBack, planner.StatusRollbackFailed:
+		case outcome.Status == planner.StatusFailed || outcome.Status == planner.StatusRolledBack || outcome.Status == planner.StatusRollbackFailed:
 			status = "failed"
 		}
 		item := restore.RestoreResult{

@@ -18,7 +18,8 @@ const (
 
 // Error is a refusal that never mutated the desktop. It matches ErrUnsupported
 // for a stored value outside the contract and ErrUnavailable for every other
-// reason.
+// reason. Detail and Remediation name no home or runtime directory, which a result
+// shows as written: a file under the home directory is written as "~/...".
 type Error struct {
 	Reason      Reason
 	Detail      string

@@ -673,6 +673,10 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** it SHALL scan the union of the session's cascade and the writer tool's own default directories, including `system.kdeglobals` in each system config directory, and SHALL name the lower file that defines the key
 - **AND** it SHALL refuse a change of `kdeglobals` when the session's config root differs from the one the writer tool uses, and SHALL refuse an absence state when it cannot read a lower layer
 - **AND** the refusal SHALL come when the set is prepared, in a preview as in a live run, before any snapshot or write, and SHALL apply again at write time for a layer that appears after the plan
+- **AND** any backend that wraps or routes to the KConfig backend SHALL forward its optional plan check, so the plan-time refusal is not lost
+- **AND** a desktop refusal SHALL report the set as `skipped` with one stable reason per cause, whether the refusal is raised when targets are detected or when the set is prepared: reason `target_detection_failed` when the desktop could not be read, and reason `desktop_change_refused` for every other refusal, with a message that names the lower file and the desktop reason code; it SHALL NOT report `backup_failed`, because nothing was written to any target
+- **AND** a refusal found only at write time SHALL fail inside the transaction and report through the commit and rollback path
+- **AND** a `kdeglobals` target, a boolean one included, SHALL need the Plasma 6 tier, and on a Plasma 5 session the engine SHALL refuse it for a read and for a write before running any command, naming the tier
 - **AND** a change between two values SHALL NOT be refused, and the user's own copy SHALL NOT count as a lower layer
 - **AND** a `[$d]` deletion marker SHALL stay unsupported state
 

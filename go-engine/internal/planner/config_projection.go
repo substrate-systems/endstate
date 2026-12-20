@@ -56,8 +56,8 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 
 	projected.Label = resolutionLabel(projected.Resolution)
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
-	if set.DetectionDetail != "" && projected.Reason != nil && *projected.Reason == ReasonTargetDetectionFailed {
-		projected.Message += " Cause: " + set.DetectionDetail
+	if set.CauseDetail != "" && projected.Reason != nil && (*projected.Reason == ReasonTargetDetectionFailed || *projected.Reason == ReasonDesktopChangeRefused) {
+		projected.Message += " Cause: " + set.CauseDetail
 	}
 	if set.ExecutionDetail != "" && projected.Reason != nil && *projected.Reason == ReasonSettingsStrategyUnavailable {
 		projected.Message += " " + set.ExecutionDetail
@@ -187,6 +187,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonTargetDetectionFailed:
 		message = "Target detection failed, so compatibility could not be determined."
 		remediation = "Review the detection failure, resolve its cause, and retry."
+	case ReasonDesktopChangeRefused:
+		message = "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
+		remediation = "Follow the remedy in the cause, or leave this setting out of the restore, then retry."
 	case ReasonStagingValidationFailed:
 		message = "The staged settings failed validation before target changes began."
 		remediation = "Review the staging validation failure, resolve its cause, and retry."
