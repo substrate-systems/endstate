@@ -679,6 +679,13 @@ func TestProfileInspectCountsPortableSettings(t *testing.T) {
 			t.Fatalf("apps = %+v, rows = %+v", result.Apps, result.SettingsApps)
 		}
 	})
+
+	t.Run("a setting for an excluded app reads not in profile without a catalog entry", func(t *testing.T) {
+		result := inspect(t, `{"version":1,"apps":[{"id":"Gone","refs":{"linux":"org.example.Gone"}}],"exclude":["org.example.Gone"],"settings":[{"appId":"Gone","moduleId":"apps.no-catalog-entry","id":"theme","sourceOs":"linux","value":"dark"}]}`)
+		if len(result.Apps) != 0 || len(result.SettingsApps) != 1 || result.SettingsApps[0].AssociationStatus != "not_in_profile" {
+			t.Fatalf("apps = %+v, rows = %+v, want the excluded app's setting not in the profile", result.Apps, result.SettingsApps)
+		}
+	})
 }
 
 // An exclusion names a package ref. The app that carries it is out of the

@@ -47,6 +47,11 @@ For `not_in_profile`, the absent-owner key MUST be `package:` plus the complete 
 - **WHEN** two resolved Apps rows have the same verified owner ref, including duplicate manifest app identifiers preserved by composition
 - **THEN** the engine returns an `ambiguous` `settings:module:<canonical-module-key>` row with sorted Apps row IDs, no owner/app ID, and no marked Apps row
 
+#### Scenario: A portable setting names its app
+- **WHEN** a module carries portable settings that name one included Apps row, and another Apps row shares one of its refs
+- **THEN** the candidates are the Apps rows that the settings name, so the module is `included` for the named row and not `ambiguous`
+- **AND** a setting that names a root-excluded app gives no candidate and reads `not_in_profile` through that app's refs
+
 ### Requirement: Deterministic fields, labels, counts, and ordering
 `data.profile` MUST contain nullable `name`, nullable `capturedAt`, integer `manifestVersion`, and string `manifestPath`. Non-empty manifest `captured` MUST win for `capturedAt`; otherwise non-empty sibling metadata `capturedAt` MUST be used; otherwise it is null. A conflict MAY produce a diagnostic warning without changing that order.
 

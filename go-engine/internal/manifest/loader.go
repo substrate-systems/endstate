@@ -147,7 +147,11 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 		}
 	}
 	if root {
-		m.Apps = ExcludeApps(m.Apps, m.Exclude)
+		kept := ExcludeApps(m.Apps, m.Exclude)
+		if len(kept) != len(m.Apps) {
+			m.ExcludedApps = excludedApps(m.Apps, m.Exclude)
+		}
+		m.Apps = kept
 		seen := make(map[[2]string]bool)
 		for _, s := range m.Settings {
 			key := [2]string{s.ModuleID, s.ID}
@@ -253,6 +257,21 @@ func ExcludeApps(apps []App, exclude []string) []App {
 		}
 	}
 	return filtered
+}
+
+// excludedApps returns the apps that ExcludeApps removes.
+func excludedApps(apps []App, exclude []string) []App {
+	excluded := make(map[string]struct{}, len(exclude))
+	for _, ref := range exclude {
+		excluded[ref] = struct{}{}
+	}
+	var removed []App
+	for _, app := range apps {
+		if appCarriesExcludedRef(app, excluded) {
+			removed = append(removed, app)
+		}
+	}
+	return removed
 }
 
 func appCarriesExcludedRef(app App, excluded map[string]struct{}) bool {

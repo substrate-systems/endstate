@@ -187,7 +187,7 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 	owned := collectProfileInspectOwnership(mf, metadata)
 	applyProfileInspectExclusions(owned, mf.ExcludeConfigs)
 	// excludeConfigs removes config modules; apply never filters portable settings by it.
-	addProfileInspectPortableSettings(owned, mf.Settings, mf.Apps)
+	addProfileInspectPortableSettings(owned, mf.Settings, append(append([]manifest.App{}, mf.Apps...), mf.ExcludedApps...))
 
 	apps := profileInspectApps(manifest.ExcludeApps(mf.Apps, mf.Exclude))
 	if len(owned) > 0 && deps.loadCatalog != nil {

@@ -7,6 +7,13 @@ client then showed an incomplete setup and a failed check for a run that did
 what was asked. The desktop app worked around this by rewriting the engine's
 outcome. The engine owns the outcome, so the engine fixes it.
 
+The PATH note is not a skip, yet it also made a finished run partial. On a
+fresh Linux account, an apply installed one package, failed none and reported
+`partial` because its only warning was `user_bin_not_on_path`. The engine checks
+its own process PATH, and a run started from the desktop can inherit a session
+PATH that lacks `~/.local/bin` even when the person's shell has it. The note
+tells the person what to do; it does not mean the run fell short.
+
 ## What Changes
 
 - Apply keeps `outcome: "complete"` when the only skips are choices: a setting
