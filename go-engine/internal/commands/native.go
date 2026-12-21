@@ -169,6 +169,9 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 				continue
 			}
 			present[r.AppID] = r.Native
+			// The app below takes the package's name on this distribution, and
+			// a lossy app's note reaches its events by that same name.
+			r.Ref = r.Native.Package
 		}
 		remaining = append(remaining, r)
 	}

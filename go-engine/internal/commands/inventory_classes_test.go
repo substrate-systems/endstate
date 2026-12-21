@@ -246,5 +246,20 @@ func TestChosenCounterpartKeepsItsMappingOnPlanApplyAndVerify(t *testing.T) {
 				check("verify", v.ID, v.Mapping)
 			}
 		}
+
+		// The distribution names this package differently from the catalogue, and
+		// the live item event still says what the counterpart loses.
+		stderr := captureStderr(t, func() {
+			if _, e := RunVerify(VerifyFlags{Manifest: mf, Choices: choices, Events: "jsonl"}); e != nil {
+				t.Fatalf("verify with events: %+v", e)
+			}
+		})
+		noted := false
+		for _, line := range strings.Split(stderr, "\n") {
+			noted = noted || strings.Contains(line, `"event":"item"`) && strings.Contains(line, "fixture-viewer-kit-pkg") && strings.Contains(line, "Opens the same files.")
+		}
+		if !noted {
+			t.Errorf("no item event for fixture-viewer-kit-pkg carries its note:\n%s", stderr)
+		}
 	})
 }
