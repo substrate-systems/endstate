@@ -315,7 +315,28 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Mapped = append(out.Mapped, resolution)
 		}
 	}
+	nameSkipped(catalog, out.Skipped)
 	return out
+}
+
+// nameSkipped gives a skipped app a name to show when its capture recorded
+// none (a sanitized capture leaves names out): the name of the module that
+// knows it, else its captured package reference. An app with several captured
+// references keeps no name, since picking one would be a guess.
+func nameSkipped(catalog map[string]*Module, skipped []AppResolution) {
+	for i := range skipped {
+		r := &skipped[i]
+		if r.Name != "" {
+			continue
+		}
+		if mod := catalog[r.ModuleID]; mod != nil && mod.DisplayName != "" {
+			r.Name = mod.DisplayName
+			continue
+		}
+		if _, ref, ok := strings.Cut(r.SourceID, ":"); ok {
+			r.Name = ref
+		}
+	}
 }
 
 // substitute gives an app the install of an alternative the person chose, and
