@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "make",
+  "displayName": "GNU Make",
+  "nix": { "attribute": "gnumake" },
+  "aliases": {
+    "debian": ["make"],
+    "rpm": ["make"],
+    "arch": ["make"],
+    "executable": ["make"]
+  }
+}

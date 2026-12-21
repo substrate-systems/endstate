@@ -69,7 +69,7 @@
   "platforms": {
     "linux": {
       "class": "unsupported",
-      "note": "Anthropic distributes its Linux beta as a Debian package and through its own apt repository. Endstate has no install mapping for either source."
+      "note": "Not installed. Anthropic ships its Linux beta only as a Debian package and from its own apt repository, and Endstate installs from neither. Use claude.ai in a browser, or on Debian or Ubuntu add Anthropic's repository yourself."
     }
   },
 

@@ -1,0 +1,12 @@
+{
+  // The distribution already ships its certificate bundle, so a host check finds it; the Nix bundle only covers a host that has none.
+  "schemaVersion": 1,
+  "id": "ca-certificates",
+  "displayName": "CA certificates",
+  "nix": { "attribute": "cacert" },
+  "aliases": {
+    "debian": ["ca-certificates"],
+    "rpm": ["ca-certificates"],
+    "arch": ["ca-certificates"]
+  }
+}

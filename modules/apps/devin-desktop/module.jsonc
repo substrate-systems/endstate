@@ -17,7 +17,7 @@
   "platforms": {
     "linux": {
       "class": "unsupported",
-      "note": "Cognition provides a Linux desktop download. Endstate has no install mapping for the vendor package."
+      "note": "Not installed. Cognition ships its Linux desktop app as a vendor download that Endstate does not install from. Download it from Cognition's website if you want it."
     }
   }
 }

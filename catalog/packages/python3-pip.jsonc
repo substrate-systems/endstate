@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "python3-pip",
+  "displayName": "pip",
+  "nix": { "attribute": "python3Packages.pip" },
+  "aliases": {
+    "debian": ["python3-pip"],
+    "rpm": ["python3-pip"],
+    "arch": ["python-pip"],
+    "executable": ["pip3"]
+  }
+}

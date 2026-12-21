@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "nodejs" },
-      "equivalents": { "dnf": ["nodejs"] }
+      "equivalents": { "apt": ["nodejs", "npm"], "dnf": ["nodejs", "npm"], "pacman": ["nodejs", "npm"] }
     }
   }
 }

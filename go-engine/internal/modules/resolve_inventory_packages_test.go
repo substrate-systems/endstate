@@ -27,13 +27,23 @@ func TestInventoryPackagesWithACatalogueMappingGetAnInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := []string{"ansible-core", "cmake", "fd-find", "glab", "hcloud-cli", "maven", "ruby-full", "sox", "xclip", "xvfb"}
-	// The "ansible" community bundle is larger than Nix ansible (ansible-core), so it stays unmapped.
+	// The "ansible" community bundle is larger than Nix ansible (ansible-core), so it gets no
+	// exact install; the catalogue offers ansible-core as an opt-in suggestion instead.
 	inventory := map[string][]string{"apt": append(append([]string{}, names...), "ansible", "made-up-package")}
 
 	got := ResolveWithPreferences(catalog, nil, inventory, PlatformLinux, prefs)
 
-	if want := []string{"apt:ansible", "apt:made-up-package"}; strings.Join(got.UnmappedInventory, ",") != strings.Join(want, ",") {
+	if want := []string{"apt:made-up-package"}; strings.Join(got.UnmappedInventory, ",") != strings.Join(want, ",") {
 		t.Errorf("unmapped inventory = %v, want %v", got.UnmappedInventory, want)
+	}
+	var bundle *AppResolution
+	for i := range got.Skipped {
+		if got.Skipped[i].SourceID == "apt:ansible" {
+			bundle = &got.Skipped[i]
+		}
+	}
+	if bundle == nil || len(bundle.Suggestions) != 1 || bundle.Suggestions[0].ID != "ansible-core" || bundle.Note == "" {
+		t.Errorf("apt:ansible = %+v, want a skipped row with the ansible-core suggestion and a note", bundle)
 	}
 	installed := map[string]string{}
 	for _, app := range got.Apps {

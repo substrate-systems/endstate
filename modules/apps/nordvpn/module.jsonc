@@ -17,7 +17,8 @@
   "platforms": {
     "linux": {
       "class": "unsupported",
-      "note": "NordVPN distributes its Linux desktop app through its package repository and Snap. Endstate has no install mapping for either source."
+      "equivalents": { "apt": ["nordvpn"] },
+      "note": "Not installed. NordVPN ships its Linux app only from its own repository and as a Snap, and it runs a background service with full system access, so Endstate leaves it to you. Follow NordVPN's Linux install steps for your distribution, then run `nordvpn login`."
     }
   }
 }

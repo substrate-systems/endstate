@@ -1,0 +1,13 @@
+{
+  // Nix "bind" is the BIND package that holds dig and nslookup; Debian splits the lookup tools into bind9-dnsutils.
+  "schemaVersion": 1,
+  "id": "bind-utils",
+  "displayName": "DNS lookup tools (dig, nslookup)",
+  "nix": { "attribute": "bind" },
+  "aliases": {
+    "debian": ["bind9-dnsutils", "dnsutils"],
+    "rpm": ["bind-utils"],
+    "arch": ["bind"],
+    "executable": ["dig"]
+  }
+}

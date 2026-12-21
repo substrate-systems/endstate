@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "xz",
+  "displayName": "xz",
+  "nix": { "attribute": "xz" },
+  "aliases": {
+    "debian": ["xz-utils"],
+    "rpm": ["xz"],
+    "arch": ["xz"],
+    "executable": ["xz"]
+  }
+}

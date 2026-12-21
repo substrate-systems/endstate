@@ -17,7 +17,7 @@
   "platforms": {
     "linux": {
       "class": "unsupported",
-      "note": "The published Linux instructions for UVR 5 use the source tree and a Python environment. Endstate has no install mapping for that method."
+      "note": "Not installed. UVR 5 runs on Linux from its source tree in a Python environment, which Endstate cannot set up. Follow the project's Linux instructions if you want it."
     }
   }
 }
