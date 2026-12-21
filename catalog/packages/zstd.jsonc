@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "zstd",
+  "displayName": "Zstandard",
+  "nix": { "attribute": "zstd" },
+  "aliases": {
+    "debian": ["zstd"],
+    "rpm": ["zstd"],
+    "arch": ["zstd"],
+    "executable": ["zstd"]
+  }
+}

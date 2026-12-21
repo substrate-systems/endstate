@@ -141,6 +141,15 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 					if isNative && item.Explicit && item.Kind == EvidencePackage {
 						key := string(source.manager)
 						result.NativeInventory[key] = append(result.NativeInventory[key], item.Ref)
+						if item.Section != "" {
+							if result.NativeSections == nil {
+								result.NativeSections = map[string]map[string]string{}
+							}
+							if result.NativeSections[key] == nil {
+								result.NativeSections[key] = map[string]string{}
+							}
+							result.NativeSections[key][item.Ref] = item.Section
+						}
 					}
 					if item.Explicit || item.UserFacing {
 						unresolved = append(unresolved, unresolvedFromItem(item))

@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "tesseract" },
-      "equivalents": { "dnf": ["tesseract"] }
+      "equivalents": { "apt": ["tesseract-ocr"], "dnf": ["tesseract"], "pacman": ["tesseract"] }
     }
   }
 }

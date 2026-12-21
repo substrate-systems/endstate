@@ -144,6 +144,84 @@
       "from": ["winget:Google.GoogleDrive"],
       "moduleId": "apps.rclone",
       "note": "Set up remotes separately. The command-line tool does not start synchronization automatically."
+    },
+    {
+      "id": "ansible-core", "name": "Ansible Core", "platform": "linux",
+      "from": ["apt:ansible"],
+      "install": {"ref": "ansible"},
+      "note": "Installs ansible-core, the engine only. Debian's ansible package also bundles the community collections, so install the ones you use with ansible-galaxy."
+    },
+    {
+      "id": "gcc", "name": "GCC", "platform": "linux",
+      "from": ["apt:build-essential"],
+      "install": {"ref": "gcc"},
+      "note": "Installs the C and C++ compiler. make is mapped separately, and the C library headers come with the packages that need them."
+    },
+    {
+      "id": "rustup", "name": "rustup", "platform": "linux",
+      "from": ["apt:cargo", "apt:rustc"],
+      "moduleId": "apps.rustup-cargo",
+      "note": "Installs rustup, which manages the Rust toolchain instead of the distribution's cargo. Run `rustup default stable` once to get cargo and rustc."
+    },
+    {
+      "id": "pytest", "name": "pytest", "platform": "linux",
+      "from": ["apt:python3-pytest"],
+      "install": {"ref": "python3Packages.pytest"},
+      "note": "Installs the pytest command. Debian's package also adds the library to the system Python, which this does not, so run pytest from a virtual environment when a project imports it."
+    },
+    {
+      "id": "moby-engine", "name": "Docker Engine (distribution build)", "platform": "linux",
+      "from": ["apt:docker-ce", "apt:docker-ce-cli"],
+      "install": {"driver": "packagekit", "ref": "moby-engine"},
+      "note": "The distribution's own build of the container engine, not Docker's repository build. It needs an administrator transaction, and Endstate never starts the service: run `sudo systemctl enable --now docker` yourself."
+    },
+    {
+      "id": "containerd", "name": "containerd", "platform": "linux",
+      "from": ["apt:containerd.io"],
+      "install": {"driver": "packagekit", "ref": "containerd"},
+      "note": "The distribution's own containerd. It needs an administrator transaction, and Endstate never starts the service: run `sudo systemctl enable --now containerd` yourself."
+    },
+    {
+      "id": "docker-compose", "name": "Docker Compose (distribution build)", "platform": "linux",
+      "from": ["apt:docker-compose-plugin"],
+      "install": {"driver": "packagekit", "ref": "docker-compose"},
+      "note": "The distribution's own Compose, which needs the container engine from its own suggestion. It needs an administrator transaction."
+    },
+    {
+      "id": "docker-buildx", "name": "Docker Buildx (distribution build)", "platform": "linux",
+      "from": ["apt:docker-buildx-plugin"],
+      "install": {"driver": "packagekit", "ref": "docker-buildx"},
+      "note": "The distribution's own Buildx, which needs the container engine from its own suggestion. It needs an administrator transaction."
+    },
+    {
+      "id": "openssh-server", "name": "OpenSSH server", "platform": "linux",
+      "from": ["apt:openssh-server"],
+      "install": {"driver": "packagekit", "ref": "openssh-server"},
+      "note": "The distribution's own SSH server. It needs an administrator transaction, and Endstate never starts it: run `sudo systemctl enable --now sshd` yourself."
+    },
+    {
+      "id": "tailscale", "name": "Tailscale", "platform": "linux",
+      "from": ["apt:tailscale", "winget:Tailscale.Tailscale"],
+      "install": {"driver": "packagekit", "ref": "tailscale"},
+      "note": "The distribution's own Tailscale. It needs an administrator transaction, and Endstate never starts the service: run `sudo systemctl enable --now tailscaled` and `sudo tailscale up` yourself."
+    },
+    {
+      "id": "gsmartcontrol", "name": "GSmartControl", "platform": "linux",
+      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools"],
+      "install": {"driver": "packagekit", "ref": "gsmartcontrol"},
+      "note": "Shows drive health through smartmontools. It needs permission to open drives, and the Windows app's history stays behind."
+    },
+    {
+      "id": "hardinfo2", "name": "HardInfo2", "platform": "linux",
+      "from": ["winget:REALiX.HWiNFO"],
+      "install": {"driver": "packagekit", "ref": "hardinfo2"},
+      "note": "Lists hardware and sensors. It covers a different set of sensors than the Windows app."
+    },
+    {
+      "id": "nvtop", "name": "nvtop", "platform": "linux",
+      "from": ["winget:TechPowerUp.GPU-Z"],
+      "install": {"driver": "packagekit", "ref": "nvtop"},
+      "note": "Shows graphics card load and memory in a terminal. It does not read every value the Windows app does."
     }
   ],
   "leftBehind": [
@@ -175,7 +253,7 @@
     {
       "platform": "linux",
       "from": ["winget:EpicGames.EpicOnlineServices"],
-      "note": "Stays on Windows. It only supports Epic games running on Windows, and Endstate does not set up Windows game support on Linux."
+      "note": "Stays on Windows. It only supports Epic games running on Windows. Heroic, suggested with the Epic launcher, runs Epic games on Linux without it, so there is nothing to do."
     },
     {
       "platform": "linux",
@@ -250,17 +328,12 @@
     {
       "platform": "linux",
       "from": ["winget:Rem0o.FanControl"],
-      "note": "Stays on Windows. The Linux counterpart, CoolerControl, needs a background service with full system access, so Endstate leaves it to you."
+      "note": "Stays on Windows. Its Linux counterpart, CoolerControl, comes from its own repository and runs a background service with full system access, so Endstate leaves it to you. Install CoolerControl and enable its service yourself if you want fan control."
     },
     {
       "platform": "linux",
       "from": ["winget:RevoUninstaller.RevoUninstaller"],
       "note": "Stays on Windows. It removes Windows programs, and Linux package managers remove their own packages."
-    },
-    {
-      "platform": "linux",
-      "from": ["winget:Tailscale.Tailscale"],
-      "note": "Stays on Windows. Tailscale on Linux needs a background service with full system access, so Endstate leaves it to you."
     },
     {
       "platform": "linux",
@@ -274,8 +347,33 @@
     },
     {
       "platform": "linux",
+      "from": ["apt:apt-transport-https"],
+      "note": "Not installed. It only lets the Debian package manager read https repositories, and a system without apt does not need it. Nothing to do."
+    },
+    {
+      "platform": "linux",
+      "from": ["apt:packages-microsoft-prod"],
+      "note": "Not installed. It registers Microsoft's Debian package repository with apt, which a system without apt cannot use. Add Microsoft's repository for your distribution yourself if you need a Microsoft package."
+    },
+    {
+      "platform": "linux",
+      "from": ["apt:tailscale-archive-keyring"],
+      "note": "Not installed. It only holds the signing key for Tailscale's Debian repository, which a system without apt does not use. Nothing to do."
+    },
+    {
+      "platform": "linux",
+      "from": ["apt:locales"],
+      "note": "Not installed. It builds language and region data for Debian, and other distributions ship their own, such as the glibc language packs on Fedora. Install the language pack for your language if your system lacks it."
+    },
+    {
+      "platform": "linux",
+      "from": ["apt:xfonts-cyrillic", "apt:xfonts-scalable"],
+      "note": "Not installed. These are old X11 font sets, and current desktops use other fonts. Install the font packages you miss from your distribution."
+    },
+    {
+      "platform": "linux",
       "from": ["apt:nvidia-container-toolkit", "dnf:nvidia-container-toolkit", "pacman:nvidia-container-toolkit", "zypper:nvidia-container-toolkit"],
-      "note": "Not installed. It sets up containers for the whole machine and needs administrator rights, so Endstate leaves it to you."
+      "note": "Not installed. It lets containers use the NVIDIA graphics card, it comes from NVIDIA's own repository, and it changes the container setup for the whole machine, so Endstate leaves it to you. To run CUDA in containers, add NVIDIA's repository, install nvidia-container-toolkit, then run `nvidia-ctk runtime configure` for your container engine."
     }
   ]
 }

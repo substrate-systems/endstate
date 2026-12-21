@@ -58,6 +58,7 @@
       "class": "exact",
       "note": "vault paths in obsidian.json point at the source machine; reopen each vault once",
       "install": { "ref": "md.obsidian.Obsidian", "driver": "flatpak" },
+      "equivalents": { "apt": ["obsidian"] },
       "restore": [
         {
           "type": "copy",

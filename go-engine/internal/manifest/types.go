@@ -47,8 +47,14 @@ type Manifest struct {
 	// that run with the module's install; the host check still reports it
 	// present when the distribution already provides it.
 	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
-	Settings        []PortableSetting   `json:"settings,omitempty"`
-	AdditiveOnly    bool                `json:"additiveOnly,omitempty"`
+	// SourceInventorySections records the section a distribution files each
+	// sourceInventory package under (only apt records one), keyed by manager and
+	// then package name. A plan reads it to tell a library or font that other
+	// programs pull in from a program. A capture that predates the field has none,
+	// and its packages are then judged as before.
+	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
+	Settings                []PortableSetting            `json:"settings,omitempty"`
+	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a

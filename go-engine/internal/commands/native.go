@@ -15,13 +15,20 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
+// The host's release and PackageKit answers are seams so a test never reads
+// the real os-release or talks to the machine's PackageKit service.
+var (
+	hostReleaseFn       = func() (distro.Release, error) { return distro.New().Release() }
+	packagekitResolveFn = packagekit.Resolve
+)
+
 // Resolve native targets together. A slow package service must not prevent
 // the independent user-scope lanes from planning or applying.
 func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 	if len(resolved.Mapped) == 0 {
 		return
 	}
-	release, releaseErr := distro.New().Release()
+	release, releaseErr := hostReleaseFn()
 	data, dataErr := modules.LoadNative(resolveRepoRootFn())
 	var rows []*modules.AppResolution
 	// A distro release can rename a package. Count only the catalogue's
@@ -79,7 +86,7 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	answers, err := packagekit.Resolve(ctx, req)
+	answers, err := packagekitResolveFn(ctx, req)
 	var packages []packagekit.Package
 	var reports []*modules.NativeReport
 	if err == nil && len(answers) == len(targets) {

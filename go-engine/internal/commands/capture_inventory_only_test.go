@@ -64,6 +64,7 @@ func TestRunCaptureLinux_DistributionPackagesAloneAreWritten(t *testing.T) {
 					NativeInventory: map[string][]string{
 						"apt": append([]string(nil), inventory...),
 					},
+					NativeSections: map[string]map[string]string{"apt": {"fd-find": "utils"}},
 				}, nil
 			}
 
@@ -91,15 +92,19 @@ func TestRunCaptureLinux_DistributionPackagesAloneAreWritten(t *testing.T) {
 			})
 
 			var written struct {
-				Apps            []json.RawMessage   `json:"apps"`
-				SourceInventory map[string][]string `json:"sourceInventory"`
-				AdditiveOnly    bool                `json:"additiveOnly"`
+				Apps            []json.RawMessage            `json:"apps"`
+				SourceInventory map[string][]string          `json:"sourceInventory"`
+				Sections        map[string]map[string]string `json:"sourceInventorySections"`
+				AdditiveOnly    bool                         `json:"additiveOnly"`
 			}
 			if err := json.Unmarshal(readCaptureManifestBytes(t, out), &written); err != nil {
 				t.Fatal(err)
 			}
 			if len(written.Apps) != 0 || !written.AdditiveOnly || strings.Join(written.SourceInventory["apt"], ",") != strings.Join(inventory, ",") {
 				t.Fatalf("manifest = %+v, want no apps, additiveOnly and the apt inventory %v", written, inventory)
+			}
+			if got := written.Sections["apt"]; len(got) != 1 || got["fd-find"] != "utils" {
+				t.Errorf("sourceInventorySections = %v, want the section discovery recorded for fd-find", written.Sections)
 			}
 
 			// The chain the person cares about: plan the captured file on a Fedora

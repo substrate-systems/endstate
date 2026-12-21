@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "bubblewrap",
+  "displayName": "Bubblewrap",
+  "nix": { "attribute": "bubblewrap" },
+  "aliases": {
+    "debian": ["bubblewrap"],
+    "rpm": ["bubblewrap"],
+    "arch": ["bubblewrap"],
+    "executable": ["bwrap"]
+  }
+}

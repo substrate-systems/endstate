@@ -254,6 +254,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// --- 3d. Distribution inventory (Linux-only, never apps) ---
 	var sourceInventory map[string][]string
+	var inventorySections map[string]map[string]string
 	inventoryRead := false
 	if flags.linuxInventory != nil && flags.Only == "" && !flags.Share {
 		inventoryRead = true
@@ -261,6 +262,12 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		for manager, names := range flags.linuxInventory {
 			if len(names) > 0 {
 				sourceInventory[manager] = names
+				if sections := flags.linuxSections[manager]; len(sections) > 0 {
+					if inventorySections == nil {
+						inventorySections = make(map[string]map[string]string)
+					}
+					inventorySections[manager] = sections
+				}
 			}
 		}
 	} else if selection.inventory && captureGOOSFn() == "linux" && strings.TrimSpace(flags.Only) == "" && !flags.Share {
@@ -306,10 +313,17 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		// without it, or a failed read) keeps the inventory it would truncate.
 		if !inventoryRead {
 			sourceInventory = existingMf.SourceInventory
+			inventorySections = existingMf.SourceInventorySections
 		} else if flags.linuxInventory != nil {
 			for manager, names := range existingMf.SourceInventory {
 				if _, read := flags.linuxInventory[manager]; !read {
 					sourceInventory[manager] = names
+					if sections := existingMf.SourceInventorySections[manager]; len(sections) > 0 {
+						if inventorySections == nil {
+							inventorySections = make(map[string]map[string]string)
+						}
+						inventorySections[manager] = sections
+					}
 				}
 			}
 		}
@@ -391,13 +405,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	homeConfig, homeWarnings = projectCaptureHomeManager(homeConfig, &flags, appSelection)
 	provenanceWarnings = append(provenanceWarnings, homeWarnings...)
 	outManifest := captureManifestOutput{
-		CaptureOS:       captureGOOSFn(),
-		Version:         1,
-		Name:            manifestName,
-		Captured:        time.Now().UTC().Format(time.RFC3339),
-		Apps:            outputApps,
-		HomeManager:     homeConfig,
-		SourceInventory: sourceInventory,
+		CaptureOS:               captureGOOSFn(),
+		Version:                 1,
+		Name:                    manifestName,
+		Captured:                time.Now().UTC().Format(time.RFC3339),
+		Apps:                    outputApps,
+		HomeManager:             homeConfig,
+		SourceInventory:         sourceInventory,
+		SourceInventorySections: inventorySections,
 	}
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.

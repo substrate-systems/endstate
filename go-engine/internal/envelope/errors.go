@@ -16,6 +16,7 @@ const (
 	ErrPlanParseError             ErrorCode = "PLAN_PARSE_ERROR"
 	ErrArtifactVersionMismatch    ErrorCode = "ARTIFACT_VERSION_MISMATCH"
 	ErrCatalogPlanInvalid         ErrorCode = "CATALOG_PLAN_INVALID"
+	ErrModuleCatalogUnavailable   ErrorCode = "MODULE_CATALOG_UNAVAILABLE"
 	ErrWingetNotAvailable         ErrorCode = "WINGET_NOT_AVAILABLE"
 	ErrRealizerUnavailable        ErrorCode = "REALIZER_UNAVAILABLE"
 	ErrEngineCLINotFound          ErrorCode = "ENGINE_CLI_NOT_FOUND"

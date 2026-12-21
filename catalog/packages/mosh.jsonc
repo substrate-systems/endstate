@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "mosh",
+  "displayName": "Mosh",
+  "nix": { "attribute": "mosh" },
+  "aliases": {
+    "debian": ["mosh"],
+    "rpm": ["mosh"],
+    "arch": ["mosh"],
+    "executable": ["mosh"]
+  }
+}

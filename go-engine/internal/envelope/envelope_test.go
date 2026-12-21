@@ -113,6 +113,7 @@ func TestErrorCodeSerialization(t *testing.T) {
 		{envelope.ErrPlanParseError, "PLAN_PARSE_ERROR"},
 		{envelope.ErrWingetNotAvailable, "WINGET_NOT_AVAILABLE"},
 		{envelope.ErrEngineCLINotFound, "ENGINE_CLI_NOT_FOUND"},
+		{envelope.ErrModuleCatalogUnavailable, "MODULE_CATALOG_UNAVAILABLE"},
 		{envelope.ErrCaptureFailed, "CAPTURE_FAILED"},
 		{envelope.ErrCaptureBlocked, "CAPTURE_BLOCKED"},
 		{envelope.ErrInstallFailed, "INSTALL_FAILED"},

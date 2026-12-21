@@ -102,6 +102,7 @@ $env:ENDSTATE_PROVISIONING_CLI = "C:\nonexistent\cli.ps1"
 `captureOs` identifies the operating system. The optional `settings` array carries `appId`, `moduleId`, `id`, `sourceOs` and a typed `value`.
 Only declared values from matching applications qualify. Sanitized capture omits these values.
 `sourceInventory` groups native package names by manager. App `equivalents` names matching native packages.
+The optional `sourceInventorySections` maps a manager to its package names and the section each name was filed under, for example `{"apt":{"libfoo1":"libs"}}`. Only managers that file packages by section write it. A name that has no section is left out. A reader must treat a missing field or name as unknown, never as a program.
 A Flatpak declaration needs `driver: "flatpak"` and `refs.linux`. A missing reference produces `FLATPAK_DRIVER_REQUIRES_LINUX_REF`.
 An unknown manager produces `UNSUPPORTED_PACKAGE_MANAGER`. The engine rejects pruning with `additiveOnly: true`.
 

@@ -6,6 +6,7 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"regexp"
 	"sort"
 	"strings"
@@ -65,7 +66,7 @@ func (adapter DebianAdapter) Inventory(ctx context.Context) (AdapterInventory, e
 		}
 		items = append(items, InventoryItem{
 			Source: "debian", Kind: EvidencePackage, Ref: ref, DisplayName: ref,
-			Version: pkg.Version, Explicit: true,
+			Version: pkg.Version, Explicit: true, Section: distro.NormalizeSection(pkg.Section),
 		})
 	}
 	for ref := range installed {

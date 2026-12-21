@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "python3",
+  "displayName": "Python 3",
+  "nix": { "attribute": "python3" },
+  "aliases": {
+    "debian": ["python3", "python3-venv", "python-is-python3"],
+    "rpm": ["python3"],
+    "arch": ["python"],
+    "executable": ["python3"]
+  }
+}

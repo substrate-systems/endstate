@@ -52,8 +52,8 @@ func TestDebianAdapterDiscoversExplicitPackagesAndCountsDependencies(t *testing.
 		t.Fatalf("ignored dependency/system packages = %d, want 4", inventory.Ignored)
 	}
 	want := []InventoryItem{
-		{Source: "debian", Kind: EvidencePackage, Ref: "fd-find", DisplayName: "fd-find", Version: "9.0.0-2", Explicit: true},
-		{Source: "debian", Kind: EvidencePackage, Ref: "ripgrep", DisplayName: "ripgrep", Version: "14.1.0-1", Explicit: true},
+		{Source: "debian", Kind: EvidencePackage, Ref: "fd-find", DisplayName: "fd-find", Version: "9.0.0-2", Explicit: true, Section: "utils"},
+		{Source: "debian", Kind: EvidencePackage, Ref: "ripgrep", DisplayName: "ripgrep", Version: "14.1.0-1", Explicit: true, Section: "utils"},
 	}
 	if !reflect.DeepEqual(inventory.Items, want) {
 		t.Fatalf("items = %#v, want %#v", inventory.Items, want)

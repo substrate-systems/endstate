@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "pkg-config",
+  "displayName": "pkg-config",
+  "nix": { "attribute": "pkg-config" },
+  "aliases": {
+    "debian": ["pkg-config", "pkgconf"],
+    "rpm": ["pkgconf-pkg-config"],
+    "arch": ["pkgconf"],
+    "executable": ["pkg-config"]
+  }
+}
