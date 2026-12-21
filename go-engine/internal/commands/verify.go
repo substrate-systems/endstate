@@ -185,6 +185,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		mf.Apps = selected
 		mf.SourceInventory = nil
+		mf.SourceInventorySections = nil
 		mf.Settings = selectedSettings(selected, mf.Settings)
 	}
 	// --- 1c. Place apps and config entries on this OS ---

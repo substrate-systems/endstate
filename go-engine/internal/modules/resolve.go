@@ -78,6 +78,12 @@ type HostApps struct {
 	// UnmappedInventory lists sourceInventory packages that map to no install
 	// on goos, as manager:name.
 	UnmappedInventory []string
+	// Dependencies lists sourceInventory packages that nothing in the catalogue
+	// maps and that the capture's own section marks as a library, font or debug
+	// package (distro.IsDependencySection), as manager:name. They are not
+	// installed by name and are not unmapped: the programs that need them bring
+	// their own.
+	Dependencies []string
 }
 
 // ResolveAppsForHost places apps, and sourceInventory packages when inventory
@@ -144,9 +150,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				if option.ID != choice.Alternative {
 					continue
 				}
-				replacement := manifest.App{Substitute: true, ID: app.ID, DisplayName: option.Name, Driver: option.Install.Driver, Refs: map[string]string{goos: option.Install.Ref}}
-				resolution.ModuleID, resolution.Alternative, resolution.Class, resolution.Note = option.ModuleID, option.ID, ClassLossy, option.Note
-				resolution.Ref, resolution.Driver = option.Install.Ref, option.Install.Driver
+				replacement := substitute(&resolution, app.ID, option, goos)
 				mapped = append(mapped, mappedApp{app: replacement, resolution: resolution})
 				selected = true
 				break
@@ -164,7 +168,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, ids, goos)
 			}
 			if reason == UnsupportedOnReason(goos) {
-				resolution.Note = prefs.explain(resolution.Note, ids)
+				resolution.Note = suggestionNote(prefs.explain(resolution.Note, ids), options)
 			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
@@ -203,16 +207,42 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		managers = append(managers, manager)
 	}
 	sort.Strings(managers)
+	// A module that needs consent stands for every package it claims, so a
+	// plan names it once.
+	askedConsent := map[string]bool{}
 	for _, manager := range managers {
 		for _, name := range inventory[manager] {
 			identity := InventoryIdentity(manager, name)
-			mod, _ := pickInstaller(byIdentity, []string{identity}, goos)
-			if prefs.Choices[identity].Skip {
+			choice := prefs.Choices[identity]
+			if choice.Skip {
 				// A package the person chose to skip is shown as skipped by choice,
 				// not reported as a package with no install here.
 				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: ReasonExcluded})
 				continue
 			}
+			options := prefs.Alternatives[identity]
+			if choice.Alternative != "" {
+				resolution := AppResolution{AppID: identity, Name: identity, SourceID: identity, Suggestions: options}
+				selected := false
+				for _, option := range options {
+					if option.ID != choice.Alternative {
+						continue
+					}
+					selected = true
+					target := substitute(&resolution, option.ID, option, goos)
+					if _, taken := claim(target); !taken {
+						out.Apps = append(out.Apps, target)
+						out.Mapped = append(out.Mapped, resolution)
+					}
+					break
+				}
+				if !selected {
+					resolution.Reason = ReasonUnknownChoice
+					out.Skipped = append(out.Skipped, resolution)
+				}
+				continue
+			}
+			mod, _ := pickInstaller(byIdentity, []string{identity}, goos)
 			if mod == nil && !declaresInstall(byIdentity[identity], goos) {
 				// No module decides this package's install: the package catalogue may
 				// still name the same program under the host's own installer. A module
@@ -226,30 +256,55 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 					continue
 				}
 			}
-			if note := prefs.leftBehindNote([]string{identity}); note != "" && mod == nil {
-				// A module that claims the package and says why it is unsupported keeps its say.
+			if mod == nil {
+				// A module that claims the package and says why it is unsupported keeps
+				// its say; the leftBehind list covers a package that no module explains.
 				moduleID, moduleNote := firstMatchedModule(byIdentity, []string{identity}, goos)
-				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, ModuleID: moduleID,
-					Reason: UnsupportedOnReason(goos), Note: prefs.explain(moduleNote, []string{identity})})
-				continue
-			}
-			if mod == nil || hostPlatform(mod, goos).Install.RequiresUnfree && !prefs.Choices[identity].AllowUnfree || hostPlatform(mod, goos).Class == ClassLossy && !prefs.Choices[identity].AllowLossy {
-				out.UnmappedInventory = append(out.UnmappedInventory, identity)
+				if note := suggestionNote(prefs.explain(moduleNote, []string{identity}), options); note != "" {
+					out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, ModuleID: moduleID,
+						Reason: UnsupportedOnReason(goos), Note: note, Suggestions: options})
+					continue
+				}
+				if distro.IsDependencySection(distro.Manager(manager), prefs.Sections[manager][name]) {
+					out.Dependencies = append(out.Dependencies, identity)
+				} else {
+					out.UnmappedInventory = append(out.UnmappedInventory, identity)
+				}
 				continue
 			}
 			target := hostApp(manifest.App{ID: moduleDirID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
 			// The same package already present under another app is that app.
-			if _, taken := claim(target); taken {
+			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken || askedConsent[mod.ID] {
 				continue
 			}
 			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity}
 			fillResolution(&resolution, mod, target, goos)
-			target.AllowUnfree = resolution.RequiresUnfree && prefs.Choices[identity].AllowUnfree
+			if resolution.RequiresUnfree && !choice.AllowUnfree {
+				resolution.Reason = ReasonNeedsUnfree
+			} else if resolution.Class == ClassLossy && !choice.AllowLossy {
+				resolution.Reason = ReasonNeedsConsent
+			}
+			if resolution.Reason != "" {
+				askedConsent[mod.ID] = true
+				out.Skipped = append(out.Skipped, resolution)
+				continue
+			}
+			claim(target)
+			target.AllowUnfree = resolution.RequiresUnfree && choice.AllowUnfree
 			out.Apps = append(out.Apps, target)
 			out.Mapped = append(out.Mapped, resolution)
 		}
 	}
 	return out
+}
+
+// substitute gives an app the install of an alternative the person chose, and
+// records it on resolution. The result is lossy by definition: it is a
+// counterpart, never the same software.
+func substitute(resolution *AppResolution, appID string, option Alternative, goos string) manifest.App {
+	resolution.ModuleID, resolution.Alternative, resolution.Class, resolution.Note = option.ModuleID, option.ID, ClassLossy, option.Note
+	resolution.Ref, resolution.Driver = option.Install.Ref, option.Install.Driver
+	return manifest.App{Substitute: true, ID: appID, DisplayName: option.Name, Driver: option.Install.Driver, Refs: map[string]string{goos: option.Install.Ref}}
 }
 
 // packageApp gives a distribution package the install that the package

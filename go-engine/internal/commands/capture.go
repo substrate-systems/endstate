@@ -69,6 +69,7 @@ type CaptureFlags struct {
 	// enter an envelope.
 	linuxConfigFiles []bundle.SettingsFileCapturePlan
 	linuxInventory   map[string][]string
+	linuxSections    map[string]map[string]string
 	linuxEquivalents map[string]map[string][]string
 	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
 	// name detected settings even when no portable package was resolved. They
@@ -796,9 +797,12 @@ type captureManifestOutput struct {
 	HomeManager *manifest.HomeManagerConfig `json:"homeManager,omitempty"`
 	// SourceInventory lists distribution packages by manager. It is inventory
 	// for transfer planning only; apply never installs from it.
-	SourceInventory map[string][]string        `json:"sourceInventory,omitempty"`
-	Settings        []manifest.PortableSetting `json:"settings,omitempty"`
-	AdditiveOnly    bool                       `json:"additiveOnly,omitempty"`
+	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
+	// SourceInventorySections names the section each inventory package is filed
+	// under, per manager, when the distribution records one.
+	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
+	Settings                []manifest.PortableSetting   `json:"settings,omitempty"`
+	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
 }
 
 // RunCapture executes the capture command with the provided flags.

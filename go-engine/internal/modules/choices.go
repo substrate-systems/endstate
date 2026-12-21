@@ -48,6 +48,10 @@ type Preferences struct {
 	// and why the catalogue gives it no install on this OS. A module's own
 	// unsupported note wins.
 	LeftBehind map[string]string
+	// Sections names, per manager and package, the section the capture's
+	// distribution filed a sourceInventory package under. It comes from the
+	// manifest, not from the person's choices or the catalogue.
+	Sections map[string]map[string]string
 	// packages maps distribution package names that no module claims to the
 	// Nix attribute that installs the same program. Nil maps nothing.
 	packages *packagecatalog.Catalog
@@ -183,6 +187,16 @@ func (p Preferences) explain(moduleNote string, identities []string) string {
 		return moduleNote
 	}
 	return p.leftBehindNote(identities)
+}
+
+// suggestionNote is the note for a program that has no install here but has
+// counterparts to offer, when neither its module nor the leftBehind list says
+// more. Every skipped row then still says what happens, why, and what to do.
+func suggestionNote(note string, options []Alternative) string {
+	if note != "" || len(options) == 0 {
+		return note
+	}
+	return "Not installed. Endstate has no install of it for this system. Name one of the suggested counterparts in your choices file to install that instead, or leave it out."
 }
 
 func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {

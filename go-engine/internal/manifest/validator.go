@@ -190,6 +190,11 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 		errs = append(errs, validateManagerKeys(fmt.Sprintf("app %q: equivalents", app.ID), app.Equivalents)...)
 	}
 	errs = append(errs, validateManagerKeys("sourceInventory", m.SourceInventory)...)
+	sectionManagers := make(map[string][]string, len(m.SourceInventorySections))
+	for manager := range m.SourceInventorySections {
+		sectionManagers[manager] = nil
+	}
+	errs = append(errs, validateManagerKeys("sourceInventorySections", sectionManagers)...)
 	// home-manager: the three inputs — settings (a declarative catalog the engine
 	// compiles), config (a home.nix the engine wraps), and flake (a direct
 	// flakeref) — are mutually exclusive; exactly one home-manager input.

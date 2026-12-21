@@ -254,6 +254,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// --- 3d. Distribution inventory (Linux-only, never apps) ---
 	var sourceInventory map[string][]string
+	var inventorySections map[string]map[string]string
 	inventoryRead := false
 	if flags.linuxInventory != nil && flags.Only == "" && !flags.Share {
 		inventoryRead = true
@@ -261,11 +262,17 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		for manager, names := range flags.linuxInventory {
 			if len(names) > 0 {
 				sourceInventory[manager] = names
+				if sections := flags.linuxSections[manager]; len(sections) > 0 {
+					if inventorySections == nil {
+						inventorySections = make(map[string]map[string]string)
+					}
+					inventorySections[manager] = sections
+				}
 			}
 		}
 	} else if selection.inventory && captureGOOSFn() == "linux" && strings.TrimSpace(flags.Only) == "" && !flags.Share {
 		var warning *CommandWarning
-		sourceInventory, warning = captureDistroInventory()
+		sourceInventory, inventorySections, warning = captureDistroInventory()
 		if warning != nil {
 			sourceWarnings = append(sourceWarnings, *warning)
 		}
@@ -306,10 +313,17 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		// without it, or a failed read) keeps the inventory it would truncate.
 		if !inventoryRead {
 			sourceInventory = existingMf.SourceInventory
+			inventorySections = existingMf.SourceInventorySections
 		} else if flags.linuxInventory != nil {
 			for manager, names := range existingMf.SourceInventory {
 				if _, read := flags.linuxInventory[manager]; !read {
 					sourceInventory[manager] = names
+					if sections := existingMf.SourceInventorySections[manager]; len(sections) > 0 {
+						if inventorySections == nil {
+							inventorySections = make(map[string]map[string]string)
+						}
+						inventorySections[manager] = sections
+					}
 				}
 			}
 		}
@@ -391,13 +405,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	homeConfig, homeWarnings = projectCaptureHomeManager(homeConfig, &flags, appSelection)
 	provenanceWarnings = append(provenanceWarnings, homeWarnings...)
 	outManifest := captureManifestOutput{
-		CaptureOS:       captureGOOSFn(),
-		Version:         1,
-		Name:            manifestName,
-		Captured:        time.Now().UTC().Format(time.RFC3339),
-		Apps:            outputApps,
-		HomeManager:     homeConfig,
-		SourceInventory: sourceInventory,
+		CaptureOS:               captureGOOSFn(),
+		Version:                 1,
+		Name:                    manifestName,
+		Captured:                time.Now().UTC().Format(time.RFC3339),
+		Apps:                    outputApps,
+		HomeManager:             homeConfig,
+		SourceInventory:         sourceInventory,
+		SourceInventorySections: inventorySections,
 	}
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
@@ -758,22 +773,29 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 
 // captureDistroInventory reads the distribution manager's manual installs
 // into a sourceInventory section keyed by manager.
-func captureDistroInventory() (map[string][]string, *CommandWarning) {
+func captureDistroInventory() (map[string][]string, map[string]map[string]string, *CommandWarning) {
 	host := newHostPackagesFn()
 	manager, err := host.Manager()
 	if err != nil {
 		w := captureSourceUnavailable("", "The distribution package manager is not supported, so its packages were not captured: "+err.Error())
-		return nil, &w
+		return nil, nil, &w
 	}
 	names, err := host.ManualInstalls(manager)
 	if err != nil {
 		w := captureSourceUnavailable(string(manager), "Reading the "+string(manager)+" package list failed, so its packages were not captured: "+err.Error())
-		return nil, &w
+		return nil, nil, &w
 	}
 	if len(names) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
-	return map[string][]string{string(manager): names}, nil
+	inventory := map[string][]string{string(manager): names}
+	// A failed section read leaves the field out: the plan then judges these
+	// packages as it did before captures carried sections, and the capture stays valid.
+	sections, err := host.Sections(manager, names)
+	if err != nil || len(sections) == 0 {
+		return inventory, nil, nil
+	}
+	return inventory, map[string]map[string]string{string(manager): sections}, nil
 }
 
 // inventoryPackageCounts counts the packages each manager lists. It omits a

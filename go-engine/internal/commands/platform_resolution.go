@@ -40,6 +40,7 @@ func placementGOOS() string {
 // Warning codes for placing a manifest captured on another OS.
 const (
 	WarningSourceInventoryUnmapped    = "source_inventory_unmapped"
+	WarningSourceInventoryDependency  = "source_inventory_dependencies"
 	WarningConfigNotCarried           = "config_not_carried"
 	WarningCatalogUnavailable         = "module_catalog_unavailable"
 	WarningRestoreFilterUnknownModule = "restore_filter_unknown_module"
@@ -77,6 +78,31 @@ func needsHostResolution(mf *manifest.Manifest, goos string, includeInventory bo
 	return false
 }
 
+// holdsForeignPackages reports whether the manifest names packages that only
+// the module catalogue can place on goos: an app with a ref for another OS and
+// none for goos, or a source inventory that is all the manifest has to act on.
+// An app with no ref at all (one found only in the uninstall list) is no such
+// package; it stays a visible skip. An inventory beside apps that already carry
+// a ref for goos is extra: those apps still install without the catalogue.
+func holdsForeignPackages(mf *manifest.Manifest, goos string, includeInventory bool) bool {
+	hostApps := false
+	for _, app := range mf.Apps {
+		if app.Manual != nil {
+			continue
+		}
+		if strings.TrimSpace(app.Refs[goos]) != "" {
+			hostApps = true
+			continue
+		}
+		for _, ref := range app.Refs {
+			if strings.TrimSpace(ref) != "" {
+				return true
+			}
+		}
+	}
+	return includeInventory && len(mf.SourceInventory) > 0 && !hostApps
+}
+
 // placeOnHost resolves mf.Apps for the host OS through the catalogue and
 // replaces them with the apps the host acts on. A nil catalogue maps nothing,
 // so apps without a host ref are reported skipped rather than dropped.
@@ -87,6 +113,14 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 	if goos == "" || (choices == "" && !needsHostResolution(mf, goos, includeInventory)) {
 		return nil, nil
 	}
+	if len(catalog) == 0 && holdsForeignPackages(mf, goos, includeInventory) {
+		// Without the catalogue every app from another system would read as
+		// unsupported, and a person would take a bare binary's empty plan for
+		// the truth. Refuse, and say where the catalogue is.
+		return nil, envelope.NewError(envelope.ErrModuleCatalogUnavailable,
+			fmt.Sprintf("This manifest holds apps or packages from another system, and the module catalog that places them on %s is not available.", goos)).
+			WithRemediation("Download the release archive for your system (the .tar.gz asset, not the bare binary), unpack it, and run endstate from the unpacked folder or set ENDSTATE_ROOT to it. The archive carries the catalog next to the binary.")
+	}
 	var inventory map[string][]string
 	if includeInventory {
 		inventory = mf.SourceInventory
@@ -94,6 +128,9 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 	prefs, err := modules.LoadPreferences(resolveRepoRootFn(), goos, choices, catalog)
 	if err != nil {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, err.Error())
+	}
+	if includeInventory {
+		prefs.Sections = mf.SourceInventorySections
 	}
 	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, inventory, goos, prefs)
 	if goos == "linux" {
@@ -126,6 +163,14 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 	}
 	for _, r := range resolved.Mapped {
 		placement.mapped[r.AppID] = r
+	}
+	if n := len(resolved.Dependencies); n > 0 {
+		// Advisory only: nothing is missing, so this never makes an apply partial.
+		placement.warnings = append(placement.warnings, CommandWarning{
+			Code: WarningSourceInventoryDependency,
+			Message: fmt.Sprintf("%d source inventory package(s) are libraries, fonts or debug files that other programs pull in, so Endstate does not install them by name (install the programs that need them, and add a font yourself if you miss one): %s",
+				n, strings.Join(resolved.Dependencies, ", ")),
+		})
 	}
 	if n := len(resolved.UnmappedInventory); n > 0 {
 		placement.warnings = append(placement.warnings, CommandWarning{
@@ -329,7 +374,7 @@ func projectTransfer(m *manifest.Manifest, host string) {
 	if host == "" || m.CaptureOS == "" || host == m.CaptureOS {
 		return
 	}
-	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, AdditiveOnly: true}
+	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, SourceInventorySections: m.SourceInventorySections, AdditiveOnly: true}
 	out.DroppedConfig = m.HomeManager != nil || len(m.Restore)+len(m.Verify)+len(m.ConfigModules)+len(m.ConfigCaptures)+len(m.LegacyConfigLanes) > 0
 	for _, a := range m.Apps {
 		out.Apps = append(out.Apps, manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}})

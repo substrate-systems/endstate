@@ -124,6 +124,7 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 	emitter.EmitDiscoveryItems(result)
 	flags.linuxDiscoveryCounts = &result.Counts
 	flags.linuxInventory = result.NativeInventory
+	flags.linuxSections = result.NativeSections
 	flags.linuxEquivalents = map[string]map[string][]string{}
 	flags.linuxSettingsApps = make(map[string]bool)
 	flags.linuxSettingsModules = make(map[string]bool)

@@ -23,10 +23,21 @@ type fakeHostPackages struct {
 	installed  map[string]bool
 	manual     []string
 	manualErr  error
+	sections   map[string]string
 }
 
 func (f fakeHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return f.manual, f.manualErr
+}
+
+func (f fakeHostPackages) Sections(_ distro.Manager, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, name := range names {
+		if section, ok := f.sections[name]; ok {
+			out[name] = section
+		}
+	}
+	return out, nil
 }
 
 func (f fakeHostPackages) Manager() (distro.Manager, error) { return f.manager, f.managerErr }

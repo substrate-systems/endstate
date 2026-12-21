@@ -51,6 +51,7 @@ type hostPackages interface {
 	Manager() (distro.Manager, error)
 	Installed(m distro.Manager, names []string) (map[string]bool, error)
 	ManualInstalls(m distro.Manager) ([]string, error)
+	Sections(m distro.Manager, names []string) (map[string]string, error)
 }
 
 // newHostPackagesFn is the seam for the distribution manager.

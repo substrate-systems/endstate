@@ -106,6 +106,9 @@ type InventoryItem struct {
 	DisplayName string       `json:"displayName,omitempty"`
 	UserFacing  bool         `json:"userFacing,omitempty"`
 	Explicit    bool         `json:"explicit,omitempty"`
+	// Section is the section the distribution files a native package under, when
+	// it records one.
+	Section string `json:"section,omitempty"`
 }
 
 // ResolvedIntent keeps desired Nix realization separate from the native
@@ -184,12 +187,16 @@ type Counts struct {
 type Result struct {
 	// Preserve only explicit packages not already represented by portable intents.
 	NativeInventory map[string][]string `json:"-"`
-	SchemaVersion   string              `json:"schemaVersion"`
-	Sources         []SourceStatus      `json:"sources"`
-	Resolved        []ResolvedIntent    `json:"resolved"`
-	Settings        []SettingsCandidate `json:"settings"`
-	Unresolved      []UnresolvedItem    `json:"unresolved"`
-	Warnings        []Warning           `json:"warnings"`
-	Counts          Counts              `json:"counts"`
-	SettingsFiles   []SettingsFilePlan  `json:"-"`
+	// NativeSections names, per manager and package, the section the distribution
+	// files a NativeInventory package under. A package whose manager records none
+	// has no entry.
+	NativeSections map[string]map[string]string `json:"-"`
+	SchemaVersion  string                       `json:"schemaVersion"`
+	Sources        []SourceStatus               `json:"sources"`
+	Resolved       []ResolvedIntent             `json:"resolved"`
+	Settings       []SettingsCandidate          `json:"settings"`
+	Unresolved     []UnresolvedItem             `json:"unresolved"`
+	Warnings       []Warning                    `json:"warnings"`
+	Counts         Counts                       `json:"counts"`
+	SettingsFiles  []SettingsFilePlan           `json:"-"`
 }
