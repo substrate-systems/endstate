@@ -58,7 +58,7 @@ Because rollback changes the installed package set, it SHALL require an explicit
 - **WHEN** `rollback --dry-run` selects a native package generation
 - **THEN** `removedRefs` SHALL list each package ref that the selected generations installed, and `removedPackages` SHALL pair each ref with the app `id` that installed it
 - **AND** a package that the run found already present SHALL NOT be listed
-- **AND** the confirmed rollback that follows SHALL report the same `removedRefs` and `removedPackages`
+- **AND** the confirmed rollback that follows SHALL report the same `removedRefs` and `removedPackages`, except that a side-lane ref that fails to uninstall SHALL appear in `failedRefs` instead
 
 #### Scenario: Confirmed rollback executes
 
