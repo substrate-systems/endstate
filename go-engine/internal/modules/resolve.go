@@ -207,8 +207,24 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		managers = append(managers, manager)
 	}
 	sort.Strings(managers)
-	// A module that needs consent stands for every package it claims, so a
-	// plan names it once.
+	// A module stands for every package it claims, so consent given to any one
+	// of them counts for the module, and a refusal is reported once.
+	type consent struct{ lossy, unfree bool }
+	consented := map[string]consent{}
+	for _, manager := range managers {
+		for _, name := range inventory[manager] {
+			identity := InventoryIdentity(manager, name)
+			choice := prefs.Choices[identity]
+			if choice.Skip || choice.Alternative != "" {
+				continue
+			}
+			if mod, _ := pickInstaller(byIdentity, []string{identity}, goos); mod != nil {
+				c := consented[mod.ID]
+				c.lossy, c.unfree = c.lossy || choice.AllowLossy, c.unfree || choice.AllowUnfree
+				consented[mod.ID] = c
+			}
+		}
+	}
 	askedConsent := map[string]bool{}
 	for _, manager := range managers {
 		for _, name := range inventory[manager] {
@@ -222,13 +238,16 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			options := prefs.Alternatives[identity]
 			if choice.Alternative != "" {
-				resolution := AppResolution{AppID: identity, Name: identity, SourceID: identity, Suggestions: options}
 				selected := false
 				for _, option := range options {
 					if option.ID != choice.Alternative {
 						continue
 					}
 					selected = true
+					// The mapping joins to the installed app's row by that row's ID, as
+					// the module and package-catalogue mappings do. SourceID keeps the
+					// captured package.
+					resolution := AppResolution{AppID: option.ID, Name: option.Name, SourceID: identity, Suggestions: options}
 					target := substitute(&resolution, option.ID, option, goos)
 					if _, taken := claim(target); !taken {
 						out.Apps = append(out.Apps, target)
@@ -237,8 +256,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 					break
 				}
 				if !selected {
-					resolution.Reason = ReasonUnknownChoice
-					out.Skipped = append(out.Skipped, resolution)
+					out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Suggestions: options, Reason: ReasonUnknownChoice})
 				}
 				continue
 			}
@@ -274,23 +292,25 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			target := hostApp(manifest.App{ID: moduleDirID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
 			// The same package already present under another app is that app.
-			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken || askedConsent[mod.ID] {
+			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken {
 				continue
 			}
 			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity}
 			fillResolution(&resolution, mod, target, goos)
-			if resolution.RequiresUnfree && !choice.AllowUnfree {
+			if resolution.RequiresUnfree && !consented[mod.ID].unfree {
 				resolution.Reason = ReasonNeedsUnfree
-			} else if resolution.Class == ClassLossy && !choice.AllowLossy {
+			} else if resolution.Class == ClassLossy && !consented[mod.ID].lossy {
 				resolution.Reason = ReasonNeedsConsent
 			}
 			if resolution.Reason != "" {
-				askedConsent[mod.ID] = true
-				out.Skipped = append(out.Skipped, resolution)
+				if !askedConsent[mod.ID] {
+					askedConsent[mod.ID] = true
+					out.Skipped = append(out.Skipped, resolution)
+				}
 				continue
 			}
 			claim(target)
-			target.AllowUnfree = resolution.RequiresUnfree && choice.AllowUnfree
+			target.AllowUnfree = resolution.RequiresUnfree && consented[mod.ID].unfree
 			out.Apps = append(out.Apps, target)
 			out.Mapped = append(out.Mapped, resolution)
 		}

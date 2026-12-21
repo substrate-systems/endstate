@@ -77,7 +77,7 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 - **THEN** the plan SHALL treat each unexplained package as `source_inventory_unmapped`
 
 #### Scenario: A capture records the section of each package
-- **WHEN** a Debian-family capture writes `sourceInventory`
+- **WHEN** a Debian-family capture reads the package list through its package discovery and writes `sourceInventory`
 - **THEN** it SHALL also write `sourceInventorySections` for the packages whose section it read
 - **AND** it SHALL leave the field out when it read no section
 - **AND** `capture --update` SHALL keep the sections of a manager that it did not read
@@ -85,16 +85,20 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 #### Scenario: An inventory package needing consent is skipped with the reason
 - **WHEN** a lossy or unfree module claims a `sourceInventory` package and the choices give no consent for it
 - **THEN** the plan SHALL skip it with reason `consent_required` or `unfree_consent_required` and name the module once
-- **AND** it SHALL install the module's package once the choices give `allowLossy` or `allowUnfree`
+- **AND** it SHALL install the module's package once the choices give `allowLossy` or `allowUnfree` for any package that the module claims
 
 #### Scenario: A package with only a counterpart offers it
 - **WHEN** a `sourceInventory` package or app has no install on the host and `catalog/alternatives.json` lists counterparts for it
 - **THEN** the plan SHALL skip it with reason `unsupported_on_<os>`, list the counterparts as `mapping.suggestions` and give a note
 - **AND** it SHALL install a counterpart only when the choices name it in `alternative`
+- **AND** the installed counterpart SHALL be an app row of its own, and its mapping (class, `sourceId`, `alternative`, note) SHALL join to that row by the row's ID on plan, apply and verify
+- **AND** the note SHALL say that a counterpart installing through PackageKit needs an administrator step
 
 #### Scenario: A missing module catalogue is an error for a foreign manifest
 - **WHEN** the module catalogue cannot be reached and the manifest holds an app with a reference for another system only, or a `sourceInventory` and no app with a reference for this system
-- **THEN** plan, apply and verify SHALL fail with `MODULE_CATALOG_UNAVAILABLE` and a remediation that points to the release archive
+- **THEN** plan, apply and verify SHALL fail with `MODULE_CATALOG_UNAVAILABLE`
+- **AND** when the catalogue folder is missing, the remediation SHALL point to the release archive
+- **AND** when the folder exists but loads no modules, the message SHALL say it could not be loaded and the remediation SHALL name the folder as damaged or unreadable
 - **AND** a manifest whose apps all have a reference for this system SHALL keep working without a catalogue, with its `sourceInventory` reported unmapped
 
 #### Scenario: The Endstate desktop app is never claimed present

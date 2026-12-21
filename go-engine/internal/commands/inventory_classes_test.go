@@ -4,20 +4,26 @@
 package commands
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 // writeFixtureCatalogue builds a release-archive layout with one module, one
-// portable tool and two packages that stay behind. The names are invented, so
-// the test proves the classification and not a shipped entry.
+// portable tool, two packages that stay behind and two counterparts (one from
+// Nix, one from the system package manager). The names are invented, so the
+// test proves the classification and not a shipped entry.
 func writeFixtureCatalogue(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -26,7 +32,11 @@ func writeFixtureCatalogue(t *testing.T) string {
   "matches":{"winget":["Example.FixtureEditor"]},"verify":[],"restore":[],"capture":{"files":[]}}`,
 		"catalog/packages/fixture-tool.jsonc": `{"schemaVersion":1,"id":"fixture-tool","displayName":"Fixture Tool","nix":{"attribute":"hello"},
   "aliases":{"debian":["fixture-tool"],"rpm":["fixture-tool"]}}`,
-		"catalog/alternatives.json": `{"version":1,"alternatives":[],"leftBehind":[
+		"catalog/native-packages.json": fmt.Sprintf(`{"version":1,"architectures":{"dnf":{%q:"x86_64"}},
+  "variants":[{"ref":"fixture-viewer-kit","distribution":"fixture-os","release":"1","package":"fixture-viewer-kit-pkg"}]}`, runtime.GOARCH),
+		"catalog/alternatives.json": `{"version":1,"alternatives":[
+  {"id":"fixture-pager-lite","name":"Fixture Pager Lite","platform":"linux","from":["apt:fixture-pager"],"install":{"ref":"hello"},"note":"Drops the search index."},
+  {"id":"fixture-viewer-kit","name":"Fixture Viewer Kit","platform":"linux","from":["apt:fixture-viewer"],"install":{"driver":"packagekit","ref":"fixture-viewer-kit"},"note":"Opens the same files."}],"leftBehind":[
   {"platform":"linux","from":["apt:fixture-daemon"],"note":"Not installed. It runs a background service with full system access, so Endstate leaves it to you. Install it and enable the service yourself."},
   {"platform":"linux","from":["apt:fixture-archive-keyring"],"note":"Not installed. It only wires the Debian package manager to a vendor repository, and nothing replaces it here."}]}`,
 	}
@@ -133,6 +143,23 @@ func TestPlanAndApply_RefuseForeignAppsWithoutTheCatalogue(t *testing.T) {
 		}
 	}
 
+	// A catalogue folder that exists but loads nothing is damaged: pointing to
+	// the release archive would send the person to fetch what they already have.
+	damaged := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(damaged, "modules", "apps", "broken"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(damaged, "modules", "apps", "broken", "module.jsonc"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENDSTATE_ROOT", damaged)
+	_, e := RunPlan(PlanFlags{Manifest: foreign})
+	if e == nil || e.Code != envelope.ErrModuleCatalogUnavailable || !strings.Contains(e.Remediation, filepath.Join(damaged, "modules")) ||
+		!strings.Contains(e.Remediation, "damaged") || strings.Contains(e.Remediation, "bare binary") {
+		t.Errorf("damaged catalogue error = %+v, want MODULE_CATALOG_UNAVAILABLE naming the damaged folder", e)
+	}
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+
 	inventoryOnly := writeTempManifest(t, `{"version":1,"name":"inventory","apps":[],"sourceInventory":{"apt":["fixture-tool"]}}`)
 	if _, e := RunPlan(PlanFlags{Manifest: inventoryOnly}); e == nil || e.Code != envelope.ErrModuleCatalogUnavailable {
 		t.Errorf("a package-only manifest has nothing to place without the catalogue, got %+v", e)
@@ -148,17 +175,76 @@ func TestPlanAndApply_RefuseForeignAppsWithoutTheCatalogue(t *testing.T) {
 	})
 }
 
-// A capture on a distribution that records a section writes it beside the
-// inventory, so a later plan can tell libraries from programs. Without the
-// section the plan cannot, and the capture stays valid.
-func TestCaptureDistroInventoryRecordsSections(t *testing.T) {
+// A counterpart the person chooses for a captured package is an app row of its
+// own, and its mapping joins to that row by the row's ID on plan, apply and
+// verify alike. Losing the join drops the class, the source package and the note,
+// and for a package the host already has it drops the row itself.
+func TestChosenCounterpartKeepsItsMappingOnPlanApplyAndVerify(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", writeFixtureCatalogue(t))
+	placeOnHostOS(t, "linux")
 	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
-		fakeHostPackages{manager: distro.APT, manual: []string{"libfixture1", "fixture-tool"}, sections: map[string]string{"libfixture1": "libs"}})
-	inventory, sections, warning := captureDistroInventory()
-	if warning != nil || strings.Join(inventory["apt"], ",") != "libfixture1,fixture-tool" {
-		t.Fatalf("inventory = %v, warning = %+v", inventory, warning)
+		fakeHostPackages{manager: distro.DNF, installed: map[string]bool{"fixture-viewer-kit-pkg": true}})
+	origRelease, origResolve := hostReleaseFn, packagekitResolveFn
+	hostReleaseFn = func() (distro.Release, error) {
+		return distro.Release{ID: "fixture-os", Version: "1", Manager: distro.DNF}, nil
 	}
-	if len(sections["apt"]) != 1 || sections["apt"]["libfixture1"] != "libs" {
-		t.Errorf("sections = %v, want only the recorded libfixture1 -> libs", sections)
+	// A host with no PackageKit service answers by the manager's own query.
+	packagekitResolveFn = func(context.Context, []packagekit.Request) ([]packagekit.Resolution, error) {
+		return nil, packagekit.ErrUnavailable
 	}
+	t.Cleanup(func() { hostReleaseFn, packagekitResolveFn = origRelease, origResolve })
+
+	mf := writeTempManifest(t, `{"version":1,"name":"fixture","additiveOnly":true,"apps":[],"sourceInventory":{"apt":["fixture-pager","fixture-viewer"]}}`)
+	choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"apt:fixture-pager":{"alternative":"fixture-pager-lite"},"apt:fixture-viewer":{"alternative":"fixture-viewer-kit"}}}`)
+	realizerFake := &fakeRealizer{
+		planDiff:      realizer.Diff{ToAdd: []realizer.Installable{{ID: "fixture-pager-lite", Ref: "nixpkgs#hello"}}},
+		realizeResult: realizer.Result{Advanced: true, ToGeneration: 1, After: realizer.Set{Elements: map[string]realizer.Element{}}},
+	}
+	wantMapping := map[string]struct{ source, note, reason string }{
+		"fixture-pager-lite": {"apt:fixture-pager", "Drops the search index.", ""},
+		"fixture-viewer-kit": {"apt:fixture-viewer", "Opens the same files.", ReasonHostProvided},
+	}
+	check := func(command, id string, m *PlatformMapping) {
+		t.Helper()
+		want := wantMapping[id]
+		if m == nil || m.Class != "lossy" || m.SourceID != want.source || m.Alternative != id || m.Note != want.note || m.Reason != want.reason {
+			t.Errorf("%s row %s mapping = %+v, want lossy from %s with its note and reason %q", command, id, m, want.source, want.reason)
+		}
+	}
+
+	withRealizerOnly(realizerFake, func() {
+		raw, e := RunPlan(PlanFlags{Manifest: mf, Choices: choices})
+		if e != nil {
+			t.Fatalf("plan: %+v", e)
+		}
+		seen := map[string]string{}
+		for _, a := range raw.(*PlanResult).Actions {
+			if _, ok := wantMapping[a.ID]; ok {
+				seen[a.ID] = a.CurrentStatus
+				check("plan", a.ID, a.Mapping)
+			}
+		}
+		if seen["fixture-pager-lite"] != "missing" || seen["fixture-viewer-kit"] != "present" {
+			t.Errorf("plan rows = %v, want the Nix counterpart to install and the host's own package present", seen)
+		}
+
+		applied, e := RunApply(ApplyFlags{Manifest: mf, Choices: choices, DryRun: true})
+		if e != nil {
+			t.Fatalf("apply: %+v", e)
+		}
+		for _, a := range applied.(*ApplyResult).Actions {
+			if _, ok := wantMapping[a.ID]; ok {
+				check("apply", a.ID, a.Mapping)
+			}
+		}
+		verified, e := RunVerify(VerifyFlags{Manifest: mf, Choices: choices})
+		if e != nil {
+			t.Fatalf("verify: %+v", e)
+		}
+		for _, v := range verified.(*VerifyResult).Results {
+			if _, ok := wantMapping[v.ID]; ok {
+				check("verify", v.ID, v.Mapping)
+			}
+		}
+	})
 }

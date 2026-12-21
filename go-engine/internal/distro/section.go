@@ -30,24 +30,3 @@ func NormalizeSection(section string) string {
 func IsDependencySection(m Manager, section string) bool {
 	return dependencySections[m][NormalizeSection(section)]
 }
-
-// Sections reports the section the host files each of names under. Only apt
-// records one; any other manager returns no sections and no error, which a
-// caller reads as "unknown", never as an empty section.
-func (h *Host) Sections(m Manager, names []string) (map[string]string, error) {
-	if m != APT || len(names) == 0 {
-		return nil, nil
-	}
-	stdout, err := h.run(true, "dpkg-query", append([]string{"-W", "-f", "${binary:Package}\t${Section}\n", "--"}, names...)...)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, line := range lines(stdout) {
-		name, section, found := strings.Cut(line, "\t")
-		if section = NormalizeSection(section); found && section != "" {
-			out[strings.TrimSpace(name)] = section
-		}
-	}
-	return out, nil
-}

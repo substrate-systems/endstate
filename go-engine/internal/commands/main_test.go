@@ -54,9 +54,6 @@ func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]b
 func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return nil, distro.ErrUnavailable
 }
-func (unavailableHostPackages) Sections(distro.Manager, []string) (map[string]string, error) {
-	return nil, distro.ErrUnavailable
-}
 
 func TestMain(m *testing.M) {
 	// Validation mode deliberately guards ambient hosted workspaces. Unit tests

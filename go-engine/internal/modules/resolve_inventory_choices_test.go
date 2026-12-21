@@ -21,15 +21,14 @@ func inventoryModule(class string, unfree bool, apt ...string) map[string]*Modul
 // says what consent it needs, and installs it once the person gives that consent.
 func TestInventoryPackageNeedingConsentIsSkippedWithAReason(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		class        string
-		unfree       bool
-		reason       string
-		consent      Choice
-		consentedFor string
+		name    string
+		class   string
+		unfree  bool
+		reason  string
+		consent Choice
 	}{
-		{"lossy", ClassLossy, false, ReasonNeedsConsent, Choice{AllowLossy: true}, "apt:tool-core"},
-		{"unfree", ClassExact, true, ReasonNeedsUnfree, Choice{AllowUnfree: true}, "apt:tool-core"},
+		{"lossy", ClassLossy, false, ReasonNeedsConsent, Choice{AllowLossy: true}},
+		{"unfree", ClassExact, true, ReasonNeedsUnfree, Choice{AllowUnfree: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			catalog := inventoryModule(tc.class, tc.unfree, "tool-core", "tool-extras")
@@ -43,10 +42,13 @@ func TestInventoryPackageNeedingConsentIsSkippedWithAReason(t *testing.T) {
 				t.Errorf("skipped = %+v, want reason %s from apt:tool-core via apps.tool", skipped, tc.reason)
 			}
 
-			consented := Preferences{Choices: map[string]Choice{tc.consentedFor: tc.consent}}
-			got = ResolveWithPreferences(catalog, nil, inventory, PlatformLinux, consented)
-			if len(got.Apps) != 1 || len(got.Skipped) != 0 {
-				t.Errorf("after consent apps = %v, skipped = %+v; want the module installed once and nothing skipped", got.Apps, got.Skipped)
+			// Consent on any package of the module counts, the later one included.
+			for _, consentedFor := range []string{"apt:tool-core", "apt:tool-extras"} {
+				consented := Preferences{Choices: map[string]Choice{consentedFor: tc.consent}}
+				got = ResolveWithPreferences(catalog, nil, inventory, PlatformLinux, consented)
+				if len(got.Apps) != 1 || len(got.Skipped) != 0 {
+					t.Errorf("consent on %s: apps = %v, skipped = %+v; want the module installed once and nothing skipped", consentedFor, got.Apps, got.Skipped)
+				}
 			}
 		})
 	}
@@ -69,7 +71,7 @@ func TestInventoryPackageOffersItsCounterpartAsASuggestion(t *testing.T) {
 	prefs.Choices = map[string]Choice{"apt:tool-full": {Alternative: "tool-lite"}}
 	got = ResolveWithPreferences(nil, nil, inventory, PlatformLinux, prefs)
 	if len(got.Apps) != 1 || got.Apps[0].Refs[PlatformLinux] != "tool-lite" || len(got.Mapped) != 1 ||
-		got.Mapped[0].Class != ClassLossy || got.Mapped[0].Alternative != "tool-lite" || got.Mapped[0].SourceID != "apt:tool-full" {
+		got.Mapped[0].AppID != got.Apps[0].ID || got.Mapped[0].Class != ClassLossy || got.Mapped[0].Alternative != "tool-lite" || got.Mapped[0].SourceID != "apt:tool-full" {
 		t.Errorf("chosen counterpart: apps = %+v, mapped = %+v; want tool-lite installed as lossy from apt:tool-full", got.Apps, got.Mapped)
 	}
 
@@ -77,6 +79,29 @@ func TestInventoryPackageOffersItsCounterpartAsASuggestion(t *testing.T) {
 	got = ResolveWithPreferences(nil, nil, inventory, PlatformLinux, prefs)
 	if len(got.Apps) != 0 || len(got.Skipped) != 1 || got.Skipped[0].Reason != ReasonUnknownChoice {
 		t.Errorf("an alternative the catalogue does not offer: apps = %v, skipped = %+v; want %s", got.Apps, got.Skipped, ReasonUnknownChoice)
+	}
+}
+
+// The note on a skipped package must not say that nothing can install it when
+// a counterpart can: one that installs through the system package manager says
+// that it needs an administrator step, before the person chooses it.
+func TestInventorySuggestionNoteSaysWhatChoosingACounterpartNeeds(t *testing.T) {
+	nix := Alternative{ID: "tool-lite", Name: "Tool Lite", Platform: PlatformLinux, Note: "Drops the plugins.", Install: &PlatformInstall{Ref: "tool-lite"}}
+	system := Alternative{ID: "tool-kit", Name: "Tool Kit", Platform: PlatformLinux, Note: "Same files.", Install: &PlatformInstall{Driver: NativeDriver, Ref: "tool-kit"}}
+	inventory := map[string][]string{"apt": {"tool-full"}}
+	note := func(options ...Alternative) string {
+		got := ResolveWithPreferences(nil, nil, inventory, PlatformLinux, Preferences{Alternatives: map[string][]Alternative{"apt:tool-full": options}})
+		if len(got.Skipped) != 1 {
+			t.Fatalf("skipped = %+v, want one row", got.Skipped)
+		}
+		return got.Skipped[0].Note
+	}
+
+	if got := note(nix); !strings.Contains(got, "you can choose a counterpart") || strings.Contains(got, "administrator") {
+		t.Errorf("note for a Nix counterpart = %q, want an offer to choose one and no administrator step", got)
+	}
+	if got := note(nix, system); !strings.Contains(got, "Tool Kit") || !strings.Contains(got, "administrator step") || strings.Contains(got, "Tool Lite") {
+		t.Errorf("note with a system counterpart = %q, want it to name Tool Kit and its administrator step only", got)
 	}
 }
 

@@ -4,7 +4,11 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -103,6 +107,24 @@ func holdsForeignPackages(mf *manifest.Manifest, goos string, includeInventory b
 	return includeInventory && len(mf.SourceInventory) > 0 && !hostApps
 }
 
+// catalogUnavailableError says why the module catalogue is empty. A folder
+// that does not exist means the person runs a bare binary, so the remedy is the
+// release archive. A folder that exists but loaded nothing is damaged or
+// unreadable, and unpacking an archive again is the wrong lead: name the path.
+func catalogUnavailableError(goos, repoRoot string) *envelope.Error {
+	if repoRoot != "" {
+		modulesDir := filepath.Join(repoRoot, "modules")
+		if _, err := os.Stat(modulesDir); !errors.Is(err, fs.ErrNotExist) {
+			return envelope.NewError(envelope.ErrModuleCatalogUnavailable,
+				fmt.Sprintf("This manifest holds apps or packages from another system, and the module catalog that places them on %s could not be loaded.", goos)).
+				WithRemediation(fmt.Sprintf("The module catalog folder %s exists but is damaged or unreadable. Restore it by unpacking the release archive again over the same folder, or set ENDSTATE_ROOT to an intact copy.", modulesDir))
+		}
+	}
+	return envelope.NewError(envelope.ErrModuleCatalogUnavailable,
+		fmt.Sprintf("This manifest holds apps or packages from another system, and the module catalog that places them on %s is not available.", goos)).
+		WithRemediation("Download the release archive for your system (the .tar.gz asset, not the bare binary), unpack it, and run endstate from the unpacked folder or set ENDSTATE_ROOT to it. The archive carries the catalog next to the binary.")
+}
+
 // placeOnHost resolves mf.Apps for the host OS through the catalogue and
 // replaces them with the apps the host acts on. A nil catalogue maps nothing,
 // so apps without a host ref are reported skipped rather than dropped.
@@ -116,10 +138,8 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 	if len(catalog) == 0 && holdsForeignPackages(mf, goos, includeInventory) {
 		// Without the catalogue every app from another system would read as
 		// unsupported, and a person would take a bare binary's empty plan for
-		// the truth. Refuse, and say where the catalogue is.
-		return nil, envelope.NewError(envelope.ErrModuleCatalogUnavailable,
-			fmt.Sprintf("This manifest holds apps or packages from another system, and the module catalog that places them on %s is not available.", goos)).
-			WithRemediation("Download the release archive for your system (the .tar.gz asset, not the bare binary), unpack it, and run endstate from the unpacked folder or set ENDSTATE_ROOT to it. The archive carries the catalog next to the binary.")
+		// the truth. Refuse, and say what is wrong with the catalogue.
+		return nil, catalogUnavailableError(goos, resolveRepoRootFn())
 	}
 	var inventory map[string][]string
 	if includeInventory {

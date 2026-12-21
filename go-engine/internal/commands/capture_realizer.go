@@ -272,7 +272,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		}
 	} else if selection.inventory && captureGOOSFn() == "linux" && strings.TrimSpace(flags.Only) == "" && !flags.Share {
 		var warning *CommandWarning
-		sourceInventory, inventorySections, warning = captureDistroInventory()
+		sourceInventory, warning = captureDistroInventory()
 		if warning != nil {
 			sourceWarnings = append(sourceWarnings, *warning)
 		}
@@ -773,29 +773,22 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 
 // captureDistroInventory reads the distribution manager's manual installs
 // into a sourceInventory section keyed by manager.
-func captureDistroInventory() (map[string][]string, map[string]map[string]string, *CommandWarning) {
+func captureDistroInventory() (map[string][]string, *CommandWarning) {
 	host := newHostPackagesFn()
 	manager, err := host.Manager()
 	if err != nil {
 		w := captureSourceUnavailable("", "The distribution package manager is not supported, so its packages were not captured: "+err.Error())
-		return nil, nil, &w
+		return nil, &w
 	}
 	names, err := host.ManualInstalls(manager)
 	if err != nil {
 		w := captureSourceUnavailable(string(manager), "Reading the "+string(manager)+" package list failed, so its packages were not captured: "+err.Error())
-		return nil, nil, &w
+		return nil, &w
 	}
 	if len(names) == 0 {
-		return nil, nil, nil
+		return nil, nil
 	}
-	inventory := map[string][]string{string(manager): names}
-	// A failed section read leaves the field out: the plan then judges these
-	// packages as it did before captures carried sections, and the capture stays valid.
-	sections, err := host.Sections(manager, names)
-	if err != nil || len(sections) == 0 {
-		return inventory, nil, nil
-	}
-	return inventory, map[string]map[string]string{string(manager): sections}, nil
+	return map[string][]string{string(manager): names}, nil
 }
 
 // inventoryPackageCounts counts the packages each manager lists. It omits a
