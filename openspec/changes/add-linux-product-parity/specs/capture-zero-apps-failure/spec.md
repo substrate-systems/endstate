@@ -12,6 +12,7 @@ The capture command SHALL treat a result with zero captured applications and zer
 - **WHEN** no application resolves and no configuration set is captured but a package manager's source inventory lists a package
 - **THEN** the command SHALL write the manifest with the `sourceInventory`, an empty apps list and `additiveOnly` true
 - **AND** it SHALL NOT fail on the empty apps list
+- **AND** the result SHALL report the number of recorded packages per manager in `sourceInventoryCounts`
 
 #### Scenario: Settings-only capture succeeds
 - **WHEN** no package inventory item can be resolved but at least one selected trusted config module captures a valid settings payload

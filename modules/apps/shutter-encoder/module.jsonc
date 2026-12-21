@@ -17,7 +17,7 @@
   "platforms": {
     "linux": {
       "class": "unsupported",
-      "note": "Shutter Encoder is not on Flathub or in the pinned Nix package set. Its Debian packages and AppImages are manual downloads that Endstate cannot install without a system package manager or an unverified download."
+      "note": "Not installed. Shutter Encoder is not on any source Endstate can install from without administrator rights, so get it from its website if you want it."
     }
   }
 }

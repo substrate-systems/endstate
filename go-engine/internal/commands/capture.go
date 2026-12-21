@@ -286,6 +286,10 @@ type CaptureResult struct {
 	CaptureWarnings      []string              `json:"captureWarnings"`
 	ConfigCapture        *CaptureConfigSummary `json:"configCapture,omitempty"`
 	Discovery            *discovery.Result     `json:"discovery,omitempty"`
+	// SourceInventoryCounts says how many distribution packages the manifest's
+	// sourceInventory records, per package manager. A capture that records only
+	// packages has no apps, so without it the result reads as empty.
+	SourceInventoryCounts map[string]int `json:"sourceInventoryCounts,omitempty"`
 
 	// Manifest identifies the manifest that was produced (kept for tooling
 	// and test compatibility).

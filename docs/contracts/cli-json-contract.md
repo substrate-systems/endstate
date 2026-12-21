@@ -510,6 +510,7 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 | `isExample` | boolean | Yes | Whether this is an example manifest |
 | `counts` | object | Yes | Capture statistics. `sensitiveExcludedCount` counts the secret files and the secret registry keys and values that capture removed; a value inside a removed key counts only as part of that key. |
 | `appsIncluded` | array | Yes | Apps included in manifest |
+| `sourceInventoryCounts` | object | No | Distribution packages recorded in the manifest's `sourceInventory`, as a count per package manager, for example `{"apt": 12}`. Absent when the manifest records none. A capture with no apps can still carry it. |
 | `configModules` | array | Yes | Per-module capture results; entries include legacy `wingetRefs` and additive `chocolateyRefs` arrays, and an optional `warnings` array of plain-language messages, for example a skipped registry entry or a setting that is not set on this PC |
 | `configsIncluded` | array | No | Config module IDs bundled in zip |
 | `configsSkipped` | array | No | Config module IDs that matched but were skipped |
@@ -1011,10 +1012,12 @@ zero-useful-state `CAPTURE_FAILED` error, never `REALIZER_UNAVAILABLE`. All-fail
 counts describe incomplete coverage, never a complete empty machine inventory.
 
 Linux capture refuses only when it would write nothing useful. When any package manager's
-`sourceInventory` lists a package, capture writes the manifest with an empty `apps` list, that
-`sourceInventory` and `additiveOnly: true`, whether or not any app resolved. This holds for `--sanitize`
-and `--discover` as well. A later `plan` on another host places each listed package that has a
-catalogue equivalent and warns `source_inventory_unmapped` for the rest.
+`sourceInventory` lists a package, capture writes the manifest even if no app resolved and no setting
+was captured. The manifest keeps the apps that resolved, which are none for a package-only capture,
+and carries the `sourceInventory`. It is `additiveOnly: true` when no app resolved. This holds for
+`--sanitize` and `--discover` as well. The result reports the packages it recorded in
+`data.sourceInventoryCounts`, as a count per package manager. A later `plan` on another host places each
+listed package that has a catalogue equivalent and warns `source_inventory_unmapped` for the rest.
 
 The additive schema-v1 `discovery-source` and `discovery-item` events project the
 same normalized rows. Their exact wire shape appears in `event-contract.md`.
@@ -1125,8 +1128,9 @@ An exact mapping needs no approval. Reasons include `consent_required`, `alterna
 The engine reports unresolved items under driver `catalog`.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager.
 A `sourceInventory` package that no module claims can still resolve through a package catalogue entry (`catalog/packages/*.jsonc`) whose `aliases` name it. The plan then shows an exact Nix install with an empty `moduleId`.
-An app that Endstate itself maps to (`apps.endstate`) reports `host_provided` with the note that Endstate already runs on the machine, so a plan never calls its own app unsupported.
-The `leftBehind` list in `catalog/alternatives.json` gives one plain sentence for a source package that stays on its source OS and has no module, such as a system service or a driver. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the sentence as `mapping.note`, never in `source_inventory_unmapped`. A suggestion is never an app that needs administrator setup.
+The Endstate desktop app (`apps.endstate`) has no install on Linux or macOS, because it does not install through a package source there yet. A plan reports it `skipped` with reason `unsupported_on_<os>` and a note that the engine already runs the plan. It never reports the app `present`.
+The `leftBehind` list in `catalog/alternatives.json` gives a note for a source package that the catalogue leaves on its source OS and that no module explains, such as a background service or a driver. A module's own unsupported note wins over the list. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the note as `mapping.note`. A distribution package from `sourceInventory` is then not listed in `source_inventory_unmapped`. Each note says what happens to the app, then why, then what the person does.
+No suggestion needs a root service or system configuration. A person can still approve an explicit administrator transaction for a PackageKit target. That transaction is separate from the suggestion and stays opt-in.
 A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
 Warnings include `source_inventory_unmapped`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed` and `capture_source_unavailable`.
 Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.

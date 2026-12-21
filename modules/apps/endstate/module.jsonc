@@ -1,7 +1,8 @@
 {
-  // Endstate itself. A Windows capture lists the Endstate app; a host that
-  // runs the Endstate engine already provides it, so the Linux and macOS
-  // mapping installs nothing and reports the app as host-provided.
+  // Endstate itself. A Windows capture lists the Endstate desktop app. Linux
+  // and macOS run the Endstate engine, which this plan already uses, but the
+  // desktop app does not install through a package source there yet. The plan
+  // therefore says so instead of leaving the app unexplained.
   "id": "apps.endstate",
   "displayName": "Endstate",
   "sensitivity": "none",
@@ -19,14 +20,12 @@
 
   "platforms": {
     "linux": {
-      "class": "exact",
-      "note": "Endstate is already running on this machine, so there is nothing to install.",
-      "install": { "ref": "endstate", "driver": "self" }
+      "class": "unsupported",
+      "note": "Not installed. The Endstate engine that runs this plan is already here, and the desktop app cannot be installed from here yet."
     },
     "darwin": {
-      "class": "exact",
-      "note": "Endstate is already running on this machine, so there is nothing to install.",
-      "install": { "ref": "endstate", "driver": "self" }
+      "class": "unsupported",
+      "note": "Not installed. The Endstate engine that runs this plan is already here, and the desktop app cannot be installed from here yet."
     }
   }
 }

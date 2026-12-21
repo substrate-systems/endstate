@@ -163,8 +163,8 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			if reason == UnsupportedOnReason(goos) || reason == ReasonAmbiguousInstall {
 				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, ids, goos)
 			}
-			if resolution.Note == "" && reason == UnsupportedOnReason(goos) {
-				resolution.Note = prefs.leftBehindNote(ids)
+			if reason == UnsupportedOnReason(goos) {
+				resolution.Note = prefs.explain(resolution.Note, ids)
 			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
@@ -226,8 +226,11 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 					continue
 				}
 			}
-			if note := prefs.LeftBehind[identity]; note != "" && mod == nil {
-				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: UnsupportedOnReason(goos), Note: note})
+			if note := prefs.leftBehindNote([]string{identity}); note != "" && mod == nil {
+				// A module that claims the package and says why it is unsupported keeps its say.
+				moduleID, moduleNote := firstMatchedModule(byIdentity, []string{identity}, goos)
+				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, ModuleID: moduleID,
+					Reason: UnsupportedOnReason(goos), Note: prefs.explain(moduleNote, []string{identity})})
 				continue
 			}
 			if mod == nil || hostPlatform(mod, goos).Install.RequiresUnfree && !prefs.Choices[identity].AllowUnfree || hostPlatform(mod, goos).Class == ClassLossy && !prefs.Choices[identity].AllowLossy {
@@ -250,8 +253,10 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 }
 
 // packageApp gives a distribution package the install that the package
-// catalogue records for the program it names. The catalogue holds Nix
-// attributes, so only a Linux host takes the mapping.
+// catalogue records for the program it names. Only a Linux host takes the
+// mapping in this release: CI evaluates each entry's Nix attribute for the two
+// Linux systems only, so nothing has checked those attributes for a macOS
+// host, which the Nix realizer also serves.
 func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool) {
 	source := distro.Manager(manager).AliasSource()
 	if goos != PlatformLinux || source == "" {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -32,6 +33,12 @@ func TestRunCaptureLinux_DistributionPackagesAloneAreWritten(t *testing.T) {
 
 	for _, mode := range []string{"bundle", "sanitize"} {
 		t.Run(mode, func(t *testing.T) {
+			// The bundle writer stamps runtime.GOOS into the bundle, and planning it
+			// rejects a bundle whose OS differs from the manifest's captureOS. A real
+			// Linux capture always runs on Linux, so only Linux can run this case.
+			if mode == "bundle" && runtime.GOOS != "linux" {
+				t.Skip("the bundle records the OS that ran the capture, which must be Linux")
+			}
 			t.Setenv("HOME", t.TempDir())
 			t.Setenv("ENDSTATE_ROOT", repo)
 			oldRoot, oldGOOS, oldRealizer, oldDiscovery := resolveRepoRootFn, captureGOOSFn, newRealizerFn, discoverLinuxFn
@@ -68,8 +75,17 @@ func TestRunCaptureLinux_DistributionPackagesAloneAreWritten(t *testing.T) {
 			}
 			withFakeGenerations(nil, nil, func() {
 				emptyCatalog(func() {
-					if _, captureErr := RunCapture(flags); captureErr != nil {
+					raw, captureErr := RunCapture(flags)
+					if captureErr != nil {
 						t.Fatalf("a capture with only distribution packages must write them: %+v", captureErr)
+					}
+					// A capture with no apps must not read as empty: the result counts what it recorded.
+					encoded, err := json.Marshal(raw)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !strings.Contains(string(encoded), `"sourceInventoryCounts":{"apt":3}`) {
+						t.Errorf("capture result = %s, want sourceInventoryCounts {\"apt\":3}", encoded)
 					}
 				})
 			})

@@ -114,18 +114,6 @@ func resolveLinuxSideLanes(apps []manifest.App) (sideLanes, []manifest.App, []Co
 		}
 		rest = pending
 	}
-	// The running engine provides itself on every OS that is not Windows.
-	if hostOSFn() != modules.PlatformWindows {
-		pending := rest[:0:0]
-		for _, app := range rest {
-			if app.Driver == modules.SelfDriver {
-				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: "endstate"})
-			} else {
-				pending = append(pending, app)
-			}
-		}
-		rest = pending
-	}
 	if len(flatpakApps) > 0 {
 		side.packages = append(side.packages, packageLaneSpec{
 			driver: "flatpak", refKey: "linux", apps: flatpakApps, drv: flatpakDrv, unavailable: unavailable,
@@ -229,12 +217,8 @@ func hostProvidedMessage(via string) string {
 	return "Provided by the host (" + via + ")"
 }
 
-// hostProvidedRef is the ref a host-provided app carries for the OS that runs the
-// command.
-func hostProvidedRef(app manifest.App) string { return app.Refs[hostOSFn()] }
-
 func hostItemRef(app manifest.App) string {
-	return brewEventID(app.ID, hostProvidedRef(app))
+	return brewEventID(app.ID, app.Refs["linux"])
 }
 
 // hostLane reports host-provided apps inside a realizer apply: present in
@@ -249,7 +233,7 @@ type hostLane struct {
 func (l *hostLane) plan() (present, toInstall int) {
 	l.actions = make([]ApplyAction, 0, len(l.apps))
 	for _, hp := range l.apps {
-		ref := hostProvidedRef(hp.app)
+		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		message := hostProvidedMessage(hp.via)
 		l.actions = append(l.actions, ApplyAction{ID: hp.app.ID, Ref: refPtrOrNil(ref), Driver: hp.via, Name: name,
@@ -263,7 +247,7 @@ func (l *hostLane) apply() (installed, skipped, failed int) { return 0, len(l.ap
 
 func (l *hostLane) verify() (pass, fail, skipped int) {
 	for _, hp := range l.apps {
-		ref := hostProvidedRef(hp.app)
+		ref := hp.app.Refs["linux"]
 		l.emitter.EmitItem(hostItemRef(hp.app), hp.via, driver.StatusPresent, ReasonHostProvided, hostProvidedMessage(hp.via), brewItemName(hp.app, ref))
 	}
 	return len(l.apps), 0, 0
@@ -287,7 +271,7 @@ func verifySideLanes(side sideLanes, emitter *events.Emitter) (items []VerifyIte
 		pass, fail, skipped = pass+p, fail+f, skipped+s
 	}
 	for _, hp := range side.hostProvided {
-		ref := hostProvidedRef(hp.app)
+		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		message := hostProvidedMessage(hp.via)
 		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Name: name,
@@ -307,7 +291,7 @@ func planSideLanes(side sideLanes, emitter *events.Emitter) (actions []planner.P
 		skipped += len(laneActions) - p - i
 	}
 	for _, hp := range side.hostProvided {
-		ref := hostProvidedRef(hp.app)
+		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		actions = append(actions, planner.PlanAction{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via,
 			CurrentStatus: "present", PlannedAction: "none", DisplayName: name})

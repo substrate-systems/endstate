@@ -572,6 +572,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		CaptureWarnings:     finalization.CaptureWarnings,
 		ConfigCapture:       captureConfigResultSummary(finalization),
 		Warnings:            warnings,
+
+		SourceInventoryCounts: inventoryPackageCounts(outManifest.SourceInventory),
 	}, nil
 }
 
@@ -774,12 +776,23 @@ func captureDistroInventory() (map[string][]string, *CommandWarning) {
 	return map[string][]string{string(manager): names}, nil
 }
 
+// inventoryPackageCounts counts the packages each manager lists. It omits a
+// manager that lists none and returns nil when no manager lists any.
+func inventoryPackageCounts(inventory map[string][]string) map[string]int {
+	var counts map[string]int
+	for manager, names := range inventory {
+		if len(names) == 0 {
+			continue
+		}
+		if counts == nil {
+			counts = map[string]int{}
+		}
+		counts[manager] = len(names)
+	}
+	return counts
+}
+
 // hasInventoryPackages reports whether a manager lists at least one package.
 func hasInventoryPackages(inventory map[string][]string) bool {
-	for _, names := range inventory {
-		if len(names) > 0 {
-			return true
-		}
-	}
-	return false
+	return len(inventoryPackageCounts(inventory)) > 0
 }

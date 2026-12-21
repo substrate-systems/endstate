@@ -62,11 +62,13 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 #### Scenario: A package that stays behind says why
 - **WHEN** a source package has no install on the host and `leftBehind` in `catalog/alternatives.json` names it for that OS
 - **THEN** the plan SHALL skip it with reason `unsupported_on_<os>` and the listed note
-- **AND** it SHALL NOT warn `source_inventory_unmapped` for it
+- **AND** a `sourceInventory` package SHALL NOT also appear in `source_inventory_unmapped`
+- **AND** the note of a module that claims the package and is unsupported SHALL win over the listed note
 
-#### Scenario: Endstate is never unsupported on a platform it runs on
-- **WHEN** a manifest names the Endstate app and the engine runs on Linux or Darwin
-- **THEN** plan and verify SHALL report it `present` with reason `host_provided` and a note that Endstate is already running
+#### Scenario: The Endstate desktop app is never claimed present
+- **WHEN** a manifest names the Endstate desktop app and the engine runs on Linux or Darwin
+- **THEN** plan and verify SHALL skip it with reason `unsupported_on_<os>` and the note of `apps.endstate`
+- **AND** they SHALL NOT report it `present`
 
 #### Scenario: The dry run previews the resolution
 - **WHEN** `apply --dry-run` runs on the target host

@@ -150,132 +150,132 @@
     {
       "platform": "linux",
       "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"],
-      "note": "Windows-only package manager. Linux installs packages through Nix, Flatpak or the distribution's own manager."
+      "note": "Stays on Windows. Linux installs apps through its own package managers, so nothing replaces it."
     },
     {
       "platform": "linux",
       "from": ["winget:Apple.AppleMobileDeviceSupport"],
-      "note": "Windows-only drivers that let iTunes and Apple Devices reach an iPhone. Endstate has no Linux counterpart."
+      "note": "Stays on Windows. It only lets Windows programs reach an iPhone, and Apple does not offer it for Linux."
     },
     {
       "platform": "linux",
       "from": ["winget:Apple.AppleSoftwareUpdate"],
-      "note": "Windows-only updater for Apple software. Linux has no Apple software for it to update."
+      "note": "Stays on Windows. It updates Apple programs on Windows, and Linux has none to update."
     },
     {
       "platform": "linux",
       "from": ["winget:BrechtSanders.WinLibs.POSIX.MSVCRT"],
-      "note": "Windows-only build of the GCC toolchain. Linux gets GCC from its own packages."
+      "note": "Stays on Windows. Linux gets the same compiler from its own package manager if you build software there."
     },
     {
       "platform": "linux",
       "from": ["winget:Brother.iPrintScan"],
-      "note": "Brother's Windows scan app. Its Linux scanner drivers are vendor packages that need administrator rights, so Endstate leaves them to you."
+      "note": "Stays on Windows. Brother's Linux scanner drivers need administrator rights to install, so install them yourself if you need them."
     },
     {
       "platform": "linux",
       "from": ["winget:EpicGames.EpicOnlineServices"],
-      "note": "Windows runtime that Epic games use. Linux runs those games through Wine or Proton, which Endstate does not set up."
+      "note": "Stays on Windows. It only supports Epic games running on Windows, and Endstate does not set up Windows game support on Linux."
     },
     {
       "platform": "linux",
       "from": ["winget:Microsoft.AppInstaller"],
-      "note": "Windows-only installer behind winget and the Microsoft Store. Linux has no counterpart."
+      "note": "Stays on Windows. It is what installs apps on Windows, and Linux uses its own package managers instead."
     },
     {
       "platform": "linux",
       "from": ["winget:Microsoft.GameInput"],
-      "note": "Windows-only game controller runtime. Linux reads game controllers through the kernel."
+      "note": "Stays on Windows. Linux reads game controllers on its own, so nothing replaces it."
     },
     {
       "platform": "linux",
       "from": ["winget:Microsoft.WSL"],
-      "note": "Windows feature that runs Linux inside Windows. A Linux machine runs Linux natively, so nothing replaces it."
+      "note": "Stays on Windows. It lets Windows run Linux, and a Linux machine already runs Linux, so nothing replaces it."
     },
     {
       "platform": "linux",
       "from": ["winget:Microsoft.WinAppCli"],
-      "note": "Windows-only command line for building Windows apps. Endstate has no Linux counterpart."
+      "note": "Stays on Windows. It is a tool for building Windows apps, and Endstate has no Linux version of it."
     },
     {
       "platform": "linux",
       "from": ["winget:Microsoft.WingetCreate"],
-      "note": "Windows-only tool that writes winget manifests. Linux has no winget."
+      "note": "Stays on Windows. It writes package files for winget, which Linux does not use."
     },
     {
       "platform": "linux",
       "from": ["winget:Microsoft.XNARedist"],
-      "note": "Windows runtime for XNA games. Linux runs those games through Wine or Proton."
+      "note": "Stays on Windows. It is a runtime for older Windows games, and Endstate does not set up Windows game support on Linux."
     },
     {
       "platform": "linux",
       "from": ["winget:NSSM.NSSM"],
-      "note": "Windows-only wrapper that runs programs as Windows services. Linux uses systemd for that."
+      "note": "Stays on Windows. It runs programs as Windows services, and Linux has its own way to do that."
     },
     {
       "platform": "linux",
       "from": ["winget:Nvidia.PhysX"],
-      "note": "Windows-only physics runtime that games install. Endstate has no Linux counterpart."
+      "note": "Stays on Windows. It is a physics add-on for Windows games, and Endstate has no Linux version of it."
     },
     {
       "platform": "linux",
       "from": ["winget:OpenAI.ChatGPT"],
-      "note": "Endstate has no Linux install for the ChatGPT desktop app. Use chatgpt.com in a browser."
+      "note": "Not installed. Endstate has no Linux install for the ChatGPT app, so open chatgpt.com in a browser."
     },
     {
       "platform": "linux",
       "from": ["winget:PACE.iLokLicenseManager"],
-      "note": "Licence manager for audio plugins. PACE publishes it for Windows and macOS only."
+      "note": "Stays on Windows. PACE publishes this licence manager for audio plugins for Windows and macOS only."
     },
     {
       "platform": "linux",
       "from": ["winget:PlayStation.PlayStationAccessories"],
-      "note": "Windows-only app that updates PlayStation controllers. Endstate has no Linux counterpart."
+      "note": "Stays on Windows. It updates PlayStation controllers from Windows, and Endstate has no Linux version of it."
     },
     {
       "platform": "linux",
       "from": ["winget:Python.PythonInstallManager"],
-      "note": "Windows-only installer for Python. Linux installs Python through its package managers."
+      "note": "Stays on Windows. It installs Python on Windows, and Linux installs Python through its own package managers."
     },
     {
       "platform": "linux",
       "from": ["winget:RODE.RODECentral"],
-      "note": "RODE's app for its microphones. RODE publishes it for Windows and macOS only."
+      "note": "Stays on Windows. RODE publishes this microphone app for Windows and macOS only."
     },
     {
       "platform": "linux",
       "from": ["winget:RamenSoftware.Windhawk"],
-      "note": "Windows-only tool that customises Windows programs. Endstate has no Linux counterpart."
+      "note": "Stays on Windows. It changes how Windows programs look and behave, and Endstate has no Linux version of it."
     },
     {
       "platform": "linux",
       "from": ["winget:Rem0o.FanControl"],
-      "note": "Windows-only fan control. Its Linux counterpart, CoolerControl, needs a system service that runs as root, so Endstate does not set it up."
+      "note": "Stays on Windows. The Linux counterpart, CoolerControl, needs a background service with full system access, so Endstate leaves it to you."
     },
     {
       "platform": "linux",
       "from": ["winget:RevoUninstaller.RevoUninstaller"],
-      "note": "Windows-only program remover. Linux package managers remove their own packages."
+      "note": "Stays on Windows. It removes Windows programs, and Linux package managers remove their own packages."
     },
     {
       "platform": "linux",
       "from": ["winget:Tailscale.Tailscale"],
-      "note": "Tailscale on Linux needs a system service that runs as root, so Endstate does not install it."
+      "note": "Stays on Windows. Tailscale on Linux needs a background service with full system access, so Endstate leaves it to you."
     },
     {
       "platform": "linux",
       "from": ["winget:WinFsp.WinFsp"],
-      "note": "Windows-only filesystem driver. Linux uses FUSE for the same job."
+      "note": "Stays on Windows. It lets Windows mount special drives, and Linux can do that without it."
     },
     {
       "platform": "linux",
       "from": ["winget:namazso.PawnIO"],
-      "note": "Windows-only driver that hardware tools load. Endstate has no Linux counterpart."
+      "note": "Stays on Windows. It is a driver that Windows hardware tools load, and Endstate has no Linux version of it."
     },
     {
       "platform": "linux",
       "from": ["apt:nvidia-container-toolkit", "dnf:nvidia-container-toolkit", "pacman:nvidia-container-toolkit", "zypper:nvidia-container-toolkit"],
-      "note": "The toolkit sets up the container runtime for the whole system and needs administrator rights, so Endstate leaves it to you."
+      "note": "Not installed. It sets up containers for the whole machine and needs administrator rights, so Endstate leaves it to you."
     }
   ]
 }

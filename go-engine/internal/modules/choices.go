@@ -44,8 +44,9 @@ type Alternative struct {
 type Preferences struct {
 	Choices      map[string]Choice
 	Alternatives map[string][]Alternative
-	// LeftBehind maps a source identity to the plain sentence that says why the
-	// catalogue gives it no install on this OS. A module's own note wins.
+	// LeftBehind maps a source identity to the note that says what happens to it
+	// and why the catalogue gives it no install on this OS. A module's own
+	// unsupported note wins.
 	LeftBehind map[string]string
 	// packages maps distribution package names that no module claims to the
 	// Nix attribute that installs the same program. Nil maps nothing.
@@ -99,7 +100,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 	}
 	packages, err := packagecatalog.Load(filepath.Join(root, "catalog", "packages"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return p, fmt.Errorf("cannot read the package catalogue")
+		return p, fmt.Errorf("cannot read the package catalogue: %w", err)
 	}
 	p.packages = packages
 	var index struct {
@@ -172,6 +173,16 @@ func (p Preferences) leftBehindNote(identities []string) string {
 		}
 	}
 	return ""
+}
+
+// explain returns the note a plan shows for an unsupported package. The note of
+// the module that claims the package wins; the leftBehind list only covers a
+// package that no module explains.
+func (p Preferences) explain(moduleNote string, identities []string) string {
+	if moduleNote != "" {
+		return moduleNote
+	}
+	return p.leftBehindNote(identities)
 }
 
 func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {

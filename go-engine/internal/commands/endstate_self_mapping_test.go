@@ -9,11 +9,12 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
-// A Windows capture lists Endstate itself. A host that runs Endstate must
-// never report it unsupported or install it again: the running engine
-// already provides it.
+// A Windows capture lists the Endstate desktop app. Linux and macOS run the
+// engine but cannot install the desktop app from a package source yet. The
+// plan must not claim the app is present, and it must say why it is left.
 const endstateOwnAppManifest = `{
   "version": 1, "name": "own-app",
   "apps": [
@@ -21,14 +22,22 @@ const endstateOwnAppManifest = `{
   ]
 }`
 
-func TestPlanAndVerify_EndstateIsProvidedByTheRunningEngine(t *testing.T) {
+func TestPlanAndVerify_EndstateDesktopAppIsNeverClaimedPresentAndAlwaysExplained(t *testing.T) {
 	repo, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ENDSTATE_ROOT", repo)
+	catalog, err := modules.GetCatalog(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, goos := range []string{"linux", "darwin"} {
 		t.Run(goos, func(t *testing.T) {
+			wantNote := catalog["apps.endstate"].PlatformFor(goos).Note
+			if wantNote == "" {
+				t.Fatalf("apps.endstate has no %s note in the catalogue", goos)
+			}
 			mfPath := writeTempManifest(t, endstateOwnAppManifest)
 			placeOnHostOS(t, goos)
 			withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
@@ -46,14 +55,16 @@ func TestPlanAndVerify_EndstateIsProvidedByTheRunningEngine(t *testing.T) {
 					t.Fatalf("plan actions = %+v, want one for Endstate", plan.Actions)
 				}
 				action := plan.Actions[0]
-				if action.CurrentStatus != driver.StatusPresent || action.PlannedAction != "none" {
-					t.Errorf("Endstate plan action = %+v, want present with nothing to do", action)
+				if action.CurrentStatus == driver.StatusPresent || action.PlannedAction != "skip" {
+					t.Errorf("Endstate plan action = %+v, want skipped and never present", action)
 				}
-				if action.Mapping == nil || action.Mapping.ModuleID != "apps.endstate" || action.Mapping.Class != "exact" || action.Mapping.Note == "" {
-					t.Errorf("Endstate mapping = %+v, want the apps.endstate module, exact, with a note", action.Mapping)
+				mapping := action.Mapping
+				if mapping == nil || mapping.ModuleID != "apps.endstate" || mapping.Class != "unsupported" ||
+					mapping.Reason != modules.UnsupportedOnReason(goos) || mapping.Note != wantNote {
+					t.Errorf("Endstate mapping = %+v, want apps.endstate, unsupported, %s and the module's note %q", mapping, modules.UnsupportedOnReason(goos), wantNote)
 				}
-				if plan.Plan.Skipped != 0 || plan.Plan.AlreadyPresent != 1 {
-					t.Errorf("plan summary = %+v, want Endstate counted as present and nothing skipped", plan.Plan)
+				if plan.Plan.Skipped != 1 || plan.Plan.AlreadyPresent != 0 {
+					t.Errorf("plan summary = %+v, want Endstate counted as skipped, not present", plan.Plan)
 				}
 			})
 
@@ -63,8 +74,8 @@ func TestPlanAndVerify_EndstateIsProvidedByTheRunningEngine(t *testing.T) {
 					t.Fatalf("verify: %+v", verifyErr)
 				}
 				result := raw.(*VerifyResult)
-				if len(result.Results) != 1 || result.Results[0].Status != "pass" || result.Results[0].Reason != ReasonHostProvided {
-					t.Errorf("Endstate verify results = %+v, want one pass with reason host_provided", result.Results)
+				if len(result.Results) != 1 || result.Results[0].Status == "pass" || result.Results[0].Reason != modules.UnsupportedOnReason(goos) {
+					t.Errorf("Endstate verify results = %+v, want one skipped result with reason %s, never a pass", result.Results, modules.UnsupportedOnReason(goos))
 				}
 			})
 		})

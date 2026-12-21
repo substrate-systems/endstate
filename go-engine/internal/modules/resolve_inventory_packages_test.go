@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 // A Linux manifest names the daily command-line tools of its source machine
@@ -104,5 +106,41 @@ func TestInventoryPackageThatStaysBehindSaysWhy(t *testing.T) {
 	}
 	if len(got.Skipped) != 1 || got.Skipped[0].Reason != UnsupportedOnReason(PlatformLinux) || got.Skipped[0].Note == "" || got.Skipped[0].SourceID != "apt:nvidia-container-toolkit" {
 		t.Errorf("skipped = %+v, want one unsupported_on_linux entry for the package with a note", got.Skipped)
+	}
+}
+
+// A module that claims a package and says why it is unsupported explains the
+// package in the plan. The leftBehind list covers only a package that no module
+// explains, on the inventory path as on the app path.
+func TestLeftBehindNoteNeverReplacesTheModulesOwnNote(t *testing.T) {
+	catalog := map[string]*Module{
+		"apps.vpn": {ID: "apps.vpn", DisplayName: "VPN",
+			Matches: MatchCriteria{Winget: []string{"Example.Vpn"}},
+			Platforms: map[string]PlatformVariant{"linux": {Class: ClassUnsupported, Note: "the module's own reason",
+				Equivalents: map[string][]string{"apt": {"vpn-client"}}}}},
+	}
+	prefs := Preferences{LeftBehind: map[string]string{
+		"winget:Example.Vpn": "the catalogue's reason", "apt:vpn-client": "the catalogue's reason",
+		"apt:other-tool": "the catalogue's reason", "winget:Example.Other": "the catalogue's reason",
+	}}
+	apps := []manifest.App{{ID: "vpn", Refs: map[string]string{PlatformWindows: "Example.Vpn"}}, {ID: "other", Refs: map[string]string{PlatformWindows: "Example.Other"}}}
+
+	got := ResolveWithPreferences(catalog, apps, map[string][]string{"apt": {"vpn-client", "other-tool"}}, PlatformLinux, prefs)
+
+	notes := map[string]string{}
+	moduleIDs := map[string]string{}
+	for _, skipped := range got.Skipped {
+		notes[skipped.SourceID], moduleIDs[skipped.SourceID] = skipped.Note, skipped.ModuleID
+	}
+	for source, want := range map[string]string{
+		"winget:Example.Vpn": "the module's own reason", "apt:vpn-client": "the module's own reason",
+		"winget:Example.Other": "the catalogue's reason", "apt:other-tool": "the catalogue's reason",
+	} {
+		if notes[source] != want {
+			t.Errorf("note for %s = %q, want %q (skipped: %+v)", source, notes[source], want, got.Skipped)
+		}
+	}
+	if moduleIDs["apt:vpn-client"] != "apps.vpn" || moduleIDs["apt:other-tool"] != "" {
+		t.Errorf("module ids = %v, want apps.vpn only for the package its module claims", moduleIDs)
 	}
 }
