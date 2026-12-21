@@ -31,7 +31,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.telegram.desktop", "driver": "flatpak" },
-      "equivalents": { "dnf": ["telegram-desktop"] }
+      "equivalents": { "apt": ["telegram-desktop"], "dnf": ["telegram-desktop"], "pacman": ["telegram-desktop"], "zypper": ["telegram-desktop"] }
     }
   },
 

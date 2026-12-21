@@ -1,0 +1,32 @@
+{
+  // Endstate itself. A Windows capture lists the Endstate app; a host that
+  // runs the Endstate engine already provides it, so the Linux and macOS
+  // mapping installs nothing and reports the app as host-provided.
+  "id": "apps.endstate",
+  "displayName": "Endstate",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["SubstrateSystems.Endstate"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Endstate\\bin\\endstate.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "Endstate is already running on this machine, so there is nothing to install.",
+      "install": { "ref": "endstate", "driver": "self" }
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "Endstate is already running on this machine, so there is nothing to install.",
+      "install": { "ref": "endstate", "driver": "self" }
+    }
+  }
+}

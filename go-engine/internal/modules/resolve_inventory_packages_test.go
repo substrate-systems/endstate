@@ -1,0 +1,108 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package modules
+
+import (
+	"sort"
+	"strings"
+	"testing"
+)
+
+// A Linux manifest names the daily command-line tools of its source machine
+// only in sourceInventory. Planning it on another distribution must install
+// each one through the catalogue, with no module and no package manager of
+// the source distribution involved. The names are the Debian-family package
+// names a captured apt inventory carries.
+func TestInventoryPackagesWithACatalogueMappingGetAnInstall(t *testing.T) {
+	repo := productionRepoRoot()
+	catalog, err := GetCatalog(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(repo, PlatformLinux, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"ansible", "cmake", "fd-find", "glab", "hcloud-cli", "maven", "ruby-full", "sox", "xclip", "xvfb"}
+	inventory := map[string][]string{"apt": append(append([]string{}, names...), "made-up-package")}
+
+	got := ResolveWithPreferences(catalog, nil, inventory, PlatformLinux, prefs)
+
+	if want := []string{"apt:made-up-package"}; strings.Join(got.UnmappedInventory, ",") != strings.Join(want, ",") {
+		t.Errorf("unmapped inventory = %v, want %v", got.UnmappedInventory, want)
+	}
+	installed := map[string]string{}
+	for _, app := range got.Apps {
+		if app.Refs[PlatformLinux] == "" {
+			t.Errorf("app %s has no linux ref", app.ID)
+		}
+		installed[app.ID] = app.Refs[PlatformLinux]
+	}
+	var missing []string
+	for _, name := range names {
+		found := false
+		for _, mapped := range got.Mapped {
+			if mapped.SourceID == InventoryIdentity("apt", name) && mapped.Ref != "" && mapped.Class == ClassExact {
+				found = true
+			}
+		}
+		if !found {
+			missing = append(missing, name)
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		t.Errorf("no exact install for apt packages %v (installs: %v)", missing, installed)
+	}
+}
+
+// A catalogue mapping must not override a module that already claims the
+// package, and one package named under two source names installs once.
+func TestInventoryCatalogueMappingYieldsToModulesAndDeduplicates(t *testing.T) {
+	repo := productionRepoRoot()
+	catalog, err := GetCatalog(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(repo, PlatformLinux, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The browser module claims its package name through platforms.linux.equivalents.
+	got := ResolveWithPreferences(catalog, nil, map[string][]string{"apt": {"google-chrome-stable"}}, PlatformLinux, prefs)
+	if len(got.Mapped) != 1 || got.Mapped[0].ModuleID != "apps.google-chrome" || got.Mapped[0].Driver != "flatpak" {
+		t.Errorf("a module's own mapping must win over the package catalogue: %+v", got.Mapped)
+	}
+
+	got = ResolveWithPreferences(catalog, nil, map[string][]string{"apt": {"fd-find"}, "dnf": {"fd-find"}}, PlatformLinux, prefs)
+	if len(got.UnmappedInventory) != 0 || len(got.Apps) != 1 {
+		t.Fatalf("one package named by two managers installs once; apps = %+v, unmapped = %v", got.Apps, got.UnmappedInventory)
+	}
+	// The distribution's own name for the program lets the host check skip a
+	// Nix copy of a program the host already has.
+	if equivalents := got.Apps[0].Equivalents; strings.Join(equivalents["dnf"], ",") != "fd-find" || strings.Join(equivalents["pacman"], ",") != "fd" {
+		t.Errorf("equivalents = %v, want the distribution names of the program", equivalents)
+	}
+}
+
+// A package that Endstate leaves to the person, because installing it needs
+// administrator rights, must say so. It is not an unexplained gap in the plan.
+func TestInventoryPackageThatStaysBehindSaysWhy(t *testing.T) {
+	repo := productionRepoRoot()
+	catalog, err := GetCatalog(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(repo, PlatformLinux, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ResolveWithPreferences(catalog, nil, map[string][]string{"apt": {"nvidia-container-toolkit"}}, PlatformLinux, prefs)
+	if len(got.UnmappedInventory) != 0 || len(got.Apps) != 0 {
+		t.Fatalf("a package left to the person is neither unmapped nor installed: unmapped=%v apps=%v", got.UnmappedInventory, got.Apps)
+	}
+	if len(got.Skipped) != 1 || got.Skipped[0].Reason != UnsupportedOnReason(PlatformLinux) || got.Skipped[0].Note == "" || got.Skipped[0].SourceID != "apt:nvidia-container-toolkit" {
+		t.Errorf("skipped = %+v, want one unsupported_on_linux entry for the package with a note", got.Skipped)
+	}
+}

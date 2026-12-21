@@ -8,6 +8,11 @@ The capture command SHALL treat a result with zero captured applications and zer
 - **THEN** the command SHALL exit with a non-zero exit code
 - **AND** the error SHALL indicate that no useful portable state was found
 
+#### Scenario: Distribution-package-only capture succeeds
+- **WHEN** no application resolves and no configuration set is captured but a package manager's source inventory lists a package
+- **THEN** the command SHALL write the manifest with the `sourceInventory`, an empty apps list and `additiveOnly` true
+- **AND** it SHALL NOT fail on the empty apps list
+
 #### Scenario: Settings-only capture succeeds
 - **WHEN** no package inventory item can be resolved but at least one selected trusted config module captures a valid settings payload
 - **THEN** the command SHALL produce a valid settings-only artifact

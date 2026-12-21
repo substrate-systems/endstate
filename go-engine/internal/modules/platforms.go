@@ -157,7 +157,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			// A mapping to a driver its OS cannot run could only ever skip.
 			canonical, known := manifest.NormalizeAppDriver(p.Install.Driver)
 			// Only installed catalogue entries can request a native transaction.
-			if !(goos == PlatformLinux && canonical == NativeDriver) && (!known || canonical != "" && manifest.AppDriverOS(canonical) != goos) {
+			// The engine itself runs on every OS but Windows, which installs it through winget.
+			selfApp := goos != PlatformWindows && canonical == SelfDriver
+			if !(goos == PlatformLinux && canonical == NativeDriver) && !selfApp && (!known || canonical != "" && manifest.AppDriverOS(canonical) != goos) {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: unsupported driver %q", goos, p.Install.Driver)
 			}
 			if p.Install.RequiresUnfree && (canonical != "" || goos == PlatformWindows) {

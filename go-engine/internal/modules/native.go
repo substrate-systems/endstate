@@ -14,6 +14,11 @@ import (
 // select a host transaction by setting its own driver.
 const NativeDriver = "packagekit"
 
+// SelfDriver is a catalogue target only, for the app that is the running
+// engine. It installs nothing: the host already provides it. Like NativeDriver,
+// an incoming manifest cannot select it.
+const SelfDriver = "self"
+
 type NativeReport struct {
 	Ref             string         `json:"ref"`
 	Transport       string         `json:"transport,omitempty"`

@@ -31,7 +31,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.signal.Signal", "driver": "flatpak" },
-      "equivalents": { "apt": ["signal-desktop"] }
+      "equivalents": { "apt": ["signal-desktop"], "pacman": ["signal-desktop"] }
     }
   },
 

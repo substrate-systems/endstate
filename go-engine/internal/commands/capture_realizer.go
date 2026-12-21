@@ -400,7 +400,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		SourceInventory: sourceInventory,
 	}
 
-	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0
+	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
+	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
 	sourceWarnings = append(sourceWarnings, capturePortable(flags, captured, &outManifest, priorSettings)...)
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
@@ -432,7 +433,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			return nil, err
 		}
 	}
-	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && (preparedCapture == nil || len(preparedCapture.Planning.GenerationPlans) == 0) {
+	// A capture that holds distribution packages is useful on its own: a move to
+	// another Linux host installs each package through a catalogue equivalent.
+	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && (preparedCapture == nil || len(preparedCapture.Planning.GenerationPlans) == 0) {
 		counts := *flags.linuxDiscoveryCounts
 		return nil, envelope.NewError(
 			envelope.ErrCaptureFailed,
@@ -522,6 +525,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		Platform:          captureGOOSFn(),
 		Selection:         appSelection,
 		ValidationContext: currentValidationMode,
+		HasInventory:      hasInventoryPackages(sourceInventory),
 		OnStage: func(stage bundle.Stage) {
 			emitter.EmitProgress("capture", string(stage))
 		},
@@ -768,4 +772,14 @@ func captureDistroInventory() (map[string][]string, *CommandWarning) {
 		return nil, nil
 	}
 	return map[string][]string{string(manager): names}, nil
+}
+
+// hasInventoryPackages reports whether a manager lists at least one package.
+func hasInventoryPackages(inventory map[string][]string) bool {
+	for _, names := range inventory {
+		if len(names) > 0 {
+			return true
+		}
+	}
+	return false
 }

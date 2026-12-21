@@ -51,8 +51,22 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 - **AND** a `sourceInventory` package that resolves to an already placed package SHALL add nothing
 
 #### Scenario: Unmapped source inventory is visible
-- **WHEN** a `sourceInventory` package matches no module's `equivalents` with an install for the host
+- **WHEN** a `sourceInventory` package matches no module's `equivalents` and no package catalogue alias with an install for the host
 - **THEN** apply SHALL warn `source_inventory_unmapped` and SHALL NOT install it
+
+#### Scenario: A package catalogue alias places an inventory package
+- **WHEN** a `sourceInventory` package matches no module but a package catalogue entry names it in `aliases` for its manager
+- **THEN** the plan SHALL give an exact install of the entry's Nix attribute
+- **AND** it SHALL warn nothing for that package
+
+#### Scenario: A package that stays behind says why
+- **WHEN** a source package has no install on the host and `leftBehind` in `catalog/alternatives.json` names it for that OS
+- **THEN** the plan SHALL skip it with reason `unsupported_on_<os>` and the listed note
+- **AND** it SHALL NOT warn `source_inventory_unmapped` for it
+
+#### Scenario: Endstate is never unsupported on a platform it runs on
+- **WHEN** a manifest names the Endstate app and the engine runs on Linux or Darwin
+- **THEN** plan and verify SHALL report it `present` with reason `host_provided` and a note that Endstate is already running
 
 #### Scenario: The dry run previews the resolution
 - **WHEN** `apply --dry-run` runs on the target host

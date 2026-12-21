@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.endstate",
+  "moduleRevision": "ae7c42a880482aaebb4755e6a4db916e0a507cf43b55c0766fb1b5adb9a73675",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

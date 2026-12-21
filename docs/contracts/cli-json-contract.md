@@ -1010,6 +1010,12 @@ fallback. A machine without Nix whose discovery yields nothing capturable gets t
 zero-useful-state `CAPTURE_FAILED` error, never `REALIZER_UNAVAILABLE`. All-failed and fallback aggregate discovery
 counts describe incomplete coverage, never a complete empty machine inventory.
 
+Linux capture refuses only when it would write nothing useful. When any package manager's
+`sourceInventory` lists a package, capture writes the manifest with an empty `apps` list, that
+`sourceInventory` and `additiveOnly: true`, whether or not any app resolved. This holds for `--sanitize`
+and `--discover` as well. A later `plan` on another host places each listed package that has a
+catalogue equivalent and warns `source_inventory_unmapped` for the rest.
+
 The additive schema-v1 `discovery-source` and `discovery-item` events project the
 same normalized rows. Their exact wire shape appears in `event-contract.md`.
 
@@ -1118,6 +1124,9 @@ The engine reports `class`, `moduleId`, optional `note`, selected `alternative` 
 An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
 The engine reports unresolved items under driver `catalog`.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager.
+A `sourceInventory` package that no module claims can still resolve through a package catalogue entry (`catalog/packages/*.jsonc`) whose `aliases` name it. The plan then shows an exact Nix install with an empty `moduleId`.
+An app that Endstate itself maps to (`apps.endstate`) reports `host_provided` with the note that Endstate already runs on the machine, so a plan never calls its own app unsupported.
+The `leftBehind` list in `catalog/alternatives.json` gives one plain sentence for a source package that stays on its source OS and has no module, such as a system service or a driver. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the sentence as `mapping.note`, never in `source_inventory_unmapped`. A suggestion is never an app that needs administrator setup.
 A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
 Warnings include `source_inventory_unmapped`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed` and `capture_source_unavailable`.
 Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.

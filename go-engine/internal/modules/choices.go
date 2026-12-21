@@ -6,6 +6,7 @@ package modules
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -42,6 +44,20 @@ type Alternative struct {
 type Preferences struct {
 	Choices      map[string]Choice
 	Alternatives map[string][]Alternative
+	// LeftBehind maps a source identity to the plain sentence that says why the
+	// catalogue gives it no install on this OS. A module's own note wins.
+	LeftBehind map[string]string
+	// packages maps distribution package names that no module claims to the
+	// Nix attribute that installs the same program. Nil maps nothing.
+	packages *packagecatalog.Catalog
+}
+
+// LeftBehind is an app or package that Endstate deliberately gives no install
+// on one OS, with the reason a person reads in the plan.
+type LeftBehind struct {
+	Platform string   `json:"platform"`
+	From     []string `json:"from"`
+	Note     string   `json:"note"`
 }
 
 func readData(file string, dest any) error {
@@ -61,7 +77,7 @@ func readData(file string, dest any) error {
 }
 
 func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Preferences, error) {
-	p := Preferences{Alternatives: map[string][]Alternative{}}
+	p := Preferences{Alternatives: map[string][]Alternative{}, LeftBehind: map[string]string{}}
 	if path != "" {
 		var choices struct {
 			Version int               `json:"version"`
@@ -81,11 +97,17 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 	if root == "" {
 		return p, nil
 	}
+	packages, err := packagecatalog.Load(filepath.Join(root, "catalog", "packages"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return p, fmt.Errorf("cannot read the package catalogue")
+	}
+	p.packages = packages
 	var index struct {
 		Version      int           `json:"version"`
 		Alternatives []Alternative `json:"alternatives"`
+		LeftBehind   []LeftBehind  `json:"leftBehind"`
 	}
-	err := readData(filepath.Join(root, "catalog", "alternatives.json"), &index)
+	err = readData(filepath.Join(root, "catalog", "alternatives.json"), &index)
 	if os.IsNotExist(err) || len(catalog) == 0 && path == "" {
 		return p, nil
 	}
@@ -122,7 +144,34 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 			p.Alternatives[source] = append(p.Alternatives[source], a)
 		}
 	}
+	reasons := map[string]bool{}
+	for _, l := range index.LeftBehind {
+		// Windows is the source of these identities, never a platform that leaves them behind.
+		if !isPlatformOS(l.Platform) || l.Platform == PlatformWindows || len(l.From) == 0 || strings.TrimSpace(l.Note) == "" {
+			return p, fmt.Errorf("invalid left-behind entry %v", l.From)
+		}
+		for _, source := range l.From {
+			if !strings.Contains(source, ":") || reasons[l.Platform+" "+source] {
+				return p, fmt.Errorf("invalid or repeated left-behind identity %q", source)
+			}
+			reasons[l.Platform+" "+source] = true
+			if l.Platform == osName {
+				p.LeftBehind[source] = l.Note
+			}
+		}
+	}
 	return p, nil
+}
+
+// leftBehindNote returns the reason the catalogue gives for the first of
+// identities it explains, or "".
+func (p Preferences) leftBehindNote(identities []string) string {
+	for _, identity := range identities {
+		if note := p.LeftBehind[identity]; note != "" {
+			return note
+		}
+	}
+	return ""
 }
 
 func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {

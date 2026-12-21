@@ -31,6 +31,21 @@ const (
 	Zypper Manager = "zypper"
 )
 
+// AliasSource names the package catalogue alias namespace that holds this
+// manager's package names. The Debian and the RPM families each share one
+// namespace across their managers.
+func (m Manager) AliasSource() string {
+	switch m {
+	case APT:
+		return "debian"
+	case DNF, Zypper:
+		return "rpm"
+	case Pacman:
+		return "arch"
+	}
+	return ""
+}
+
 // Managers returns the supported managers in a stable order.
 func Managers() []Manager { return []Manager{APT, DNF, Pacman, Zypper} }
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "xvfb",
+  "displayName": "Xvfb",
+  "nix": { "attribute": "xvfb" },
+  "aliases": {
+    "debian": ["xvfb"],
+    "rpm": ["xorg-x11-server-Xvfb"],
+    "arch": ["xorg-server-xvfb"],
+    "executable": ["Xvfb"]
+  }
+}
