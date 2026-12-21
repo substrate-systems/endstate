@@ -59,7 +59,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
 		bitwarden bitwarden-cli bizhawk brave btop clementine cloudflared
-		deno devin-desktop discord duplicati electronic-id fancontrol ffmpeg firefox
+		deno devin-desktop discord duplicati electronic-id endstate fancontrol ffmpeg firefox
 		flycast free-download-manager gimp-3 git go google-antigravity google-chrome internet-download-manager itunes
 		ksnip kubectl mailbird makemkv malwarebytes mariadb-server microsoft-edge mremoteng
 		netbird nodejs nordvpn ollama onlyoffice-desktop opencode-desktop openvpn-connect

@@ -30,7 +30,8 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "com.discordapp.Discord", "driver": "flatpak" }
+      "install": { "ref": "com.discordapp.Discord", "driver": "flatpak" },
+      "equivalents": { "apt": ["discord"], "dnf": ["discord"], "pacman": ["discord"] }
     }
   },
 

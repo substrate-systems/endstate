@@ -28,8 +28,14 @@ The engine SHALL support `capture` on Linux and Darwin without Winget and combin
 - **THEN** the engine SHALL preserve its valid manifest with an empty apps list
 - **AND** the Linux zero-useful-state rule SHALL NOT change Darwin capture behavior
 
+#### Scenario: Only distribution packages are found
+- **WHEN** no application resolves and no configuration is captured but a package manager's source inventory lists at least one package
+- **THEN** the engine SHALL write a valid artifact with an empty apps list, that `sourceInventory` and `additiveOnly` true
+- **AND** the same SHALL hold for `--sanitize` and `--discover`
+- **AND** the result SHALL report the number of recorded packages per manager in `sourceInventoryCounts`
+
 #### Scenario: Discovery finds no useful state
-- **WHEN** all available capture sources succeed but report no resolved applications and no selected configuration can be captured
+- **WHEN** all available capture sources succeed but report no resolved applications, no source inventory package and no selected configuration can be captured
 - **THEN** the engine SHALL return the governed zero-useful-state capture error
 - **AND** it SHALL NOT write a misleading empty artifact
 - **AND** an existing artifact at the destination SHALL remain unchanged

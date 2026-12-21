@@ -19,12 +19,11 @@ import (
 // discovery namespace, but membership in one repository does not imply the other.
 var nativeSources = map[string]struct {
 	manager distro.Manager
-	alias   string
 }{
-	(DebianAdapter{}).ID(): {distro.APT, "debian"},
-	(RPMAdapter{}).ID():    {distro.DNF, "rpm"},
-	(ZypperAdapter{}).ID(): {distro.Zypper, "rpm"},
-	(ArchAdapter{}).ID():   {distro.Pacman, "arch"},
+	(DebianAdapter{}).ID(): {distro.APT},
+	(RPMAdapter{}).ID():    {distro.DNF},
+	(ZypperAdapter{}).ID(): {distro.Zypper},
+	(ArchAdapter{}).ID():   {distro.Pacman},
 }
 
 // AdapterInventory is one source's normalized output. It contains no raw
@@ -189,7 +188,7 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 		// A managed Nix profile above retains its explicit backend ownership.
 		equivalents := map[string][]string{}
 		for _, source := range nativeSources {
-			if names := accumulator.entry.Aliases[source.alias]; len(names) > 0 {
+			if names := accumulator.entry.Aliases[source.manager.AliasSource()]; len(names) > 0 {
 				equivalents[string(source.manager)] = names
 			}
 		}

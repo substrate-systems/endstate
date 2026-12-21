@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -162,6 +163,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			if reason == UnsupportedOnReason(goos) || reason == ReasonAmbiguousInstall {
 				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, ids, goos)
 			}
+			if reason == UnsupportedOnReason(goos) {
+				resolution.Note = prefs.explain(resolution.Note, ids)
+			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
@@ -209,6 +213,26 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: ReasonExcluded})
 				continue
 			}
+			if mod == nil && !declaresInstall(byIdentity[identity], goos) {
+				// No module decides this package's install: the package catalogue may
+				// still name the same program under the host's own installer. A module
+				// that installs the package keeps its say, even when it is lossy or unfree.
+				if target, ok := prefs.packageApp(manager, name, goos); ok {
+					if _, taken := claim(target); !taken {
+						out.Apps = append(out.Apps, target)
+						out.Mapped = append(out.Mapped, AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity,
+							Class: ClassExact, Ref: target.Refs[goos], Driver: target.Driver})
+					}
+					continue
+				}
+			}
+			if note := prefs.leftBehindNote([]string{identity}); note != "" && mod == nil {
+				// A module that claims the package and says why it is unsupported keeps its say.
+				moduleID, moduleNote := firstMatchedModule(byIdentity, []string{identity}, goos)
+				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, ModuleID: moduleID,
+					Reason: UnsupportedOnReason(goos), Note: prefs.explain(moduleNote, []string{identity})})
+				continue
+			}
 			if mod == nil || hostPlatform(mod, goos).Install.RequiresUnfree && !prefs.Choices[identity].AllowUnfree || hostPlatform(mod, goos).Class == ClassLossy && !prefs.Choices[identity].AllowLossy {
 				out.UnmappedInventory = append(out.UnmappedInventory, identity)
 				continue
@@ -226,6 +250,31 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		}
 	}
 	return out
+}
+
+// packageApp gives a distribution package the install that the package
+// catalogue records for the program it names. Only a Linux host takes the
+// mapping in this release: CI evaluates each entry's Nix attribute for the two
+// Linux systems only, so nothing has checked those attributes for a macOS
+// host, which the Nix realizer also serves.
+func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool) {
+	source := distro.Manager(manager).AliasSource()
+	if goos != PlatformLinux || source == "" {
+		return manifest.App{}, false
+	}
+	entry, ok := p.packages.Resolve(source, name)
+	if !ok {
+		return manifest.App{}, false
+	}
+	// The same names let the host check find the program already installed by
+	// the distribution, so a Nix copy never duplicates it.
+	equivalents := map[string][]string{}
+	for _, m := range distro.Managers() {
+		if names := entry.Aliases[m.AliasSource()]; len(names) > 0 {
+			equivalents[string(m)] = append([]string(nil), names...)
+		}
+	}
+	return manifest.App{ID: entry.ID, DisplayName: entry.DisplayName, Refs: map[string]string{goos: entry.Nix.Attribute}, Equivalents: equivalents}, true
 }
 
 func fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
@@ -315,6 +364,17 @@ func pickInstaller(byIdentity map[string][]*Module, identities []string, goos st
 		return nil, UnsupportedOnReason(goos)
 	}
 	return chosen, ""
+}
+
+// declaresInstall reports whether any of the modules that claim an identity
+// gives goos an install for it.
+func declaresInstall(mods []*Module, goos string) bool {
+	for _, mod := range mods {
+		if p := hostPlatform(mod, goos); p != nil && p.Install != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // firstMatchedModule names the module that explains an unsupported app: one

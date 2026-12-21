@@ -55,8 +55,9 @@
 
   "platforms": {
     "linux": {
-      "class": "lossy",
-      "note": "the captured settings.xml is not restored on any OS; copy it back by hand after review",
+      // The program is the same on Linux; the captured settings.xml is never restored on any OS
+      // (see secrets.warning), so the restore gap is not a Linux loss.
+      "class": "exact",
       "install": { "ref": "maven" },
       "equivalents": { "apt": ["maven"], "dnf": ["maven"] },
       "verify": [

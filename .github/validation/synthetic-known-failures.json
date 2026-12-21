@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 398,
-    "scenarioCount": 401,
-    "sha256": "902036d82219ae03eb391ada26c0795c62eac50f22a6b6575e22ee34eaa59359",
+    "moduleCount": 399,
+    "scenarioCount": 402,
+    "sha256": "4f165ebcb3899d9dc044d95e0795452bed3907aebefad2970d684c2aaec10bce",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -419,6 +419,11 @@
         "moduleId": "apps.emacs",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.endstate",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.espanso",

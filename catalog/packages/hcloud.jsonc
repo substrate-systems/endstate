@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "hcloud",
+  "displayName": "Hetzner Cloud CLI",
+  "nix": { "attribute": "hcloud" },
+  "aliases": {
+    "debian": ["hcloud-cli"],
+    "rpm": ["hcloud"],
+    "arch": ["hcloud"],
+    "executable": ["hcloud"]
+  }
+}

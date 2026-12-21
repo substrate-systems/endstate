@@ -23,15 +23,20 @@ import (
 )
 
 // A machine with no nix executable and no Endstate state must still get the
-// honest ordinary-discovery result. The package backend is the real Nix backend
-// whose process runner reports the spawn failure a missing executable produces.
+// honest ordinary-discovery result: a refusal when nothing can be written, and
+// the distribution's package list when there is one. The package backend is the
+// real Nix backend whose process runner reports the spawn failure a missing
+// executable produces.
 func TestLinuxCapture_NoNixNoState(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Linux home, XDG state and PATH lookup of the nix executable")
 	}
 	for _, test := range []struct {
-		name        string
-		native      []discovery.Adapter
+		name   string
+		native []discovery.Adapter
+		// wantWritten names the package that must reach sourceInventory.apt; the
+		// empty string means the capture must refuse with wantMessage.
+		wantWritten string
 		wantMessage string
 	}{
 		{
@@ -39,7 +44,7 @@ func TestLinuxCapture_NoNixNoState(t *testing.T) {
 			native: []discovery.Adapter{reportingAdapter{id: "debian-explicit", inventory: discovery.AdapterInventory{
 				Items: []discovery.InventoryItem{{Source: "debian", Kind: discovery.EvidencePackage, Ref: "unmapped", Explicit: true, UserFacing: true}},
 			}}},
-			wantMessage: "1 unresolved",
+			wantWritten: "unmapped",
 		},
 		{
 			name:        "no native source can be read",
@@ -77,18 +82,37 @@ func TestLinuxCapture_NoNixNoState(t *testing.T) {
 			withFakeGenerations(nil, errors.New("no Endstate history"), func() {
 				emptyCatalog(func() {
 					_, captureErr := RunCapture(CaptureFlags{Out: out, Events: "jsonl"})
+					if captureErr != nil && captureErr.Code == envelope.ErrRealizerUnavailable {
+						t.Fatalf("capture failed only because Nix is absent: %+v", captureErr)
+					}
+					if test.wantWritten != "" {
+						if captureErr != nil {
+							t.Fatalf("capture of a package list failed: %+v", captureErr)
+						}
+						return
+					}
 					if captureErr == nil {
 						t.Fatal("capture with nothing to save succeeded")
-					}
-					if captureErr.Code == envelope.ErrRealizerUnavailable {
-						t.Fatalf("capture failed only because Nix is absent: %+v", captureErr)
 					}
 					if captureErr.Code != envelope.ErrCaptureFailed || !strings.Contains(captureErr.Message, test.wantMessage) {
 						t.Fatalf("capture error = %+v, want CAPTURE_FAILED mentioning %q", captureErr, test.wantMessage)
 					}
 				})
 			})
-			if _, err := os.Stat(out); !os.IsNotExist(err) {
+			if test.wantWritten != "" {
+				if _, err := os.Stat(out); err != nil {
+					t.Fatalf("capture of a package list wrote no artifact: %v", err)
+				}
+				var written struct {
+					SourceInventory map[string][]string `json:"sourceInventory"`
+				}
+				if err := json.Unmarshal(readCaptureManifestBytes(t, out), &written); err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Join(written.SourceInventory["apt"], ","); got != test.wantWritten {
+					t.Fatalf("sourceInventory.apt = %q, want %q", got, test.wantWritten)
+				}
+			} else if _, err := os.Stat(out); !os.IsNotExist(err) {
 				t.Fatalf("capture with nothing to save wrote an artifact: %v", err)
 			}
 

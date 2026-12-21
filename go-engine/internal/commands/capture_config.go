@@ -123,6 +123,9 @@ type captureConfigFinalizeRequest struct {
 	// OnStage, when set, receives truthful bundle work boundaries (settings,
 	// packaging) so capture can translate them into schema-v1 progress events.
 	OnStage func(bundle.Stage)
+	// HasInventory marks a capture whose manifest lists distribution packages,
+	// so a capture with no configuration files is still worth publishing.
+	HasInventory bool
 	// Prepared is populated only by active validation mode so command preflight
 	// can run before the intermediate manifest write. Ordinary capture keeps the
 	// established single finalize call and byte-identical ordering.
@@ -607,7 +610,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		EndstateVersion:        config.ReadVersion(prepared.RepoRoot),
 		Modules:                planning.Modules,
 		GenerationPlans:        planning.GenerationPlans,
-		RequireUsefulPayload:   request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0,
+		RequireUsefulPayload:   request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0 && !request.HasInventory,
 		PreplanningDiagnostics: planning.PreplanningDiagnostics,
 		Share:                  request.Flags.Share,
 		OmitMachineName:        request.Flags.Portable,

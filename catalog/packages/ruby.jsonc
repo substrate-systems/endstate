@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "ruby",
+  "displayName": "Ruby",
+  "nix": { "attribute": "ruby" },
+  "aliases": {
+    "debian": ["ruby", "ruby-full"],
+    "rpm": ["ruby"],
+    "arch": ["ruby"],
+    "executable": ["ruby"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "glab",
+  "displayName": "GitLab CLI",
+  "nix": { "attribute": "glab" },
+  "aliases": {
+    "debian": ["glab"],
+    "rpm": ["glab"],
+    "arch": ["glab"],
+    "executable": ["glab"]
+  }
+}
