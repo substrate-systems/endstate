@@ -1,12 +1,14 @@
 {
+  // Nix "ansible" is ansible-core. The distribution package named "ansible" is the
+  // larger community bundle with its collections, so only ansible-core maps exactly.
   "schemaVersion": 1,
   "id": "ansible",
   "displayName": "Ansible",
   "nix": { "attribute": "ansible" },
   "aliases": {
-    "debian": ["ansible"],
-    "rpm": ["ansible"],
-    "arch": ["ansible"],
+    "debian": ["ansible-core"],
+    "rpm": ["ansible-core"],
+    "arch": ["ansible-core"],
     "executable": ["ansible"]
   }
 }

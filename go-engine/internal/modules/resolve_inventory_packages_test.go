@@ -26,12 +26,13 @@ func TestInventoryPackagesWithACatalogueMappingGetAnInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"ansible", "cmake", "fd-find", "glab", "hcloud-cli", "maven", "ruby-full", "sox", "xclip", "xvfb"}
-	inventory := map[string][]string{"apt": append(append([]string{}, names...), "made-up-package")}
+	names := []string{"ansible-core", "cmake", "fd-find", "glab", "hcloud-cli", "maven", "ruby-full", "sox", "xclip", "xvfb"}
+	// The "ansible" community bundle is larger than Nix ansible (ansible-core), so it stays unmapped.
+	inventory := map[string][]string{"apt": append(append([]string{}, names...), "ansible", "made-up-package")}
 
 	got := ResolveWithPreferences(catalog, nil, inventory, PlatformLinux, prefs)
 
-	if want := []string{"apt:made-up-package"}; strings.Join(got.UnmappedInventory, ",") != strings.Join(want, ",") {
+	if want := []string{"apt:ansible", "apt:made-up-package"}; strings.Join(got.UnmappedInventory, ",") != strings.Join(want, ",") {
 		t.Errorf("unmapped inventory = %v, want %v", got.UnmappedInventory, want)
 	}
 	installed := map[string]string{}
