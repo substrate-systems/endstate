@@ -539,8 +539,7 @@ Before advertising either desktop adapter, the engine SHALL extend the shared du
 
 #### Scenario: Another owner changes the pending target
 - **WHEN** a pending desktop transaction finds a value that matches neither its prior nor desired state
-- **THEN** recovery SHALL report an ownership conflict and preserve that value
-- **AND** a desktop that does not run or refuses the value SHALL NOT count as another owner when a committed restore is reverted; `apply-restore-envelope` governs that revert
+- **THEN** recovery SHALL keep that value, report it as kept and undo the rest, as `apply-restore-envelope` states for a revert
 - **AND** offline inspection SHALL retain the recorded prior and desired states
 
 #### Scenario: A historical filesystem journal is inspected
@@ -558,7 +557,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: The engine loads a desktop runtime
 - **WHEN** the engine checks desktop runtime dependencies
 - **THEN** missing dependencies SHALL affect only desktop availability
-- **AND** an unresolved pending desktop mutation SHALL still stop recovery
+- **AND** an unresolved pending desktop mutation SHALL hold back only changes of its own targets
 - **AND** the engine SHALL load desktop runtimes lazily for unrelated reads and historical journals
 
 #### Scenario: The engine checks GNOME support
@@ -571,9 +570,10 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** custom or service profiles SHALL remain unavailable until the engine implements and verifies their actual namespace resolution
 
 #### Scenario: The engine proves the running desktop
-- **WHEN** the engine reads or writes a desktop value
+- **WHEN** the engine reads or writes a desktop value for anything but an undo
 - **THEN** it SHALL require the running desktop on the session bus, GNOME Shell for a GNOME value and the reader of the file for a KDE value, before it starts the dconf writer or any command
 - **AND** a session bus without that desktop SHALL report unavailable and change nothing
+- **AND** only a session bus that does not exist SHALL count as no session, while a failed connection to an existing bus is an error with its cause
 - **AND** the version evidence SHALL be the full release that GNOME Shell or KWin states
 
 #### Scenario: Another desktop owns the bus name of GNOME Shell or KWin
@@ -585,6 +585,8 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** the running desktop states a release outside the module's version range, on capture, preview, apply or verify
 - **THEN** the engine SHALL skip the set with reason `unknown_generation` before any other proof of that desktop, any command and any write, also when that desktop lacks a command, a schema or a supported profile
 - **AND** the message SHALL name the desktop, its release, the supported releases and what the person can do
+- **AND** an ordinary capture SHALL pass over that desktop without a diagnostic
+- **AND** a pre-release such as `51.rc` SHALL count as its major
 
 #### Scenario: The desktop is upgraded or downgraded after the capture
 - **WHEN** a captured setting is applied on a later release within the module's open range
@@ -645,8 +647,18 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** a boolean write SHALL keep its argument vector without `--`, and every shipped integer or string generation SHALL select the Plasma 6 tier through the version selectors, because no task proves `kwriteconfig5` handling of `--`
 - **AND** for absence it SHALL remove only the user entry
 
+#### Scenario: The installed KWin describes the setting
+- **WHEN** the engine captures or applies a `kwinrc` target
+- **THEN** it SHALL first find the group, key and type in the `config.kcfg/kwin.kcfg` that KWin installs in a system data directory
+- **AND** a key or a description that is not there SHALL be refused as `desktop_schema_unavailable` with its own cause, and nothing is written
+
+#### Scenario: The engine undoes a desktop value
+- **WHEN** revert or recovery writes back a journaled value
+- **THEN** the engine SHALL require the journaled scope from this process and, for GNOME, from the dconf writer, and SHALL keep the lock, tool and value checks
+- **AND** it SHALL require neither a running desktop, its schema nor a supported release, but a desktop that runs SHALL still prove its scope
+
 #### Scenario: The engine checks the KDE session environment
-- **WHEN** the engine accesses a KDE target
+- **WHEN** the engine accesses a KDE target while its reader runs
 - **THEN** before each read and mutation, it SHALL prove that the session process reading the file shares its user and resolved configuration directory
 - **AND** if the kernel refuses that process's environment, the engine MAY use its parent's initial environment only after proving the same user and parentage
 - **AND** any other unreadable environment SHALL report unavailable
@@ -664,7 +676,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: A stored value violates the schema
 - **WHEN** the reviewed boolean key contains a raw user value of another type
 - **THEN** inspection SHALL report unsupported state before mutation
-- **AND** apply or revert SHALL NOT treat that value as an absent override
+- **AND** apply SHALL NOT treat that value as an absent override, and revert SHALL keep it
 
 #### Scenario: GNOME value round-trip
 - **WHEN** a selected GNOME module captures and applies one allowlisted schema/key
@@ -726,7 +738,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: A KDE entry holds an empty or marked value
 - **WHEN** the user entry is empty, non-canonical, marked with an option other than `[$i]`, localized, escaped, or duplicated
 - **THEN** inspection SHALL report unsupported state
-- **AND** apply and revert SHALL leave the file unchanged
+- **AND** apply SHALL leave the file unchanged, and revert SHALL keep the entry
 
 #### Scenario: KDE ignores the user value
 - **WHEN** the session's cascade (including the user file) locks the file, group, or key with `[$i]` or a system file localises the key

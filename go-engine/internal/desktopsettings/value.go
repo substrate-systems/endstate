@@ -515,6 +515,20 @@ type PlanChecker interface {
 	CheckPlan(ctx context.Context, target Target, prior, desired Value) error
 }
 
+// Undoer is an optional Mutator extension for a backend that can undo a journaled
+// value while its desktop does not run.
+type Undoer interface{ Undo() Mutator }
+
+// Undo returns the backend that revert and recovery use. Its reads and writes bind
+// the same scope, locks and value types, but need no running desktop, no release and
+// no schema: the journal holds what a live session proved when the value was set.
+func Undo(backend Mutator) Mutator {
+	if undoer, ok := backend.(Undoer); ok {
+		return undoer.Undo()
+	}
+	return backend
+}
+
 // Releaser is an optional Reader extension for a backend that can state the
 // release of the running desktop without a proof of the value: it runs no command,
 // starts no service and reads no settings file.
@@ -560,7 +574,8 @@ func Read(ctx context.Context, reader Reader, target Target) (Observation, error
 	}
 	observed, err := reader.Read(ctx, target)
 	if err != nil {
-		return Observation{}, err
+		// A stored value outside the contract still has a scope, which an undo compares.
+		return Observation{Scope: observed.Scope}, err
 	}
 	if err := observed.Validate(); err != nil {
 		return Observation{}, err

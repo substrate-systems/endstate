@@ -870,9 +870,11 @@ module supports. It starts at the oldest release with a live acceptance run and 
 open towards later ones, so a desktop upgrade keeps a captured setting. Once the engine
 knows the release, the range decides before any other check, any command and any write:
 outside the range the set is `skipped` with reason `unknown_generation`, whatever else
-that desktop lacks. The capture diagnostic `detail`, and the resolution `message` and
-`remediation` of apply and verify, name the desktop, its release, the supported releases
-and what the person can do. A value captured on a supported release and applied on an
+that desktop lacks. A pre-release, such as GNOME `51.rc`, counts as its major. An ordinary
+capture passes over an unsupported release without a diagnostic. The diagnostic `detail`
+of a capture that names the module, and the resolution `message` and `remediation` of
+apply and verify, name the desktop, its release, the supported releases and what the
+person can do. A value captured on a supported release and applied on an
 older, unsupported one is skipped that way, and nothing is written. No integer, string
 or nested KDE module ships yet.
 
@@ -882,7 +884,8 @@ still needs `--enable-restore`. The engine proves the desktop by its running she
 Shell for GNOME, and the program that reads the file, such as KWin, for Plasma. A session
 bus alone, as a remote login has, is not enough. Neither is another desktop that owns the
 bus name of GNOME Shell or of KWin without stating the release: it counts as a desktop
-that does not run. An ordinary capture says nothing about a desktop that does not run. A
+that does not run. Only a session bus that does not exist counts as no session; a bus
+that refuses or does not answer is an error with its cause. An ordinary capture says nothing about a desktop that does not run. A
 capture that names a desktop module with `--only` reports `instance_discovery_failed`
 with the cause, and when the capture would hold nothing else, `CAPTURE_FAILED` names the
 cause. A desktop setting that was only found along the way, often an unchanged default,
@@ -917,7 +920,11 @@ absence. The resolved runtime scope is private
 journal data and never appears in results or events.
 
 The KDE backend reads and classifies the user KConfig file itself and writes
-through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Its
+through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Any other major
+is refused by name. Before a capture and an apply of a `kwinrc` target it checks the
+group, the key and the type in `config.kcfg/kwin.kcfg`, the description that KWin installs
+in a system data directory. A key that is not there, or that has another type, is
+`desktop_schema_unavailable`, and so is a missing description, with the file to install. Its
 refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
 directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
@@ -986,7 +993,7 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 
 A dry run decides each outcome before any backup write, so it writes no file under the backup root, and each dry-run item reports `backupCreated: false` and no `backupPath`. The streamed `restore-item` events carry the same statuses with an engine-authored plain-language `message`. In a dry run, that message says what would happen and never claims a restore; `event-contract.md` lists the messages.
 
-If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation.
+If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation. An intent that holds a desktop value prevents only the config sets that share a target with it; see "Desktop settings in a revert".
 
 ### Explicit Target Mapping
 
@@ -1923,7 +1930,7 @@ With no `--to`, rollback finds the newest non-rollback generation and selects ev
 Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages; `rollback` does that.
 
 ```powershell
-endstate revert [--dry-run] [--json] [--events jsonl]
+endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]
 ```
 
 ### Response
@@ -1940,6 +1947,7 @@ endstate revert [--dry-run] [--json] [--events jsonl]
     "skipCount": 1,
     "failCount": 0,
     "pendingCount": 0,
+    "keptCount": 0,
     "backupLocation": "C:\\Users\\me\\endstate\\state\\backups\\revert-20260102-090000",
     "results": [
       {
@@ -1969,14 +1977,14 @@ endstate revert [--dry-run] [--json] [--events jsonl]
 |-------|---------|
 | `dryRun` | `true` when the caller passed `--dry-run`. |
 | `outcome` | `complete`, `partial` when at least one item is pending, or `preview` for a dry run. |
-| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid nothing: there is nothing to revert, or every item is pending. |
+| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid no restore run: there is nothing to revert, or all that is left is pending. |
 | `revertCount`, `skipCount`, `failCount` | Count of `results` whose `status` is `reverted` or `dry-run`, `skip`, and failed. A failed entry fails the command with `RESTORE_FAILED`, so a success response carries `failCount` `0`. |
-| `pendingCount` | Count of `results` whose `status` is `pending`. See "Pending desktop settings". |
+| `pendingCount`, `keptCount` | Count of `results` whose `status` is `pending`, and `kept`. See "Desktop settings in a revert". |
 | `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
 | `results[].id` | The target path, which identifies the item. |
 | `results[].type` | Always `revert`. |
 | `results[].targetPath` | The file or registry target that the restore changed. |
-| `results[].status` | `reverted`, `dry-run` (would be reverted), `skip` or `pending` (stays as the restore wrote it; a later revert finishes it). Pending items come last. |
+| `results[].status` | `reverted`, `dry-run` (would be reverted), `skip`, `kept` (a desktop setting that changed after the restore and stays as it is) or `pending` (stays as the restore wrote it; a later revert finishes it). Pending items come last. |
 | `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. When the restore created a folder that now holds files the restore did not write, the reason ends with `; kept <folder> because it holds other files` (`; would keep ...` in a dry run). |
 | `results[].action` | `reverted` (prior content restored), `deleted` (a target that the restore created was removed) or `skipped`. A dry run reports the action that a live run would take. |
 | `results[].backupUsed` | The backup that the revert reads to restore the prior content. Omitted when there is none. |
@@ -1988,23 +1996,27 @@ endstate revert [--dry-run] [--json] [--events jsonl]
 
 A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder.
 
-For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. A client explains from the message and the reason that the person changed the setting after the restore. The remediation is one self-contained instruction that names the setting: `Change the setting you edited after the restore back to the value the restore wrote or to its earlier value, then revert again.`
+For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. `error.detail.target` names the edited target. The remediation is one self-contained instruction that names it too: `Change <target> back to the state the restore wrote or to its earlier state, then revert again.` A desktop setting is not such a target: it is `kept`, as "Desktop settings in a revert" describes.
 
 A revert removes only what the restore wrote. When the restore created a folder for a target, the revert removes that folder only if the revert leaves it empty. A folder that now holds a file the restore did not write stays with its files, the revert still succeeds for that target, and the result's `reason` names the kept folder. A dry run and a live run name the same folders. A retry after a partial revert reaches the same result.
 
-### Pending desktop settings
+### Desktop settings in a revert
 
-A desktop setting can be changed back only through its own desktop. When that desktop does not run, a lock or the write tool refuses the value, the stored value is outside the contract, or the session keeps its settings in another place than the restored one, the revert leaves the config set that holds the setting `pending`. It undoes every other config set of the restore run. The command succeeds with `outcome` `partial`, and each pending item names its cause in `reason` and the next step in `remediation`. A desktop setting that the person edited is not pending: it refuses the whole run with `target_changed_since_restore`, as any other edited target does.
+A revert undoes a desktop setting whether or not its desktop runs. The journal holds the state before the restore and the settings store that it belongs to. The engine requires that this process resolves the same store, and that the program which writes the setting does. The release range of the module does not apply to an undo.
 
-The store records nothing as undone for a pending config set, so the next revert starts with it again and finishes it when the desktop allows it. A config set is undone whole or stays pending whole when its desktop is known to refuse beforehand. A refusal that only the write can show, such as a settings file that is a link, leaves only that item of the set pending. A dry run cannot see such a refusal and lists the item as `dry-run`.
+**Kept.** A desktop setting that holds neither the state the restore wrote nor the one before it, or a value that Endstate does not know, was changed after the restore. The revert leaves it, reports it with status `kept` and action `skipped`, undoes the rest and closes the restore run.
 
-A restore run in which nothing can be undone does not block the runs before it for ever. The first revert that finds such a run stops there with `revertedRestoreRunId` `null` and leaves the older runs alone. The next revert that still cannot undo it goes on to the restore before it and reports the items of both. A change of a target that a newer pending change also holds waits for the newer one, because undoing the older one first would write over it. It is `pending` too.
+**Pending.** The engine cannot undo a setting while an administrator lock or an unreadable store refuses it, a tool or, for GNOME, a session bus is missing, the settings store is another than the restored one, or a running desktop does not prove its store. The config set that holds the setting stays as the restore wrote it, each of its items is `pending`, and every other config set of the run is undone. The command succeeds with `outcome` `partial`; `reason` names the cause and `remediation` the next step. A refusal that only the write can show leaves only that item of the set pending, and a dry run lists it as `dry-run`.
+
+The next revert starts with a pending config set again. While everything that is left of a restore run is pending, that run stays the newest one: the revert changes nothing, returns `revertedRestoreRunId` `null` and leaves the older runs alone, however often it runs. `--skip-pending` goes on to the restore before it and reports the items of both. A client checks that `commands.revert.flags` lists the flag before it sends it. An older change of a target that a newer pending change also holds is `pending` too, because undoing the older one first would write over the newer one.
+
+**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. An apply skips a config set that shares a target with it, with `recovery_required`, the cause in `message` and the next step in `remediation`; for a set that shares none, an `error` event names it.
 
 ### Dry run
 
 `--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two, a target or the desktop session changes, or only the write can show that a desktop refuses a setting. An item that would stay pending has status `pending` in a dry run too.
 
-A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When such a recovery is pending, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
+A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When a live command could finish such a recovery, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
 
 Older engines ran the real revert when they were sent `--dry-run`. A client checks that `commands.revert.flags` in the capabilities response lists `--dry-run` before it sends the flag, and offers no preview when the flag is absent.
 
@@ -2012,7 +2024,7 @@ The `results[]` shape was not documented before this section. Its entries named 
 
 ### Nothing to revert
 
-When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all three counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` with `pendingCount` `0` as nothing to undo.
+When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` with `pendingCount` `0` as nothing to undo.
 
 A journal that exists but cannot be read, or a logs directory that cannot be listed, stays an error: `RESTORE_FAILED`, for a dry run too. Success then would hide files that the user still needs to recover.
 

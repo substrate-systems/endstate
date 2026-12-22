@@ -196,7 +196,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"revert": {
 				Supported: true,
-				Flags:     []string{"--dry-run", "--json", "--events"},
+				Flags:     []string{"--dry-run", "--skip-pending", "--json", "--events"},
 			},
 			"backup": {
 				Supported: true,

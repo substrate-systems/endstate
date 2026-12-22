@@ -24,15 +24,26 @@ import (
 )
 
 // Backend implements desktopsettings.Mutator for one KConfig key.
-type Backend struct{ host Host }
+type Backend struct {
+	host Host
+	// undo marks the backend that Undo returns.
+	undo bool
+}
 
 var (
 	_ desktopsettings.Mutator  = (*Backend)(nil)
 	_ desktopsettings.Releaser = (*Backend)(nil)
+	_ desktopsettings.Undoer   = (*Backend)(nil)
 )
 
 // New returns a backend over injected host ports.
 func New(host Host) *Backend { return &Backend{host: host} }
+
+// Undo returns the backend for revert and recovery. While Plasma runs, it proves the
+// session as every other call does. Without a Plasma session it takes the scope and
+// the system directories from this process, because the writer tool needs neither KWin
+// nor a session bus. It needs no schema either way.
+func (b *Backend) Undo() desktopsettings.Mutator { return &Backend{host: b.host, undo: true} }
 
 // NewSystem returns a backend over the real commands, session bus, and /proc.
 func NewSystem() *Backend { return New(systemHost()) }
@@ -61,11 +72,14 @@ func (s *session) read() (userFile, desktopsettings.Value, error) {
 // the session of another desktop, so Plasma Shell on the same bus tells that this is
 // Plasma. Without it the reader's environment decides, as for a read.
 func (b *Backend) Release(ctx context.Context, target desktopsettings.Target) (string, error) {
-	s, err := b.connect(ctx, target)
+	s, err := b.session(target)
 	if err != nil {
 		return "", err
 	}
 	defer s.close()
+	if err := s.connect(ctx); err != nil {
+		return "", err
+	}
 	major, version, err := s.kwinRelease(ctx)
 	if err != nil {
 		return "", err
@@ -89,7 +103,7 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 	defer s.close()
 	_, value, err := s.read()
 	if err != nil {
-		return desktopsettings.Observation{}, err
+		return desktopsettings.Observation{Scope: s.scope}, err
 	}
 	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
 }
@@ -162,7 +176,11 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 	if out.ExitCode != 0 {
 		return fmt.Errorf("%s failed with exit code %d", s.tool, out.ExitCode)
 	}
-	// A reader that changed during the write may now use another directory.
+	// A reader that changed during the write may now use another directory. An undo
+	// without a Plasma session has no reader.
+	if s.owner == "" {
+		return nil
+	}
 	if owner, err := s.conn.NameOwner(ctx, s.reader); err != nil || owner != s.owner {
 		return fmt.Errorf("%s changed during the write", s.reader)
 	}

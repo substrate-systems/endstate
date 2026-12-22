@@ -27,7 +27,7 @@ type pendingDesktop struct {
 
 func (b *pendingDesktop) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
 	if b.read != nil {
-		return desktopsettings.Observation{}, b.read
+		return desktopsettings.Observation{Scope: b.scope}, b.read
 	}
 	return b.clockBackend.Read(ctx, target)
 }
@@ -123,6 +123,32 @@ func (f pendingRevertFixture) restoreRun(t *testing.T, runID string, sets ...[]c
 	}
 }
 
+// interrupt removes the terminal record of the run apply-interrupted, as if the
+// process had died before it finished.
+func (f pendingRevertFixture) interrupt(t *testing.T) {
+	t.Helper()
+	descriptors, err := filepath.Glob(filepath.Join(f.stateDir, "config-restore", "v1", "transactions", "*", "transaction.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range descriptors {
+		if content, err := os.ReadFile(path); err != nil {
+			t.Fatal(err)
+		} else if !bytes.Contains(content, []byte("apply-interrupted")) {
+			continue
+		}
+		markers, err := filepath.Glob(filepath.Join(filepath.Dir(path), "journal", "terminal-*.json"))
+		if err != nil || len(markers) != 1 {
+			t.Fatalf("terminal records = %q, %v", markers, err)
+		}
+		if err := os.Remove(markers[0]); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatal("no run apply-interrupted")
+}
+
 func (f pendingRevertFixture) shown() string {
 	value := f.desktop.values[f.desktopTarget.Identity()]
 	switch {
@@ -148,8 +174,11 @@ func revertData(t *testing.T, flags RevertFlags) *RevertData {
 		t.Fatalf("RunRevert(%+v): %+v", flags, err)
 	}
 	data := raw.(*RevertData)
-	pending := 0
+	pending, kept := 0, 0
 	for _, item := range data.Results {
+		if item.Status == "kept" {
+			kept++
+		}
 		if item.Status == "pending" {
 			pending++
 			if item.Reason == "" || item.Remediation == "" || item.RestoreRunID == "" {
@@ -157,8 +186,8 @@ func revertData(t *testing.T, flags RevertFlags) *RevertData {
 			}
 		}
 	}
-	if pending != data.PendingCount {
-		t.Fatalf("pendingCount = %d with %d pending items", data.PendingCount, pending)
+	if pending != data.PendingCount || kept != data.KeptCount {
+		t.Fatalf("pendingCount = %d with %d pending items, keptCount = %d with %d kept items", data.PendingCount, pending, data.KeptCount, kept)
 	}
 	return data
 }
@@ -168,9 +197,11 @@ func revertData(t *testing.T, flags RevertFlags) *RevertData {
 func revertOutcome(data *RevertData) map[string]string {
 	outcome := map[string]string{}
 	for _, item := range data.Results {
-		outcome[item.TargetPath] = "undone"
-		if item.Status == "pending" {
-			outcome[item.TargetPath] = "pending: " + item.Reason + " " + item.Remediation
+		switch item.Status {
+		case "pending", "kept":
+			outcome[item.TargetPath] = item.Status + ": " + item.Reason + " " + item.Remediation
+		default:
+			outcome[item.TargetPath] = "undone"
 		}
 	}
 	return outcome
@@ -178,14 +209,20 @@ func revertOutcome(data *RevertData) map[string]string {
 
 // previewed runs a preview, proves that it changes nothing, and then the live revert,
 // which must do what the preview said.
-func (f pendingRevertFixture) previewed(t *testing.T) *RevertData {
+func (f pendingRevertFixture) previewed(t *testing.T, optional ...RevertFlags) *RevertData {
 	t.Helper()
+	flags := RevertFlags{}
+	if len(optional) > 0 {
+		flags = optional[0]
+	}
+	flags.DryRun = true
 	before := treeSnapshot(t, f.repoRoot)
-	preview := revertData(t, RevertFlags{DryRun: true})
+	preview := revertData(t, flags)
+	flags.DryRun = false
 	if changed := treeDifference(before, treeSnapshot(t, f.repoRoot)); len(changed) != 0 {
 		t.Fatalf("the preview changed %v", changed)
 	}
-	live := revertData(t, RevertFlags{})
+	live := revertData(t, flags)
 	if preview.Outcome != "preview" || preview.PendingCount != live.PendingCount || !reflect.DeepEqual(preview.RevertedRestoreRunID, live.RevertedRestoreRunID) ||
 		!reflect.DeepEqual(revertOutcome(preview), revertOutcome(live)) {
 		t.Fatalf("preview and live revert differ:\npreview %+v\nlive    %+v", preview, live)
@@ -194,13 +231,11 @@ func (f pendingRevertFixture) previewed(t *testing.T) *RevertData {
 }
 
 func desktopRefusals() map[string]func(*pendingDesktop) {
-	noSession := desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "no GNOME session runs").NoSession(nil).Fix("log in to GNOME")
+	noTool := desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "the command dconf is not installed").Fix("install dconf")
 	locked := desktopsettings.Refuse(desktopsettings.ReasonScopeUnproven, "an administrator lock covers the key").Fix("ask the administrator to remove the lock")
-	unsupported := desktopsettings.Refuse(desktopsettings.ReasonValueUnsupported, "the stored value is no boolean")
 	return map[string]func(*pendingDesktop){
-		"no session":                 func(b *pendingDesktop) { b.read = noSession },
+		"missing tool":               func(b *pendingDesktop) { b.read = noTool },
 		"locked":                     func(b *pendingDesktop) { b.plan = locked },
-		"unsupported value":          func(b *pendingDesktop) { b.read = unsupported },
 		"another session's settings": func(b *pendingDesktop) { b.scope = "fixture/other" },
 	}
 }
@@ -282,7 +317,7 @@ func TestRevertKeepsOneConfigSetTogether(t *testing.T) {
 	f := newPendingRevertFixture(t)
 	copied, target := f.copyAction(t, "settings.json")
 	f.restoreRun(t, "apply-mixed", []configrestore.Action{copied, f.desktopAction(false)})
-	desktopRefusals()["no session"](f.desktop)
+	desktopRefusals()["missing tool"](f.desktop)
 	if data := f.previewed(t); data.Outcome != "partial" || data.PendingCount != 2 || data.RevertCount != 0 || data.RevertedRestoreRunID != nil {
 		t.Fatalf("revert data = %+v", data)
 	}
@@ -294,31 +329,32 @@ func TestRevertKeepsOneConfigSetTogether(t *testing.T) {
 	f.wantFile(t, target, "before")
 }
 
-// A run that holds only a refused desktop setting must not hide the restores before it
-// for ever. The first revert stops there and says so, and the next one passes on.
-func TestRevertPassesAPendingRunTheSecondTime(t *testing.T) {
+// A run that holds only a refused desktop setting stays the newest one however often
+// revert runs, because the person asked for this change. --skip-pending goes past it.
+func TestOnlySkipPendingPassesAPendingRun(t *testing.T) {
 	f := newPendingRevertFixture(t)
 	copied, target := f.copyAction(t, "settings.json")
 	f.restoreRun(t, "apply-older", []configrestore.Action{copied})
 	f.restoreRun(t, "apply-desktop", []configrestore.Action{f.desktopAction(false)})
-	desktopRefusals()["no session"](f.desktop)
+	desktopRefusals()["locked"](f.desktop)
 
-	first := f.previewed(t)
-	if first.Outcome != "partial" || first.PendingCount != 1 || first.RevertCount != 0 || first.RevertedRestoreRunID != nil ||
-		!strings.Contains(first.Results[0].Remediation, "the restore before this one") {
-		t.Fatalf("first revert = %+v", first)
+	for range 2 {
+		if data := f.previewed(t); data.Outcome != "partial" || data.PendingCount != 1 || data.RevertCount != 0 || data.RevertedRestoreRunID != nil ||
+			!strings.Contains(data.Results[0].Remediation, "--skip-pending") {
+			t.Fatalf("revert = %+v", data)
+		}
+		f.wantFile(t, target, "after")
 	}
-	f.wantFile(t, target, "after")
-
-	second := f.previewed(t)
-	if second.Outcome != "partial" || second.PendingCount != 1 || second.RevertCount != 1 || second.RevertedRestoreRunID == nil || *second.RevertedRestoreRunID != "apply-older" {
-		t.Fatalf("second revert = %+v", second)
+	skipped := f.previewed(t, RevertFlags{SkipPending: true})
+	if skipped.Outcome != "partial" || skipped.PendingCount != 1 || skipped.RevertCount != 1 || skipped.RevertedRestoreRunID == nil || *skipped.RevertedRestoreRunID != "apply-older" ||
+		strings.Contains(skipped.Results[1].Remediation, "--skip-pending") {
+		t.Fatalf("revert --skip-pending = %+v", skipped)
 	}
 	f.wantFile(t, target, "before")
 
 	f.desktop.allow()
 	if last := f.previewed(t); last.Outcome != "complete" || last.RevertedRestoreRunID == nil || *last.RevertedRestoreRunID != "apply-desktop" || f.shown() != "absent" {
-		t.Fatalf("revert after login = %+v, setting %s", last, f.shown())
+		t.Fatalf("revert once unlocked = %+v, setting %s", last, f.shown())
 	}
 }
 
@@ -332,10 +368,9 @@ func TestRevertKeepsTheOrderOfTwoChangesOfOneSetting(t *testing.T) {
 	desktopRefusals()["locked"](f.desktop)
 	writes := f.desktop.writes
 
-	f.previewed(t)
-	second := f.previewed(t)
-	if second.PendingCount != 2 || second.RevertCount != 1 || !strings.Contains(second.Results[2].Reason, "waits for a newer change") {
-		t.Fatalf("second revert = %+v", second)
+	skipped := f.previewed(t, RevertFlags{SkipPending: true})
+	if skipped.PendingCount != 2 || skipped.RevertCount != 1 || !strings.Contains(skipped.Results[2].Reason, "waits for a newer change") {
+		t.Fatalf("revert --skip-pending = %+v", skipped)
 	}
 	f.wantFile(t, target, "before")
 	if f.shown() != "true" || f.desktop.writes != writes {
@@ -347,6 +382,66 @@ func TestRevertKeepsTheOrderOfTwoChangesOfOneSetting(t *testing.T) {
 		if data := f.previewed(t); data.Outcome != "complete" || f.shown() != want {
 			t.Fatalf("revert left %s, want %s: %+v", f.shown(), want, data)
 		}
+	}
+}
+
+// A setting that changed after the restore, also to a value that Endstate does not
+// know, is the person's choice. Revert keeps it, undoes the rest and closes the run.
+func TestRevertKeepsASettingChangedAfterTheRestore(t *testing.T) {
+	for name, change := range map[string]func(*testing.T, pendingRevertFixture){
+		"another value": func(t *testing.T, f pendingRevertFixture) {
+			shown := true
+			f.desktop.values[f.desktopTarget.Identity()] = desktopsettings.Value{Type: "boolean", Present: true, Value: &shown}
+		},
+		"a value outside the contract": func(t *testing.T, f pendingRevertFixture) {
+			f.desktop.read = desktopsettings.Refuse(desktopsettings.ReasonValueUnsupported, "the stored value is no boolean")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPendingRevertFixture(t)
+			copied, target := f.copyAction(t, "settings.json")
+			f.restoreRun(t, "apply-mixed", []configrestore.Action{copied}, []configrestore.Action{f.desktopAction(false)})
+			change(t, f)
+			writes, left := f.desktop.writes, f.shown()
+			data := f.previewed(t)
+			if data.Outcome != "complete" || data.KeptCount != 1 || data.RevertCount != 1 || data.PendingCount != 0 ||
+				data.RevertedRestoreRunID == nil || *data.RevertedRestoreRunID != "apply-mixed" {
+				t.Fatalf("revert data = %+v", data)
+			}
+			if kept := data.Results[0]; kept.TargetPath != f.desktopTarget.Identity() || kept.Status != "kept" || kept.Action != "skipped" || !strings.Contains(kept.Reason, "changed after the restore") {
+				t.Fatalf("kept item = %+v", kept)
+			}
+			f.wantFile(t, target, "before")
+			if f.shown() != left || f.desktop.writes != writes {
+				t.Fatalf("revert wrote over the person's choice: %s", f.shown())
+			}
+			if rest := f.previewed(t); len(rest.Results) != 0 {
+				t.Fatalf("a finished revert left %+v", rest)
+			}
+		})
+	}
+}
+
+// An interrupted restore whose desktop refuses is named as pending beside the restore
+// that revert undoes, and is recovered once the desktop lets the value change.
+func TestRevertNamesAnInterruptedRestoreThatItCannotUndo(t *testing.T) {
+	f := newPendingRevertFixture(t)
+	copied, target := f.copyAction(t, "settings.json")
+	f.restoreRun(t, "apply-older", []configrestore.Action{copied})
+	f.restoreRun(t, "apply-interrupted", []configrestore.Action{f.desktopAction(false)})
+	f.interrupt(t)
+	desktopRefusals()["locked"](f.desktop)
+	data := f.previewed(t)
+	if data.Outcome != "partial" || data.PendingCount != 1 || data.RevertCount != 1 || data.RevertedRestoreRunID == nil || *data.RevertedRestoreRunID != "apply-older" {
+		t.Fatalf("revert data = %+v", data)
+	}
+	if held := data.Results[1]; held.RestoreRunID != "apply-interrupted" || !strings.Contains(held.Reason, "interrupted") || !strings.HasSuffix(held.Remediation, "Then run the command again.") {
+		t.Fatalf("pending item = %+v", held)
+	}
+	f.wantFile(t, target, "before")
+	f.desktop.allow()
+	if last := revertData(t, RevertFlags{}); len(last.Results) != 0 || f.shown() != "absent" {
+		t.Fatalf("revert once unlocked = %+v, setting %s", last, f.shown())
 	}
 }
 
@@ -362,7 +457,7 @@ func TestRevertStillRefusesAnEditedTargetBesideAPendingSetting(t *testing.T) {
 		} else {
 			f.restoreRun(t, "apply-mixed", []configrestore.Action{copied}, []configrestore.Action{other}, []configrestore.Action{f.desktopAction(false)})
 		}
-		desktopRefusals()["no session"](f.desktop)
+		desktopRefusals()["missing tool"](f.desktop)
 		f.file(t, "settings.json", "edited by the person")
 		if _, err := RunRevert(RevertFlags{}); err == nil {
 			t.Fatalf("one set %v: revert wrote over an edited file", oneSet)
@@ -400,13 +495,13 @@ func TestRevertReachesAStandaloneLegacyRestoreBehindAPendingSetting(t *testing.T
 		t.Fatal(err)
 	}
 	f.restoreRun(t, "apply-desktop", []configrestore.Action{f.desktopAction(false)})
-	desktopRefusals()["no session"](f.desktop)
+	desktopRefusals()["missing tool"](f.desktop)
 
-	if first := f.previewed(t); first.RevertedRestoreRunID != nil || first.PendingCount != 1 {
+	if first := f.previewed(t); first.RevertedRestoreRunID != nil || first.PendingCount != 1 || !strings.Contains(first.Results[0].Remediation, "--skip-pending") {
 		t.Fatalf("first revert = %+v", first)
 	}
 	f.wantFile(t, target, "legacy-after")
-	if second := f.previewed(t); second.RevertCount != 1 || second.PendingCount != 1 || second.Outcome != "partial" {
+	if second := f.previewed(t, RevertFlags{SkipPending: true}); second.RevertCount != 1 || second.PendingCount != 1 || second.Outcome != "partial" {
 		t.Fatalf("second revert = %+v", second)
 	}
 	f.wantFile(t, target, "legacy-prior")
@@ -436,8 +531,18 @@ func TestPendingRevertEventNamesTheCauseAndTheNextStep(t *testing.T) {
 	}
 }
 
-// The text for a refusal without a remedy still says what to do.
-func TestDescribePendingRevertWithoutARemedy(t *testing.T) {
+// Each remedy reads as a sentence, and a refusal without one still says what to do.
+func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
+	for remedy, want := range map[string]string{
+		"install kwriteconfig6": "Install kwriteconfig6. Then run revert again.",
+		"run the command from the desktop session's own environment": "Run revert from the desktop session's own environment.",
+	} {
+		refusal := desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "KWin does not run on the session bus").Fix(remedy)
+		reason, got := describePendingRevert(&configrestore.PendingRevert{Desktop: "KDE Plasma", Cause: refusal})
+		if got != want || reason != "KDE Plasma cannot undo this setting now: KWin does not run on the session bus." {
+			t.Fatalf("%q %q", reason, got)
+		}
+	}
 	reason, remedy := describePendingRevert(&configrestore.PendingRevert{Desktop: "KDE Plasma", Cause: desktopsettings.ErrConflict})
 	if !strings.Contains(reason, "another place") || remedy != "Run revert from the KDE Plasma session that the settings were restored in." {
 		t.Fatalf("%q %q", reason, remedy)

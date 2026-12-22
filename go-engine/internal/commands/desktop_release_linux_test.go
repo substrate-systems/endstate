@@ -32,7 +32,12 @@ func ordinaryCapture(t *testing.T, root string) *CaptureResult {
 	discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
 		return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}}, nil
 	}
-	raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "ordinary.jsonc")}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
+	return linuxCapture(t, root, "")
+}
+
+func linuxCapture(t *testing.T, root, only string) *CaptureResult {
+	t.Helper()
+	raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "ordinary.jsonc"), Only: only}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
 	if err != nil {
 		t.Fatalf("capture: %+v", err)
 	}
@@ -40,8 +45,8 @@ func ordinaryCapture(t *testing.T, root string) *CaptureResult {
 }
 
 // An unsupported release is a desktop that the module does not serve. Whatever else it
-// lacks, every command skips it with the release, the supported ones and a next step,
-// and asks nothing more of it.
+// lacks, an ordinary capture passes over it, and every command that names its settings
+// skips them with the release, the supported ones and a next step.
 func TestAnUnsupportedReleaseIsSkippedBeforeAnyOtherCheck(t *testing.T) {
 	gnome, plasma := dconftest.New(t), kconfigtest.New(t)
 	source := map[string]string{}
@@ -55,17 +60,17 @@ func TestAnUnsupportedReleaseIsSkippedBeforeAnyOtherCheck(t *testing.T) {
 		repo                        func(*testing.T) string
 		change                      func(*dconftest.Session, *kconfigtest.Session)
 	}{
-		{"GNOME without its commands", gnomeModuleID, "This computer runs GNOME 46.10, and Endstate supports this setting on GNOME 51 or later.", "Update GNOME", gnomeRepo,
+		{"GNOME without its commands", gnomeModuleID, "This computer runs GNOME 46.10, and Endstate supports this setting on GNOME 51 or later.", "update Endstate", gnomeRepo,
 			func(s *dconftest.Session, _ *kconfigtest.Session) {
 				s.ShellVersion = "46.10"
 				s.MissingCommand["dconf"], s.MissingCommand["gsettings"], s.NoService = true, true, true
 			}},
-		{"Plasma 5 with processes that cannot be read", kdeModuleID, "This computer runs KDE Plasma 5.27.11, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7.", "Update KDE Plasma", kdeRepo,
+		{"Plasma 5 with processes that cannot be read", kdeModuleID, "This computer runs KDE Plasma 5.27.11, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7.", "update Endstate", kdeRepo,
 			func(_ *dconftest.Session, s *kconfigtest.Session) {
 				s.KWinSupport, s.ProcessErr = "KWin version: 5.27.11\n", os.ErrPermission
 				s.MissingTool["kwriteconfig5"] = true
 			}},
-		{"Plasma with a locked file", kdeModuleID, "This computer runs KDE Plasma 6.7.5, ", "Update KDE Plasma", kdeRepo,
+		{"Plasma with a locked file", kdeModuleID, "This computer runs KDE Plasma 6.7.5, ", "update Endstate", kdeRepo,
 			func(_ *dconftest.Session, s *kconfigtest.Session) {
 				s.KWinSupport = "KWin version: 6.7.5\n"
 				s.WriteSystem("kwinrc", "[Windows][$i]\n")
@@ -77,7 +82,10 @@ func TestAnUnsupportedReleaseIsSkippedBeforeAnyOtherCheck(t *testing.T) {
 			test.change(gnome, plasma)
 			useBothDesktops(gnome, plasma)
 
-			config := ordinaryCapture(t, root).ConfigCapture
+			if config := ordinaryCapture(t, root).ConfigCapture; config != nil && config.Counts.Captured+len(config.Diagnostics) != 0 {
+				t.Fatalf("ordinary capture: %+v", config)
+			}
+			config := linuxCapture(t, root, "ripgrep,"+test.module).ConfigCapture
 			if config == nil || config.Counts.Captured != 0 || len(config.Diagnostics) != 1 {
 				t.Fatalf("capture: %+v", config)
 			}
@@ -130,6 +138,35 @@ func TestAnOrdinaryCaptureIsSilentOnAnotherDesktop(t *testing.T) {
 			result := ordinaryCapture(t, root)
 			if len(result.CaptureWarnings) != 0 || result.ConfigCapture != nil && len(result.ConfigCapture.Diagnostics) != 0 || gnome.Starts != 0 {
 				t.Fatalf("reported a desktop that does not run: %+v %+v", result.CaptureWarnings, result.ConfigCapture)
+			}
+		})
+	}
+}
+
+// A revert after the session ended undoes the setting, because the journal and the
+// person's own settings store say all that it needs.
+func TestRevertUndoesADesktopSettingAtRest(t *testing.T) {
+	for module, repo := range map[string]func(*testing.T) string{gnomeModuleID: gnomeRepo, kdeModuleID: kdeRepo} {
+		t.Run(module, func(t *testing.T) {
+			root := repo(t)
+			gnome, plasma := dconftest.New(t), kconfigtest.New(t)
+			gnome.Values[gnomeClockKey] = "false"
+			plasma.Write("kwinrc", kdeUserFile("false"))
+			useBothDesktops(gnome, plasma)
+			extracted := capturedBundle(t, root, module)
+
+			gnome, plasma = dconftest.New(t), kconfigtest.New(t)
+			plasma.Write("kwinrc", kdeUserFile("absent"))
+			useBothDesktops(gnome, plasma)
+			if _, err := RunApply(ApplyFlags{Manifest: extracted, EnableRestore: true, RestoreFilter: module, NoBootstrap: true}); err != nil {
+				t.Fatalf("RunApply: %+v", err)
+			}
+			gnome.ShellVersion, plasma.NoBus = "", true
+			if data := revertData(t, RevertFlags{}); data.Outcome != "complete" || data.RevertCount != 1 {
+				t.Fatalf("revert at rest: %+v", data)
+			}
+			if _, set := gnome.Values[gnomeClockKey]; set || plasma.Content("kwinrc") != kdeUserFile("absent") {
+				t.Fatalf("revert left %v and %q", gnome.Values, plasma.Content("kwinrc"))
 			}
 		})
 	}

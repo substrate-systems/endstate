@@ -35,6 +35,9 @@ type Host struct {
 	// leaves no usable entry. Empty means there is none, so the cascade scan
 	// never resolves file names against the working directory.
 	SystemConfigDir string
+	// SystemDataDirs are the directories Qt reads when XDG_DATA_DIRS leaves no
+	// usable entry.
+	SystemDataDirs []string
 }
 
 // The command, process and credential types are shared with every desktop
@@ -88,5 +91,6 @@ func systemHost() Host {
 		Process:         sessionbus.ReadProcess,
 		SystemKderc:     "/etc/kde5rc",
 		SystemConfigDir: "/etc/xdg",
+		SystemDataDirs:  []string{"/usr/local/share", "/usr/share"},
 	}
 }

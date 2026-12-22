@@ -6,8 +6,8 @@
 //
 // The version range starts at the oldest release with a live acceptance run and stops
 // before the next major, which needs its own writer tool and review. Within the major a
-// desktop upgrade keeps the captured setting, and the engine proves the file, its owner,
-// its reader and its locks at run time. Lower the start only with a new acceptance run.
+// desktop upgrade keeps the captured setting, and the engine proves the key and its type
+// in KWin's schema, the file, its owner, its reader and its locks at run time. Lower the start only with a new acceptance run.
 {
   "moduleSchemaVersion": 3,
   "id": "desktop.kde-electric-border-maximize",

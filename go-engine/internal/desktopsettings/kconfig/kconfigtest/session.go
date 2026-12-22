@@ -22,6 +22,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 // Process IDs of the fake session. They are plain labels for the fake /proc.
@@ -43,8 +44,9 @@ type Session struct {
 	// directory and SystemDir the one entry of XDG_CONFIG_DIRS.
 	Home, Runtime, Config, SystemDir string
 	// Kderc is the path the backend reads as the machine-wide kderc; no file
-	// exists there until a test creates one.
-	Kderc string
+	// exists there until a test creates one. DataDir holds the description of KWin's
+	// settings.
+	Kderc, DataDir string
 
 	// Reader is this process's environment; KWin is the reader program's initial
 	// environment and Parent its parent's. With EnvironDenied the kernel refuses
@@ -54,6 +56,8 @@ type Session struct {
 
 	MissingTool map[string]bool
 	NoBus       bool
+	// BusErr makes the connection to the existing bus fail.
+	BusErr error
 	// NoReader leaves every reader name unowned. ParentIsSystemd makes the
 	// parent own org.freedesktop.systemd1.
 	NoReader, ParentIsSystemd bool
@@ -96,7 +100,7 @@ func New(t testing.TB) *Session {
 	s := &Session{
 		t: t, UID: uint32(os.Getuid()), KWinUID: uint32(os.Getuid()), Owner: ":1.42",
 		Home: filepath.Join(base, "home"), Runtime: filepath.Join(base, "run"), SystemDir: filepath.Join(base, "etc-xdg"),
-		Kderc: filepath.Join(base, "etc", "kde5rc"), MissingTool: map[string]bool{},
+		Kderc: filepath.Join(base, "etc", "kde5rc"), DataDir: filepath.Join(base, "share"), MissingTool: map[string]bool{},
 	}
 	s.Config = filepath.Join(s.Home, ".config")
 	for _, dir := range []string{s.Config, s.Runtime, s.SystemDir} {
@@ -104,6 +108,7 @@ func New(t testing.TB) *Session {
 			t.Fatal(err)
 		}
 	}
+	s.WriteSchema(kwinSchema)
 	s.Reader = map[string]string{"HOME": s.Home, "XDG_RUNTIME_DIR": s.Runtime, "DBUS_SESSION_BUS_ADDRESS": s.BusAddress()}
 	s.KWin = map[string]string{"HOME": s.Home, "XDG_RUNTIME_DIR": s.Runtime, "KDE_SESSION_VERSION": "6", "XDG_CONFIG_DIRS": s.SystemDir}
 	s.Parent = map[string]string{"HOME": s.Home, "XDG_RUNTIME_DIR": s.Runtime, "KDE_SESSION_VERSION": "6", "XDG_CONFIG_DIRS": s.SystemDir}
@@ -122,6 +127,23 @@ func (s *Session) Write(name, content string) { s.write(s.Path(name), content) }
 func (s *Session) WriteSystem(name, content string) {
 	s.write(filepath.Join(s.SystemDir, name), content)
 }
+
+// WriteSchema replaces the description of KWin's settings.
+func (s *Session) WriteSchema(content string) {
+	s.write(filepath.Join(s.DataDir, "config.kcfg", "kwin.kcfg"), content)
+}
+
+// kwinSchema follows the shape of KWin's own file.
+const kwinSchema = `<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0">
+  <kcfgfile arg="true" />
+  <group name="Windows">
+    <entry name="ElectricBorderMaximize" type="Bool"><default>true</default></entry>
+    <entry name="Renamed" key="Show" type="Bool"/>
+    <entry name="ElectricBorderDelay" type="Int"/>
+  </group>
+</kcfg>
+`
 
 func (s *Session) write(path, content string) {
 	s.t.Helper()
@@ -158,6 +180,7 @@ func (s *Session) Host() kconfig.Host {
 		SystemKderc: s.Kderc,
 		// An empty XDG_CONFIG_DIRS means the same directory the session already uses.
 		SystemConfigDir: s.SystemDir,
+		SystemDataDirs:  []string{s.DataDir},
 	}
 }
 
@@ -179,7 +202,10 @@ func (s *Session) lookPath(name string) (string, error) {
 
 func (s *Session) connect(_ context.Context, address string) (kconfig.Conn, error) {
 	if s.NoBus || address != s.BusAddress() {
-		return nil, errors.New("connection refused")
+		return nil, sessionbus.ErrNoSessionBus
+	}
+	if s.BusErr != nil {
+		return nil, s.BusErr
 	}
 	s.kwinReads = 0
 	return connection{s}, nil

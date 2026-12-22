@@ -250,7 +250,8 @@ func SelectGeneration(set *ConfigSetDef, evidence VersionEvidence) (*GenerationD
 }
 
 // UnservedDesktop explains to the person why a desktop's release has no generation
-// in set, and what to do. It is empty for an instance that is no desktop.
+// in set, and what to do. It never advises another desktop release, because the
+// distribution decides that. It is empty for an instance that is no desktop.
 func UnservedDesktop(set *ConfigSetDef, backend, version string) (cause, remedy string) {
 	desktop := desktopsettings.DesktopName(backend)
 	if set == nil || desktop == "" {
@@ -260,7 +261,7 @@ func UnservedDesktop(set *ConfigSetDef, backend, version string) (cause, remedy 
 		version = "of an unknown release"
 	}
 	cause = fmt.Sprintf("This computer runs %s %s, and Endstate supports this setting on %s %s.", desktop, version, desktop, supportedVersions(set))
-	remedy = fmt.Sprintf("Update %s to a supported release. If yours is newer than the supported ones, update Endstate.", desktop)
+	remedy = "If yours is newer than the supported releases, update Endstate. Otherwise Endstate leaves this setting as it is."
 	return cause, remedy
 }
 

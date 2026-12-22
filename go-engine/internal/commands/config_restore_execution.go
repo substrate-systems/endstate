@@ -36,6 +36,8 @@ type liveConfigRestoreGuard interface {
 	CreateTransactionRoot(captureID string) (string, error)
 	DiscardTransactionRoot(root string) error
 	RegisterLegacyJournal(path string) (*configrestore.StoreMember, error)
+	SetAside() []*configrestore.PendingRevert
+	SetAsideFor(set *configrestore.MaterializedSet) *configrestore.PendingRevert
 	Close() error
 }
 
@@ -271,6 +273,7 @@ func (session *configRestoreExecutionSession) Execute(
 	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options)
 	result.HomeManagerBlock = collisions.homeManagerBlock
 	applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
+	holdInterruptedConfigRestoreSets(guard, options.Emitter, &result.Plan, prepared)
 	earlyItems := make(map[int][]restore.RestoreResult, len(prepared))
 	for index := range prepared {
 		item := &prepared[index]
@@ -439,6 +442,35 @@ func (session *configRestoreExecutionSession) Execute(
 	result.Results = append(result.Results, result.RestoreItems...)
 	recomputeConfigPlanSummary(&result.Plan)
 	return result, nil
+}
+
+// holdInterruptedConfigRestoreSets skips each selected set that shares a target with an
+// interrupted restore that recovery could not undo, because writing over the target
+// would lose the state that recovery still has to put back. An interrupted restore that
+// no selected set shares is named in an event, and holds nothing else back.
+func holdInterruptedConfigRestoreSets(
+	guard liveConfigRestoreGuard, emitter *events.Emitter, plan *planner.ConfigPlan, prepared []preparedConfigRestoreExecution,
+) {
+	named := make(map[*configrestore.PendingRevert]bool)
+	for _, item := range prepared {
+		set := &plan.Sets[item.setIndex]
+		if !selectedConfigRestorePlanSet(*set) {
+			continue
+		}
+		if aside := guard.SetAsideFor(item.materialized); aside != nil {
+			reason := planner.ReasonRecoveryRequired
+			cause, remediation := describePendingRevert(aside)
+			set.ExecutionRemediation = remediation
+			applyConfigRestoreSetOutcome(set, configRestoreSetOutcome{Status: planner.StatusSkipped, Reason: &reason, CanContinue: true, Refusal: cause})
+			named[aside] = true
+		}
+	}
+	for _, aside := range guard.SetAside() {
+		if emitter != nil && !named[aside] {
+			reason, remediation := describePendingRevert(aside)
+			emitter.EmitError("item", reason+" "+remediation, aside.ModuleID)
+		}
+	}
 }
 
 func allLegacyConfigRestoreResultsUpToDate(results []restore.RestoreResult) bool {

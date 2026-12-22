@@ -57,8 +57,8 @@ func Dial(timeout time.Duration) func(context.Context, string) (*Conn, error) {
 		ctx, release := context.WithCancel(ctx)
 		timer := time.AfterFunc(timeout, release)
 		conn, err := Connect(ctx, address)
-		if !timer.Stop() && err == nil {
-			err = fmt.Errorf("session bus handshake exceeded %s", timeout)
+		if !timer.Stop() {
+			err = fmt.Errorf("the bus did not answer within %s", timeout)
 		}
 		if err != nil {
 			release()

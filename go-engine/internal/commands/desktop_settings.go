@@ -25,6 +25,7 @@ type desktopBackends struct{ gsettings, kconfig desktopsettings.Mutator }
 var (
 	_ desktopsettings.PlanChecker = desktopBackends{}
 	_ desktopsettings.Releaser    = desktopBackends{}
+	_ desktopsettings.Undoer      = desktopBackends{}
 )
 
 func (b desktopBackends) of(target desktopsettings.Target) desktopsettings.Mutator {
@@ -40,6 +41,11 @@ func (b desktopBackends) Read(ctx context.Context, target desktopsettings.Target
 
 func (b desktopBackends) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
 	return b.of(target).Write(ctx, target, scope, value)
+}
+
+// Undo serves each target through the undo form of its family's backend.
+func (b desktopBackends) Undo() desktopsettings.Mutator {
+	return desktopBackends{gsettings: desktopsettings.Undo(b.gsettings), kconfig: desktopsettings.Undo(b.kconfig)}
 }
 
 // Release forwards the question, so the version range decides before a read.

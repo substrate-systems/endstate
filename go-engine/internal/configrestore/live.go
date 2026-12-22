@@ -39,6 +39,10 @@ type Guard struct {
 	registry         RegistryMutator
 	boundary         HostBoundary
 	closed           bool
+	// aside holds the interrupted transactions that recovery could not undo, and
+	// keptInRecovery the desktop values that it left because something changed them.
+	aside          []*PendingRevert
+	keptInRecovery []string
 	// preview marks a read-only guard from BeginPreviewWithBoundary. It holds
 	// a shared lock at most, so every mutating method refuses it.
 	preview bool

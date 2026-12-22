@@ -267,7 +267,8 @@ func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 			delete(s.Reader, "DBUS_SESSION_BUS_ADDRESS")
 			delete(s.Reader, "XDG_RUNTIME_DIR")
 		}},
-		{"bus refuses connection", true, func(s *dconftest.Session) { s.NoBus = true }},
+		{"no session bus", true, func(s *dconftest.Session) { s.NoBus = true }},
+		{"a session bus that does not answer", false, func(s *dconftest.Session) { s.BusErr = context.DeadlineExceeded }},
 		{"a remote login without a GNOME session", true, func(s *dconftest.Session) { s.ShellVersion = "" }},
 		{"another desktop that owns the name of GNOME Shell", true, func(s *dconftest.Session) { s.ShellErr = sessionbus.ErrNotProvided }},
 		{"a GNOME Shell that does not answer", false, func(s *dconftest.Session) { s.ShellErr = context.DeadlineExceeded }},
@@ -307,9 +308,53 @@ func TestDconfStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {
 	if err != nil || version != "46.10" || s.Starts != 0 || len(s.Rejected) != 0 {
 		t.Fatalf("Release = %q, %v after %d starts", version, err, s.Starts)
 	}
+	// A range compares numbers, so a pre-release counts as its major.
+	s.ShellVersion = "51.rc"
+	if version, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); err != nil || version != "51" {
+		t.Fatalf("pre-release = %q, %v", version, err)
+	}
 	s.ShellErr = sessionbus.ErrNotProvided
 	if _, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); !errors.Is(err, desktopsettings.ErrNoSession) {
 		t.Fatalf("another desktop was taken for GNOME: %v", err)
+	}
+}
+
+// Undo needs no GNOME session: dconf reads the database file and the bus starts its
+// writer. The writer's scope and an administrator lock still decide.
+func TestDconfUndoesAValueWithoutAGnomeSession(t *testing.T) {
+	s := dconftest.New(t)
+	scope := mustScope(t, s)
+	if err := write(s, scope, boolean(true, true)); err != nil {
+		t.Fatal(err)
+	}
+	s.ShellVersion, s.Schemas, s.KeyTypes = "", nil, nil
+	s.MissingCommand["gsettings"] = true
+	undo := desktopsettings.Undo(dconf.New(s.Host()))
+	if observed, err := undo.Read(context.Background(), clockTarget); err != nil || observed.Scope != scope || !observed.User.Equal(boolean(true, true)) {
+		t.Fatalf("read at rest: %+v %v", observed, err)
+	}
+	if err := undo.Write(context.Background(), clockTarget, scope, boolean(false, false)); err != nil || s.Values[clockKey] != "" {
+		t.Fatalf("undo at rest: %v, value %q", err, s.Values[clockKey])
+	}
+	for name, test := range map[string]struct {
+		change func(*dconftest.Session)
+		reason dconf.Reason
+	}{
+		"administrator lock": {func(s *dconftest.Session) {
+			writeSystemProfile(t, s, distributionProfile)
+			s.Locks = []string{clockKey}
+		}, dconf.ReasonProfileUnsupported},
+		"writer with another configuration directory": {func(s *dconftest.Session) {
+			s.Writer["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "elsewhere")
+		}, dconf.ReasonScopeUnproven},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := dconftest.New(t)
+			scope := mustScope(t, s)
+			s.ShellVersion = ""
+			test.change(s)
+			refused(t, s, desktopsettings.Undo(dconf.New(s.Host())).Write(context.Background(), clockTarget, scope, boolean(true, true)), test.reason)
+		})
 	}
 }
 

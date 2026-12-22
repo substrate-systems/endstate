@@ -95,12 +95,17 @@ type session struct {
 	userPath   string
 	systemDirs []string
 	skipKderc  bool
+	undo       bool
 }
 
-func (s *session) close() { _ = s.conn.Close() }
+func (s *session) close() {
+	if s.conn != nil {
+		_ = s.conn.Close()
+	}
+}
 
-// connect opens the session bus for a target whose reader is reviewed.
-func (b *Backend) connect(ctx context.Context, target desktopsettings.Target) (*session, error) {
+// session starts an unproven session for a target whose reader is reviewed.
+func (b *Backend) session(target desktopsettings.Target) (*session, error) {
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
@@ -112,22 +117,45 @@ func (b *Backend) connect(ctx context.Context, target desktopsettings.Target) (*
 	if !ok {
 		return nil, refuse(desktopsettings.ReasonProfileUnsupported, target.File+" has no reviewed reader process, so its session cannot be proven")
 	}
-	s := &session{host: b.host, target: target, reader: reviewed.busName}
-	address, err := sessionbus.Address(b.host.Environ())
+	return &session{host: b.host, target: target, reader: reviewed.busName, undo: b.undo}, nil
+}
+
+// connect opens the session bus, which the caller closes with the session.
+func (s *session) connect(ctx context.Context) error {
+	address, err := sessionbus.Address(s.host.Environ())
 	if err != nil {
-		return nil, noSession("no existing user session bus", err)
+		return noSession("no existing user session bus", err)
 	}
-	if s.conn, err = b.host.Connect(ctx, address); err != nil {
-		return nil, noSession("cannot connect to the user session bus", err)
+	conn, err := s.host.Connect(ctx, address)
+	if errors.Is(err, sessionbus.ErrNoSessionBus) {
+		return noSession("no existing user session bus", err)
 	}
-	return s, nil
+	if err != nil {
+		return refuse(desktopsettings.ReasonRuntimeUnavailable, "the user session bus exists but does not work: "+err.Error()).Because(err).Fix("log out and in again")
+	}
+	s.conn = conn
+	return nil
+}
+
+// live returns the environment and the tier of the Plasma session that runs.
+func (s *session) live(ctx context.Context) (map[string]string, tierInfo, error) {
+	if err := s.connect(ctx); err != nil {
+		return nil, tierInfo{}, err
+	}
+	major, version, err := s.kwinRelease(ctx)
+	if err != nil {
+		return nil, tierInfo{}, err
+	}
+	s.version = version
+	return s.provePlasma(ctx, major, version)
 }
 
 // open proves that the program which reads the target file uses the same
 // configuration directory as this process, and finds the writer tool for its
-// Plasma major. It never starts a program or a session.
+// Plasma major. It never starts a program or a session. An undo without a Plasma
+// session proves the directory of this process instead, with the Plasma 6 tool.
 func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
-	s, err := b.connect(ctx, target)
+	s, err := b.session(target)
 	if err != nil {
 		return nil, err
 	}
@@ -136,27 +164,33 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 			s.close()
 		}
 	}()
-	major, version, err := s.kwinRelease(ctx)
+	own := sessionbus.ParseEnvironment(b.host.Environ())
+	source, tier, err := s.live(ctx)
+	if s.undo && errors.Is(err, desktopsettings.ErrNoSession) {
+		source, tier, err = own, tiers["6"], nil
+		s.reader, s.owner = "this process", ""
+	}
 	if err != nil {
 		return nil, err
 	}
-	source, tier, err := s.provePlasma(ctx, major, version)
-	if err != nil {
-		return nil, err
-	}
-	s.tier, s.tool, s.version = tier.major, tier.tool, version
+	s.tier, s.tool = tier.major, tier.tool
 	// Refused before any command runs, for a read as for a write: a target that
 	// cannot be changed here must not be captured as if it could be restored.
 	if !tier.serves(target) {
 		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets outside kdeglobals, and %s is not one", tier.major, target.Identity())).
 			Fix("use a Plasma 6 session")
 	}
-	if s.home, s.configRoot, err = resolveRoot(sessionbus.ParseEnvironment(b.host.Environ()), "this process"); err != nil {
+	if s.home, s.configRoot, err = resolveRoot(own, "this process"); err != nil {
 		return nil, err
 	}
 	s.userPath = filepath.Join(s.configRoot, target.File)
 	if err = s.proveNamespace(source, tier); err != nil {
 		return nil, err
+	}
+	if !s.undo {
+		if err = s.proveSchema(source["XDG_DATA_DIRS"]); err != nil {
+			return nil, err
+		}
 	}
 	s.scope = fmt.Sprintf("kconfig:user;uid=%d;config=%s", b.host.UID, s.configRoot)
 	return s, nil
@@ -170,18 +204,25 @@ func (s *session) provePlasma(ctx context.Context, major, version string) (map[s
 		return nil, tierInfo{}, err
 	}
 	text := source["KDE_SESSION_VERSION"]
-	tier, supported := tiers[text]
-	if !supported {
-		return nil, tierInfo{}, noSession("the session is not Plasma 5 or 6 (KDE_SESSION_VERSION is unset or unknown)", nil)
+	if text == "" {
+		return nil, tierInfo{}, noSession("the session is not a Plasma session (KDE_SESSION_VERSION is unset)", nil)
 	}
 	if major != text {
-		return nil, tierInfo{}, refuse(desktopsettings.ReasonScopeUnproven, fmt.Sprintf("KWin %s runs in a Plasma %d session", version, tier.major))
+		return nil, tierInfo{}, refuse(desktopsettings.ReasonScopeUnproven, "KWin "+version+" runs in a session that states Plasma "+text)
+	}
+	tier, supported := tiers[text]
+	// An undo follows no release range, so an upgrade does not strand a value.
+	if !supported && s.undo {
+		tier, supported = tiers["6"], true
+	}
+	if !supported {
+		return nil, tierInfo{}, refuse(desktopsettings.ReasonProfileUnsupported, "this is a Plasma "+major+" session, and Endstate supports Plasma 5 and 6").Fix("update Endstate")
 	}
 	return source, tier, nil
 }
 
 func noSession(detail string, err error) *desktopsettings.Error {
-	return refuse(desktopsettings.ReasonRuntimeUnavailable, detail).NoSession(err).Fix("run from a logged-in Plasma session")
+	return refuse(desktopsettings.ReasonRuntimeUnavailable, detail).NoSession(err).Fix("log in to a Plasma session")
 }
 
 // proveReader finds the program that reads the target file and returns its
@@ -193,7 +234,7 @@ func (s *session) proveReader(ctx context.Context) (map[string]string, error) {
 		return nil, noSession("no program owns "+s.reader+" on the session bus", err)
 	}
 	if err != nil {
-		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "the bus did not name the owner of "+s.reader).Because(err).Fix("run from a logged-in Plasma session")
+		return nil, refuse(desktopsettings.ReasonRuntimeUnavailable, "the bus did not name the owner of "+s.reader).Because(err).Fix("log in to a Plasma session")
 	}
 	credentials, err := s.conn.Credentials(ctx, owner)
 	if err != nil {
@@ -242,7 +283,7 @@ func (s *session) kwinRelease(ctx context.Context) (major, version string, err e
 		return "", "", noSession("KWin does not run on the session bus", err)
 	}
 	if err != nil {
-		return "", "", refuse(desktopsettings.ReasonRuntimeUnavailable, "the bus did not name the owner of "+kwin.busName).Because(err).Fix("run from a logged-in Plasma session")
+		return "", "", refuse(desktopsettings.ReasonRuntimeUnavailable, "the bus did not name the owner of "+kwin.busName).Because(err).Fix("log in to a Plasma session")
 	}
 	text, err := s.conn.TextCall(ctx, owner, "/KWin", kwin.busName+".supportInformation")
 	if errors.Is(err, sessionbus.ErrNotProvided) {

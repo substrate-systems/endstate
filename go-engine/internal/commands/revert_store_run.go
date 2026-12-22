@@ -146,29 +146,6 @@ func (s storeRevert) holdsLatestJournal(runs []*configrestore.StoreRun) bool {
 	return false
 }
 
-// deferPending records that this revert stopped at the pending changes.
-func (s storeRevert) deferPending(pending []*configrestore.PendingRevert) *envelope.Error {
-	if s.dryRun {
-		return nil
-	}
-	for _, held := range pending {
-		if !firstSeenPending(held) {
-			continue
-		}
-		if err := s.guard.DeferRevert(context.Background(), held); err != nil {
-			return envelope.NewError(envelope.ErrRestoreFailed, "Failed to record the pending configuration revert.").
-				WithDetail(map[string]string{"reason": err.Error()})
-		}
-	}
-	return nil
-}
-
-// firstSeenPending reports that no earlier revert stopped at this change. One that
-// only waits for a newer change has no attempt of its own to record.
-func firstSeenPending(held *configrestore.PendingRevert) bool {
-	return !held.Waits() && !held.Deferred()
-}
-
 // legacyRevertPending answers for the files of a legacy journal: whether a newer
 // pending change holds one of them.
 func legacyRevertPending(walk *configrestore.RevertWalk, journal *restore.Journal) (*configrestore.PendingRevert, *envelope.Error) {
@@ -186,14 +163,13 @@ func legacyRevertPending(walk *configrestore.RevertWalk, journal *restore.Journa
 }
 
 // pendingRevertItems lists each target that stays as the restore left it, with its
-// cause and the next step. passesNext says that the next revert that still cannot undo
-// it goes on to the restore before it.
-func pendingRevertItems(pending []*configrestore.PendingRevert, passesNext bool) []RevertItem {
+// cause and the next step. older says that the revert stopped before an older restore.
+func pendingRevertItems(pending []*configrestore.PendingRevert, older bool) []RevertItem {
 	var items []RevertItem
 	for _, held := range pending {
 		reason, remediation := describePendingRevert(held)
-		if passesNext {
-			remediation += " If this is still not possible then, the next revert undoes the restore before this one instead."
+		if older {
+			remediation += " To leave it and undo the restore before this one, run revert with --skip-pending."
 		}
 		for _, target := range held.Targets {
 			items = append(items, RevertItem{
@@ -205,12 +181,21 @@ func pendingRevertItems(pending []*configrestore.PendingRevert, passesNext bool)
 	return items
 }
 
+// describePendingRevert says why a change is not undone and what the person does next.
+// Any command recovers an interrupted restore, and only revert undoes a finished one.
 func describePendingRevert(held *configrestore.PendingRevert) (reason, remediation string) {
 	if held.Waits() {
 		return "This waits for a newer change of the same target that is not undone yet.",
 			"Finish the newer change first, then run revert again."
 	}
-	cause, step := "it does not let the value change now", "run revert from the "+held.Desktop+" session that the settings were restored in"
+	command, prefix := "run revert", ""
+	if held.Interrupted {
+		command, prefix = "run the command", "An earlier restore was interrupted, and its changes stay for now. "
+	}
+	if target, step := changedTargetStep(held.Cause); target != "" {
+		return sanitizeConfigRestoreRefusal(prefix + target + " changed after the restore."), sanitizeConfigRestoreRefusal(step + ", then " + command + " again.")
+	}
+	cause, step := "it does not let the value change now", command+" from the "+held.Desktop+" session that the settings were restored in"
 	var refusal *desktopsettings.Error
 	if errors.As(held.Cause, &refusal) {
 		cause = refusal.Detail
@@ -220,9 +205,21 @@ func describePendingRevert(held *configrestore.PendingRevert) (reason, remediati
 	} else if errors.Is(held.Cause, desktopsettings.ErrConflict) {
 		cause = "this session keeps its settings in another place than the session that was restored"
 	}
-	step = strings.ToUpper(step[:1]) + step[1:]
-	if !strings.HasPrefix(step, "Run revert") {
-		step += ", then run revert again"
+	step = capitalized(strings.Replace(step, "run the command from", command+" from", 1)) + "."
+	if !strings.HasPrefix(step, capitalized(command)) {
+		step += " Then " + command + " again."
 	}
-	return sanitizeConfigRestoreRefusal(held.Desktop + " cannot undo this setting now: " + cause + "."), sanitizeConfigRestoreRefusal(step + ".")
+	return sanitizeConfigRestoreRefusal(prefix + held.Desktop + " cannot undo this setting now: " + cause + "."), sanitizeConfigRestoreRefusal(step)
+}
+
+func capitalized(text string) string { return strings.ToUpper(text[:1]) + text[1:] }
+
+// changedTargetStep names the target that something edited after the restore, and the
+// step that lets the undo go on; both are empty when err has another cause.
+func changedTargetStep(err error) (target, step string) {
+	var changed *configrestore.ChangedTargetError
+	if !errors.As(err, &changed) {
+		return "", ""
+	}
+	return changed.Target, "Change " + changed.Target + " back to the state the restore wrote or to its earlier state"
 }

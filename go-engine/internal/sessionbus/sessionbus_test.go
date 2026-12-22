@@ -4,8 +4,12 @@
 package sessionbus
 
 import (
+	"context"
 	"errors"
+	"net"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -32,5 +36,39 @@ func TestAddressUsesOnlyExplicitCoordinates(t *testing.T) {
 				t.Fatalf("Address=%q err=%v want %q %v", got, err, test.want, test.err)
 			}
 		})
+	}
+}
+
+// A socket that is gone and one that a dead bus left behind both mean that no session
+// bus exists. Any other failure is one of an existing bus, and no error names the path.
+func TestConnectTellsAMissingBusFromAFailingOne(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("session bus paths are POSIX")
+	}
+	dir := t.TempDir()
+	socket := filepath.Join(dir, "bus")
+	connect := func() error {
+		_, err := Connect(context.Background(), "unix:path="+socket)
+		return err
+	}
+	if err := connect(); !errors.Is(err, ErrNoSessionBus) {
+		t.Fatalf("missing socket: %v", err)
+	}
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Skipf("no UNIX sockets: %v", err)
+	}
+	listener.SetUnlinkOnClose(false)
+	go func() {
+		if conn, err := listener.Accept(); err == nil {
+			_ = conn.Close()
+		}
+	}()
+	if err := connect(); err == nil || errors.Is(err, ErrNoSessionBus) || strings.Contains(err.Error(), dir) {
+		t.Fatalf("a bus that hangs up: %v", err)
+	}
+	_ = listener.Close()
+	if err := connect(); !errors.Is(err, ErrNoSessionBus) {
+		t.Fatalf("stale socket: %v", err)
 	}
 }

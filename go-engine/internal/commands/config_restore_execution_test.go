@@ -645,6 +645,12 @@ func (guard *recordingLiveConfigRestoreGuard) RegisterLegacyJournal(path string)
 	return nil, nil
 }
 
+func (*recordingLiveConfigRestoreGuard) SetAside() []*configrestore.PendingRevert { return nil }
+
+func (*recordingLiveConfigRestoreGuard) SetAsideFor(*configrestore.MaterializedSet) *configrestore.PendingRevert {
+	return nil
+}
+
 func (guard *recordingLiveConfigRestoreGuard) Close() error {
 	guard.closeCount++
 	return nil

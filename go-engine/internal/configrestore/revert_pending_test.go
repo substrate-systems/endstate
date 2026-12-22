@@ -13,15 +13,19 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 )
 
-// refusingDesktop answers like the desktop until it is gone.
+// refusingDesktop answers like the desktop until an administrator locks the setting or
+// something stores a value outside the contract.
 type refusingDesktop struct {
 	desktopTestBackend
-	gone bool
+	locked, unsupported bool
 }
 
 func (b *refusingDesktop) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
-	if b.gone {
-		return desktopsettings.Observation{}, desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "no GNOME session runs").NoSession(nil)
+	if b.locked {
+		return desktopsettings.Observation{}, desktopsettings.Refuse(desktopsettings.ReasonScopeUnproven, "an administrator locks this setting")
+	}
+	if b.unsupported {
+		return desktopsettings.Observation{Scope: b.scope}, desktopsettings.Refuse(desktopsettings.ReasonValueUnsupported, "the stored value has another type")
 	}
 	return b.desktopTestBackend.Read(ctx, target)
 }
@@ -87,7 +91,7 @@ func TestRevertFinishesAfterAnInterruptionBeforeItsRecord(t *testing.T) {
 	if _, err := guard.RevertGenerationMember(ctx, member, testRevertBackup(t)); err != nil {
 		t.Fatal(err)
 	}
-	record := filepath.Join(state, "config-restore", "v1", "transactions", member.memberID, memberRevertedName)
+	record := filepath.Join(state, "config-restore", "v1", "transactions", member.memberID, "reverted.json")
 	if err := os.Remove(record); err != nil {
 		t.Fatal(err)
 	}
@@ -111,50 +115,126 @@ func TestRevertFinishesAfterAnInterruptionBeforeItsRecord(t *testing.T) {
 	}
 }
 
-// The store never records a pending change as undone: it stays active, the deferral is
-// a record of its own, and the store with it stays valid for inspection.
-func TestPendingRevertStaysActiveAndItsDeferralIsNoUndo(t *testing.T) {
+// A set that the desktop refuses stays as the restore wrote it, whole and active.
+func TestRefusedRevertStaysActive(t *testing.T) {
 	backend := &refusingDesktop{desktopTestBackend: desktopTestBackend{scope: "fixture/user-db", value: desktopsettings.Value{Type: "boolean"}}}
 	ctx := desktopsettings.WithBackend(context.Background(), backend)
-	state := t.TempDir()
-	guard, file := commitFileAndDesktop(t, ctx, state)
-	backend.gone = true
-
+	guard, file := commitFileAndDesktop(t, ctx, t.TempDir())
+	backend.locked = true
 	var held *PendingRevert
-	member := onlyActiveMember(t, guard)
-	if _, err := guard.RevertGenerationMember(ctx, member, testRevertBackup(t)); !errors.As(err, &held) || !errors.Is(err, desktopsettings.ErrNoSession) {
-		t.Fatalf("revert without a session: %v", err)
+	if _, err := guard.RevertGenerationMember(ctx, onlyActiveMember(t, guard), testRevertBackup(t)); !errors.As(err, &held) {
+		t.Fatalf("revert of a locked setting: %v", err)
 	}
-	if target := desktopTestTarget(); len(held.Targets) != 2 || held.Targets[0] != target.Identity() || held.Targets[1] != file || held.Deferred() || held.Waits() {
+	if target := desktopTestTarget(); len(held.Targets) != 2 || held.Targets[0] != target.Identity() || held.Targets[1] != file || held.Waits() || held.Interrupted {
 		t.Fatalf("pending = %+v", held)
 	}
 	if data, _ := os.ReadFile(file); string(data) != "after" {
 		t.Fatalf("a set that stays pending was partly undone: %q", data)
 	}
-	if err := guard.DeferRevert(ctx, held); err != nil {
+	onlyActiveMember(t, guard)
+}
+
+// A value outside the contract, or a third one, came after the restore: the revert
+// leaves it, undoes the file and closes the set.
+func TestRevertKeepsAChangedDesktopValue(t *testing.T) {
+	other := true
+	for name, change := range map[string]func(*refusingDesktop){
+		"third value": func(b *refusingDesktop) {
+			b.value = desktopsettings.Value{Type: "boolean", Present: true, Value: &other}
+		},
+		"outside the contract": func(b *refusingDesktop) { b.unsupported = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			backend := &refusingDesktop{desktopTestBackend: desktopTestBackend{scope: "fixture/user-db", value: desktopsettings.Value{Type: "boolean"}}}
+			ctx := desktopsettings.WithBackend(context.Background(), backend)
+			guard, file := commitFileAndDesktop(t, ctx, t.TempDir())
+			change(backend)
+			writes, member := backend.writes, onlyActiveMember(t, guard)
+			preview, err := guard.PreviewGenerationMemberRevert(ctx, member, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := guard.RevertGenerationMember(ctx, member, testRevertBackup(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for step, actions := range map[string][]GenerationRevertAction{"preview": preview.Actions, "revert": result.Actions} {
+				if len(actions) != 2 || !actions[0].Kept || actions[1].Kept {
+					t.Fatalf("%s actions = %+v", step, actions)
+				}
+			}
+			if data, _ := os.ReadFile(file); string(data) != "before" || backend.writes != writes {
+				t.Fatalf("revert left file %q and wrote the setting %d times", data, backend.writes-writes)
+			}
+			if runs, err := guard.ActiveStoreRuns(ctx); err != nil || len(runs) != 0 {
+				t.Fatalf("active runs = %+v, %v", runs, err)
+			}
+		})
+	}
+}
+
+// An edited file still refuses the revert, by name.
+func TestRevertNamesTheEditedFile(t *testing.T) {
+	backend := &refusingDesktop{desktopTestBackend: desktopTestBackend{scope: "fixture/user-db", value: desktopsettings.Value{Type: "boolean"}}}
+	ctx := desktopsettings.WithBackend(context.Background(), backend)
+	guard, file := commitFileAndDesktop(t, ctx, t.TempDir())
+	if err := os.WriteFile(file, []byte("edited"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if deferred := onlyActiveMember(t, guard); !deferred.deferred {
-		t.Fatal("the deferral record was not read back")
+	var changed *ChangedTargetError
+	if _, err := guard.RevertGenerationMember(ctx, onlyActiveMember(t, guard), testRevertBackup(t)); !errors.As(err, &changed) || changed.Target != file {
+		t.Fatalf("revert of an edited file: %v", err)
+	}
+}
+
+// An interrupted restore whose desktop refuses is set aside with the targets it holds,
+// and only those: other restores go on, for a live command and for a preview.
+func TestInterruptedDesktopRestoreHoldsOnlyItsTargets(t *testing.T) {
+	backend := &refusingDesktop{desktopTestBackend: desktopTestBackend{scope: "fixture/user-db", value: desktopsettings.Value{Type: "boolean"}}}
+	ctx := desktopsettings.WithBackend(context.Background(), backend)
+	state := t.TempDir()
+	guard, file := commitFileAndDesktop(t, ctx, state)
+	member := onlyActiveMember(t, guard)
+	journal := filepath.Join(state, "config-restore", "v1", "transactions", member.memberID, "journal")
+	entries, err := filepath.Glob(filepath.Join(journal, "terminal-*.json"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("committed markers = %q, %v", entries, err)
+	}
+	if err := errors.Join(os.Remove(entries[0]), guard.Close()); err != nil {
+		t.Fatal(err)
+	}
+	backend.locked = true
+
+	preview, err := BeginPreviewWithBoundary(ctx, state, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := preview.ActiveStoreRuns(ctx); err != nil || len(runs) != 0 || len(preview.SetAside()) != 1 {
+		t.Fatalf("preview: runs = %+v, set aside = %+v, %v", runs, preview.SetAside(), err)
+	}
+	if err := preview.Close(); err != nil {
+		t.Fatal(err)
+	}
+	guard, err = BeginLive(ctx, state, "next", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := &MaterializedSet{Actions: []Action{{Kind: ActionCopy, Target: file}}}
+	other := &MaterializedSet{Actions: []Action{{Kind: ActionCopy, Target: file + ".other"}}}
+	if guard.SetAsideFor(same) == nil || guard.SetAsideFor(other) != nil {
+		t.Fatalf("set aside = %+v", guard.SetAside())
 	}
 	if err := guard.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if inspection, err := InspectStore(filepath.Join(state, "config-restore", "v1"), true); err != nil || inspection == nil {
-		t.Fatalf("store with a deferral record: %+v, %v", inspection, err)
-	}
 
-	record := filepath.Join(state, "config-restore", "v1", "transactions", member.memberID, memberDeferredName)
-	reverted := filepath.Join(filepath.Dir(record), memberRevertedName)
-	content, err := os.ReadFile(record)
+	backend.locked = false
+	guard, err = BeginLive(ctx, state, "unlocked", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The one record can never stand in for the other.
-	if err := os.WriteFile(reverted, content, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := InspectStore(filepath.Join(state, "config-restore", "v1"), true); err == nil {
-		t.Fatal("a deferral record passed as a revert record")
+	defer guard.Close()
+	if data, _ := os.ReadFile(file); string(data) != "before" || backend.value.Present || len(guard.SetAside()) != 0 {
+		t.Fatalf("recovery left file %q, value %+v, set aside %+v", data, backend.value, guard.SetAside())
 	}
 }

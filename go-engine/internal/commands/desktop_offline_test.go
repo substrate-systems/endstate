@@ -74,8 +74,8 @@ func desktopRepo(t *testing.T, sourceDir, moduleDir, moduleID string) string {
 }
 
 // The shipped modules start at the releases that passed the live acceptance and keep a
-// setting across a desktop upgrade. Any other release is skipped with a cause and a next
-// step, and none of its values is captured.
+// setting across a desktop upgrade. An ordinary capture passes over any other release,
+// and a capture that names the module says which releases it serves.
 func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 	for _, test := range []struct {
 		module, version string
@@ -83,10 +83,10 @@ func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 		unserved string
 	}{
 		{gnomeModuleID, "51.0", ""}, {gnomeModuleID, "51.2", ""}, {gnomeModuleID, "52.0", ""}, {gnomeModuleID, "60.1", ""},
-		{gnomeModuleID, "50.4", "This computer runs GNOME 50.4, and Endstate supports this setting on GNOME 51 or later. Update GNOME to a supported release."},
+		{gnomeModuleID, "50.4", "This computer runs GNOME 50.4, and Endstate supports this setting on GNOME 51 or later. If yours is newer than the supported releases, update Endstate."},
 		{gnomeModuleID, "51.beta", "This computer runs GNOME 51.beta, "},
 		{kdeModuleID, "6.8.0", ""}, {kdeModuleID, "6.8.4", ""}, {kdeModuleID, "6.8.80", ""}, {kdeModuleID, "6.9.0", ""},
-		{kdeModuleID, "6.7.5", "This computer runs KDE Plasma 6.7.5, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7. Update KDE Plasma to a supported release."},
+		{kdeModuleID, "6.7.5", "This computer runs KDE Plasma 6.7.5, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7. If yours is newer than the supported releases, update Endstate."},
 		{kdeModuleID, "5.27.11", "This computer runs KDE Plasma 5.27.11, "}, {kdeModuleID, "7.0.0", "This computer runs KDE Plasma 7.0.0, "},
 	} {
 		t.Run(test.module+" on "+test.version, func(t *testing.T) {
@@ -95,21 +95,26 @@ func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 			discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
 				return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}}, nil
 			}
-			raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "versions.jsonc")}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
-			if err != nil {
-				t.Fatalf("runCaptureLinux: %+v", err)
+			capture := func(only string) *CaptureConfigSummary {
+				t.Helper()
+				raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "versions.jsonc"), Only: only}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
+				if err != nil {
+					t.Fatalf("runCaptureLinux: %+v", err)
+				}
+				return raw.(*CaptureResult).ConfigCapture
 			}
-			config := raw.(*CaptureResult).ConfigCapture
-			if config == nil {
-				t.Fatal("the desktop module left no trace in the capture")
-			}
+			config := capture("")
 			if test.unserved == "" {
-				if config.Counts.Captured != 1 || len(config.Diagnostics) != 0 {
+				if config == nil || config.Counts.Captured != 1 || len(config.Diagnostics) != 0 {
 					t.Fatalf("a supported release was not captured: %+v", config)
 				}
 				return
 			}
-			if config.Counts.Captured != 0 || len(config.Diagnostics) != 1 || config.Diagnostics[0].Status != bundle.CaptureBundleStatusSkipped || !strings.Contains(config.Diagnostics[0].Detail, test.unserved) {
+			if config != nil && config.Counts.Captured+len(config.Diagnostics) != 0 {
+				t.Fatalf("an ordinary capture reported an unsupported release: %+v", config)
+			}
+			config = capture("ripgrep," + test.module)
+			if config == nil || config.Counts.Captured != 0 || len(config.Diagnostics) != 1 || config.Diagnostics[0].Status != bundle.CaptureBundleStatusSkipped || !strings.Contains(config.Diagnostics[0].Detail, test.unserved) {
 				t.Fatalf("an unsupported release must be skipped with a cause and a next step: %+v", config)
 			}
 		})
@@ -137,8 +142,8 @@ func TestHeadlessCaptureKeepsPackages(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
 	t.Setenv("PATH", t.TempDir())
 	for _, test := range []struct{ name, module, fix string }{
-		{"GNOME", gnomeModuleID, "logged-in GNOME session"},
-		{"Plasma", kdeModuleID, "logged-in Plasma session"},
+		{"GNOME", gnomeModuleID, "log in to a GNOME session"},
+		{"Plasma", kdeModuleID, "log in to a Plasma session"},
 	} {
 		run := func(t *testing.T, only string) (interface{}, *envelope.Error) {
 			root := map[string]func(*testing.T) string{gnomeModuleID: gnomeRepo, kdeModuleID: kdeRepo}[test.module](t)

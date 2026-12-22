@@ -7,35 +7,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
-)
-
-const (
-	memberRevertedName = "reverted.json"
-	memberDeferredName = "revert-deferred.json"
 )
 
 // ErrNewerRevertPending is the cause of a pending revert when a newer pending change
 // holds one of the same targets: undoing the older change first would write over it.
 var ErrNewerRevertPending = errors.New("a newer change of the same target is not undone yet")
 
-// PendingRevert is a change that a revert leaves as the restore wrote it, because its
-// desktop does not run, does not let the value change or holds a value that the
-// contract does not cover. Nothing records it as undone, so a later revert finishes it.
+// PendingRevert is a change that an undo leaves as the restore wrote it: a lock, a
+// missing tool or another scope than the one that was restored stops its desktop value.
+// Nothing records it as undone, so a later revert finishes it.
 type PendingRevert struct {
 	RestoreRunID, ModuleID, ConfigSetID string
-	// Desktop is the name of the desktop that refused, or "" when a newer pending
-	// change is what the revert waits for.
+	// Desktop is the name of the desktop that refused, or "" for any other cause.
 	Desktop string
+	// Interrupted says that the restore did not finish, so recovery owns the undo.
+	Interrupted bool
 	// Targets are the targets left as they are, in the order the revert undoes them.
 	Targets []string
 	Cause   error
 
-	member *StoreMember
-	claims []configtarget.Claim
+	transactionID string
+	claims        []configtarget.Claim
 }
 
 func (p *PendingRevert) Error() string { return "the revert stays pending: " + p.Cause.Error() }
@@ -44,31 +40,89 @@ func (p *PendingRevert) Unwrap() error { return p.Cause }
 // Waits reports that only a newer pending change holds this one back.
 func (p *PendingRevert) Waits() bool { return errors.Is(p.Cause, ErrNewerRevertPending) }
 
-// Deferred reports that an earlier revert already stopped at this change.
-func (p *PendingRevert) Deferred() bool { return p.member != nil && p.member.deferred }
-
 // newPendingRevert describes what is left of a member. refused holds the action
 // indexes that the desktop refused after the others were undone; nil means all.
-func newPendingRevert(member *StoreMember, plan *generationRevertPlan, refused map[int]bool, cause error) *PendingRevert {
+func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause error) *PendingRevert {
 	pending := &PendingRevert{
 		RestoreRunID: plan.lineage.RunID, ModuleID: plan.lineage.ModuleID, ConfigSetID: plan.lineage.ConfigSetID,
-		Cause: cause, member: member, claims: actionClaims(plan.actions),
+		Cause: cause, claims: actionClaims(plan.actions),
 	}
 	for index := len(plan.actions) - 1; index >= 0; index-- {
 		if refused != nil && !refused[index] {
 			continue
 		}
 		pending.Targets = append(pending.Targets, generationActionTarget(plan.semanticActions[index]))
-		if target := plan.actions[index].DesktopTarget; target != nil && !pending.Waits() {
+		if target := plan.actions[index].DesktopTarget; target != nil && isDesktopRefusal(cause) {
 			pending.Desktop = desktopsettings.DesktopName(target.Backend())
 		}
 	}
 	return pending
 }
 
-// isDesktopRefusal reports that the desktop, not an edited target, stops the undo: it
-// does not run, a lock or its writer refuses, it stores a value outside the contract,
-// or this is another session than the one that was restored.
+func newInterruptedRevert(transactionID string, plan *generationRevertPlan, cause error) *PendingRevert {
+	pending := newPendingRevert(plan, nil, cause)
+	pending.Interrupted, pending.transactionID = true, transactionID
+	return pending
+}
+
+// asideInStore reports that recovery left this interrupted transaction as it is. A
+// preview recovers nothing, so it asks the same question itself.
+func (g *Guard) asideInStore(ctx context.Context, root, transactionID string) (bool, error) {
+	known := slices.ContainsFunc(g.aside, func(aside *PendingRevert) bool { return aside.transactionID == transactionID })
+	if known || !g.preview {
+		return known, nil
+	}
+	ctx = g.undoContext(ctx)
+	intent, err := ReadJournalIntentWithBoundary(ctx, root, g.boundary)
+	if err != nil {
+		return false, err
+	}
+	plan, err := g.newGenerationRevertPlan(intent)
+	if err != nil {
+		return false, err
+	}
+	aside := g.interruptedAside(ctx, transactionID, plan)
+	if aside == nil {
+		return false, nil
+	}
+	g.aside = append(g.aside, aside)
+	return true, nil
+}
+
+// SetAside returns the interrupted restores that stay as they are, because they hold a
+// desktop value and cannot be undone now. On a preview it is known after ActiveStoreRuns.
+func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
+
+// KeptInRecovery returns the desktop values that recovery left as they are, because
+// something changed them after the interrupted restore.
+func (g *Guard) KeptInRecovery() []string { return slices.Clone(g.keptInRecovery) }
+
+// SetAsideFor returns the interrupted restore that holds a target of the set, or nil.
+// Writing over it would lose the state that recovery still has to put back.
+func (g *Guard) SetAsideFor(set *MaterializedSet) *PendingRevert {
+	if set == nil {
+		return nil
+	}
+	actions := make([]JournalAction, 0, len(set.Actions))
+	for _, action := range set.Actions {
+		owned := JournalAction{Kind: action.Kind, Target: action.Target, DesktopTarget: action.DesktopTarget}
+		if action.RegistryValue != nil {
+			owned.RegistryKey, owned.RegistryValueName = action.RegistryValue.Key, action.RegistryValue.ValueName
+		}
+		actions = append(actions, owned)
+	}
+	claims := actionClaims(actions)
+	for _, aside := range g.aside {
+		if claimsOverlap(aside.claims, claims) {
+			return aside
+		}
+	}
+	return nil
+}
+
+// isDesktopRefusal reports that the desktop, not an edited target, stops the undo: a
+// lock, a missing tool or its writer refuses, or this is another scope than the one that
+// was restored.
 func isDesktopRefusal(err error) bool {
 	if errors.Is(err, ErrTargetChangedSinceRestore) {
 		return false
@@ -134,15 +188,12 @@ func (g *Guard) NewRevertWalk(pending []*PendingRevert) *RevertWalk {
 	return walk
 }
 
-func (w *RevertWalk) holds(claims []configtarget.Claim) bool {
-	for _, pending := range w.pending {
-		for _, claim := range claims {
-			if configtarget.ClaimsOverlap(pending, claim) {
-				return true
-			}
-		}
-	}
-	return false
+func (w *RevertWalk) holds(claims []configtarget.Claim) bool { return claimsOverlap(w.pending, claims) }
+
+func claimsOverlap(left, right []configtarget.Claim) bool {
+	return slices.ContainsFunc(left, func(one configtarget.Claim) bool {
+		return slices.ContainsFunc(right, func(other configtarget.Claim) bool { return configtarget.ClaimsOverlap(one, other) })
+	})
 }
 
 // LegacyRevertPending answers for the files that a legacy journal restored: a pending
@@ -186,36 +237,4 @@ func (w *RevertWalk) resolve(target string) (string, error) {
 		return "", fmt.Errorf("resolve path of a legacy journal: %w", err)
 	}
 	return resolved, nil
-}
-
-// DeferRevert records that a revert stopped at this pending change and said so. The
-// next revert that still cannot undo it then goes on to the restore run before it. The
-// record is no undo: the change stays active until its own revert record exists.
-func (g *Guard) DeferRevert(ctx context.Context, pending *PendingRevert) error {
-	if g == nil {
-		return fmt.Errorf("live config restore guard is nil")
-	}
-	if pending == nil || pending.member == nil {
-		return fmt.Errorf("a pending generation member is required")
-	}
-	if err := checkSnapshotContext(ctx); err != nil {
-		return err
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if err := g.requireLeaseLocked(); err != nil {
-		return err
-	}
-	member := pending.member
-	if _, err := g.loadActiveGenerationMember(ctx, member); err != nil {
-		return err
-	}
-	_, encoded, err := newMemberRevert(memberDeferralFormat, StoreMemberGeneration, member.memberID, member.sourceDigest)
-	if err != nil {
-		return err
-	}
-	if err := publishImmutableStoreRecord(filepath.Join(g.transactions, member.memberID), memberDeferredName, encoded, g.boundary); err != nil {
-		return fmt.Errorf("publish deferral record: %w", err)
-	}
-	return nil
 }

@@ -684,7 +684,7 @@ func TestBeginLiveRejectsUnsafeLegacyRevertWork(t *testing.T) {
 			name: "mismatched marker",
 			forge: func(t *testing.T, guard *Guard, member *StoreMember, workRoot string) {
 				t.Helper()
-				disk, encoded, err := newMemberRevert(memberRevertFormat, StoreMemberLegacy, member.memberID, strings.Repeat("0", 64))
+				disk, encoded, err := newMemberRevert(StoreMemberLegacy, member.memberID, strings.Repeat("0", 64))
 				if err != nil {
 					t.Fatal(err)
 				}

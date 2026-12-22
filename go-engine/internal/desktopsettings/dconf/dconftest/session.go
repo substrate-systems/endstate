@@ -62,8 +62,10 @@ type Session struct {
 	// finds the schemas, as when a bundled directory shadows the system's.
 	SchemaDataDirs *string
 
-	MissingCommand      map[string]bool
-	NoBus, NoService    bool
+	MissingCommand   map[string]bool
+	NoBus, NoService bool
+	// BusErr makes the connection to the existing bus fail.
+	BusErr              error
 	ProcessErr          error
 	TruncatedEnviron    bool
 	ProcessUID          *uint32
@@ -161,7 +163,10 @@ func (s *Session) lookPath(name string) (string, error) {
 
 func (s *Session) connect(_ context.Context, address string) (dconf.Conn, error) {
 	if s.NoBus || address != s.BusAddress() {
-		return nil, errors.New("connection refused")
+		return nil, sessionbus.ErrNoSessionBus
+	}
+	if s.BusErr != nil {
+		return nil, s.BusErr
 	}
 	return connection{s}, nil
 }

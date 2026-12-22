@@ -13,7 +13,7 @@ Chocolatey package lanes. Linux and macOS support Nix packages and Home Manager 
 macOS also supports Homebrew. Linux supports user Flatpaks and checks packages through the distribution manager.
 DNF5 replay requires separate administrator approval. Other native managers provide inventory and presence checks only.
 Desktop session support and user scheduling each have their own acceptance checks. Package support does not establish either.
-The engine captures and restores one reviewed desktop setting on GNOME and one on KDE Plasma. Each module in `modules/desktop` states the releases that it supports, and the engine skips the setting on any other release and says why.
+The engine captures and restores one reviewed desktop setting on GNOME and one on KDE Plasma. Each module in `modules/desktop` states the releases that it supports, and the engine skips the setting on any other release. Apply, verify and a capture that names the module say why.
 Treat desktop settings and scheduling as unavailable unless the installed CLI advertises them and the session passes its runtime checks.
 A successful package change cannot guarantee successful restoration of preferences. Inspect both results before relying on a rebuild.
 

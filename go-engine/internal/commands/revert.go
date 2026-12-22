@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +24,8 @@ type RevertFlags struct {
 	Events string
 	// DryRun lists what a revert would undo and writes nothing.
 	DryRun bool
+	// SkipPending goes on to the restore before a run that can only stay pending.
+	SkipPending bool
 }
 
 // RevertData is the data payload for the revert command JSON envelope. A
@@ -44,6 +45,9 @@ type RevertData struct {
 	// PendingCount counts the results that the revert left as the restore wrote
 	// them, because their desktop does not let the value change now.
 	PendingCount int `json:"pendingCount"`
+	// KeptCount counts the desktop settings that changed after the restore, which the
+	// revert leaves as they are.
+	KeptCount int `json:"keptCount"`
 	// BackupLocation is the folder that holds a copy of every target the revert
 	// replaced or deleted. It is nil when the revert replaced nothing, and in a
 	// dry run, which writes nothing.
@@ -54,7 +58,7 @@ type RevertData struct {
 
 // RevertItem is the outcome of one journal entry, in the order the revert
 // undoes entries, with the pending ones last. Status is "reverted", "dry-run",
-// "skip" or "pending"; a failed entry fails the command instead of appearing here.
+// "skip", "kept" or "pending"; a failed entry fails the command instead of appearing here.
 type RevertItem struct {
 	ID         string `json:"id"`
 	Type       string `json:"type"`
@@ -87,6 +91,9 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 		case result.Action == "skipped":
 			item.Status, item.Reason = "skip", "nothing to revert"
 			data.SkipCount++
+		case result.Action == "kept":
+			item.Status, item.Reason, item.Action = "kept", keptSettingReason, "skipped"
+			data.KeptCount++
 		case dryRun && result.Action == "deleted":
 			item.Status, item.Reason = "dry-run", "would delete created target"
 			data.RevertCount++
@@ -115,6 +122,8 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 	}
 	return data
 }
+
+const keptSettingReason = "changed after the restore, so it stays as it is"
 
 // keptFolderNote says which folder the restore created that the revert leaves
 // in place because it holds files of its own. A revert removes only what the
@@ -145,7 +154,9 @@ type configRestoreRevertMember struct {
 //
 // A config set whose desktop does not let its value change now stays pending: the
 // revert undoes the rest of the run, names the set and records nothing as undone
-// for it, so a later revert finishes it.
+// for it, so a later revert finishes it. A run in which nothing else is left stays the
+// newest one, and only SkipPending goes past it, because the person asked for this
+// change and not for an older one.
 func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	runID := buildRunID("revert")
 	emitter := newRevertEmitterFn(runID, flags.Events == "jsonl")
@@ -217,9 +228,12 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 		if errors.Is(beginErr, configrestore.ErrRecoveryRequired) {
 			detail["reason"] = "recovery_required"
 		}
+		remediation := "Resolve the pending configuration recovery failure, then retry."
+		if target, step := changedTargetStep(beginErr); target != "" {
+			detail["target"], remediation = target, step+", then retry."
+		}
 		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Configuration revert recovery failed.").
-			WithDetail(detail).
-			WithRemediation("Resolve the pending configuration recovery failure, then retry.")
+			WithDetail(detail).WithRemediation(remediation)
 	}
 	defer guard.Close()
 
@@ -278,7 +292,13 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	}
 	// A journal that no run holds is a restore of its own, ordered by its timestamp.
 	standalone := latestJournal != nil && !latestConsumed && !stores.holdsLatestJournal(runs)
-	var pending []*configrestore.PendingRevert
+	// Interrupted restores that recovery left stay pending, and older changes of their
+	// targets wait for them, but they do not count as the newest run.
+	pending := guard.SetAside()
+	pendingItems = pendingRevertItems(pending, false)
+	for _, target := range guard.KeptInRecovery() {
+		results = append(results, restore.RevertResult{Target: target, Action: "kept"})
+	}
 	for index, run := range runs {
 		if standalone {
 			newer, chronologyErr := newerStandaloneLegacyJournal(run, latestJournal)
@@ -295,20 +315,13 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 			pendingItems = append(pendingItems, pendingRevertItems(outcome.pending, false)...)
 			return nil, runErr
 		}
-		// Nothing in this run could be undone. The first revert to find that stops
-		// here and says so, because the person asked for this change and not for an
-		// older one. The next one goes on, so a pending desktop setting does not keep
-		// the restores before it for ever.
 		nothingUndone := outcome.undone == 0 && len(outcome.results) == 0 && len(outcome.pending) > 0
-		stop := nothingUndone && slices.ContainsFunc(outcome.pending, firstSeenPending)
+		stop := nothingUndone && !flags.SkipPending
 		pendingItems = append(pendingItems, pendingRevertItems(outcome.pending, stop && (standalone || index+1 < len(runs)))...)
 		if !nothingUndone {
 			return newRevertData(results, pendingItems, dryRun, run.RunID(), outcome.journalUsed), nil
 		}
 		if stop {
-			if deferErr := stores.deferPending(outcome.pending); deferErr != nil {
-				return nil, deferErr
-			}
 			return newRevertData(results, pendingItems, dryRun, "", ""), nil
 		}
 		pending = append(pending, outcome.pending...)
@@ -478,14 +491,14 @@ func runDurableLegacyRevert(
 }
 
 // generationRevertFailure reports a failed generation-aware revert or preview.
-// A target that holds neither the state the restore wrote nor the state before
-// it carries the stable reason target_changed_since_restore, so a client can
-// explain that an edit made after the restore is why the revert changed nothing.
+// A file or registry value that holds neither the state the restore wrote nor the
+// state before it carries the stable reason target_changed_since_restore and its
+// name, so a client can explain which edit is why the revert changed nothing.
 func generationRevertFailure(message string, err error) *envelope.Error {
-	if errors.Is(err, configrestore.ErrTargetChangedSinceRestore) {
+	if target, step := changedTargetStep(err); target != "" {
 		return envelope.NewError(envelope.ErrRestoreFailed, message).
-			WithDetail(map[string]string{"reason": "target_changed_since_restore", "diagnostic": err.Error()}).
-			WithRemediation("Change the setting you edited after the restore back to the value the restore wrote or to its earlier value, then revert again.")
+			WithDetail(map[string]string{"reason": "target_changed_since_restore", "target": target, "diagnostic": err.Error()}).
+			WithRemediation(step + ", then revert again.")
 	}
 	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(map[string]string{"reason": err.Error()})
 }
@@ -593,7 +606,10 @@ func appendGenerationRevertResults(results []restore.RevertResult, generation *c
 	}
 	for _, action := range generation.Actions {
 		revertAction := "deleted"
-		if action.BackupUsed {
+		switch {
+		case action.Kept:
+			revertAction = "kept"
+		case action.BackupUsed:
 			revertAction = "reverted"
 		}
 		results = append(results, restore.RevertResult{Target: action.Target, Action: revertAction, KeptParent: action.KeptParent})
@@ -632,6 +648,9 @@ func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertRe
 		case result.Action == "deleted":
 			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target"+keptFolderNote(result.KeptParent, false), "")
 			revertedCount++
+		case result.Action == "kept":
+			emitter.EmitItem(result.Target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
+			skippedCount++
 		default:
 			emitter.EmitItem(result.Target, "restore", "skipped", "", "Nothing to revert", "")
 			skippedCount++

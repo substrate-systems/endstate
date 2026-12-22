@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf/dconftest"
-	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
@@ -194,9 +192,8 @@ func TestGnomeRevertDoesNotOverwriteAThirdValue(t *testing.T) {
 		t.Fatalf("RunApply: %+v", err)
 	}
 	target.Values[gnomeClockKey] = "true"
-	_, err := RunRevert(RevertFlags{})
-	if err == nil || err.Code != envelope.ErrRestoreFailed || !strings.Contains(fmt.Sprint(err.Detail), "ownership conflict") {
-		t.Fatalf("revert over a third value: %+v", err)
+	if data := revertData(t, RevertFlags{}); data.KeptCount != 1 || data.Outcome != "complete" {
+		t.Fatalf("revert over a third value: %+v", data)
 	}
 	if clockValue(t, target) != "true" || target.Writes != 1 {
 		t.Fatalf("revert overwrote another owner: value=%s writes=%d", clockValue(t, target), target.Writes)

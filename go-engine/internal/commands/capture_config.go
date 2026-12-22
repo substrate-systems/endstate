@@ -453,13 +453,20 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 					generation, selectErr := modules.SelectGeneration(set, instance.Version)
 					if selectErr != nil {
 						code := modules.GenerationMatchCode(selectErr)
+						unserved := instance.Evidence.Type == "desktop" && code == modules.GenerationUnknown
+						if unserved && !explicitlySelected {
+							// Nobody asked for the settings of this desktop, and its release is
+							// the distribution's choice.
+							continue
+						}
 						status := bundle.CaptureBundleStatusSkipped
 						if code == "" {
 							code = CapturePlanningSelectionFailed
 							status = bundle.CaptureBundleStatusFailed
 						}
 						detail := selectErr.Error()
-						if cause, remedy := modules.UnservedDesktop(set, instance.Evidence.Backend, instance.Version.Raw); instance.Evidence.Type == "desktop" && code == modules.GenerationUnknown {
+						if unserved {
+							cause, remedy := modules.UnservedDesktop(set, instance.Evidence.Backend, instance.Version.Raw)
 							detail = cause + " " + remedy
 						}
 						planning.Candidates = append(planning.Candidates, candidate)

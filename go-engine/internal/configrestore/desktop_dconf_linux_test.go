@@ -70,6 +70,8 @@ func TestTypedValueTransactionRecoversInterruptedMutation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// GNOME ended with the process, and recovery needs only the dconf writer.
+	session.ShellVersion = ""
 	recovered, err := BeginLive(ctx, state, "recover-clock", nil)
 	if err != nil {
 		t.Fatal(err)

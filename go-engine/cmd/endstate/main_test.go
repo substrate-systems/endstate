@@ -1027,6 +1027,9 @@ func TestRevertDryRunFlagReachesTheCommand(t *testing.T) {
 		return out.Data.DryRun, out.Data.RevertedRestoreRunID, out.Data.RevertCount
 	}
 
+	if parsed := parseArgs([]string{"revert", "--skip-pending"}); !parsed.skipPending {
+		t.Fatal("parseArgs dropped --skip-pending")
+	}
 	if dryRun, runID, count := revert("--dry-run"); !dryRun || runID != "run-1" || count != 1 {
 		t.Fatalf("preview = dryRun %v run %v count %d, want a dry run of run-1 with one item", dryRun, runID, count)
 	}

@@ -46,7 +46,6 @@ type StoreMember struct {
 	restoreRun   string
 	memberID     string
 	sourceDigest string
-	deferred     bool
 }
 
 func (m *StoreMember) Kind() StoreMemberKind {
@@ -120,6 +119,8 @@ type GenerationRevertAction struct {
 	Target     string
 	BackupUsed bool
 	KeptParent string
+	// Kept says that the desktop value changed after the restore, so it stays.
+	Kept bool
 }
 
 // GenerationRevertResult reports the concrete actions restored for one member.
@@ -409,8 +410,7 @@ func (g *Guard) RevertGenerationMember(
 	if err := checkSnapshotContext(ctx); err != nil {
 		return nil, err
 	}
-	ctx = withHostBoundary(ctx, g.boundary)
-	ctx = desktopsettings.WithBackend(ctx, g.desktop)
+	ctx = g.undoContext(ctx)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.requireLeaseLocked(); err != nil {
@@ -420,69 +420,122 @@ func (g *Guard) RevertGenerationMember(
 	if err != nil {
 		return nil, err
 	}
-	semanticActions, actions := plan.semanticActions, plan.actions
-	result := &GenerationRevertResult{Actions: make([]GenerationRevertAction, 0, len(actions))}
-	workContext := context.WithoutCancel(ctx)
-	var revertErrors, refusals []error
-	refused := make(map[int]bool)
-	failed := func(index int, step string, err error) {
-		err = fmt.Errorf("%s action[%d]: %w", step, index, err)
-		if isDesktopRefusal(err) {
-			refused[index] = true
-			refusals = append(refusals, err)
-			return
-		}
-		revertErrors = append(revertErrors, err)
+	undone := g.undoActions(context.WithoutCancel(ctx), plan, replaced)
+	result := &GenerationRevertResult{Actions: undone.actions}
+	if len(undone.failures) > 0 {
+		return result, errors.Join(append(undone.failures, undone.refusals...)...)
 	}
-	for index := len(actions) - 1; index >= 0; index-- {
-		action := actions[index]
-		if err := keepReplacedGenerationState(workContext, action, replaced, g.registry); err != nil {
-			failed(index, "back up before revert", err)
-			continue
-		}
-		keptParent, err := rollbackTransactionAction(workContext, action, g.registry)
-		if err != nil {
-			failed(index, "revert", err)
-			continue
-		}
-		result.Actions = append(result.Actions, GenerationRevertAction{
-			Index: action.Index, Kind: action.Kind, Target: generationActionTarget(semanticActions[index]),
-			BackupUsed: action.Prior.Kind != StateAbsent, KeptParent: keptParent,
-		})
+	if len(undone.refusals) > 0 {
+		return result, newPendingRevert(plan, undone.refused, errors.Join(undone.refusals...))
 	}
-	for index, action := range actions {
-		if refused[index] {
-			continue
-		}
-		if err := verifyRolledBackActionState(workContext, action, g.registry); err != nil {
-			failed(index, "verify complete generation revert", err)
-		}
-	}
-	if len(revertErrors) > 0 {
-		return result, errors.Join(append(revertErrors, refusals...)...)
-	}
-	if len(refusals) > 0 {
-		result.Actions = slices.DeleteFunc(result.Actions, func(done GenerationRevertAction) bool { return refused[done.Index] })
-		return result, newPendingRevert(member, plan, refused, errors.Join(refusals...))
-	}
-	_, encoded, err := newMemberRevert(memberRevertFormat, StoreMemberGeneration, member.memberID, member.sourceDigest)
+	_, encoded, err := newMemberRevert(StoreMemberGeneration, member.memberID, member.sourceDigest)
 	if err != nil {
 		return result, err
 	}
 	root := filepath.Join(g.transactions, member.memberID)
-	if err := publishImmutableStoreRecord(root, memberRevertedName, encoded, g.boundary); err != nil {
+	if err := publishImmutableStoreRecord(root, "reverted.json", encoded, g.boundary); err != nil {
 		return result, fmt.Errorf("publish generation revert record: %w", err)
 	}
 	result.ActionCount = len(result.Actions)
 	return result, nil
 }
 
+// undoContext carries the host boundary and the backend that undoes desktop values.
+func (g *Guard) undoContext(ctx context.Context) context.Context {
+	return desktopsettings.WithBackend(withHostBoundary(ctx, g.boundary), desktopsettings.Undo(g.desktop))
+}
+
 // generationRevertPlan is what a revert of one generation member will do.
-// keptParents holds, per action, the restore-created parent that it leaves in place.
+// keptParents holds, per action, the restore-created parent that it leaves in place,
+// and kept the desktop values that it leaves because something changed them.
 type generationRevertPlan struct {
 	semanticActions, actions []JournalAction
 	keptParents              []string
+	kept                     map[int]bool
 	lineage                  JournalLineage
+}
+
+func (g *Guard) newGenerationRevertPlan(intent *JournalIntent) (*generationRevertPlan, error) {
+	plan := &generationRevertPlan{semanticActions: intent.Actions(), lineage: intent.Lineage()}
+	var err error
+	plan.actions, err = resolveJournalActionsForHostIO(plan.semanticActions, g.boundary)
+	return plan, err
+}
+
+func (p *generationRevertPlan) holdsDesktopValue() bool {
+	return slices.ContainsFunc(p.actions, func(action JournalAction) bool { return action.Kind == ActionDesktopValue })
+}
+
+// keepsValue reports that err means a desktop value that something changed after the
+// restore. An undo leaves it and goes on, while an edited file refuses the undo.
+func (p *generationRevertPlan) keepsValue(index int, err error) bool {
+	return p.actions[index].Kind == ActionDesktopValue && errors.Is(err, ErrTargetChangedSinceRestore)
+}
+
+// named adds the step, and the target when something edited it.
+func (p *generationRevertPlan) named(step string, index int, err error) error {
+	if errors.Is(err, ErrTargetChangedSinceRestore) {
+		err = &ChangedTargetError{Target: generationActionTarget(p.semanticActions[index]), Err: err}
+	}
+	return fmt.Errorf("%s action[%d]: %w", step, index, err)
+}
+
+// undoneActions is what undoActions came to. refused holds the indexes of the desktop
+// values that the desktop refused; actions lists the others that did not fail.
+type undoneActions struct {
+	actions            []GenerationRevertAction
+	refused            map[int]bool
+	refusals, failures []error
+}
+
+// undoActions puts every action back to its prior state, the last one first, and
+// verifies the result. replaced, when set, keeps a copy of what an action replaces.
+func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, replaced *restore.RevertBackup) undoneActions {
+	undone := undoneActions{actions: make([]GenerationRevertAction, 0, len(plan.actions)), refused: make(map[int]bool)}
+	kept := make(map[int]bool)
+	failed := func(index int, step string, err error) {
+		err = plan.named(step, index, err)
+		if isDesktopRefusal(err) {
+			undone.refused[index] = true
+			undone.refusals = append(undone.refusals, err)
+			return
+		}
+		undone.failures = append(undone.failures, err)
+	}
+	for index := len(plan.actions) - 1; index >= 0; index-- {
+		action := plan.actions[index]
+		if replaced != nil {
+			if err := keepReplacedGenerationState(ctx, action, replaced, g.registry); err != nil {
+				failed(index, "back up before revert", err)
+				continue
+			}
+		}
+		keptParent, err := rollbackTransactionAction(ctx, action, g.registry)
+		kept[index] = err != nil && plan.keepsValue(index, err)
+		if err != nil && !kept[index] {
+			failed(index, "revert", err)
+			continue
+		}
+		undone.actions = append(undone.actions, plan.undoneAction(index, keptParent, kept[index]))
+	}
+	for index, action := range plan.actions {
+		if undone.refused[index] || kept[index] {
+			continue
+		}
+		if err := verifyRolledBackActionState(ctx, action, g.registry); err != nil {
+			failed(index, "verify complete generation revert", err)
+		}
+	}
+	undone.actions = slices.DeleteFunc(undone.actions, func(done GenerationRevertAction) bool { return undone.refused[done.Index] })
+	return undone
+}
+
+func (p *generationRevertPlan) undoneAction(index int, keptParent string, kept bool) GenerationRevertAction {
+	action := p.actions[index]
+	return GenerationRevertAction{
+		Index: action.Index, Kind: action.Kind, Target: generationActionTarget(p.semanticActions[index]),
+		BackupUsed: action.Prior.Kind != StateAbsent, KeptParent: keptParent, Kept: kept,
+	}
 }
 
 // generationRevertPlanLocked loads a committed generation member and checks
@@ -498,25 +551,25 @@ func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMem
 	if err != nil {
 		return nil, err
 	}
-	plan := &generationRevertPlan{semanticActions: intent.Actions(), lineage: intent.Lineage()}
-	if plan.actions, err = resolveJournalActionsForHostIO(plan.semanticActions, g.boundary); err != nil {
+	plan, err := g.newGenerationRevertPlan(intent)
+	if err != nil {
 		return nil, err
 	}
 	if walk == nil {
 		walk = g.NewRevertWalk(nil)
 	}
 	if walk.holds(actionClaims(plan.actions)) {
-		return nil, newPendingRevert(member, plan, nil, ErrNewerRevertPending)
+		return nil, newPendingRevert(plan, nil, ErrNewerRevertPending)
 	}
 	paths := maps.Clone(walk.paths)
-	keptParents, refusal, err := preflightGenerationRevert(ctx, plan.actions, g.registry, paths)
+	refusal, err := plan.preflight(ctx, g.registry, paths)
 	if err != nil {
 		return nil, err
 	}
 	if refusal != nil {
-		return nil, newPendingRevert(member, plan, nil, refusal)
+		return nil, newPendingRevert(plan, nil, refusal)
 	}
-	walk.paths, plan.keptParents = paths, keptParents
+	walk.paths = paths
 	return plan, nil
 }
 
@@ -532,8 +585,7 @@ func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *Store
 	if err := checkSnapshotContext(ctx); err != nil {
 		return nil, err
 	}
-	ctx = withHostBoundary(ctx, g.boundary)
-	ctx = desktopsettings.WithBackend(ctx, g.desktop)
+	ctx = g.undoContext(ctx)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.requireReadLeaseLocked(); err != nil {
@@ -543,14 +595,9 @@ func (g *Guard) PreviewGenerationMemberRevert(ctx context.Context, member *Store
 	if err != nil {
 		return nil, err
 	}
-	semanticActions, actions, keptParents := plan.semanticActions, plan.actions, plan.keptParents
-	result := &GenerationRevertResult{Actions: make([]GenerationRevertAction, 0, len(actions))}
-	for index := len(actions) - 1; index >= 0; index-- {
-		action := actions[index]
-		result.Actions = append(result.Actions, GenerationRevertAction{
-			Index: action.Index, Kind: action.Kind, Target: generationActionTarget(semanticActions[index]),
-			BackupUsed: action.Prior.Kind != StateAbsent, KeptParent: keptParents[index],
-		})
+	result := &GenerationRevertResult{Actions: make([]GenerationRevertAction, 0, len(plan.actions))}
+	for index := len(plan.actions) - 1; index >= 0; index-- {
+		result.Actions = append(result.Actions, plan.undoneAction(index, plan.keptParents[index], plan.kept[index]))
 	}
 	result.ActionCount = len(result.Actions)
 	return result, nil
@@ -592,7 +639,7 @@ func (g *Guard) MarkLegacyMemberReverted(ctx context.Context, member *StoreMembe
 	if hex.EncodeToString(journalHash[:]) != disk.JournalDigest {
 		return fmt.Errorf("registered legacy journal changed")
 	}
-	_, encoded, err := newMemberRevert(memberRevertFormat, StoreMemberLegacy, disk.MemberID, disk.MemberDigest)
+	_, encoded, err := newMemberRevert(StoreMemberLegacy, disk.MemberID, disk.MemberDigest)
 	if err != nil {
 		return err
 	}
@@ -741,8 +788,14 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 		terminal, err := readJournalMarkerFile(root, terminalPath, intent)
 		if errors.Is(err, os.ErrNotExist) {
 			// An intent with no terminal marker is an interrupted restore. A live
-			// command recovers it; a preview, which must not, reports it by name so
-			// a client can tell it apart from an unreadable store.
+			// command has undone it or set it aside. A preview, which must not undo it,
+			// sets aside the same ones and reports any other by name, so a client can
+			// tell it apart from an unreadable store.
+			if aside, asideErr := g.asideInStore(ctx, root, descriptor.TransactionID); asideErr != nil {
+				return nil, &RecoveryError{TransactionID: descriptor.TransactionID, Err: asideErr}
+			} else if aside {
+				continue
+			}
 			return nil, &RecoveryError{TransactionID: descriptor.TransactionID, Err: err}
 		}
 		if err != nil {
@@ -755,7 +808,7 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 			return nil, fmt.Errorf("transaction %q has unsupported terminal state %q", entry.Name(), terminal.State())
 		}
 		reverted, err := memberReverted(
-			filepath.Join(root, memberRevertedName), StoreMemberGeneration, descriptor.TransactionID, terminal.Digest(),
+			filepath.Join(root, "reverted.json"), StoreMemberGeneration, descriptor.TransactionID, terminal.Digest(),
 			g.boundary,
 		)
 		if err != nil {
@@ -768,12 +821,6 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 			kind: StoreMemberGeneration, ordinal: descriptor.MutationOrdinal, captureID: descriptor.CaptureID,
 			storeRoot: g.storeRoot, restoreRun: descriptor.RestoreRunID,
 			memberID: descriptor.TransactionID, sourceDigest: terminal.Digest(),
-		}
-		if member.deferred, err = memberRecorded(
-			filepath.Join(root, memberDeferredName), memberDeferralFormat, StoreMemberGeneration, descriptor.TransactionID,
-			terminal.Digest(), g.boundary,
-		); err != nil {
-			return nil, fmt.Errorf("read transaction %q deferral record: %w", entry.Name(), err)
 		}
 		if err := add(descriptor.RestoreRunID, descriptor.RunID, started, member); err != nil {
 			return nil, err
@@ -865,11 +912,6 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 }
 
 func memberReverted(path string, kind StoreMemberKind, memberID, sourceDigest string, boundary HostBoundary) (bool, error) {
-	return memberRecorded(path, memberRevertFormat, kind, memberID, sourceDigest, boundary)
-}
-
-// memberRecorded reports whether the record of this format about the member exists.
-func memberRecorded(path, format string, kind StoreMemberKind, memberID, sourceDigest string, boundary HostBoundary) (bool, error) {
 	if err := validateBoundaryHostIO(boundary, path); err != nil {
 		return false, err
 	}
@@ -880,7 +922,7 @@ func memberRecorded(path, format string, kind StoreMemberKind, memberID, sourceD
 	if err != nil {
 		return false, err
 	}
-	disk, _, err := decodeMemberRevert(format, data)
+	disk, _, err := decodeMemberRevert(data)
 	if err != nil {
 		return false, err
 	}
@@ -990,7 +1032,7 @@ func (g *Guard) loadActiveGenerationMember(ctx context.Context, member *StoreMem
 		return nil, fmt.Errorf("generation member is not the expected committed transaction")
 	}
 	if reverted, err := memberReverted(
-		filepath.Join(root, memberRevertedName), StoreMemberGeneration, member.memberID, member.sourceDigest,
+		filepath.Join(root, "reverted.json"), StoreMemberGeneration, member.memberID, member.sourceDigest,
 		g.boundary,
 	); err != nil {
 		return nil, err
@@ -1068,9 +1110,9 @@ func generationActionTarget(action JournalAction) string {
 	return action.RegistryKey + "::" + action.RegistryValueName
 }
 
-// preflightGenerationRevert refuses, before anything changes, every action
-// whose target or restore-created parents the revert could not roll back from
-// their current state. It returns, per action, the parent the revert will keep.
+// preflight refuses, before anything changes, every action whose target or
+// restore-created parents the revert could not roll back from their current state,
+// and records the parents and the desktop values that the revert will keep.
 // A parent counts as empty when only entries the revert removes remain in it:
 // the targets of this action and of the actions that revert before it, in this
 // member and in the newer ones, and the inner parents it removes. gone holds the
@@ -1078,14 +1120,18 @@ func generationActionTarget(action JournalAction) string {
 // what a live run does, in the same order.
 //
 // refusal is the desktop's reason why it cannot undo a value now. The check then
-// goes on, because an edited target in the same member still refuses the revert.
-func preflightGenerationRevert(ctx context.Context, actions []JournalAction, registry RegistryMutator, gone map[string]struct{}) (keptParents []string, refusal, err error) {
-	keptParents = make([]string, len(actions))
-	for index := len(actions) - 1; index >= 0; index-- {
-		action := actions[index]
+// goes on, because an edited file in the same member still refuses the revert.
+func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryMutator, gone map[string]struct{}) (refusal, err error) {
+	p.keptParents, p.kept = make([]string, len(p.actions)), make(map[int]bool)
+	for index := len(p.actions) - 1; index >= 0; index-- {
+		action := p.actions[index]
 		var err error
 		if action.Kind == ActionDesktopValue {
 			err = checkDesktopRollback(ctx, action)
+			if err != nil && p.keepsValue(index, err) {
+				p.kept[index] = true
+				continue
+			}
 			if err != nil && isDesktopRefusal(err) {
 				refusal = errors.Join(refusal, err)
 				continue
@@ -1098,14 +1144,14 @@ func preflightGenerationRevert(ctx context.Context, actions []JournalAction, reg
 				if action.Prior.Kind == StateAbsent {
 					gone[canonicalFilesystemTarget(action.Target)] = struct{}{}
 				}
-				keptParents[index], err = planTransactionParentRemoval(ctx, action.MissingParents, gone)
+				p.keptParents[index], err = planTransactionParentRemoval(ctx, action.MissingParents, gone)
 			}
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("preflight revert action[%d]: %w", index, err)
+			return refusal, p.named("preflight revert", index, err)
 		}
 	}
-	return keptParents, refusal, nil
+	return refusal, nil
 }
 
 // keepReplacedGenerationState copies the current target into the revert backup

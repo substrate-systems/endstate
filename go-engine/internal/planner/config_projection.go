@@ -60,7 +60,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		switch *projected.Reason {
 		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused:
 			projected.Message += " Cause: " + set.CauseDetail
-		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible:
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired:
 			projected.Message = set.CauseDetail
 		}
 	}

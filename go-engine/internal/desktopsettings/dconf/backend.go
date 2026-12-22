@@ -33,15 +33,26 @@ const (
 
 // Backend implements desktopsettings.Mutator for one boolean GSettings key.
 // It never calls `dconf` Init, which can rename a database.
-type Backend struct{ host Host }
+type Backend struct {
+	host Host
+	// undo marks the backend that Undo returns.
+	undo bool
+}
 
 var (
 	_ desktopsettings.Mutator  = (*Backend)(nil)
 	_ desktopsettings.Releaser = (*Backend)(nil)
+	_ desktopsettings.Undoer   = (*Backend)(nil)
 )
 
 // New returns a backend over injected host ports.
 func New(host Host) *Backend { return &Backend{host: host} }
+
+// Undo returns the backend for revert and recovery. It asks for no GNOME Shell and
+// no schema: dconf reads the database file itself, and a write needs only the dconf
+// writer, which the session bus starts for a user without a GNOME session too. The
+// writer proof, the profile, the database and the locks stay as they are.
+func (b *Backend) Undo() desktopsettings.Mutator { return &Backend{host: b.host, undo: true} }
 
 // NewSystem returns a backend over the real commands, session bus, and /proc.
 func NewSystem() *Backend { return New(systemHost()) }
@@ -53,6 +64,9 @@ func (b *Backend) Release(ctx context.Context, target desktopsettings.Target) (s
 		return "", err
 	}
 	defer s.close()
+	if err := s.proveShell(ctx); err != nil {
+		return "", err
+	}
 	return s.version, nil
 }
 
@@ -70,7 +84,7 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 	}
 	value, err := s.readValue(ctx)
 	if err != nil {
-		return desktopsettings.Observation{}, err
+		return desktopsettings.Observation{Scope: s.scope}, err
 	}
 	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
 }

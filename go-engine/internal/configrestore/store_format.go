@@ -20,7 +20,6 @@ const (
 	transactionStoreVersion     = 1
 	legacyMemberFormat          = "endstate.config-restore-legacy-member"
 	memberRevertFormat          = "endstate.config-restore-member-revert"
-	memberDeferralFormat        = "endstate.config-restore-member-deferral"
 )
 
 type transactionDescriptorIdentity struct {
@@ -239,12 +238,9 @@ type memberRevertDisk struct {
 	RevertDigest string          `json:"revertDigest"`
 }
 
-// newMemberRevert encodes a record about one member and the revert: with
-// memberRevertFormat that the revert undid it, with memberDeferralFormat that a
-// revert left it pending and said so.
-func newMemberRevert(format string, kind StoreMemberKind, memberID, sourceDigest string) (memberRevertDisk, []byte, error) {
+func newMemberRevert(kind StoreMemberKind, memberID, sourceDigest string) (memberRevertDisk, []byte, error) {
 	identity := memberRevertIdentity{
-		Format: format, Version: transactionStoreVersion,
+		Format: memberRevertFormat, Version: transactionStoreVersion,
 		Kind: kind, MemberID: memberID, SourceDigest: sourceDigest,
 	}
 	identityBytes, err := json.Marshal(identity)
@@ -260,7 +256,7 @@ func newMemberRevert(format string, kind StoreMemberKind, memberID, sourceDigest
 	return disk, append(encoded, '\n'), err
 }
 
-func decodeMemberRevert(format string, data []byte) (memberRevertDisk, []byte, error) {
+func decodeMemberRevert(data []byte) (memberRevertDisk, []byte, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var disk memberRevertDisk
@@ -270,12 +266,12 @@ func decodeMemberRevert(format string, data []byte) (memberRevertDisk, []byte, e
 	if err := ensureJSONEOF(decoder); err != nil {
 		return memberRevertDisk{}, nil, err
 	}
-	if disk.Format != format || disk.Version != transactionStoreVersion ||
+	if disk.Format != memberRevertFormat || disk.Version != transactionStoreVersion ||
 		(disk.Kind != StoreMemberGeneration && disk.Kind != StoreMemberLegacy) ||
 		!isOpaqueStoreID(disk.MemberID) || !isLowerHexDigest(disk.SourceDigest) {
 		return memberRevertDisk{}, nil, fmt.Errorf("member revert identity is invalid")
 	}
-	expected, canonical, err := newMemberRevert(format, disk.Kind, disk.MemberID, disk.SourceDigest)
+	expected, canonical, err := newMemberRevert(disk.Kind, disk.MemberID, disk.SourceDigest)
 	if err != nil {
 		return memberRevertDisk{}, nil, err
 	}
