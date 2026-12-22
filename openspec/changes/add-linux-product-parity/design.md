@@ -725,6 +725,13 @@ gave the outcome `partial`, captured absence over a value gave the item warning 
 and apply, and a revert that only finished an interrupted restore listed the setting as
 `reverted`; the next revert had nothing to undo.
 
+A settings store that cannot be written left only its own setting pending on Plasma 6.8.4
+and GNOME 51.2: the file of the same restore was undone, `--skip-pending` undid the older
+restore, a repeated revert added no backup, and the setting was undone once the store was
+writable. On Plasma a read-only `kwinrc` is enough. The dconf writer replaces its file, so
+on GNOME a read-only database file changes nothing and only its read-only directory
+makes the write fail.
+
 Task 10.16 promotes the two boolean modules. They are in `modules/desktop`, a
 catalog tier beside `modules/windows-settings`, because `--only` reads the first part of a
 module ID as the name of its tier. One production backend routes a GSettings target to
