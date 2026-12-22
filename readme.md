@@ -182,6 +182,7 @@ Overwritten files are backed up first and can be undone with `endstate revert`. 
 6. Replace `--dry-run` with `--confirm` to install, restore supported preferences and verify the result.
 
 Omit `--choices choices.json` for exact matches only. Endstate leaves unsupported settings and source-specific files behind.
+For VS Code, VSCodium, Cursor and Zed, the supported preferences cover indentation, line wrapping, line numbers, font size, format on save and auto save, among others; the [full list](docs/contracts/cli-json-contract.md#cross-os-bundles) names each one.
 If a preference requires local hardware, choose a listed device on the destination.
 The rebuild result includes the run ID at `data.apply.stateRunId`. Check the item results for partial or skipped work.
 Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.

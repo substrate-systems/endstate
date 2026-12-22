@@ -83,6 +83,58 @@
   },
   
   "portableSettings": {
+    "editor.tabSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.tabSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.tabSize" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.tabSize" }
+      }
+    },
+    "editor.insertSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.insertSpaces" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.insertSpaces" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.insertSpaces" }
+      }
+    },
+    "editor.wordWrap": {
+      "type": "choice",
+      "values": ["off", "on", "wordWrapColumn", "bounded"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.wordWrap" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.wordWrap" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.wordWrap" }
+      }
+    },
+    "editor.minimap.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.minimap.enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.minimap.enabled" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.minimap.enabled" }
+      }
+    },
+    "editor.formatOnSave": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.formatOnSave" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.formatOnSave" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.formatOnSave" }
+      }
+    },
+    "editor.lineNumbers": {
+      "type": "choice",
+      "values": ["off", "on", "relative", "interval"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.lineNumbers" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.lineNumbers" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.lineNumbers" }
+      }
+    },
     "editor.fontSize": {
       "type": "integer",
       "minimum": 6,
@@ -92,13 +144,31 @@
         "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.fontSize" },
         "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.fontSize" }
       }
+    },
+    "editor.renderWhitespace": {
+      "type": "choice",
+      "values": ["none", "boundary", "selection", "trailing", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "editor.renderWhitespace" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "editor.renderWhitespace" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "editor.renderWhitespace" }
+      }
+    },
+    "files.autoSave": {
+      "type": "choice",
+      "values": ["off", "afterDelay", "onFocusChange", "onWindowChange"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/VSCodium/User/settings.json", "key": "files.autoSave" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "key": "files.autoSave" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/VSCodium/User/settings.json", "key": "files.autoSave" }
+      }
     }
   },
 
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled; editor preferences are read from and written to the Flatpak copy only, so a VSCodium from another source keeps its own",
       "install": { "ref": "com.vscodium.codium", "driver": "flatpak" },
       "restore": [
         {

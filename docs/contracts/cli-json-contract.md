@@ -1176,6 +1176,15 @@ Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `
 Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.
 
 Plan and apply return `settings[]` with `appId`, `moduleId`, `id`, `class`, `status` and optional `reason`.
+A module gives each preference a type: `integer` with bounds, `boolean`, `choice` (one word from the `values` that the module lists), `default-handler` or `direct-playback`. The manifest carries a `choice` as a JSON string.
+A settings file with a value outside the type, such as an unlisted word or an object where a word belongs, reports `setting_unreadable` for that preference: capture warns and apply fails the item without a write. A manifest value outside the local module's type reports `invalid_setting` and is not written. An integer with a fraction of zeros, such as `16.0`, is read as that integer. A setting ID that the local catalogue does not declare reports `skipped` with `setting_unavailable`; the rest of the transfer goes on.
+Apply puts a key that it adds on its own line in the file's indentation and leaves a file written on one line that way. Undo of an otherwise unchanged file gives back its earlier bytes.
+Editors carry these setting IDs between systems:
+
+- VS Code, VSCodium and Cursor: `editor.tabSize`, `editor.insertSpaces`, `editor.wordWrap`, `editor.minimap.enabled`, `editor.formatOnSave`, `editor.lineNumbers`, `editor.fontSize`, `editor.renderWhitespace` and `files.autoSave`.
+- Zed: `tab_size`, `hard_tabs`, `soft_wrap`, `format_on_save`, `relative_line_numbers`, `buffer_font_size`, `show_whitespaces`, `autosave` and `show_wrap_guides`.
+
+On Linux the VS Code, VSCodium and Zed settings files sit in the Flatpak's directory, so only the Flatpak owns them; the same editor from another package source reports `setting_owner_unavailable`.
 Portable web defaults carry only a boolean ownership claim for each URL scheme.
 On Linux, Endstate checks the desktop entry, writes the selected XDG association and verifies the effective handler.
 The previous local handler list stays in the undo record.

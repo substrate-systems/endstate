@@ -153,7 +153,7 @@ It SHALL keep the administrator transaction separate from ordinary user setup.
 ### Requirement: A foreign capture transfers only supported preferences
 
 The engine SHALL ignore foreign paths, payloads, manual operations and executable checks.
-The destination catalogue SHALL constrain the owner, type, range and local address of each portable preference.
+The destination catalogue SHALL constrain the owner, type, range or listed words, and local address of each portable preference.
 A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged packages.
 
 #### Scenario: A person creates a portable transfer
@@ -168,6 +168,46 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 #### Scenario: A destination preference differs
 - **WHEN** apply changes a supported preference with restore enabled
 - **THEN** the engine SHALL save the prior value or absence, change the selected preference and check the new value
+
+#### Scenario: A preference takes a word from a closed list
+- **WHEN** a module declares a preference of type `choice` with `values`
+- **THEN** capture, apply, verify and undo SHALL accept only a JSON string that spells one of those words exactly
+- **AND** catalogue validation SHALL reject an empty list, a repeated word, a word over 30 bytes, a word with a quote, a backslash, a slash, `<`, `>`, `&` or a byte outside printable ASCII, a `choice` on a target that is not JSONC, and `values` on any other type
+
+#### Scenario: A value outside the declared type
+- **WHEN** a settings file holds a word that the module does not list, or a value of another JSON type such as the object form of a setting that also takes a word
+- **THEN** capture and apply SHALL report `setting_unreadable` for that key alone and SHALL NOT change it
+- **AND** a capture that carries a value outside the local module's definition SHALL report `invalid_setting` and SHALL NOT write it
+
+#### Scenario: An integer written as a float
+- **WHEN** a JSONC file holds an integer preference with a fraction of zeros, such as `16.0`
+- **THEN** the engine SHALL read it as `16`
+- **AND** a value with any other fraction SHALL report `setting_unreadable`
+
+#### Scenario: A settings file inside a Flatpak directory
+- **WHEN** a Linux target lies under `.var/app/` and the app comes from another package source
+- **THEN** capture SHALL NOT read the file for that app
+- **AND** apply SHALL report `setting_owner_unavailable`
+
+#### Scenario: A person transfers editor preferences
+- **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux
+- **THEN** it SHALL carry the preferences that the editor's module declares and no other key
+- **AND** apply SHALL keep the destination file's comments, trailing commas and other keys
+
+#### Scenario: Apply adds a key to a settings file
+- **WHEN** apply adds a key to a JSONC file whose entries or closing brace sit on their own lines, or to no file or an empty object
+- **THEN** the key SHALL go on its own line with the file's indentation and line ending
+- **AND** a file written on one line SHALL stay on one line
+
+#### Scenario: Undo returns the settings file
+- **WHEN** nothing else changed a JSONC file since apply and undo reverses every preference of the run
+- **THEN** the file SHALL hold its earlier bytes, including comments, commas, key order, line endings and the spelling of a replaced number
+- **AND** a file that apply created SHALL be removed
+
+#### Scenario: A capture names a preference that the catalogue lacks
+- **WHEN** the destination catalogue does not declare a captured module or setting ID
+- **THEN** apply and verify SHALL report that preference as skipped with `setting_unavailable`
+- **AND** they SHALL process the other preferences and apps
 
 #### Scenario: A person transfers a default URL handler
 - **WHEN** a supported app explicitly owns a URL scheme

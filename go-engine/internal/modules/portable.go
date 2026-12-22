@@ -6,6 +6,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
@@ -18,6 +19,7 @@ type PortableSettingDef struct {
 	Type    string                   `json:"type"`
 	Minimum *int64                   `json:"minimum,omitempty"`
 	Maximum *int64                   `json:"maximum,omitempty"`
+	Values  []string                 `json:"values,omitempty"`
 	Targets map[string]SettingTarget `json:"targets"`
 }
 type SettingTarget struct {
@@ -44,6 +46,10 @@ func (def PortableSettingDef) Accepts(raw json.RawMessage) bool {
 	case "boolean":
 		var v *bool
 		return json.Unmarshal(raw, &v) == nil && v != nil
+	case "choice":
+		// Compare the bytes, not the decoded string: an escaped spelling of a
+		// listed word is refused too.
+		return slices.ContainsFunc(def.Values, func(v string) bool { return string(raw) == `"`+v+`"` })
 	}
 	return false
 }
@@ -58,12 +64,15 @@ func (m *Module) validatePortableSettings() error {
 			if def.Minimum == nil || def.Maximum == nil || *def.Minimum > *def.Maximum {
 				return fmt.Errorf("%s needs ordered bounds", id)
 			}
-		case "boolean", "default-handler", "direct-playback":
+		case "boolean", "default-handler", "direct-playback", "choice":
 			if def.Minimum != nil || def.Maximum != nil {
 				return fmt.Errorf("%s cannot use numeric bounds", id)
 			}
 		default:
 			return fmt.Errorf("%s has an unsupported value type", id)
+		}
+		if def.Type == "choice" && !closedList(def.Values) || def.Type != "choice" && def.Values != nil {
+			return fmt.Errorf("%s: a choice needs distinct plain words in values, and no other type takes values", id)
 		}
 		for os, target := range def.Targets {
 			key := [4]string{os, target.File, target.Section, target.Key}
@@ -93,6 +102,8 @@ func (m *Module) validatePortableSettings() error {
 				return fmt.Errorf("%s has an invalid device binding", id)
 			}
 			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
+			// A choice is a quoted string. Only the JSONC codec stores it as one.
+			valid = valid && (def.Type != "choice" || target.Format == "jsonc")
 			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
 				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
 			}
@@ -100,4 +111,18 @@ func (m *Module) validatePortableSettings() error {
 		}
 	}
 	return nil
+}
+
+// closedList reports a list of distinct words that JSON writes without escapes
+// and that are no longer than Accepts allows once quoted. No entry can hold a
+// path.
+func closedList(values []string) bool {
+	seen := map[string]bool{}
+	for _, v := range values {
+		if v == "" || len(v) > 30 || seen[v] || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r > '~' || strings.ContainsRune(`"'\/<>&`, r) }) {
+			return false
+		}
+		seen[v] = true
+	}
+	return len(values) > 0
 }

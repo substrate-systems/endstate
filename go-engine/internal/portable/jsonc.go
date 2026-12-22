@@ -47,6 +47,16 @@ type document struct {
 	object       *hujson.Object
 	index        int
 	value        json.RawMessage
+	spelling     json.RawMessage // the JSONC literal as the file has it
+}
+
+// previous is what undo writes back: the value as the file spelled it, so that
+// a 16.0 does not come back as 16.
+func (d *document) previous() json.RawMessage {
+	if d.spelling != nil {
+		return d.spelling
+	}
+	return d.value
 }
 
 func read(home string, target modules.SettingTarget, def modules.PortableSettingDef) (*document, error) {
@@ -122,7 +132,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	}
 	input := data
 	if data == nil {
-		input = []byte("{}\n")
+		input = []byte("{\n}\n")
 	}
 	tree, err := hujson.Parse(input)
 	if err != nil {
@@ -138,13 +148,145 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 			continue
 		}
 		v, ok := m.Value.Value.(hujson.Literal)
-		if d.index >= 0 || !ok || !def.Accepts(json.RawMessage(v)) {
+		value := json.RawMessage(v)
+		if def.Type == "integer" {
+			value = wholeNumber(value)
+		}
+		if d.index >= 0 || !ok || !def.Accepts(value) {
 			return nil, fmt.Errorf("%w: ambiguous or unsupported setting value", errConflict)
 		}
 		d.index = i
-		d.value = json.RawMessage(v)
+		d.value = value
+		d.spelling = json.RawMessage(v)
 	}
 	return d, nil
+}
+
+// hujson marks a trailing comma by a non-nil AfterExtra on the last value.
+// Adding or removing the last key moves that mark, so apply and undo set it
+// again to what the file had.
+func endsWithComma(obj *hujson.Object) bool {
+	return len(obj.Members) > 0 && obj.Members[len(obj.Members)-1].Value.AfterExtra != nil
+}
+
+func setEndComma(obj *hujson.Object, comma bool) {
+	if len(obj.Members) == 0 {
+		return
+	}
+	last := &obj.Members[len(obj.Members)-1].Value
+	if comma && last.AfterExtra == nil {
+		last.AfterExtra = hujson.Extra{}
+	} else if !comma && last.AfterExtra != nil {
+		obj.AfterExtra = append(last.AfterExtra, obj.AfterExtra...)
+		last.AfterExtra = nil
+	}
+}
+
+// lastLineBreak returns the index of the last line break in a JSONC extra that
+// does not sit inside a block comment, or -1. Splitting anywhere else would cut
+// a comment in two.
+func lastLineBreak(extra []byte) int {
+	last := -1
+	for i := 0; i < len(extra); i++ {
+		switch {
+		case extra[i] == '\n':
+			last = i
+		case bytes.HasPrefix(extra[i:], []byte("/*")):
+			end := bytes.Index(extra[i+2:], []byte("*/"))
+			if end < 0 {
+				return last
+			}
+			i += end + 3
+		case bytes.HasPrefix(extra[i:], []byte("//")):
+			// Stop just before the line break that ends the comment.
+			end := bytes.IndexByte(extra[i:], '\n')
+			if end < 0 {
+				return last
+			}
+			i += end - 1
+		}
+	}
+	return last
+}
+
+// appendMember adds a key the way the file is laid out: on its own line with the
+// file's indentation and line ending, or on the same line in a file written on
+// one line. A comment after the last entry stays with that entry when the
+// closing brace is on a later line.
+func appendMember(obj *hujson.Object, file []byte, key string, value json.RawMessage) {
+	member := hujson.ObjectMember{
+		Name:  hujson.Value{Value: hujson.String(key)},
+		Value: hujson.Value{Value: hujson.Literal(value)},
+	}
+	comma := endsWithComma(obj)
+	if indent, ok := memberIndent(obj); ok {
+		var head []byte
+		if end := lastLineBreak(obj.AfterExtra); end >= 0 {
+			// The closing brace keeps its own line break and indentation.
+			head = bytes.Clone(obj.AfterExtra[:end+1])
+			if end > 0 && obj.AfterExtra[end-1] == '\r' {
+				end--
+			}
+			obj.AfterExtra = bytes.Clone(obj.AfterExtra[end:])
+		} else if bytes.Contains(file, []byte("\r\n")) {
+			head = []byte("\r\n")
+		} else {
+			head = []byte("\n")
+		}
+		member.Name.BeforeExtra = append(head, indent...)
+		member.Value.BeforeExtra = hujson.Extra(" ")
+	}
+	obj.Members = append(obj.Members, member)
+	setEndComma(obj, comma)
+}
+
+// memberIndent returns the indentation for a new line in obj, and false for an
+// object with entries that is written on one line.
+func memberIndent(obj *hujson.Object) (string, bool) {
+	for _, m := range obj.Members {
+		if end := bytes.LastIndexByte(m.Name.BeforeExtra, '\n'); end >= 0 {
+			if indent := m.Name.BeforeExtra[end+1:]; len(bytes.Trim(indent, " \t")) == 0 {
+				return string(indent), true
+			}
+		}
+	}
+	return "    ", len(obj.Members) == 0 || lastLineBreak(obj.AfterExtra) >= 0
+}
+
+// removeMember drops a key and is the inverse of appendMember. The lines before
+// the key stay with what follows it, so a comment there survives.
+func removeMember(obj *hujson.Object, index int) {
+	comma := endsWithComma(obj)
+	before := obj.Members[index].Name.BeforeExtra
+	head := before[:lastLineBreak(before)+1]
+	obj.Members = append(obj.Members[:index], obj.Members[index+1:]...)
+	next := &obj.AfterExtra
+	if index < len(obj.Members) {
+		next = &obj.Members[index].Name.BeforeExtra
+	}
+	rest, broken := bytes.CutPrefix(*next, []byte("\n"))
+	if !broken {
+		rest, broken = bytes.CutPrefix(*next, []byte("\r\n"))
+	}
+	// Blank space alone replaces the next line break. Without one it was only
+	// the break that appendMember added, unless it holds a comment.
+	if len(head) > 0 && (broken || len(bytes.TrimSpace(head)) > 0) {
+		if !broken {
+			rest = *next
+		}
+		*next = append(bytes.Clone(head), rest...)
+	}
+	setEndComma(obj, comma)
+}
+
+// wholeNumber drops a fraction of zeros: an editor that stores a size as a
+// float writes 16 as 16.0.
+func wholeNumber(raw json.RawMessage) json.RawMessage {
+	whole, fraction, found := bytes.Cut(raw, []byte("."))
+	if found && len(fraction) > 0 && len(bytes.Trim(fraction, "0")) == 0 {
+		return whole
+	}
+	return raw
 }
 
 func (d *document) update(home string, target modules.SettingTarget, value json.RawMessage, removeEmpty bool) error {
@@ -186,14 +328,11 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 		if d.index < 0 {
 			return nil
 		}
-		d.object.Members = append(d.object.Members[:d.index], d.object.Members[d.index+1:]...)
+		removeMember(d.object, d.index)
 	} else if d.index >= 0 {
 		d.object.Members[d.index].Value.Value = hujson.Literal(value)
 	} else {
-		d.object.Members = append(d.object.Members, hujson.ObjectMember{
-			Name:  hujson.Value{Value: hujson.String(target.Key)},
-			Value: hujson.Value{Value: hujson.Literal(value)},
-		})
+		appendMember(d.object, d.data, target.Key, value)
 	}
 	if err := safepath.MkdirParent(base, target.File, 0700); err != nil {
 		return err
@@ -213,7 +352,9 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	if d.ini == nil && d.route == nil {
 		data = d.tree.Pack()
 	}
-	if removeEmpty && (len(data) == 0 || d.ini == nil && bytes.Equal(data, []byte("{}\n"))) {
+	// An empty object that apply created, in this layout or the one-line layout
+	// that earlier releases wrote, goes with its file.
+	if removeEmpty && (len(data) == 0 || d.ini == nil && (bytes.Equal(data, []byte("{\n}\n")) || bytes.Equal(data, []byte("{}\n")))) {
 		return os.Remove(path)
 	}
 	return safepath.AtomicWriteFile(path, data, d.mode.Perm())

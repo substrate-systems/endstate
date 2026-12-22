@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -37,7 +38,13 @@ type Change struct {
 	Binding        string                   `json:"binding"`
 }
 
-func matches(m *modules.Module, app manifest.App, platform string) bool {
+// owns reports whether app is the package of this module that reads target.
+func owns(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) bool {
+	// Only the Flatpak reads a file inside its own directory. The same app from
+	// another package source keeps its settings elsewhere.
+	if platform == modules.PlatformLinux && strings.HasPrefix(target.File, ".var/app/") && app.Driver != "flatpak" {
+		return false
+	}
 	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
 	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
 }
@@ -47,39 +54,35 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 	var values []manifest.PortableSetting
 	var issues []Result
 	for _, m := range catalog {
-		if len(m.PortableSettings) == 0 {
-			continue
-		}
-		for _, app := range apps {
-			if !app.Installed || !matches(m, app, platform) {
+		for id, def := range m.PortableSettings {
+			target, ok := def.Targets[platform]
+			if !ok {
 				continue
 			}
-			for id, def := range m.PortableSettings {
-				target, ok := def.Targets[platform]
-				if !ok {
-					continue
-				}
-				d, err := read(home, target, def)
-				if err == nil && d.route != nil {
-					d.value = nil
-					if d.route.direct(target) {
-						d.value = json.RawMessage("true")
-					}
-				}
-				if err == nil && target.Format == "xdg-default" {
-					d.value, err = explicitDefault(d, target)
-				}
-				if err != nil {
-					issues = append(issues, Result{AppID: app.ID, ModuleID: m.ID, ID: id, Class: modules.ClassExact, Status: "failed", Reason: "setting_unreadable"})
-					continue
-				}
-				observed[[2]string{m.ID, id}] = true
-				if d.value != nil {
-					values = append(values, manifest.PortableSetting{AppID: app.ID, ModuleID: m.ID, ID: id, SourceOS: platform, Value: d.value})
+			// One local setting target can belong to several package sources.
+			owner := slices.IndexFunc(apps, func(app manifest.App) bool { return app.Installed && owns(m, app, platform, target) })
+			if owner < 0 {
+				continue
+			}
+			app := apps[owner]
+			d, err := read(home, target, def)
+			if err == nil && d.route != nil {
+				d.value = nil
+				if d.route.direct(target) {
+					d.value = json.RawMessage("true")
 				}
 			}
-			// One local setting target can belong to several package sources.
-			break
+			if err == nil && target.Format == "xdg-default" {
+				d.value, err = explicitDefault(d, target)
+			}
+			if err != nil {
+				issues = append(issues, Result{AppID: app.ID, ModuleID: m.ID, ID: id, Class: modules.ClassExact, Status: "failed", Reason: "setting_unreadable"})
+				continue
+			}
+			observed[[2]string{m.ID, id}] = true
+			if d.value != nil {
+				values = append(values, manifest.PortableSetting{AppID: app.ID, ModuleID: m.ID, ID: id, SourceOS: platform, Value: d.value})
+			}
 		}
 	}
 	// An explicit change away from a default must retire the old claim.
@@ -161,7 +164,9 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 		r.Reason = "invalid_setting"
 		return r, nil
 	}
-	owner := slices.IndexFunc(apps, func(app manifest.App) bool { return !app.Substitute && app.ID == s.AppID && matches(m, app, platform) })
+	owner := slices.IndexFunc(apps, func(app manifest.App) bool {
+		return !app.Substitute && app.ID == s.AppID && owns(m, app, platform, target)
+	})
 	if owner < 0 {
 		r.Reason = "setting_owner_unavailable"
 		return r, nil
@@ -220,7 +225,7 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 		return r, nil
 	}
 	r.Status = "drift"
-	return r, &Change{Setting: s, Previous: d.value, Created: d.data == nil, Binding: bindingFor(home, target)}
+	return r, &Change{Setting: s, Previous: d.previous(), Created: d.data == nil, Binding: bindingFor(home, target)}
 }
 
 // Execute resolves the destination again from local data. No manifest or backup
@@ -232,11 +237,16 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 		return errConflict
 	}
 	def := m.PortableSettings[s.ID]
+	// The record holds the previous value as the file spelled it.
+	previous := c.Previous
+	if def.Type == "integer" {
+		previous = wholeNumber(previous)
+	}
 	target, ok := def.Targets[platform]
-	if !ok || target.Format == "url-choice" || bindingFor(home, target) != c.Binding || !def.Accepts(s.Value) || c.Previous != nil && target.Format != "xdg-default" && target.Format != "alsa-device" && !def.Accepts(c.Previous) {
+	if !ok || target.Format == "url-choice" || bindingFor(home, target) != c.Binding || !def.Accepts(s.Value) || previous != nil && target.Format != "xdg-default" && target.Format != "alsa-device" && !def.Accepts(previous) {
 		return errConflict
 	}
-	from, to := c.Previous, s.Value
+	from, to := previous, s.Value
 	if target.Format == "alsa-device" {
 		// A disconnected device can still be undone without opening the hardware.
 		if !undo {
@@ -269,7 +279,11 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if preview {
 		return nil
 	}
-	if err = d.update(home, target, to, undo && c.Created); err != nil {
+	text := to
+	if undo {
+		text = c.Previous
+	}
+	if err = d.update(home, target, text, undo && c.Created); err != nil {
 		return err
 	}
 	after, err := read(home, target, def)

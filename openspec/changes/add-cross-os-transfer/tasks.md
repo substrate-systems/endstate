@@ -37,3 +37,6 @@
 - [x] 8.4 Prove native package selection, simulation, authorization and undo across distribution families.
 - [x] 8.5 Verify device and desktop preference ownership, including missing targets.
 - [x] 8.6 Prove both transfer directions with installed clients and verify the desktop workflow.
+
+## 9. Editor preferences
+- [x] 9.1 Add the `choice` value type and the editor preferences of VS Code, VSCodium, Cursor and Zed, with unit and command tests.

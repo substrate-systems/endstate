@@ -108,6 +108,27 @@ Record each previous value or its absence before the first write.
 An undo checks the saved digest, binding and current values before package removal. A changed value keeps that value and the run's apps, and the undo still closes the run.
 Only the latest outstanding apply run can be undone by ID. Serialize writers to preserve that order.
 
+A preference is a bounded integer, a boolean or a `choice`: one word from a closed list that the module declares.
+Free text stays behind, because the engine has no check for it.
+The engine compares the bytes of the quoted word and writes only a listed word, so a bundle cannot add a value.
+Only JSONC targets take a `choice`; the INI and registry codecs would need their own quoting rule.
+A value of another shape, such as the object form of a setting that also takes a word, makes that key alone unreadable.
+An integer written with a fraction of zeros is that integer, because Zed writes a font size as a float.
+A file under `.var/app/` belongs to the Flatpak package alone. The same application from another source is not an owner.
+
+Apply edits a JSONC file in place. An added key goes on its own line with the file's indentation and line ending, and a file written on one line stays so.
+A comment after the last entry stays with that entry when the closing brace is on a later line, and a trailing comma stays as the file had it.
+Undo writes a replaced number back as the file spelled it, so a file that nothing else changed returns byte for byte.
+An empty object written `{}` keeps its closing brace after the last added key: that keeps it distinct from an empty object over two lines, which undo could not otherwise tell apart.
+
+A capture can name a preference that an older destination catalogue lacks. Apply skips that one with `setting_unavailable` and restores the rest.
+An older binary that reads a newer catalogue is a different case: it rejects a whole module that uses a type it does not know.
+A release installs the binary and the catalogue together.
+
+VS Code, VSCodium, Cursor and Zed use these types for tab width, tabs or spaces, line wrapping, line numbers, visible whitespace, font size, format on save, auto save and, per editor, the minimap or the wrap guides.
+The names and words are each editor's own. Cursor is closed source, so its keys are taken to be those of VS Code.
+Zed's minimap is an object and its gutter line-number switch is nested, so neither crosses.
+
 For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.
 On Linux, retain the previous handler order privately and compare the effective desktop choice after writing.
 On Windows, leave changes to protected defaults in the system UI.
