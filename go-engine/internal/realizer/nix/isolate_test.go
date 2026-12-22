@@ -5,6 +5,7 @@ package nix
 
 import (
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -92,34 +93,37 @@ func TestRealizeLeavesOutOnlyThePackageThatCannotBeBuilt(t *testing.T) {
 	}
 }
 
-func TestRealizeLeavesOutThePackageWhoseFileAlreadyExists(t *testing.T) {
-	outputs := map[string]string{
-		"old": "/nix/store/q25n2pi3aa9dgk2map29cn9qqkyjhbrl-nodejs-22.23.2",
-		"new": "/nix/store/l07gdbxylzfl8pbx9pxy6fyg95w4hjwy-nodejs-24.19.0",
-	}
-	for _, requested := range [][]string{{"old", "new", "other"}, {"new", "other"}} {
-		newAttr := "p" + strconv.Itoa(len(requested)-2)
-		b, items, calls := isolateBackend(t, requested, outputs, func(args []string) (string, int) {
-			if args[0] == "profile" && names(args, newAttr) {
-				return collisionMessage, 1
+// Nix names the two packages of a conflict in the order of their profile element
+// names, so either one can be called new.
+func TestRealizeLeavesOutTheRequestedPackageOfAFileConflict(t *testing.T) {
+	const node22, node24 = "/nix/store/q25n2pi3aa9dgk2map29cn9qqkyjhbrl-nodejs-22.23.2", "/nix/store/l07gdbxylzfl8pbx9pxy6fyg95w4hjwy-nodejs-24.19.0"
+	swap := strings.NewReplacer(node22, node24, node24, node22)
+	outputs := map[string]string{"node22": node22, "node24": node24}
+	for _, tc := range []struct {
+		name, message, excluded, other string
+		requested                      []string
+	}{
+		{"both requested", collisionMessage, "node24", "node22", []string{"node22", "node24", "tool"}},
+		{"both requested, Nix order reversed", swap.Replace(collisionMessage), "node24", "node22", []string{"node22", "node24", "tool"}},
+		{"other installed", collisionMessage, "node24", "nodejs-22.23.2", []string{"node24", "tool"}},
+		{"other installed, called new by Nix", swap.Replace(collisionMessage), "node24", "nodejs-22.23.2", []string{"node24", "tool"}},
+	} {
+		attr := "p" + strconv.Itoa(slices.Index(tc.requested, tc.excluded))
+		b, items, calls := isolateBackend(t, tc.requested, outputs, func(args []string) (string, int) {
+			if args[0] == "profile" && names(args, attr) {
+				return tc.message, 1
 			}
 			return "", 0
 		})
 		res, err := b.Realize(items)
 		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 {
-			t.Fatalf("%v: want the rest added, got %+v %v", requested, res, err)
+			t.Fatalf("%s: want the rest added, got %+v %v", tc.name, res, err)
 		}
-		want := "old"
-		if len(requested) == 2 {
-			want = "nodejs-22.23.2" // provided by an element outside this run
+		if got := res.Failed[tc.excluded]; got.Err == nil || got.Err.Subcode != "collision" || got.ConflictsWith != tc.other {
+			t.Fatalf("%s: want %s left out for %q, got %+v", tc.name, tc.excluded, tc.other, res.Failed)
 		}
-		if got := res.Failed["new"]; got.Err == nil || got.Err.Subcode != "collision" || got.ConflictsWith != want {
-			t.Fatalf("%v: want the new package to name %q, got %+v", requested, want, got)
-		}
-		for _, call := range *calls {
-			if strings.HasPrefix(call, "build") {
-				t.Fatalf("a named conflict needs no build search: %q", call)
-			}
+		if len(*calls) != 2 {
+			t.Fatalf("%s: a named conflict needs no build search: %q", tc.name, *calls)
 		}
 	}
 }

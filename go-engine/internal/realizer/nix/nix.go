@@ -480,39 +480,42 @@ func (b *Backend) failingItems(items []realizer.Installable, p parsedLog, failur
 	return failed
 }
 
-// conflictPaths captures the two files Nix names: the one already provided, then
-// the one from the new package.
+// conflictPaths captures the two files that Nix names in a file conflict.
 var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/nix/store/[^/\s"]+)/.*?from the new package:\s*"?(/nix/store/[^/\s"]+)/`)
 
-// conflictingItem names the requested package whose file is already provided. The
-// new package is the one left out, so the outcome follows the profile's order.
+// conflictingItem names the package to leave out of a file conflict. Nix orders
+// the two by profile element name, so its "new" package can be the one that is
+// already installed. The installed one stays; of two requested packages the
+// later one is left out.
 func conflictingItem(items []realizer.Installable, p parsedLog, failure *realizer.Error) map[string]realizer.ItemFailure {
 	paths := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
 	if paths == nil {
 		return nil
 	}
-	owner := func(storePath string) string {
-		for _, item := range items {
+	owner := func(storePath string) int {
+		for i, item := range items {
 			for _, output := range item.Resolution.OutputPaths {
 				if output == storePath {
-					return item.ID
+					return i
 				}
 			}
 		}
-		return ""
+		return -1
 	}
-	added := owner(paths[2])
-	if added == "" {
+	excluded, other, otherPath := owner(paths[1]), owner(paths[2]), paths[2]
+	if excluded < other {
+		excluded, other, otherPath = other, excluded, paths[1]
+	}
+	if excluded < 0 || excluded == other {
 		return nil
 	}
-	other := owner(paths[1])
-	if other == added {
-		return nil
+	conflict := realizer.ItemFailure{Err: failure}
+	if other >= 0 {
+		conflict.ConflictsWith = items[other].ID
+	} else {
+		_, conflict.ConflictsWith, _ = strings.Cut(path.Base(otherPath), "-")
 	}
-	if other == "" {
-		_, other, _ = strings.Cut(path.Base(paths[1]), "-")
-	}
-	return map[string]realizer.ItemFailure{added: {Err: failure, ConflictsWith: other}}
+	return map[string]realizer.ItemFailure{items[excluded].ID: conflict}
 }
 
 func needsPreparation(items []realizer.Installable) bool {

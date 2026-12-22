@@ -15,7 +15,8 @@ Apply SHALL compute a single plan over the desired Nix package set and SHALL rea
 
 #### Scenario: Two packages provide the same file
 - **WHEN** a package to add provides a file that another package in the profile or in the operation already provides at the same priority
-- **THEN** the package that Nix names as new SHALL be reported `failed` with reason `file_conflict`
+- **THEN** the package to add SHALL be reported `failed` with reason `file_conflict`, and of two packages to add the later requested one
+- **AND** a package already in the profile SHALL stay installed
 - **AND** its message SHALL name the other package when the engine can identify it
 - **AND** the remaining packages SHALL be installed in one generation switch
 
