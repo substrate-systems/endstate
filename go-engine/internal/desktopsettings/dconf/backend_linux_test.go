@@ -281,8 +281,142 @@ func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 	}
 }
 
-// Reads are exact only under the fallback profile, so any other source stops the lane.
-func TestDconfRefusesEveryProfileSource(t *testing.T) {
+func writeSystemProfile(t *testing.T, s *dconftest.Session, content string) {
+	t.Helper()
+	if err := os.WriteFile(s.SystemProfile, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// distributionProfile is the shape that a distribution ships in /etc.
+const distributionProfile = "# system databases\n\nuser-db:user\nsystem-db:local\n  system-db:site # per site\nsystem-db:distro\n"
+
+// A value from a system database is inheritance. Reading it as the user's would
+// make capture pin it and revert write it instead of resetting.
+func TestDconfReadsOnlyTheUserEntryUnderADistributionProfile(t *testing.T) {
+	s := dconftest.New(t)
+	writeSystemProfile(t, s, distributionProfile)
+	s.Defaults[clockKey] = "true"
+	inherited, err := read(s)
+	if err != nil || inherited.User.Present {
+		t.Fatalf("system default read as a user value: %+v %v", inherited, err)
+	}
+	for _, want := range []desktopsettings.Value{boolean(true, true), boolean(true, false), boolean(false, false)} {
+		if err := write(s, inherited.Scope, want); err != nil {
+			t.Fatal(err)
+		}
+		if observed, err := read(s); err != nil || !observed.User.Equal(want) {
+			t.Fatalf("wrote %+v, read %+v %v", want, observed.User, err)
+		}
+	}
+	if left, err := os.ReadDir(s.Runtime); err != nil || len(left) != 0 {
+		t.Fatalf("files left in the runtime directory: %v %v", left, err)
+	}
+}
+
+// Without the user database an empty read says nothing. Taking it as absence
+// would make a rollback reset the value that the user had.
+func TestDconfRefusesAnEmptyReadWhenDconfCannotOpenTheUserDatabase(t *testing.T) {
+	s := dconftest.New(t)
+	s.Values[clockKey] = "true"
+	s.NamedProfileDenied = true
+	_, err := read(s)
+	refused(t, s, err, dconf.ReasonScopeUnproven)
+}
+
+// dconf refuses a write to a locked key and hides the user's entry, so the
+// engine must stop before it and say who can change that.
+func TestDconfRefusesASettingThatTheAdministratorLocked(t *testing.T) {
+	for _, test := range []struct {
+		lock   string
+		refuse bool
+	}{
+		{clockKey, true},
+		{clockTarget.Path, true},
+		{"/org/gnome/desktop/", true},
+		{clockKey + "-format", false},
+		{clockTarget.Path + "clock/", false},
+		{"/org/gnome/login-screen/enable-smartcard-authentication", false},
+	} {
+		t.Run(test.lock, func(t *testing.T) {
+			s := dconftest.New(t)
+			writeSystemProfile(t, s, distributionProfile)
+			scope := mustScope(t, s)
+			s.Locks = []string{"/org/example/first", test.lock}
+			if !test.refuse {
+				if err := write(s, scope, boolean(true, false)); err != nil || s.Values[clockKey] != "false" {
+					t.Fatalf("a lock elsewhere stopped the write: %v %v", err, s.Values)
+				}
+				return
+			}
+			refusesReadAndWrite(t, s, scope, dconf.ReasonProfileUnsupported)
+			_, err := read(s)
+			var refusal *dconf.Error
+			if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, "administrator locked") || refusal.Remediation == "" {
+				t.Fatalf("refusal does not name the lock and a next step: %v", err)
+			}
+		})
+	}
+}
+
+// Any other shape can change which database the session writes, so it stops the lane.
+func TestDconfRefusesASystemProfileOfAnotherShape(t *testing.T) {
+	content := func(text string) func(*testing.T, *dconftest.Session) {
+		return func(t *testing.T, s *dconftest.Session) { writeSystemProfile(t, s, text) }
+	}
+	for _, test := range []struct {
+		name  string
+		place func(*testing.T, *dconftest.Session)
+	}{
+		{"empty", content("")},
+		{"comments only", content("# user-db:user\n")},
+		{"no user database", content("system-db:local\n")},
+		{"user database not first", content("system-db:local\nuser-db:user\n")},
+		{"another user database", content("user-db:work\nsystem-db:local\n")},
+		{"second user database", content("user-db:user\nuser-db:work\n")},
+		{"service database", content("user-db:user\nservice-db:keyfile/user\n")},
+		{"file database", content("user-db:user\nfile-db:/opt/defaults\n")},
+		{"unknown line", content("user-db:user\nlocal\n")},
+		{"system database without a name", content("user-db:user\nsystem-db:\n")},
+		{"system database outside the directory", content("user-db:user\nsystem-db:../site\n")},
+		// dconf keeps a vertical tab, so this names a user database "user\v".
+		{"white space that dconf keeps", content("user-db:user\v\n")},
+		{"oversized", content("user-db:user\n" + strings.Repeat("#", 1<<20))},
+		{"directory", func(t *testing.T, s *dconftest.Session) {
+			if err := os.Mkdir(s.SystemProfile, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"symbolic link", func(t *testing.T, s *dconftest.Session) {
+			real := filepath.Join(t.TempDir(), "profile")
+			if err := os.WriteFile(real, []byte(distributionProfile), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, s.SystemProfile); err != nil {
+				t.Skipf("symbolic links unavailable: %v", err)
+			}
+		}},
+		{"unreadable", func(t *testing.T, s *dconftest.Session) {
+			if os.Geteuid() == 0 {
+				t.Skip("root reads any file")
+			}
+			writeSystemProfile(t, s, distributionProfile)
+			if err := os.Chmod(s.SystemProfile, 0); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := dconftest.New(t)
+			scope := mustScope(t, s)
+			test.place(t, s)
+			refusesReadAndWrite(t, s, scope, dconf.ReasonProfileUnsupported)
+		})
+	}
+}
+
+// Every profile that takes precedence over the system one stops the lane, whatever it holds.
+func TestDconfRefusesEveryOtherProfileSource(t *testing.T) {
 	touch := func(path string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -296,7 +430,6 @@ func TestDconfRefusesEveryProfileSource(t *testing.T) {
 		change func(*dconftest.Session)
 		reason dconf.Reason
 	}{
-		{"system profile", func(s *dconftest.Session) { touch(s.SystemProfile) }, dconf.ReasonProfileUnsupported},
 		{"per-user runtime profile", func(s *dconftest.Session) { touch(filepath.Join(s.RuntimeProfileDir, "4242")) }, dconf.ReasonProfileUnsupported},
 		{"profile in the runtime directory", func(s *dconftest.Session) { touch(filepath.Join(s.Runtime, "dconf", "profile")) }, dconf.ReasonProfileUnsupported},
 		{"profile named by this process", func(s *dconftest.Session) { s.Reader["DCONF_PROFILE"] = "work" }, dconf.ReasonProfileUnsupported},
@@ -309,10 +442,6 @@ func TestDconfRefusesEveryProfileSource(t *testing.T) {
 		{"relative data directory", func(s *dconftest.Session) { s.Writer["XDG_DATA_DIRS"] = "share:" + s.DataDir }, dconf.ReasonScopeUnproven},
 		// GLib keeps the empty entry from a stray colon, and dconf then reads ./dconf/profile/user.
 		{"empty data directory entry", func(s *dconftest.Session) { s.Writer["XDG_DATA_DIRS"] = s.DataDir + ":" }, dconf.ReasonScopeUnproven},
-		{"default value reported by dconf", func(s *dconftest.Session) { s.Defaults[clockKey] = "true" }, dconf.ReasonProfileUnsupported},
-		{"locks reported by dconf", func(s *dconftest.Session) {
-			s.Locks["/org/gnome/desktop/interface/"] = "/org/gnome/desktop/interface/clock-show-date\n"
-		}, dconf.ReasonProfileUnsupported},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := dconftest.New(t)

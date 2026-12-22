@@ -564,19 +564,27 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** the engine assesses a GNOME session
 - **THEN** it SHALL explicitly probe the commands, session bus, writer, profile, schema, type, and path
 - **AND** a memory or keyfile backend SHALL NOT establish evidence for GNOME/dconf promotion
-- **AND** initial native support SHALL require proof of the dconf fallback `user-db:user` after checking every supported profile override candidate
+- **AND** native support SHALL require either the dconf fallback `user-db:user` or a regular, readable system profile that names `user-db:user` first and then only `system-db:<name>` databases
+- **AND** every other profile candidate SHALL be absent
 - **AND** the private identity SHALL bind the user ID and the `dconf/user` namespace under the configuration directory that GLib resolves
 - **AND** custom or service profiles SHALL remain unavailable until the engine implements and verifies their actual namespace resolution
 
 #### Scenario: The engine accesses a GNOME user value
 - **WHEN** the engine reads, writes, or resets a GNOME user value
 - **THEN** it SHALL use the maintained `dconf` command with fixed argument vectors and reserve `gsettings` for schema introspection
+- **AND** it SHALL read only the entry in the user database and treat a value from a system database as absence
 - **AND** it SHALL accept only `true`, `false`, or no value and report any other stored value as unsupported
 - **AND** writes and resets SHALL use commands that report writer failures
 
+#### Scenario: An administrator locked a GNOME setting
+- **WHEN** a system database locks the target key or a directory above it
+- **THEN** each read and write SHALL be refused as `desktop_profile_unsupported` with a cause that names the lock and a next step
+- **AND** the engine SHALL check the profile and the locks again before each write
+- **AND** a lock on any other key or directory SHALL NOT affect the target
+
 #### Scenario: An empty GNOME read may indicate absence
 - **WHEN** the engine checks the user database
-- **THEN** before interpreting an empty read as absence, it SHALL prove that the database is missing or is a readable regular file
+- **THEN** before interpreting an empty read as absence, it SHALL prove that dconf opened the user database profile, and that the database is missing or is a readable regular file
 - **AND** for an existing file, it SHALL exclude symbolic links and require a header that the dconf writer accepts
 - **AND** it SHALL NOT parse database tables
 

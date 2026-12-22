@@ -597,14 +597,17 @@ GNOME target identity uses the resolved backing path and key, preserving case.
 The schema remains authority metadata; two schemas that own the same backing
 key conflict. Bind private transaction snapshots to the resolved user backend
 and profile namespace. Keep ephemeral process and bus identifiers outside that
-stable scope. The first native implementation supports proven fallback
-`user-db:user`. Treat an activatable `ca.desrt.dconf` writer as the dconf backend; session
+stable scope. The native implementation supports dconf's fallback `user-db:user`
+and a system profile, `/etc/dconf/profile/user`, that holds `user-db:user` first
+and then only `system-db:<name>` lines, because distributions ship that file
+(Fedora does). Treat an activatable `ca.desrt.dconf` writer as the dconf backend; session
 clients on another GSettings backend are outside this proof, and the real-session
-gate covers each supported tier. Prove that every profile
-override candidate for the supported runtime is absent. Bind the user ID and
+gate covers each supported tier. Prove that every other profile candidate for the
+supported runtime is absent. Bind the user ID and
 GLib-resolved configuration directory's `dconf/user` namespace. Custom or service
 profiles remain unavailable until their resolution has a supported implementation;
-do not infer fallback from environment variables alone or add a profile parser.
+do not infer fallback from environment variables alone. Check only the shape of
+the system profile; dconf itself resolves its databases and locks.
 Changed scope or an unrelated third value prevents blind recovery
 over another owner. The existing pending transaction remains inspectable offline.
 
@@ -623,17 +626,24 @@ KDE fields to this packet.
 
 Use the maintained `dconf` command for user-value reads, writes, and resets,
 and `gsettings` only for schema introspection. Go owns probes, authorization,
-and transaction control. Add no native helper. Under the proven fallback
-profile, the user database is the only source, so `dconf read` returns exactly
-the user override or nothing. Accept only `true`, `false`, or no output; any
+and transaction control. Add no native helper. The engine manages the user
+database only. A value from a system database is inheritance and reads as absence,
+so a reset returns it. `dconf read` prints the effective value and has no option
+for the user's entry (its `-d` option omits it). So run this one read with
+`DCONF_PROFILE` naming a private file that holds `user-db:user`. dconf reads no
+database when it cannot open that file and still exits with 0; `dconf list-locks /`
+then prints `/`, so require it to print nothing first. Accept only `true`, `false`, or no output; any
 other output is unsupported raw state and never becomes absence. Write with
 `dconf write` and reset with `dconf reset`; both wait for the writer's reply and
 report its failure. Do not write through `gsettings`, because it reports a
 failed commit only as a warning. Prove with `gsettings range` and
 `list-schemas --print-paths` that the installed schema types the key as boolean
-at the declared path. Confirm the fallback through dconf itself: `dconf read -d`
-for the key and `dconf list-locks` for its directory must print nothing; any
-output reports the profile unsupported. A write that fails on the client side
+at the declared path. Under the session's profile, refuse the target as
+`desktop_profile_unsupported` when `dconf list-locks /` names the key or a
+directory above it. List from the root, because dconf omits the locks above the
+directory that it is asked for. dconf 51 lists a directory lock but does not
+enforce it; the engine still honours the administrator's intent. Repeat the
+profile and lock checks before each write. A write that fails on the client side
 can still commit after rollback has read the prior value; a later verify sees
 the committed value. A GIO or libdconf helper would use the same engine, need
 the same probes, and add per-architecture builds without extra supported scope.
@@ -662,7 +672,7 @@ the same user and the same directory identity. A relative `XDG_CONFIG_HOME` or
 an unset `HOME` reports unavailable, because GLib and the XDG rule differ there.
 After a write, require the same bus owner. A change fails that mutation and
 reports the writer change; the existing rollback proves the writer again before
-it reads or writes. Never call `Init`. Check the system, runtime, and `DCONF_PROFILE` profile candidates for both
+it reads or writes. Never call `Init`. Check the runtime and `DCONF_PROFILE` profile candidates for both
 environments, and the data-directory candidates in the writer's `XDG_DATA_DIRS`
 only, because every dconf child runs with that value; the writer ignores profiles,
 so its environment stands in for the session clients that read through one. Missing commands, bus, or writer give scoped unavailability; do

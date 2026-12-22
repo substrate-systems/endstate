@@ -6,10 +6,12 @@
 // the commands only move the value, and `gsettings` only describes schemas.
 // The engine stays CGO-free; both commands are runtime dependencies.
 //
-// Reads are exact only under dconf's fallback profile, where the user database
-// is the sole source. The backend therefore refuses any profile override, any
-// database the dconf writer would rename, and any session whose writer resolves
-// a different configuration directory than this process.
+// The backend manages the user database only. It accepts dconf's fallback profile
+// and a system profile that adds system databases after the user's; a value from
+// those is inheritance and reads as absence. It refuses a setting that a system
+// database locks, any other profile, any database the dconf writer would rename,
+// and any session whose writer resolves a different configuration directory than
+// this process.
 package dconf
 
 import (
@@ -41,8 +43,8 @@ func New(host Host) *Backend { return &Backend{host: host} }
 func NewSystem() *Backend { return New(systemHost()) }
 
 // Read returns the user override for target, or absence when the user database
-// has no value. It proves the writer's namespace and the profile first, so an
-// empty answer always means inheritance in the session's own database.
+// has no value. It proves the writer's namespace, the profile and the locks first,
+// so an empty answer always means inheritance in the session's own database.
 func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
 	s, err := b.open(ctx, target)
 	if err != nil {

@@ -13,6 +13,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,8 +42,8 @@ func (s *session) close() { _ = s.conn.Close() }
 // key is the dconf key path; Target.Validate fixes Path as a "/"-terminated directory.
 func (s *session) key() string { return s.target.Path + s.target.Key }
 
-func (s *session) run(ctx context.Context, argv []string) (Output, error) {
-	return s.host.Run(ctx, argv, s.env)
+func (s *session) run(ctx context.Context, argv []string, extraEnv ...string) (Output, error) {
+	return s.host.Run(ctx, argv, slices.Concat(s.env, extraEnv))
 }
 
 // open resolves the command paths and session bus, then proves that the
@@ -149,9 +151,10 @@ func (s *session) childEnvironment(environ []string, address string) []string {
 	return env
 }
 
-// prove checks everything that makes an empty `dconf read` mean inheritance.
+// prove checks the profile, the database, the schema and the locks. Read and
+// Write both call it, so a write never relies on what an earlier read proved.
 func (s *session) prove(ctx context.Context) error {
-	if err := s.proveProfileAbsent(); err != nil {
+	if err := s.proveProfile(); err != nil {
 		return err
 	}
 	if err := checkDatabase(s.reader.database); err != nil {
@@ -160,27 +163,34 @@ func (s *session) prove(ctx context.Context) error {
 	if err := s.proveSchema(ctx); err != nil {
 		return err
 	}
-	// Under the fallback profile the user database is the only source, so the
-	// default value and the locks are always empty. Output means a profile that
-	// the candidate paths above did not reveal.
-	for _, argv := range [][]string{{s.dconf, "read", "-d", s.key()}, {s.dconf, "list-locks", s.target.Path}} {
-		out, err := s.run(ctx, argv)
-		if err != nil || out.ExitCode != 0 {
-			return commandFailed(argv[1], out, err)
-		}
-		if len(out.Stdout) != 0 {
-			return refuse(ReasonProfileUnsupported, "dconf reports a default value or locks, so the user database is not the only source")
+	return s.proveUnlocked(ctx)
+}
+
+// proveUnlocked refuses a target that a system database locks. dconf then hides
+// the user's entry from the session and refuses a write of it. `list-locks DIR`
+// omits a lock on a directory above DIR, so the list starts at the root. dconf 51
+// lists a lock on a directory but does not enforce it; the engine still honours it.
+func (s *session) proveUnlocked(ctx context.Context) error {
+	out, err := s.run(ctx, []string{s.dconf, "list-locks", "/"})
+	if err != nil || out.ExitCode != 0 {
+		return commandFailed("list-locks", out, err)
+	}
+	for _, lock := range strings.Split(string(out.Stdout), "\n") {
+		if lock == s.key() || strings.HasSuffix(lock, "/") && strings.HasPrefix(s.key(), lock) {
+			return refuse(ReasonProfileUnsupported, fmt.Sprintf("the administrator locked %s %s with the dconf lock %s", s.target.Schema, s.target.Key, lock)).
+				Fix("ask the administrator to remove the lock, or keep the current value")
 		}
 	}
 	return nil
 }
 
-// proveProfileAbsent requires that no dconf profile override exists for the
-// reader or the writer. The writer ignores profiles; its environment stands in
-// for the session clients that read through one. Every command runs with the
-// writer's XDG_DATA_DIRS, so only the writer's data directories can hold one.
-func (s *session) proveProfileAbsent() error {
-	candidates := []string{filepath.Join(s.host.RuntimeProfileDir, strconv.Itoa(s.host.UID)), s.host.SystemProfile}
+// proveProfile requires that the session uses the system profile, in the shape
+// that checkSystemProfile accepts, or dconf's fallback. No other profile may exist
+// for the reader or the writer. The writer ignores profiles; its environment
+// stands in for the session clients that read through one. Every command runs with
+// the writer's XDG_DATA_DIRS, so only the writer's data directories can hold one.
+func (s *session) proveProfile() error {
+	candidates := []string{filepath.Join(s.host.RuntimeProfileDir, strconv.Itoa(s.host.UID))}
 	for _, ns := range []namespace{s.reader, s.writer} {
 		if _, set := ns.env["DCONF_PROFILE"]; set {
 			return refuse(ReasonProfileUnsupported, "DCONF_PROFILE is set for "+ns.who)
@@ -195,11 +205,54 @@ func (s *session) proveProfileAbsent() error {
 	for _, candidate := range candidates {
 		_, err := os.Lstat(candidate)
 		if err == nil {
-			return refuse(ReasonProfileUnsupported, "a custom dconf profile exists").Fix("only the default user profile is supported")
+			return refuse(ReasonProfileUnsupported, "a custom dconf profile exists").Fix("only the system profile " + s.host.SystemProfile + " is supported")
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return refuse(ReasonScopeUnproven, "cannot rule out a custom dconf profile").Because(err)
 		}
+	}
+	return checkSystemProfile(s.host.SystemProfile)
+}
+
+// maxProfileBytes is far above a profile that a distribution ships.
+const maxProfileBytes = 64 << 10
+
+var systemDatabase = regexp.MustCompile(`^system-db:[A-Za-z0-9._-]+$`)
+
+// checkSystemProfile accepts a missing file, or one that names the user database
+// "user" first and then only system databases. The session then writes the
+// database that the engine manages. dconf resolves the rest: it reports the locks,
+// and readValue leaves the system databases out.
+func checkSystemProfile(name string) error {
+	file, err := openRegular(name, "the dconf profile "+name, ReasonProfileUnsupported)
+	if err != nil || file == nil {
+		return err
+	}
+	defer file.Close()
+	content, err := io.ReadAll(io.LimitReader(file, maxProfileBytes+1))
+	if err != nil {
+		return refuse(ReasonProfileUnsupported, "cannot read the dconf profile "+name).Because(err)
+	}
+	unsupported := refuse(ReasonProfileUnsupported, "the dconf profile "+name+" has an unsupported form").
+		Fix("only user-db:user followed by system databases is supported")
+	if len(content) > maxProfileBytes {
+		return unsupported
+	}
+	userFirst := false
+	for _, line := range strings.Split(string(content), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		// Exactly the white space that dconf trims; TrimSpace trims more.
+		line = strings.Trim(line, " \t\r\f")
+		switch {
+		case line == "":
+		case !userFirst && line == "user-db:user":
+			userFirst = true
+		case !userFirst || !systemDatabase.MatchString(line):
+			return unsupported
+		}
+	}
+	if !userFirst {
+		return unsupported
 	}
 	return nil
 }
@@ -224,19 +277,50 @@ func (s *session) proveSchema(ctx context.Context) error {
 	return refuse(ReasonSchemaUnavailable, fmt.Sprintf("%s is not installed at %s", s.target.Schema, s.target.Path))
 }
 
+// readUserEntry returns what `dconf read` prints for the user's own entry. Under
+// the session's profile the command prints the effective value, which a system
+// database can supply, and it has no option for the user's entry. So this one
+// read uses a private profile that names only the user database.
+func (s *session) readUserEntry(ctx context.Context) (string, error) {
+	profile, err := os.CreateTemp(s.reader.runtimeDir, "endstate-dconf-profile-*")
+	if err != nil {
+		return "", refuse(ReasonRuntimeUnavailable, "cannot create a file in the user runtime directory").Because(err)
+	}
+	defer os.Remove(profile.Name())
+	_, err = profile.WriteString("user-db:user\n")
+	if err := errors.Join(err, profile.Close()); err != nil {
+		return "", refuse(ReasonRuntimeUnavailable, "cannot write a file in the user runtime directory").Because(err)
+	}
+	userOnly := "DCONF_PROFILE=" + profile.Name()
+	// dconf ignores a profile that it cannot open and then reads no database, with
+	// exit code 0. Every directory is locked in that state, so an empty list proves
+	// that an empty read comes from the user database.
+	out, err := s.run(ctx, []string{s.dconf, "list-locks", "/"}, userOnly)
+	if err != nil || out.ExitCode != 0 {
+		return "", commandFailed("list-locks", out, err)
+	}
+	if len(out.Stdout) != 0 {
+		return "", refuse(ReasonScopeUnproven, "dconf did not open the user database on its own")
+	}
+	out, err = s.run(ctx, []string{s.dconf, "read", s.key()}, userOnly)
+	if err != nil || out.ExitCode != 0 {
+		return "", commandFailed("read", out, err)
+	}
+	return string(out.Stdout), nil
+}
+
 // readValue accepts exactly the three outputs a boolean key can produce.
 // Anything else is a raw value of another type and never becomes absence.
 func (s *session) readValue(ctx context.Context) (desktopsettings.Value, error) {
-	argv := []string{s.dconf, "read", s.key()}
-	out, err := s.run(ctx, argv)
-	if err != nil || out.ExitCode != 0 {
-		return desktopsettings.Value{}, commandFailed("read", out, err)
+	entry, err := s.readUserEntry(ctx)
+	if err != nil {
+		return desktopsettings.Value{}, err
 	}
-	switch string(out.Stdout) {
+	switch entry {
 	case "":
 		return desktopsettings.Value{Type: "boolean"}, nil
 	case "true\n", "false\n":
-		value := string(out.Stdout) == "true\n"
+		value := entry == "true\n"
 		return desktopsettings.Value{Type: "boolean", Present: true, Value: &value}, nil
 	}
 	return desktopsettings.Value{}, refuse(ReasonValueUnsupported, fmt.Sprintf("%s %s holds a value that is not a boolean", s.target.Schema, s.target.Key))
@@ -259,24 +343,11 @@ func commandFailed(subcommand string, out Output, err error) *Error {
 // it, so Endstate refuses both before any command runs. Tables behind an
 // accepted header are not parsed: dconf and its session clients share one reader.
 func checkDatabase(database string) error {
-	info, err := os.Lstat(database)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return refuse(ReasonDatabaseUnavailable, "cannot inspect the dconf user database").Because(err)
-	}
-	if !info.Mode().IsRegular() {
-		return refuse(ReasonDatabaseUnavailable, "the dconf user database is not a regular file")
-	}
-	file, err := os.Open(database)
-	if err != nil {
-		return refuse(ReasonDatabaseUnavailable, "cannot read the dconf user database").Because(err)
+	file, err := openRegular(database, "the dconf user database", ReasonDatabaseUnavailable)
+	if err != nil || file == nil {
+		return err
 	}
 	defer file.Close()
-	if opened, err := file.Stat(); err != nil || !os.SameFile(info, opened) {
-		return refuse(ReasonDatabaseUnavailable, "the dconf user database changed while it was opened")
-	}
 	// gvdb header: 8 signature bytes (either byte order), then a zero version word.
 	var header [24]byte
 	if _, err := io.ReadFull(file, header[:]); err != nil {
@@ -287,6 +358,30 @@ func checkDatabase(database string) error {
 		return refuse(ReasonDatabaseUnavailable, "the dconf writer would reject the user database header")
 	}
 	return nil
+}
+
+// openRegular opens a regular file without following a link in its last element.
+// A missing file is nil without an error.
+func openRegular(name, what string, reason Reason) (*os.File, error) {
+	info, err := os.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, refuse(reason, "cannot inspect "+what).Because(err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, refuse(reason, what+" is not a regular file")
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, refuse(reason, "cannot read "+what).Because(err)
+	}
+	if opened, err := file.Stat(); err != nil || !os.SameFile(info, opened) {
+		file.Close()
+		return nil, refuse(reason, what+" changed while it was opened")
+	}
+	return file, nil
 }
 
 // namespace is one environment's resolved view of the paths that decide which

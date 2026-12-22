@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package dconftest is a fake desktop session for tests of the dconf backend.
-// It models only what the backend relies on: the three dconf and two gsettings
+// It models only what the backend relies on: the dconf and gsettings
 // argument vectors, the session bus writer, and the writer's environment.
 // Filesystem checks use real temporary directories.
 package dconftest
@@ -40,8 +40,13 @@ type Session struct {
 	RuntimeProfileDir, SystemProfile string
 
 	// Values holds each user override as dconf prints it ("true", "'yes'").
-	// Defaults and Locks are what a profile would add to `read -d` and `list-locks`.
-	Values, Defaults, Locks map[string]string
+	// Defaults holds what the system databases set. Locks holds their lock lines,
+	// each a key or a directory that ends in "/".
+	Values, Defaults map[string]string
+	Locks            []string
+	// NamedProfileDenied makes dconf fail to open the file that DCONF_PROFILE
+	// names. dconf then uses a profile without any database.
+	NamedProfileDenied bool
 	// Schemas maps a schema ID to its path; KeyTypes maps "schema key" to the
 	// gsettings type letter. A schema or key that is absent is not installed.
 	Schemas, KeyTypes map[string]string
@@ -71,7 +76,7 @@ func New(t testing.TB) *Session {
 		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42",
 		Home: filepath.Join(base, "home"), Runtime: filepath.Join(base, "run"), DataDir: filepath.Join(base, "share"),
 		RuntimeProfileDir: filepath.Join(base, "run-dconf-user"), SystemProfile: filepath.Join(base, "etc-dconf-profile-user"),
-		Values: map[string]string{}, Defaults: map[string]string{}, Locks: map[string]string{},
+		Values: map[string]string{}, Defaults: map[string]string{},
 		Schemas:        map[string]string{"org.gnome.desktop.interface": "/org/gnome/desktop/interface/"},
 		KeyTypes:       map[string]string{"org.gnome.desktop.interface clock-show-date": "b"},
 		MissingCommand: map[string]bool{},
@@ -203,11 +208,26 @@ func (s *Session) run(_ context.Context, argv, env []string) (dconf.Output, erro
 	case "dconf":
 		switch {
 		case len(args) == 2 && args[0] == "read":
-			return ok(line(s.Values, args[1]))
-		case len(args) == 3 && args[0] == "read" && args[1] == "-d":
-			return ok(line(s.Defaults, args[2]))
+			for _, source := range s.sources(child) {
+				if text := line(source, args[1]); text != "" {
+					return ok(text)
+				}
+			}
+			return ok("")
 		case len(args) == 2 && args[0] == "list-locks":
-			return ok(s.Locks[args[1]])
+			switch len(s.sources(child)) {
+			case 0: // Nothing is writable, so dconf lists the directory itself.
+				return ok(args[1] + "\n")
+			case 1:
+				return ok("")
+			}
+			var out strings.Builder
+			for _, lock := range s.Locks {
+				if strings.HasPrefix(lock, args[1]) {
+					out.WriteString(lock + "\n")
+				}
+			}
+			return ok(out.String())
 		case len(args) == 3 && args[0] == "write" && (args[2] == "true" || args[2] == "false"):
 			return s.mutate(child, args[1], args[2], failed)
 		case len(args) == 2 && args[0] == "reset":
@@ -234,6 +254,21 @@ func (s *Session) run(_ context.Context, argv, env []string) (dconf.Output, erro
 	}
 	s.Rejected = append(s.Rejected, append([]string(nil), argv...))
 	return dconf.Output{}, fmt.Errorf("fake session: unexpected argument vector %q", argv)
+}
+
+// sources lists the databases that the child's profile reads, in order: the user
+// database alone when DCONF_PROFILE names a profile that holds only it, and the
+// system databases after it under the session's own profile.
+func (s *Session) sources(child map[string]string) []map[string]string {
+	named, set := child["DCONF_PROFILE"]
+	if !set {
+		return []map[string]string{s.Values, s.Defaults}
+	}
+	content, err := os.ReadFile(named)
+	if err != nil || s.NamedProfileDenied || strings.TrimSpace(string(content)) != "user-db:user" {
+		return nil
+	}
+	return []map[string]string{s.Values}
 }
 
 func line(values map[string]string, key string) string {
