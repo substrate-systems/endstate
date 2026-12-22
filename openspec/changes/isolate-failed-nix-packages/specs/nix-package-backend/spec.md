@@ -19,10 +19,11 @@ Apply SHALL compute a single plan over the desired Nix package set and SHALL rea
 - **AND** its message SHALL name the other package when the engine can identify it
 - **AND** the remaining packages SHALL be installed in one generation switch
 
-#### Scenario: The failing package cannot be identified
+#### Scenario: Any failure leaves the prior generation intact
 - **WHEN** the operation fails and no individual package can be shown to be the cause
 - **THEN** the profile generation SHALL NOT advance
-- **AND** every package to add SHALL be reported `failed`
+- **AND** no package SHALL be installed by that run
+- **AND** the prior generation SHALL remain the current generation
 
 #### Scenario: A backend failure is not blamed on a package
 - **WHEN** the operation fails because the daemon, permissions, network or store space fails
