@@ -259,7 +259,11 @@ func (session *configRestoreExecutionSession) Execute(
 	guard, err := beginLiveConfigRestoreFn(ctx, options.StateDir, options.RunID, options.Registry, options.HostBoundary)
 	if err != nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
-		return result, configRestoreRecoveryError(err)
+		recoveryErr := configRestoreRecoveryError(err)
+		if needsHomeManager {
+			recoveryErr.Message += " " + packagesOnlyNote
+		}
+		return result, recoveryErr
 	}
 	if guard == nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
@@ -465,15 +469,29 @@ func (session *configRestoreExecutionSession) Execute(
 	return result, nil
 }
 
+// packagesOnlyNote ends the error of a live apply that stops before Home Manager runs.
+const packagesOnlyNote = "This apply has finished its package step, but it did not activate Home Manager."
+
 // configRestoreRecoveryError reports that the restore history stops the command.
 func configRestoreRecoveryError(err error) *envelope.Error {
 	message, reason := "Configuration restore recovery failed.", "recovery_failed"
+	remediation := "Resolve the pending configuration recovery failure, then retry."
 	if errors.Is(err, configrestore.ErrRecoveryRequired) {
 		message, reason = "Configuration restore recovery is required.", planner.ReasonRecoveryRequired.String()
 	}
+	var recovery *configrestore.RecoveryError
+	if errors.As(err, &recovery) && recovery.Record != "" {
+		if recovery.Foreign {
+			message = "Endstate keeps its restore records in " + filepath.Dir(recovery.Record) + ", and " + recovery.Record + " is not one of them."
+			remediation = "Move " + recovery.Record + " to another folder. Then run the command again."
+		} else {
+			message = "Endstate cannot use its restore records in " + recovery.Record + "."
+			remediation = "Check that Endstate can read and write " + recovery.Record + " and the files in it. If one of them is missing or changed, put it back from a backup. Then run the command again."
+		}
+	}
 	return envelope.NewError(envelope.ErrRestoreFailed, message).
 		WithDetail(map[string]string{"reason": reason, "diagnostic": err.Error()}).
-		WithRemediation("Resolve the pending configuration recovery failure, then retry.")
+		WithRemediation(remediation)
 }
 
 // previewSetAside reads which interrupted restores the live run would leave as they

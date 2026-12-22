@@ -27,6 +27,9 @@ type PendingRevert struct {
 	RestoreRunID, ModuleID, ConfigSetID string
 	// Interrupted says that the restore did not finish, so recovery owns the undo.
 	Interrupted bool
+	// FilesAlone says that an interrupted restore holds no desktop value, so every command
+	// without WithHeldFiles stops at it, also a revert that skips what is pending.
+	FilesAlone bool
 	// Targets are the targets left as they are, in the order the revert undoes them.
 	Targets []string
 	Cause   error
@@ -75,6 +78,7 @@ func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause er
 func newInterruptedRevert(transactionID string, plan *generationRevertPlan, cause error) *PendingRevert {
 	pending := newPendingRevert(plan, nil, cause)
 	pending.Interrupted, pending.transactionID = true, transactionID
+	pending.FilesAlone = !plan.holdsDesktopValue()
 	return pending
 }
 

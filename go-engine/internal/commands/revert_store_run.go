@@ -181,11 +181,13 @@ func pendingRevertItems(pending []*configrestore.PendingRevert, older bool) []Re
 	return items
 }
 
-// skipPendingStep is what always goes on: an undo that waits holds back no older one.
+// skipPendingStep goes on past each undo that waits, except an interrupted restore of
+// files alone: every revert stops at that one.
 const skipPendingStep = "To undo older restores without this one, run revert with --skip-pending."
 
 // describePendingRevert says why a change is not undone and what the person does next.
-// A remedy that may not be theirs to take, or that may not help, names --skip-pending too.
+// A remedy that may not be theirs to take, or that may not help, names --skip-pending too,
+// unless a revert with that flag stops at the change as well.
 func describePendingRevert(held *configrestore.PendingRevert) (reason, remediation string) {
 	if held.Waits() {
 		return "This waits for a newer change of the same target that is not undone yet.",
@@ -203,7 +205,7 @@ func describePendingRevert(held *configrestore.PendingRevert) (reason, remediati
 		} else {
 			remediation, skip = "Endstate knows no step that makes this undo possible.", true
 		}
-		if skip {
+		if skip && !held.FilesAlone {
 			remediation += " " + skipPendingStep
 		}
 	}
@@ -237,7 +239,10 @@ func describeUndoError(err error) (reason, step string, skip bool) {
 		return subject + err.Error() + ".",
 			"check that the file with the settings of " + desktop + " and its folder are not read-only, and that the disk is not full", true
 	}
-	return subject + err.Error() + ".", "", true
+	if undo != nil && desktop == "" {
+		step = "check that Endstate can read and write " + undo.Target + " and its folder " + filepath.Dir(undo.Target) + ", and that the disk is not full"
+	}
+	return subject + err.Error() + ".", step, true
 }
 
 func capitalized(text string) string { return strings.ToUpper(text[:1]) + text[1:] }

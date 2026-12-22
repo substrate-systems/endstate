@@ -65,8 +65,8 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 
 #### Scenario: Home Manager alone beside an interrupted restore of files
 - **WHEN** an interrupted restore of files alone cannot be undone, and the command is that rollback or an apply whose only configuration is Home Manager
-- **THEN** the command goes on when its build writes none of those files, and fails with `recovery_required` when it writes one or when the record of the restore cannot be read
-- **AND** its dry run gives the same answer
+- **THEN** the command goes on when its build writes none of those files, and fails with `recovery_required` when it writes one or when a restore record cannot be read
+- **AND** its dry run gives the same answer, except a refusal that only the write can show, and except an apply whose dry run warns `home_manager_collision_check_incomplete`
 
 #### Scenario: Recovery keeps a value that changed since
 - **WHEN** the recovery in an apply, a restore or a revert keeps a desktop setting that changed after the interrupted restore

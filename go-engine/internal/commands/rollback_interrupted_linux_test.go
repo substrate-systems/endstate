@@ -4,21 +4,24 @@
 package commands
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 )
 
-func rollbackHome(t *testing.T, flags RollbackFlags) (*RollbackResult, *envelope.Error, *fakeRealizer) {
+func rollbackHome(t *testing.T, flags RollbackFlags, packages ...error) (*RollbackResult, *envelope.Error, *fakeRealizer) {
 	t.Helper()
 	fr := capableRealizer(setOf(4, "jq"))
-	fr.homeRollbackGen = 12
+	fr.homeRollbackGen, fr.rollbackErr = 12, errors.Join(packages...)
 	flags.To, flags.Confirm = "1", true
 	var result *RollbackResult
 	var envErr *envelope.Error
@@ -116,26 +119,68 @@ func TestRollbackActivatesNoHomeThatWritesDconfOverAHeldGnomeSetting(t *testing.
 	}
 }
 
-// An interrupted restore of files alone holds its files and no others. An edited file
-// stops the rollback only when the build writes it, and the refusal names it.
-func TestRollbackPassesAnEditedInterruptedRestoreOfOtherFiles(t *testing.T) {
-	for leaf, held := range map[string]bool{"settings.json": true, ".bashrc": false} {
+// An interrupted restore of files alone holds its files and no others. One that cannot be
+// undone stops the rollback only when the build writes a file of it. A restore
+// history that cannot be read always stops it, because nothing says which files are held.
+func TestRollbackPassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
+	const same, other = "held/settings.json", ".bashrc"
+	for name, test := range map[string]struct {
+		hold, leaf string
+		refused    []string
+		liveOnly   bool
+	}{
+		"edited, other file":           {hold: "edited", leaf: other},
+		"edited, same file":            {hold: "edited", leaf: same, refused: []string{"settings.json changed after the restore.", "settings.json back to the state the restore wrote", "without --enable-restore"}},
+		"read-only folder, other file": {hold: "read-only folder", leaf: other},
+		"read-only folder, same file":  {hold: "read-only folder", leaf: same, refused: []string{"Check that Endstate can read and write ", "without --enable-restore"}, liveOnly: true},
+		"damaged record":               {hold: "damaged record", leaf: other, refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
+		"damaged finished record":      {hold: "damaged finished record", leaf: other, refused: []string{"Endstate cannot use its restore records in "}},
+		"stray file":                   {hold: "stray file", leaf: other, refused: []string{"/transactions/.DS_Store is not one of them.", "Move ", "/.DS_Store to another folder."}},
+	} {
+		for _, dryRun := range []bool{true, false} {
+			f := newPendingRevertFixture(t)
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			t.Setenv("HOME", f.repoRoot)
+			target, content := f.holdFile(t, test.hold)
+			seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7, ActivationOutput: builtActivation(t, useFakeHomeStore(t), test.leaf)})
+			_, envErr, fr := rollbackHome(t, RollbackFlags{EnableRestore: true, DryRun: dryRun})
+			if test.refused != nil && !(dryRun && test.liveOnly) {
+				wantHeldRollback(t, envErr, fr, test.refused...)
+				if strings.Contains(strFromRemediation(envErr), "--skip-pending") {
+					t.Errorf("%s: a revert with --skip-pending stops at files alone too: %+v", name, envErr)
+				}
+			} else if envErr != nil || !dryRun && fr.homeRollbackCalls != 1 {
+				t.Fatalf("%s, dry run %v: %+v after %d activations", name, dryRun, envErr, fr.homeRollbackCalls)
+			}
+			f.wantFile(t, target, content)
+		}
+	}
+}
+
+// A rollback that stops after its recovery has no result to carry a warning, so the error
+// names the setting that the recovery kept.
+func TestStoppedRollbackNamesTheSettingThatItsRecoveryKept(t *testing.T) {
+	for leaf, cause := range map[string]string{"settings.json": "settings.json changed after the restore.", ".bashrc": "package rollback failed"} {
 		f := newPendingRevertFixture(t)
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
 		t.Setenv("HOME", f.repoRoot)
-		copied, target := f.copyAction(t, "settings.json")
-		f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
-		f.interrupt(t)
+		copied, _ := f.copyAction(t, "settings.json")
+		f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied}, []configrestore.Action{f.desktopAction(false)})
+		markers, err := filepath.Glob(filepath.Join(f.stateDir, "config-restore", "v1", "transactions", "*", "journal", "terminal-*.json"))
+		if err != nil || len(markers) != 2 || os.Remove(markers[0]) != nil || os.Remove(markers[1]) != nil {
+			t.Fatalf("terminal records = %q, %v", markers, err)
+		}
 		f.file(t, "settings.json", "edited by the person")
+		shown := true
+		f.desktop.values[f.desktopTarget.Identity()] = desktopsettings.Value{Type: "boolean", Present: true, Value: &shown}
 		seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7, ActivationOutput: builtActivation(t, useFakeHomeStore(t), leaf)})
-		for _, dryRun := range []bool{true, false} {
-			_, envErr, fr := rollbackHome(t, RollbackFlags{EnableRestore: true, DryRun: dryRun})
-			if held {
-				wantHeldRollback(t, envErr, fr, target+" changed after the restore.", "Change "+target+" back to the state the restore wrote", "without --enable-restore")
-			} else if envErr != nil || !dryRun && fr.homeRollbackCalls != 1 {
-				t.Fatalf("%s, dry run %v: %+v after %d activations", leaf, dryRun, envErr, fr.homeRollbackCalls)
-			}
-			f.wantFile(t, target, "edited by the person")
+		_, envErr, _ := rollbackHome(t, RollbackFlags{EnableRestore: true}, errors.New("package rollback failed"))
+		if envErr == nil || f.shown() != "true" {
+			t.Fatalf("%s: rollback = %+v, setting %s", leaf, envErr, f.shown())
+		}
+		detail, _ := json.Marshal(envErr)
+		if !strings.Contains(string(detail), cause) || !strings.Contains(envErr.Message, "clock-show-date changed after the restore, so it stays as it is.") {
+			t.Fatalf("%s: the error names no kept setting: %s", leaf, detail)
 		}
 	}
 }

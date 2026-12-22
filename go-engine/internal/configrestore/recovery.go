@@ -55,7 +55,12 @@ func (e *UndoError) Unwrap() error { return e.Err }
 // RecoveryError identifies the transaction that remains pending.
 type RecoveryError struct {
 	TransactionID string
-	Err           error
+	// Record is the entry of the restore history that cannot be used, or "" when the
+	// entry is fine and its undo failed.
+	Record string
+	// Foreign says that Record is no restore record, but something else in the folder.
+	Foreign bool
+	Err     error
 }
 
 func (e *RecoveryError) Error() string {
@@ -584,7 +589,13 @@ func legacyRevertJournalEntryDigest(entry restore.JournalEntry) (string, error) 
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, error) {
+func (g *Guard) scanPending(ctx context.Context) (_ []storedPendingTransaction, err error) {
+	defer func() {
+		var unusable *RecoveryError
+		if errors.As(err, &unusable) {
+			unusable.Record = filepath.Join(g.transactions, unusable.TransactionID)
+		}
+	}()
 	if err := checkSnapshotContext(ctx); err != nil {
 		return nil, err
 	}
@@ -606,7 +617,7 @@ func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, er
 			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
 		}
 		if !entry.IsDir() || !isOpaqueStoreID(entry.Name()) {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unexpected transaction-store entry")}
+			return nil, &RecoveryError{TransactionID: entry.Name(), Foreign: true, Err: fmt.Errorf("unexpected transaction-store entry")}
 		}
 		if err := rejectExistingTargetLinks(root); err != nil {
 			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}

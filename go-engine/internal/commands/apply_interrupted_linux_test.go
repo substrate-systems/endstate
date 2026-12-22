@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -185,38 +184,29 @@ func TestApplyRestoresOtherTargetsBesideAnInterruptedRestore(t *testing.T) {
 }
 
 // An apply whose only configuration is Home Manager passes an interrupted restore of
-// files that its build does not write, also when one of them was edited since. A build
-// that writes one is refused, and an apply that restores files itself still stops.
-func TestApplyOfHomeManagerAlonePassesAnEditedInterruptedRestoreOfOtherFiles(t *testing.T) {
+// files that its build does not write, also when they cannot be undone. A build that
+// writes one is refused, and an apply that restores files itself still stops.
+func TestApplyOfHomeManagerAlonePassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
 	for name, test := range map[string]struct {
-		leaf    string
-		direct  []string
-		damaged bool // the copy of the file before the restore is gone
-		refused bool
+		hold, leaf string
+		direct     []string
+		refused    []string // what the refusal says, in either run
+		live       []string // what only the live run says; with no refused, only it refuses
 	}{
-		"other file":                       {leaf: ".bashrc"},
-		"same file":                        {leaf: "settings.json", refused: true},
-		"other file beside inline restore": {leaf: ".bashrc", direct: []string{"direct"}, refused: true},
-		"other file, damaged record":       {leaf: ".bashrc", damaged: true, refused: true},
+		"other file":                       {hold: "edited", leaf: ".bashrc"},
+		"same file":                        {hold: "edited", leaf: "held/settings.json", refused: []string{"settings.json changed after the restore.", "settings.json back"}},
+		"other file, read-only folder":     {hold: "read-only folder", leaf: ".bashrc"},
+		"same file, read-only folder":      {hold: "read-only folder", leaf: "held/settings.json", live: []string{"Check that Endstate can read and write ", "/held/settings.json and its folder ", "/held, and that the disk is not full."}},
+		"other file beside inline restore": {hold: "edited", leaf: ".bashrc", direct: []string{"direct"}, live: []string{packagesOnlyNote}},
+		"other file, damaged record": {hold: "damaged record", leaf: ".bashrc", live: []string{packagesOnlyNote},
+			refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
 	} {
 		for _, dryRun := range []bool{true, false} {
-			if dryRun && test.direct != nil {
-				continue // such a dry run does not report an interrupted restore of files alone
-			}
 			f := newPendingRevertFixture(t)
 			t.Setenv("ENDSTATE_ROOT", t.TempDir())
 			t.Setenv("HOME", f.repoRoot)
 			f.file(t, "payload", "restored")
-			copied, target := f.copyAction(t, "settings.json")
-			f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
-			f.interrupt(t)
-			f.file(t, "settings.json", "edited by the person")
-			if test.damaged {
-				copies, err := filepath.Glob(filepath.Join(f.stateDir, "config-restore", "v1", "transactions", "*", "snapshots", "*", "prior"))
-				if err != nil || len(copies) != 1 || os.Remove(copies[0]) != nil {
-					t.Fatalf("copies = %q, %v", copies, err)
-				}
-			}
+			target, content := f.holdFile(t, test.hold)
 			backend := &expectationHomeBackend{
 				output: builtActivation(t, useFakeHomeStore(t), test.leaf), targets: []string{filepath.Join(f.repoRoot, test.leaf)},
 			}
@@ -225,20 +215,70 @@ func TestApplyOfHomeManagerAlonePassesAnEditedInterruptedRestoreOfOtherFiles(t *
 				direct = append(direct, filepath.Join(f.repoRoot, leaf))
 			}
 			_, err := applyHomeBesideDirectRestores(t, f.repoRoot, backend, dryRun, direct...)
-			if test.refused {
+			wants, refused := test.refused, test.refused != nil
+			if !dryRun {
+				wants, refused = append(slices.Clone(wants), test.live...), refused || test.live != nil
+			}
+			if refused {
 				assertBlockedActivation(t, err, planner.ReasonRecoveryRequired.String())
+				wantRefusal(t, err, wants...)
+				if dryRun && strings.Contains(err.Message, packagesOnlyNote) {
+					t.Errorf("%s: the dry run says that it handled packages: %q", name, err.Message)
+				}
 			} else if err != nil {
 				t.Fatalf("%s, dry run %v: %+v", name, dryRun, err)
 			}
-			if name == "same file" && (!strings.Contains(err.Message, target+" changed after the restore.") || !strings.Contains(err.Remediation, "Change "+target+" back")) {
-				t.Fatalf("dry run %v: the refusal does not name the file: %+v", dryRun, err)
-			}
-			if active := backend.homeObservation.Generation != 0; active != (!dryRun && !test.refused) {
+			if active := backend.homeObservation.Generation != 0; active != (!dryRun && !refused) {
 				t.Fatalf("%s, dry run %v: the activation ran: %v", name, dryRun, active)
 			}
-			f.wantFile(t, target, "edited by the person")
+			f.wantFile(t, target, content)
 		}
 	}
+}
+
+// A config set reads and writes files of its own choice, so an apply with one stops at an
+// interrupted restore of files that cannot be undone, whatever Home Manager writes.
+func TestApplyOfAConfigSetBesideHomeManagerStopsAtAnInterruptedRestoreOfFiles(t *testing.T) {
+	repo := kdeRepo(t)
+	source := kconfigtest.New(t)
+	source.Write("kwinrc", kdeUserFile("false"))
+	useKDE(source)
+	path := capturedBundle(t, repo, kdeModuleID)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mf map[string]any
+	if err := json.Unmarshal(content, &mf); err != nil {
+		t.Fatal(err)
+	}
+	mf["homeManager"] = map[string]any{"flake": "path:/fixture#profile"}
+	if content, err = json.Marshal(mf); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	plasma := kconfigtest.New(t)
+	plasma.Write("kwinrc", kdeUserFile("true"))
+	t.Setenv("HOME", plasma.Home)
+	t.Setenv("XDG_CONFIG_HOME", plasma.Config)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	f := newPendingRevertFixture(t)
+	f.repoRoot, f.stateDir = repo, filepath.Join(repo, "state")
+	resolveRepoRootFn = func() string { return repo }
+	target, edited := f.holdFile(t, "edited")
+	useKDE(plasma)
+	backend := &expectationHomeBackend{output: builtActivation(t, useFakeHomeStore(t), ".bashrc"), targets: []string{filepath.Join(plasma.Home, ".bashrc")}}
+	newRealizerFn = func() (realizer.Realizer, error) { return backend, nil }
+
+	_, applyErr, _ := interruptedKDE{repo: repo, plasma: plasma}.apply(t, path)
+	assertBlockedActivation(t, applyErr, planner.ReasonRecoveryRequired.String())
+	if got := plasma.Content("kwinrc"); got != kdeUserFile("true") || backend.homeObservation.Generation != 0 {
+		t.Fatalf("the apply went on: %q, activation %d", got, backend.homeObservation.Generation)
+	}
+	f.wantFile(t, target, edited)
 }
 
 // The recovery that an apply finishes leaves a value that the person changed after the

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
@@ -151,6 +152,60 @@ func (f pendingRevertFixture) interrupt(t *testing.T) {
 		return
 	}
 	t.Fatal("no run apply-interrupted")
+}
+
+// holdFile leaves an interrupted restore of one file that cannot be undone, or a restore
+// history that cannot be read, and returns that file with its content.
+func (f pendingRevertFixture) holdFile(t *testing.T, how string) (target, content string) {
+	t.Helper()
+	folder := filepath.Join(f.repoRoot, "held")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	copied, target := f.copyAction(t, filepath.Join("held", "settings.json"))
+	f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
+	transactions := filepath.Join(f.stateDir, "config-restore", "v1", "transactions")
+	if how == "damaged finished record" {
+		journals, err := filepath.Glob(filepath.Join(transactions, "*", "journal", "intent.json"))
+		if err != nil || len(journals) != 1 || os.WriteFile(journals[0], []byte("{"), 0o600) != nil {
+			t.Fatalf("journals = %q, %v", journals, err)
+		}
+		return target, "after"
+	}
+	f.interrupt(t)
+	if how == "stray file" {
+		if err := os.WriteFile(filepath.Join(transactions, ".DS_Store"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return target, "after"
+	}
+	if how == "read-only folder" {
+		if os.Geteuid() == 0 {
+			t.Skip("root writes to a read-only folder")
+		}
+		if err := os.Chmod(folder, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+		return target, "after"
+	}
+	f.file(t, filepath.Join("held", "settings.json"), "edited by the person")
+	if how == "damaged record" {
+		copies, err := filepath.Glob(filepath.Join(transactions, "*", "snapshots", "*", "prior"))
+		if err != nil || len(copies) != 1 || os.Remove(copies[0]) != nil {
+			t.Fatalf("copies = %q, %v", copies, err)
+		}
+	}
+	return target, "edited by the person"
+}
+
+func wantRefusal(t *testing.T, envErr *envelope.Error, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(envErr.Message+" "+strFromRemediation(envErr), want) {
+			t.Errorf("the refusal does not say %q: %+v", want, envErr)
+		}
+	}
 }
 
 func (f pendingRevertFixture) shown() string {
@@ -669,6 +724,8 @@ func TestPendingRevertEventNamesTheCauseAndTheNextStep(t *testing.T) {
 // a session unless another one holds the setting.
 func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
 	const skip = "To undo older restores without this one, run revert with --skip-pending."
+	settingsFile := filepath.Join("folder", "settings.json")
+	fileStep := "Check that Endstate can read and write " + settingsFile + " and its folder folder, and that the disk is not full. Then run the command again."
 	refuse := func(detail string) *desktopsettings.Error {
 		return desktopsettings.Refuse(desktopsettings.ReasonScopeUnproven, detail)
 	}
@@ -676,6 +733,7 @@ func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
 		cause           error
 		reason, remedy  string
 		file, interrupt bool
+		filesAlone      bool
 	}{
 		"remedy": {cause: refuse("the kwriteconfig6 command is not installed").Fix("install kwriteconfig6"),
 			reason: "KDE Plasma cannot undo this setting now: the kwriteconfig6 command is not installed.", remedy: "Install kwriteconfig6. Then run the command again."},
@@ -694,15 +752,18 @@ func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
 		"plain error": {cause: errors.New("desktop prior backup differs from journal"),
 			reason: "KDE Plasma cannot undo this setting now: desktop prior backup differs from journal.", remedy: "Endstate knows no step that makes this undo possible. " + skip},
 		"file of an interrupted restore": {cause: errors.New("permission denied"), file: true, interrupt: true,
-			reason: "An earlier restore was interrupted, and its changes stay for now. Endstate cannot undo the change of settings.json now: permission denied.",
-			remedy: "Endstate knows no step that makes this undo possible. " + skip},
+			reason: "An earlier restore was interrupted, and its changes stay for now. Endstate cannot undo the change of " + settingsFile + " now: permission denied.",
+			remedy: fileStep + " " + skip},
+		"interrupted restore of files alone": {cause: errors.New("permission denied"), file: true, interrupt: true, filesAlone: true,
+			reason: "An earlier restore was interrupted, and its changes stay for now. Endstate cannot undo the change of " + settingsFile + " now: permission denied.",
+			remedy: fileStep},
 	} {
 		t.Run(name, func(t *testing.T) {
 			undo := &configrestore.UndoError{Target: "kconfig:kwinrc", Desktop: "KDE Plasma", Err: test.cause}
 			if test.file {
-				undo.Target, undo.Desktop = "settings.json", ""
+				undo.Target, undo.Desktop = settingsFile, ""
 			}
-			reason, remedy := describePendingRevert(&configrestore.PendingRevert{Cause: errors.Join(fmt.Errorf("revert action[0]: %w", undo)), Interrupted: test.interrupt})
+			reason, remedy := describePendingRevert(&configrestore.PendingRevert{Cause: errors.Join(fmt.Errorf("revert action[0]: %w", undo)), Interrupted: test.interrupt, FilesAlone: test.filesAlone})
 			if reason != test.reason || remedy != test.remedy {
 				t.Fatalf("got  %q\n     %q\nwant %q\n     %q", reason, remedy, test.reason, test.remedy)
 			}
