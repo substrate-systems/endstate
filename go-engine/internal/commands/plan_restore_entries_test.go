@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -112,6 +113,69 @@ func TestRunPlan_RowsFollowTheHostAndTheSourceFolder(t *testing.T) {
 			t.Errorf("rows = %+v, want targets %v", got, want)
 		}
 	})
+}
+
+// A file of a module that installs a Flatpak goes to the person's configuration
+// directory when another package provides the app. The row names both places for
+// exactly the entries that a restore moves.
+func TestRunPlan_RowNamesBothPlacesOfAFlatpakApp(t *testing.T) {
+	placeOnHostOS(t, "linux")
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	const folder = "~/.var/app/org.example.Demo/config/"
+	variant := func(driver string, targets ...string) map[string]modules.PlatformVariant {
+		v := modules.PlatformVariant{Install: &modules.PlatformInstall{Driver: driver, Ref: "org.example.Demo"}}
+		for _, target := range targets {
+			v.Restore = append(v.Restore, modules.RestoreDef{Type: "copy", Source: "./payload/apps/demo/file", Target: target})
+		}
+		return map[string]modules.PlatformVariant{"linux": v}
+	}
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{
+			"apps.demo":  {ID: "apps.demo", Platforms: variant("flatpak", folder+"demo/a.json", "~/.local/share/demo/b.json")},
+			"apps.plain": {ID: "apps.plain", Platforms: variant("", folder+"plain/a.json")},
+		}, nil
+	}
+	const text = `{
+  "version": 1, "name": "demo", "apps": [],
+  "restore": [
+    { "type": "copy", "source": "./configs/demo/file", "target": "~/.config/x", "fromModule": "apps.demo" },
+    { "type": "copy", "source": "./configs/plain/file", "target": "~/.config/x", "fromModule": "apps.plain" },
+    { "type": "copy", "source": "./configs/demo/own", "target": "` + folder + `demo/own.json" }
+  ]
+}`
+	for name, elsewhere := range map[string]bool{"default directory": false, "own directory": true} {
+		t.Run(name, func(t *testing.T) {
+			home, xdg := t.TempDir(), ""
+			personal := filepath.Join(home, ".config")
+			if elsewhere {
+				if runtime.GOOS == "windows" {
+					t.Skip("a Windows path is not a Linux configuration directory")
+				}
+				xdg = t.TempDir()
+				personal = xdg
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("XDG_CONFIG_HOME", xdg)
+			withRealizerAndBrew(&fakeRealizer{}, nil, func() {
+				rows := map[string]string{}
+				for _, row := range planForRows(t, text).RestoreEntries {
+					rows[row.Target] = row.OtherTarget
+				}
+				inFlatpak := filepath.Join(home, ".var", "app", "org.example.Demo", "config")
+				want := map[string]string{
+					filepath.Join(inFlatpak, "demo", "a.json"):               filepath.Join(personal, "demo", "a.json"),
+					filepath.Join(home, ".local", "share", "demo", "b.json"): "",
+					filepath.Join(inFlatpak, "plain", "a.json"):              "",
+					filepath.Join(inFlatpak, "demo", "own.json"):             "",
+				}
+				if !reflect.DeepEqual(rows, want) {
+					t.Errorf("other targets = %v\nwant            %v", rows, want)
+				}
+			})
+		})
+	}
 }
 
 func TestRunPlan_NoRowsWithoutRestoreEntries(t *testing.T) {

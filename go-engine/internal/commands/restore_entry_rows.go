@@ -4,6 +4,8 @@
 package commands
 
 import (
+	"os"
+
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -13,7 +15,10 @@ import (
 type RestoreEntryRow struct {
 	Type   string `json:"type"`
 	Target string `json:"target"` // expanded as the restore expands it
-	Source string `json:"source,omitempty"`
+	// OtherTarget is the place that the entry writes instead of Target when a
+	// package other than the module's Flatpak provides the app.
+	OtherTarget string `json:"otherTarget,omitempty"`
+	Source      string `json:"source,omitempty"`
 	// Pattern selects the files that delete-glob deletes inside Target.
 	Pattern string `json:"pattern,omitempty"`
 	// Key, ValueName, ValueType and Data describe a registry-set entry.
@@ -35,6 +40,7 @@ func restoreEntryRows(mf *manifest.Manifest, catalog map[string]*modules.Module)
 	}
 	host := *mf
 	projectHostConfig(&host, catalog)
+	home, _ := os.UserHomeDir()
 	rows := make([]RestoreEntryRow, 0, len(host.Restore))
 	for i, action := range convertToActions(host.Restore, "") {
 		row := RestoreEntryRow{
@@ -44,6 +50,13 @@ func restoreEntryRows(mf *manifest.Manifest, catalog map[string]*modules.Module)
 		}
 		if row.Type == "" {
 			row.Type = "copy"
+		}
+		// placeFiles moves only the entries that name their module.
+		if hostOSFn() == "linux" && flatpakModule(catalog, host.Restore[i].FromModule) != nil {
+			if personal, ok := personalTarget(home, action.Target); ok {
+				action.Target = personal
+				row.OtherTarget = restore.DescribeTarget(action)
+			}
 		}
 		rows = append(rows, row)
 	}

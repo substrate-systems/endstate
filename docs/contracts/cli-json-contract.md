@@ -558,6 +558,7 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
 {
   "restoreEntries": [
     { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "claimedModule": "apps.demo" },
+    { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "claimedModule": "apps.player" },
     { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
     { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" }
   ]
@@ -568,6 +569,7 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
 |---|---|
 | `type` | The type of the entry. An entry without a type is `copy`. |
 | `target` | The target, expanded as the restore expands it. |
+| `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. |
 | `source` | The source as the manifest gives it. |
 | `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
 | `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
