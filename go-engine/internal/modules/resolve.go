@@ -373,6 +373,31 @@ func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool)
 	return manifest.App{ID: entry.ID, DisplayName: entry.DisplayName, Refs: map[string]string{goos: entry.Nix.Attribute}, Equivalents: equivalents}, true
 }
 
+// LinuxFlatpakRefs returns, by key, the Flatpak ref that the one module claiming
+// a set of distribution packages installs on Linux. A capture that finds such a
+// program records this ref, so the package catalogue's Nix copy never overrides
+// the module: a Nix copy of a graphical program may miss the host's graphics
+// drivers. A module's administrator-only package is not returned, because a
+// manifest cannot select a host transaction.
+func LinuxFlatpakRefs(catalog map[string]*Module, packages map[string]map[string][]string) map[string]string {
+	byIdentity := indexInstallClaims(catalog)
+	refs := map[string]string{}
+	for key, equivalents := range packages {
+		var identities []string
+		for _, manager := range distro.Managers() {
+			for _, name := range equivalents[string(manager)] {
+				identities = append(identities, InventoryIdentity(string(manager), name))
+			}
+		}
+		if mod, _ := pickInstaller(byIdentity, identities, PlatformLinux); mod != nil {
+			if install := hostPlatform(mod, PlatformLinux).Install; install.Driver == "flatpak" {
+				refs[key] = install.Ref
+			}
+		}
+	}
+	return refs
+}
+
 func fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
 	p := hostPlatform(mod, goos)
 	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note

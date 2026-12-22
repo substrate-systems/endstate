@@ -195,6 +195,7 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 		}
 		elements[intent.ID] = element
 	}
+	flags.linuxFlatpakRefs = modules.LinuxFlatpakRefs(hostCatalog(nil, resolveRepoRootFn()), flags.linuxEquivalents)
 	var home realizer.HomeObservation
 	homeErr := fmt.Errorf("the backend cannot observe Home Manager ownership")
 	if reader, ok := r.(realizer.HomeObserver); ok {

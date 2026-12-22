@@ -172,7 +172,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		if ver == "" {
 			ver = nix.StorePathVersion(el.Name, el.StorePaths)
 		}
-		captured = append(captured, capturedApp{
+		app := capturedApp{
 			ID:               id,
 			Refs:             map[string]string{goos: ref},
 			Name:             name,
@@ -181,8 +181,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			InstalledVersion: ver,
 			Backend:          driverName,
 			Equivalents:      flags.linuxEquivalents[id],
-		})
-		emitter.EmitItem(ref, driverName, "present", "detected", fmt.Sprintf("Detected %s", name), name)
+		}
+		backend := driverName
+		if flatpakRef := flags.linuxFlatpakRefs[id]; flatpakRef != "" {
+			ref, backend = flatpakRef, "flatpak"
+			app.Refs, app.Driver, app.Backend = map[string]string{goos: ref}, backend, backend
+		}
+		captured = append(captured, app)
+		emitter.EmitItem(ref, backend, "present", "detected", fmt.Sprintf("Detected %s", name), name)
 	}
 
 	// --- 3b. Brew capture lane (darwin-only) ---
@@ -748,11 +754,18 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 		return fail("Listing Flatpak apps failed: " + err.Error())
 	}
 	usedIDs := make(map[string]bool, len(captured)+len(pkgs))
+	capturedRefs := map[string]bool{}
 	for _, app := range captured {
 		usedIDs[strings.ToLower(app.ID)] = true
+		if app.Driver == "flatpak" {
+			capturedRefs[app.Refs["linux"]] = true
+		}
 	}
 	apps := make([]capturedApp, 0, len(pkgs))
 	for _, pkg := range pkgs {
+		if capturedRefs[pkg.Ref] {
+			continue // discovery already recorded this program under its catalogue ID
+		}
 		name := pkg.DisplayName
 		if name == "" {
 			name = pkg.Ref

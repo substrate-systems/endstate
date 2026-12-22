@@ -71,6 +71,9 @@ type CaptureFlags struct {
 	linuxInventory   map[string][]string
 	linuxSections    map[string]map[string]string
 	linuxEquivalents map[string]map[string][]string
+	// linuxFlatpakRefs holds, by app ID, the Flatpak ref of the module that
+	// installs a discovered program, in place of the catalogue's Nix copy.
+	linuxFlatpakRefs map[string]string
 	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
 	// name detected settings even when no portable package was resolved. They
 	// contain identifiers only; live paths remain in linuxConfigFiles.
