@@ -706,7 +706,11 @@ byte-identical. At commit `23c0e887`, the same cycle passed on Plasma 6.8.4 with
 shipped modules. On Ubuntu 26.04.1 with GNOME 50.1 and dconf 0.49.0, the full cycle passed
 at commit `74cd9004`, built with only the start of the GNOME module's range lowered to 50;
 so did the undo of a file and the setting over ssh after the session ended, and a value
-that changed in between was kept. The range therefore starts at 50.
+that changed in between was kept. The range therefore starts at 50. On Ubuntu 26.04.1 with
+Plasma 6.6.7, the full cycle and that undo passed at commit `3caa534f`, built with only the
+start of the KDE module's range lowered. After the next login KWin reported the undone value. A capture on a
+system without `kwin.kcfg` was refused with `desktop_schema_unavailable`, naming the file.
+That range therefore starts at 6.6.
 
 The shipped form passed at commit `9baa9953`, with an ordinary build on Plasma 6.8.4 and
 GNOME 51.2, both on Fedora 45: the full cycle for a captured value and for absence; the undo of a
@@ -716,6 +720,10 @@ administrator lock, which an inline `restore` entry did not overwrite, which sta
 and which was undone at rest once the lock was gone. An ordinary capture gave the
 `desktop_settings_not_read` warning after the session ended and none inside it. The
 interruption was made by removing the final journal record, not by killing a process.
+At commit `66ab5a71` on Plasma 6.8.4, an apply and a rebuild preview under an administrator lock
+gave the outcome `partial`, captured absence over a value gave the item warning in preview
+and apply, and a revert that only finished an interrupted restore listed the setting as
+`reverted`; the next revert had nothing to undo.
 
 Task 10.16 promotes the two boolean modules. They are in `modules/desktop`, a
 catalog tier beside `modules/windows-settings`, because `--only` reads the first part of a

@@ -58,3 +58,16 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 #### Scenario: Recovery keeps a value that changed since
 - **WHEN** the recovery in an apply, a restore or a revert keeps a desktop setting that changed after the interrupted restore
 - **THEN** that command names the setting and says that it changed after the restore, so it stays as it is
+
+#### Scenario: Revert that only finishes an interrupted restore
+- **WHEN** `revert` recovers an interrupted restore and no finished restore is left to undo
+- **THEN** `results` lists each target that the recovery changed back as `reverted`, and `revertCount` counts them
+- **AND** `revertedRestoreRunId` is `null`, and a target that already held its earlier state is not listed
+
+### Requirement: A Restore Says When It Removes The Person's Own Choice
+When a captured desktop setting is absent and the machine holds a value for it, the restore item SHALL carry a warning, in a preview and in a live run, that the person's own choice is removed and the desktop's default applies.
+
+#### Scenario: Captured absence over a value
+- **WHEN** the capture holds no value for a setting that the person has set
+- **THEN** the item in `restoreItems` carries the warning in the preview and in the apply
+- **AND** an item that sets a value, or resets a setting that has none, does not carry it

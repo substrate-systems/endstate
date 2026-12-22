@@ -16,6 +16,12 @@ The apply `outcome` SHALL stay `complete` when every skipped item is one the per
 - **THEN** the outcome is `partial`
 - **AND** so is the outcome when the warning is `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable` or `profile_path_conflict`
 
+#### Scenario: A config set that was not restored
+
+- **WHEN** a config set failed or was rolled back, or was skipped for a reason other than `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or an inline `restore` entry failed
+- **THEN** the outcome is `partial`, in a dry run too
+- **AND** a skipped config set whose module is used only by apps that the choices exclude does not lower the outcome
+
 #### Scenario: An advisory PATH note
 
 - **WHEN** every app is installed or present, nothing failed and the warning `user_bin_not_on_path` is present
