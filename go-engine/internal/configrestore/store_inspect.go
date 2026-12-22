@@ -526,10 +526,15 @@ func inspectGenerationTransactions(
 			return 0, fmt.Errorf("config restore transaction %q layout: %w", entry.Name(), err)
 		}
 		reverted, revertDigest, err := inspectMemberRevert(
-			fs, filepath.Join(root, "reverted.json"), StoreMemberGeneration, descriptor.TransactionID, terminal.Digest(),
+			fs, filepath.Join(root, memberRevertedName), memberRevertFormat, StoreMemberGeneration, descriptor.TransactionID, terminal.Digest(),
 		)
 		if err != nil {
 			return 0, fmt.Errorf("config restore transaction %q revert: %w", entry.Name(), err)
+		}
+		if _, _, err := inspectMemberRevert(
+			fs, filepath.Join(root, memberDeferredName), memberDeferralFormat, StoreMemberGeneration, descriptor.TransactionID, terminal.Digest(),
+		); err != nil {
+			return 0, fmt.Errorf("config restore transaction %q deferral: %w", entry.Name(), err)
 		}
 		actions, err := inspectionJournalActions(fs, root, intent.Actions())
 		if err != nil {
@@ -556,7 +561,7 @@ func requireCanonicalTransactionLayout(fs storeInspectionFS, root, intentDigest 
 	if err != nil {
 		return err
 	}
-	expected := map[string]bool{"transaction.json": true, "journal": true, "snapshots": true, "reverted.json": true}
+	expected := map[string]bool{"transaction.json": true, "journal": true, "snapshots": true, memberRevertedName: true, memberDeferredName: true}
 	for _, entry := range entries {
 		if !expected[entry.Name()] {
 			return fmt.Errorf("unknown entry %q", entry.Name())
@@ -886,7 +891,7 @@ func inspectLegacyMembers(
 		}
 		memberByID[id] = disk
 		reverted, revertDigest, err := inspectMemberRevert(
-			fs, filepath.Join(revertsDirectory, id+".json"), StoreMemberLegacy, id, disk.MemberDigest,
+			fs, filepath.Join(revertsDirectory, id+".json"), memberRevertFormat, StoreMemberLegacy, id, disk.MemberDigest,
 		)
 		if err != nil {
 			return 0, fmt.Errorf("config restore legacy member %q revert: %w", id, err)
@@ -929,14 +934,14 @@ func requireCanonicalLegacyReverts(fs storeInspectionFS, directory string, membe
 		if !exists {
 			return fmt.Errorf("config restore store has orphan legacy revert %q", entry.Name())
 		}
-		if _, _, err := inspectMemberRevert(fs, filepath.Join(directory, entry.Name()), StoreMemberLegacy, id, member.MemberDigest); err != nil {
+		if _, _, err := inspectMemberRevert(fs, filepath.Join(directory, entry.Name()), memberRevertFormat, StoreMemberLegacy, id, member.MemberDigest); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func inspectMemberRevert(fs storeInspectionFS, path string, kind StoreMemberKind, id, sourceDigest string) (bool, string, error) {
+func inspectMemberRevert(fs storeInspectionFS, path, format string, kind StoreMemberKind, id, sourceDigest string) (bool, string, error) {
 	data, exists, err := readInspectionRegularFile(fs, path)
 	if os.IsNotExist(err) {
 		return false, "", nil
@@ -944,7 +949,7 @@ func inspectMemberRevert(fs storeInspectionFS, path string, kind StoreMemberKind
 	if err != nil || !exists {
 		return false, "", err
 	}
-	disk, _, err := decodeMemberRevert(data)
+	disk, _, err := decodeMemberRevert(format, data)
 	if err != nil || disk.Kind != kind || disk.MemberID != id || disk.SourceDigest != sourceDigest {
 		return false, "", fmt.Errorf("member revert record is invalid")
 	}

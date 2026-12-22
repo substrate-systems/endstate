@@ -429,7 +429,7 @@ func TestEmitConfigRevertResultsUsesContractedRestoreLifecycle(t *testing.T) {
 		{Target: "restored-target", Action: "reverted"},
 		{Target: "deleted-target", Action: "deleted"},
 		{Target: "skipped-target", Action: "skipped"},
-	}, false, false)
+	}, nil, false, false)
 	lines := bytes.Split(bytes.TrimSpace(buffer.Bytes()), []byte("\n"))
 	if len(lines) != 5 {
 		t.Fatalf("events = %s", buffer.String())
@@ -447,7 +447,7 @@ func TestEmitConfigRevertResultsUsesContractedRestoreLifecycle(t *testing.T) {
 	}
 
 	buffer.Reset()
-	emitConfigRevertResults(emitter, nil, true, false)
+	emitConfigRevertResults(emitter, nil, nil, true, false)
 	var summary map[string]any
 	if err := json.Unmarshal(bytes.TrimSpace(buffer.Bytes()), &summary); err != nil {
 		t.Fatal(err)

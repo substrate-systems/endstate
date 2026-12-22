@@ -740,6 +740,33 @@ release is skipped and never reported as broken. A downgrade below the range ski
 setting with the desktop, its release and the supported releases named; it writes nothing,
 and the captured value stays in the profile for a later supported release.
 
+Revert with an unreachable desktop: a restore run mixes application files and desktop
+values, and a revert happens when the person needs it, which can be a remote login or
+another desktop. The first shape checked the whole run and refused it for one unreadable
+value, so the files could not be undone, nor any older run. The rule now separates two
+causes. A value that the person changed after the restore still refuses the run, because
+undoing the rest would hide a decision that is theirs. A desktop that does not run, a
+lock, a value outside the contract or another session's scope is no such decision, so
+that config set stays pending and the others are undone.
+
+The config set is the unit, as it is for apply. The journal stays the authority: a
+pending set gets no revert record, so the next revert finds it active and finishes it.
+Rollback classifies each value first, so a rerun after an interruption or a partial
+revert writes only what is not back yet. The preview asks the backend the question that
+its writer asks, so it names the same pending sets; only a refusal that appears at the
+write itself, such as a linked file, a file over the size limit or a missing write tool,
+can differ. A command that undid what it could succeeds with `outcome` `partial`, the
+word that rollback uses for the same state, because a failure would hide that files
+changed.
+
+A run that is wholly pending must neither be skipped silently nor hide older runs. The
+first live revert stops there and writes `revert-deferred.json` beside the transaction.
+The record says only that a revert stopped there. The next revert that still cannot undo
+the run passes on to the one before it. Order still holds per target: an older change
+whose target a newer pending change also holds waits for it. An interrupted restore is
+another case and keeps its recovery stop, because its state is unknown until a desktop
+can be read.
+
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,
 third-value conflict, and revert while preserving an unrelated preference.

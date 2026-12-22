@@ -540,6 +540,7 @@ Before advertising either desktop adapter, the engine SHALL extend the shared du
 #### Scenario: Another owner changes the pending target
 - **WHEN** a pending desktop transaction finds a value that matches neither its prior nor desired state
 - **THEN** recovery SHALL report an ownership conflict and preserve that value
+- **AND** a desktop that does not run or refuses the value SHALL NOT count as another owner when a committed restore is reverted; `apply-restore-envelope` governs that revert
 - **AND** offline inspection SHALL retain the recorded prior and desired states
 
 #### Scenario: A historical filesystem journal is inspected

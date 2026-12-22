@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,12 +32,18 @@ type RevertFlags struct {
 // and no results.
 type RevertData struct {
 	DryRun bool `json:"dryRun"`
+	// Outcome is "preview" for a dry run, "partial" when a desktop leaves a setting
+	// pending, or "complete".
+	Outcome string `json:"outcome"`
 	// RevertedRestoreRunID is the restore run whose changes the revert undoes
 	// or, in a dry run, would undo.
 	RevertedRestoreRunID *string `json:"revertedRestoreRunId"`
 	RevertCount          int     `json:"revertCount"`
 	SkipCount            int     `json:"skipCount"`
 	FailCount            int     `json:"failCount"`
+	// PendingCount counts the results that the revert left as the restore wrote
+	// them, because their desktop does not let the value change now.
+	PendingCount int `json:"pendingCount"`
 	// BackupLocation is the folder that holds a copy of every target the revert
 	// replaced or deleted. It is nil when the revert replaced nothing, and in a
 	// dry run, which writes nothing.
@@ -46,8 +53,8 @@ type RevertData struct {
 }
 
 // RevertItem is the outcome of one journal entry, in the order the revert
-// undoes entries. Status is "reverted", "dry-run" or "skip"; a failed entry
-// fails the command instead of appearing here.
+// undoes entries, with the pending ones last. Status is "reverted", "dry-run",
+// "skip" or "pending"; a failed entry fails the command instead of appearing here.
 type RevertItem struct {
 	ID         string `json:"id"`
 	Type       string `json:"type"`
@@ -58,10 +65,16 @@ type RevertItem struct {
 	// the revert would do.
 	Action     string `json:"action"`
 	BackupUsed string `json:"backupUsed,omitempty"`
+	// A pending entry names the restore run and config set that it belongs to and
+	// what the person does to finish it.
+	RestoreRunID string `json:"restoreRunId,omitempty"`
+	ModuleID     string `json:"moduleId,omitempty"`
+	ConfigSetID  string `json:"configSetId,omitempty"`
+	Remediation  string `json:"remediation,omitempty"`
 }
 
-func newRevertData(results []restore.RevertResult, dryRun bool, restoredRunID, journalUsed string) *RevertData {
-	data := &RevertData{DryRun: dryRun, Results: make([]RevertItem, 0, len(results)), JournalUsed: journalUsed}
+func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun bool, restoredRunID, journalUsed string) *RevertData {
+	data := &RevertData{DryRun: dryRun, Results: make([]RevertItem, 0, len(results)+len(pending)), JournalUsed: journalUsed}
 	if restoredRunID != "" && len(results) > 0 {
 		data.RevertedRestoreRunID = &restoredRunID
 	}
@@ -89,6 +102,16 @@ func newRevertData(results []restore.RevertResult, dryRun bool, restoredRunID, j
 		}
 		item.Reason += keptFolderNote(result.KeptParent, dryRun)
 		data.Results = append(data.Results, item)
+	}
+	data.PendingCount = len(pending)
+	data.Results = append(data.Results, pending...)
+	switch {
+	case dryRun:
+		data.Outcome = "preview"
+	case len(pending) > 0:
+		data.Outcome = "partial"
+	default:
+		data.Outcome = "complete"
 	}
 	return data
 }
@@ -119,14 +142,19 @@ type configRestoreRevertMember struct {
 // or none still active, it succeeds with no results and no restore run. With
 // DryRun it selects and classifies exactly as a live run would, then stops
 // before any write: no target, backup, journal or store record changes.
+//
+// A config set whose desktop does not let its value change now stays pending: the
+// revert undoes the rest of the run, names the set and records nothing as undone
+// for it, so a later revert finishes it.
 func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	runID := buildRunID("revert")
 	emitter := newRevertEmitterFn(runID, flags.Events == "jsonl")
 	emitter.EmitPhase("restore")
 	results := []restore.RevertResult{}
+	var pendingItems []RevertItem
 	dryRun := flags.DryRun
 	defer func() {
-		emitConfigRevertResults(emitter, results, envErr != nil, dryRun)
+		emitConfigRevertResults(emitter, results, pendingItems, envErr != nil, dryRun)
 	}()
 
 	repoRoot := resolveRepoRootFn()
@@ -219,8 +247,8 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 
 	journalUsed := ""
 	restoredRunID := ""
-	newerStandalone := false
 	latestConsumed := false
+	latestIdentity := latestPath
 	if len(runs) > 0 {
 		if latestFindErr != nil {
 			absent, inspectionErr := configRestoreJournalAbsenceProven(logsDir)
@@ -236,207 +264,181 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 			if consumedErr != nil {
 				return nil, configRestoreHistoryOrderError(consumedErr)
 			}
-			if !latestConsumed {
-				var chronologyErr error
-				newerStandalone, chronologyErr = newerStandaloneLegacyJournal(runs[0], latestJournal)
-				if chronologyErr != nil {
-					return nil, configRestoreHistoryOrderError(chronologyErr)
+			if boundary != nil {
+				latestIdentity, consumedErr = boundary.ProjectFilesystemIdentity(latestPath)
+				if consumedErr != nil {
+					return nil, configRestoreHistoryOrderError(consumedErr)
 				}
 			}
 		}
 	}
-	useStoreRun := len(runs) > 0 && !newerStandalone
-	if useStoreRun {
-		latestIdentity := latestPath
-		if boundary != nil && latestPath != "" {
-			latestIdentity, activeErr = boundary.ProjectFilesystemIdentity(latestPath)
-			if activeErr != nil {
-				return nil, configRestoreHistoryOrderError(activeErr)
+	stores := storeRevert{
+		guard: guard, latestPath: latestPath, latestIdentity: latestIdentity, latestJournal: latestJournal,
+		latestConsumed: latestConsumed, backupDir: backupDir, replaced: replaced, dryRun: dryRun,
+	}
+	// A journal that no run holds is a restore of its own, ordered by its timestamp.
+	standalone := latestJournal != nil && !latestConsumed && !stores.holdsLatestJournal(runs)
+	var pending []*configrestore.PendingRevert
+	for index, run := range runs {
+		if standalone {
+			newer, chronologyErr := newerStandaloneLegacyJournal(run, latestJournal)
+			if chronologyErr != nil {
+				return nil, configRestoreHistoryOrderError(chronologyErr)
+			}
+			if newer {
+				break
 			}
 		}
-		members := configRestoreRevertMembers(runs[0], latestPath, latestIdentity, latestJournal, latestConsumed)
-		restoredRunID = runs[0].RunID()
-		// A preview and a live run's preflight each walk the members once, so one
-		// set serves whichever of them this run is.
-		removals := guard.NewRevertRemovals()
-		if !dryRun {
-			// A refusal anywhere in the run must leave the whole run untouched. The
-			// loop below undoes the newest member first, so an edited oldest member
-			// would otherwise refuse only after the newer ones were reverted and
-			// backed up. The preview classifies every member against the current
-			// state and writes nothing. A restore refuses two config sets that share
-			// a target (target_collision), so a member's classification does not
-			// depend on the members reverted before it. The folders it keeps do: an
-			// older member's folder is empty once the newer members' files are
-			// gone, so the preview carries their removals, as the live run makes
-			// them.
-			for index := len(members) - 1; index >= 0; index-- {
-				if _, preflightErr := previewRevertMember(guard, members[index], latestJournal, backupDir, revertFailureMessage, removals); preflightErr != nil {
-					return nil, preflightErr
-				}
-			}
+		outcome, runErr := stores.revert(run, pending)
+		results = append(results, outcome.results...)
+		if runErr != nil {
+			pendingItems = append(pendingItems, pendingRevertItems(outcome.pending, false)...)
+			return nil, runErr
 		}
-		for index := len(members) - 1; index >= 0; index-- {
-			member := members[index]
-			if dryRun {
-				previewResults, previewErr := previewRevertMember(guard, member, latestJournal, backupDir, previewFailureMessage, removals)
-				results = append(results, previewResults...)
-				if previewErr != nil {
-					return nil, previewErr
-				}
-				if member.legacyPath != "" {
-					journalUsed = member.legacyPath
-				}
-				continue
+		// Nothing in this run could be undone. The first revert to find that stops
+		// here and says so, because the person asked for this change and not for an
+		// older one. The next one goes on, so a pending desktop setting does not keep
+		// the restores before it for ever.
+		nothingUndone := outcome.undone == 0 && len(outcome.results) == 0 && len(outcome.pending) > 0
+		stop := nothingUndone && slices.ContainsFunc(outcome.pending, firstSeenPending)
+		pendingItems = append(pendingItems, pendingRevertItems(outcome.pending, stop && (standalone || index+1 < len(runs)))...)
+		if !nothingUndone {
+			return newRevertData(results, pendingItems, dryRun, run.RunID(), outcome.journalUsed), nil
+		}
+		if stop {
+			if deferErr := stores.deferPending(outcome.pending); deferErr != nil {
+				return nil, deferErr
 			}
-			if member.legacyPath != "" {
-				if member.synthetic {
-					registered, registerErr := guard.RegisterLegacyJournal(member.legacyPath)
-					if registerErr != nil {
-						return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to register legacy restore journal: "+registerErr.Error())
-					}
-					member.member = registered
-					member.legacyPath = registered.LegacyJournalPath()
-					member.synthetic = false
-				}
-				workRoot, journalData, workErr := guard.PrepareLegacyMemberRevert(context.Background(), member.member)
-				if workErr != nil {
-					return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to prepare durable legacy configuration revert.").
-						WithDetail(map[string]string{"reason": workErr.Error()})
-				}
-				journal, readErr := restore.ParseJournal(journalData)
-				if readErr != nil {
-					return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+readErr.Error())
-				}
-				legacyResults, revertErr := runDurableLegacyRevert(journal, backupDir, workRoot, replaced)
-				results = append(results, legacyResults...)
-				if revertErr != nil {
-					return nil, envelope.NewError(envelope.ErrRestoreFailed, revertErr.Error())
-				}
-				if markErr := guard.MarkLegacyMemberReverted(context.Background(), member.member); markErr != nil {
-					return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to record legacy configuration revert.").
-						WithDetail(map[string]string{"reason": markErr.Error()})
-				}
-				journalUsed = member.legacyPath
-				continue
-			}
+			return newRevertData(results, pendingItems, dryRun, "", ""), nil
+		}
+		pending = append(pending, outcome.pending...)
+	}
+	if len(runs) > 0 && !standalone {
+		return newRevertData(results, pendingItems, dryRun, "", ""), nil
+	}
 
-			generation, revertErr := guard.RevertGenerationMember(context.Background(), member.member, replaced)
-			results = appendGenerationRevertResults(results, generation)
-			if revertErr != nil {
-				return nil, generationRevertFailure(revertFailureMessage, revertErr)
-			}
+	if latestFindErr != nil {
+		// No journal is an answer, not a failure: callers ask revert whether
+		// there is anything to undo. A logs directory that cannot be listed
+		// proves nothing, so it stays an error.
+		absent, inspectionErr := configRestoreJournalAbsenceProven(logsDir)
+		if !absent {
+			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Restore journals could not be inspected.").
+				WithDetail(map[string]string{"diagnostic": errors.Join(latestFindErr, inspectionErr).Error()}).
+				WithRemediation("Check that the Endstate logs directory is readable, then retry.")
 		}
-	} else {
-		if latestFindErr != nil {
-			// No journal is an answer, not a failure: callers ask revert whether
-			// there is anything to undo. A logs directory that cannot be listed
-			// proves nothing, so it stays an error.
-			absent, inspectionErr := configRestoreJournalAbsenceProven(logsDir)
-			if !absent {
-				return nil, envelope.NewError(envelope.ErrRestoreFailed, "Restore journals could not be inspected.").
-					WithDetail(map[string]string{"diagnostic": errors.Join(latestFindErr, inspectionErr).Error()}).
-					WithRemediation("Check that the Endstate logs directory is readable, then retry.")
-			}
-			return newRevertData(results, dryRun, "", ""), nil
-		}
-		if latestJournal == nil {
-			var readErr error
-			latestJournal, readErr = restore.ReadJournal(latestPath)
-			if readErr != nil {
-				return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+readErr.Error())
-			}
-		}
-		if dryRun {
-			consumed, consumedErr := guard.LegacyJournalConsumed(context.Background(), latestPath)
-			if consumedErr != nil {
-				return nil, configRestoreHistoryOrderError(consumedErr)
-			}
-			if consumed {
-				return newRevertData(results, dryRun, "", ""), nil
-			}
-			planned, planErr := restore.PlanRevertWithValidation(latestJournal, backupDir, currentValidationMode)
-			if planErr != nil {
-				return nil, envelope.NewError(envelope.ErrRestoreFailed, planErr.Error())
-			}
-			results = append(results, planned...)
-			return newRevertData(results, dryRun, latestJournal.RunID, latestPath), nil
-		}
-		member, registerErr := guard.RegisterLegacyJournal(latestPath)
-		if registerErr != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to register legacy restore journal: "+registerErr.Error())
-		}
-		workRoot, journalData, workErr := guard.PrepareLegacyMemberRevert(context.Background(), member)
-		if errors.Is(workErr, configrestore.ErrStoreMemberReverted) {
-			// The newest journal is already reverted: nothing is left to undo.
-			return newRevertData(results, dryRun, "", ""), nil
-		}
-		if workErr != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to prepare durable legacy configuration revert.").
-				WithDetail(map[string]string{"reason": workErr.Error()})
-		}
-		latestJournal, readErr := restore.ParseJournal(journalData)
+		return newRevertData(results, pendingItems, dryRun, "", ""), nil
+	}
+	if latestJournal == nil {
+		var readErr error
+		latestJournal, readErr = restore.ReadJournal(latestPath)
 		if readErr != nil {
 			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+readErr.Error())
 		}
-		legacyResults, revertErr := runDurableLegacyRevert(latestJournal, backupDir, workRoot, replaced)
-		results = append(results, legacyResults...)
-		if revertErr != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, revertErr.Error())
-		}
-		if markErr := guard.MarkLegacyMemberReverted(context.Background(), member); markErr != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to record legacy configuration revert.").
-				WithDetail(map[string]string{"reason": markErr.Error()})
-		}
-		journalUsed = member.LegacyJournalPath()
-		restoredRunID = latestJournal.RunID
 	}
+	if held, heldErr := legacyRevertPending(guard.NewRevertWalk(pending), latestJournal); heldErr != nil {
+		return nil, heldErr
+	} else if held != nil {
+		pendingItems = append(pendingItems, pendingRevertItems([]*configrestore.PendingRevert{held}, false)...)
+		return newRevertData(results, pendingItems, dryRun, "", ""), nil
+	}
+	if dryRun {
+		consumed, consumedErr := guard.LegacyJournalConsumed(context.Background(), latestPath)
+		if consumedErr != nil {
+			return nil, configRestoreHistoryOrderError(consumedErr)
+		}
+		if consumed {
+			return newRevertData(results, pendingItems, dryRun, "", ""), nil
+		}
+		planned, planErr := restore.PlanRevertWithValidation(latestJournal, backupDir, currentValidationMode)
+		if planErr != nil {
+			return nil, envelope.NewError(envelope.ErrRestoreFailed, planErr.Error())
+		}
+		results = append(results, planned...)
+		return newRevertData(results, pendingItems, dryRun, latestJournal.RunID, latestPath), nil
+	}
+	member, registerErr := guard.RegisterLegacyJournal(latestPath)
+	if registerErr != nil {
+		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to register legacy restore journal: "+registerErr.Error())
+	}
+	workRoot, journalData, workErr := guard.PrepareLegacyMemberRevert(context.Background(), member)
+	if errors.Is(workErr, configrestore.ErrStoreMemberReverted) {
+		// The newest journal is already reverted: nothing is left to undo.
+		return newRevertData(results, pendingItems, dryRun, "", ""), nil
+	}
+	if workErr != nil {
+		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to prepare durable legacy configuration revert.").
+			WithDetail(map[string]string{"reason": workErr.Error()})
+	}
+	latestJournal, readErr := restore.ParseJournal(journalData)
+	if readErr != nil {
+		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+readErr.Error())
+	}
+	legacyResults, revertErr := runDurableLegacyRevert(latestJournal, backupDir, workRoot, replaced)
+	results = append(results, legacyResults...)
+	if revertErr != nil {
+		return nil, envelope.NewError(envelope.ErrRestoreFailed, revertErr.Error())
+	}
+	if markErr := guard.MarkLegacyMemberReverted(context.Background(), member); markErr != nil {
+		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to record legacy configuration revert.").
+			WithDetail(map[string]string{"reason": markErr.Error()})
+	}
+	journalUsed = member.LegacyJournalPath()
+	restoredRunID = latestJournal.RunID
 
-	return newRevertData(results, dryRun, restoredRunID, journalUsed), nil
+	return newRevertData(results, pendingItems, dryRun, restoredRunID, journalUsed), nil
 }
 
 // previewRevertMember lists what revert would undo for one store member, in the
 // order the revert would act, without writing. An unregistered newest journal
 // is read in place because registering it would write. A live run calls it
 // first for every member, with revertFailureMessage, so that a refusal reads as
-// the revert's own failure; a dry run passes previewFailureMessage. removals
+// the revert's own failure; a dry run passes previewFailureMessage. walk
 // carries, from the newer members to this one, the paths the revert deletes, so
 // the folders a member keeps match the live run's, which has deleted them by then.
+// A member that the revert would leave pending comes back as such, not as an error.
 func previewRevertMember(
 	guard *configrestore.Guard,
 	member configRestoreRevertMember,
 	latestJournal *restore.Journal,
 	backupDir string,
 	failureMessage string,
-	removals *configrestore.RevertRemovals,
-) ([]restore.RevertResult, *envelope.Error) {
+	walk *configrestore.RevertWalk,
+) ([]restore.RevertResult, *configrestore.PendingRevert, *envelope.Error) {
 	if member.legacyPath == "" {
-		generation, err := guard.PreviewGenerationMemberRevert(context.Background(), member.member, removals)
-		if err != nil {
-			return nil, generationRevertFailure(failureMessage, err)
+		generation, err := guard.PreviewGenerationMemberRevert(context.Background(), member.member, walk)
+		var held *configrestore.PendingRevert
+		if errors.As(err, &held) {
+			return nil, held, nil
 		}
-		return appendGenerationRevertResults(nil, generation), nil
+		if err != nil {
+			return nil, nil, generationRevertFailure(failureMessage, err)
+		}
+		return appendGenerationRevertResults(nil, generation), nil, nil
 	}
 	journal := latestJournal
 	if !member.synthetic {
 		journalData, err := guard.PreviewLegacyMemberRevert(context.Background(), member.member)
 		if err != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+err.Error())
+			return nil, nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+err.Error())
 		}
 		if journal, err = restore.ParseJournal(journalData); err != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+err.Error())
+			return nil, nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+err.Error())
 		}
+	}
+	if held, err := legacyRevertPending(walk, journal); held != nil || err != nil {
+		return nil, held, err
 	}
 	planned, err := restore.PlanRevertWithValidation(journal, backupDir, currentValidationMode)
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrRestoreFailed, err.Error())
+		return nil, nil, envelope.NewError(envelope.ErrRestoreFailed, err.Error())
 	}
 	for _, target := range legacyFilesystemDeletions(journal, planned) {
-		if err := removals.Add(target); err != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to preview legacy configuration revert: "+err.Error())
+		if err := walk.AddRemoval(target); err != nil {
+			return nil, nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to preview legacy configuration revert: "+err.Error())
 		}
 	}
-	return planned, nil
+	return planned, nil, nil
 }
 
 // legacyFilesystemDeletions names the files and folders that a legacy revert
@@ -614,7 +616,7 @@ func newerStandaloneLegacyJournal(run *configrestore.StoreRun, journal *restore.
 	return timestamp.After(startedSecond), nil
 }
 
-func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertResult, commandFailed, dryRun bool) {
+func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertResult, pending []RevertItem, commandFailed, dryRun bool) {
 	revertedCount, skippedCount := 0, 0
 	for _, result := range results {
 		switch {
@@ -635,9 +637,13 @@ func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertRe
 			skippedCount++
 		}
 	}
+	for _, item := range pending {
+		emitter.EmitItem(item.ID, "restore", "skipped", "revert_pending", item.Reason+" "+item.Remediation, "")
+		skippedCount++
+	}
 	failedCount := 0
 	if commandFailed {
 		failedCount = 1
 	}
-	emitter.EmitSummary("restore", len(results)+failedCount, revertedCount, skippedCount, failedCount)
+	emitter.EmitSummary("restore", len(results)+len(pending)+failedCount, revertedCount, skippedCount, failedCount)
 }

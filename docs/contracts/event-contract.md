@@ -174,6 +174,7 @@ Tracks progress of individual items (apps, configs, etc.).
 - `reason` (string | null, required): Optional reason code:
   - `"already_installed"`
   - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
+  - `"revert_pending"` - `revert` leaves this desktop setting as the restore wrote it, because its desktop does not let it change now. Emitted with status `skipped`; `message` names the cause and the next step
   - `"filtered"`
   - `"filtered_runtime"`
   - `"filtered_store"`

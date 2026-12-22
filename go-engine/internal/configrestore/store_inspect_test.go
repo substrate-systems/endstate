@@ -197,7 +197,7 @@ func TestInspectStoreRejectsLinksDuplicateOrdinalsAndMismatchedRevert(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, encoded, err := newMemberRevert(StoreMemberGeneration, filepath.Base(transaction), strings.Repeat("0", 64))
+			_, encoded, err := newMemberRevert(memberRevertFormat, StoreMemberGeneration, filepath.Base(transaction), strings.Repeat("0", 64))
 			if err != nil {
 				t.Fatal(err)
 			}

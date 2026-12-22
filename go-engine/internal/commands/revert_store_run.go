@@ -1,0 +1,228 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+)
+
+// storeRevert reverts the runs of the restore store for one revert command.
+type storeRevert struct {
+	guard                      *configrestore.Guard
+	latestPath, latestIdentity string
+	latestJournal              *restore.Journal
+	latestConsumed             bool
+	backupDir                  string
+	replaced                   *restore.RevertBackup
+	dryRun                     bool
+}
+
+// storeRevertOutcome is what one run came to. undone counts the members that the
+// revert finished, or would finish in a dry run.
+type storeRevertOutcome struct {
+	results     []restore.RevertResult
+	pending     []*configrestore.PendingRevert
+	undone      int
+	journalUsed string
+}
+
+// revert undoes every member of the run that can be undone now, newest first, and
+// leaves the others pending. earlier holds what the newer runs left pending.
+//
+// A refusal anywhere in the run must leave the whole run untouched. An edited oldest
+// member would otherwise refuse only after the newer ones were reverted and backed up,
+// so a live run classifies every member against the current state first, writing
+// nothing. A restore refuses two config sets that share a target (target_collision), so
+// a member's classification does not depend on the members reverted before it. The
+// folders it keeps do: an older member's folder is empty once the newer members' files
+// are gone, so the preview carries their removals, as the live run makes them.
+func (s storeRevert) revert(run *configrestore.StoreRun, earlier []*configrestore.PendingRevert) (storeRevertOutcome, *envelope.Error) {
+	var outcome storeRevertOutcome
+	failureMessage := revertFailureMessage
+	if s.dryRun {
+		failureMessage = previewFailureMessage
+	}
+	members := configRestoreRevertMembers(run, s.latestPath, s.latestIdentity, s.latestJournal, s.latestConsumed)
+	undoable := make([]configRestoreRevertMember, 0, len(members))
+	walk := s.guard.NewRevertWalk(earlier)
+	for index := len(members) - 1; index >= 0; index-- {
+		member := members[index]
+		previewed, held, err := previewRevertMember(s.guard, member, s.latestJournal, s.backupDir, failureMessage, walk)
+		if err != nil {
+			return outcome, err
+		}
+		if held != nil {
+			outcome.pending = append(outcome.pending, held)
+			continue
+		}
+		undoable = append(undoable, member)
+		if s.dryRun {
+			outcome.results = append(outcome.results, previewed...)
+			outcome.undone++
+			if member.legacyPath != "" {
+				outcome.journalUsed = member.legacyPath
+			}
+		}
+	}
+	if s.dryRun {
+		return outcome, nil
+	}
+	for _, member := range undoable {
+		if member.legacyPath != "" {
+			if err := s.revertLegacy(member, &outcome); err != nil {
+				return outcome, err
+			}
+			outcome.undone++
+			continue
+		}
+		generation, err := s.guard.RevertGenerationMember(context.Background(), member.member, s.replaced)
+		outcome.results = appendGenerationRevertResults(outcome.results, generation)
+		// The desktop can refuse the write, or go away, after the check above.
+		var held *configrestore.PendingRevert
+		if errors.As(err, &held) {
+			outcome.pending = append(outcome.pending, held)
+			continue
+		}
+		if err != nil {
+			return outcome, generationRevertFailure(failureMessage, err)
+		}
+		outcome.undone++
+	}
+	return outcome, nil
+}
+
+func (s storeRevert) revertLegacy(member configRestoreRevertMember, outcome *storeRevertOutcome) *envelope.Error {
+	if member.synthetic {
+		registered, registerErr := s.guard.RegisterLegacyJournal(member.legacyPath)
+		if registerErr != nil {
+			return envelope.NewError(envelope.ErrRestoreFailed, "Failed to register legacy restore journal: "+registerErr.Error())
+		}
+		member.member = registered
+		member.legacyPath = registered.LegacyJournalPath()
+	}
+	workRoot, journalData, workErr := s.guard.PrepareLegacyMemberRevert(context.Background(), member.member)
+	if workErr != nil {
+		return envelope.NewError(envelope.ErrRestoreFailed, "Failed to prepare durable legacy configuration revert.").
+			WithDetail(map[string]string{"reason": workErr.Error()})
+	}
+	journal, readErr := restore.ParseJournal(journalData)
+	if readErr != nil {
+		return envelope.NewError(envelope.ErrRestoreFailed, "Failed to read restore journal: "+readErr.Error())
+	}
+	legacyResults, revertErr := runDurableLegacyRevert(journal, s.backupDir, workRoot, s.replaced)
+	outcome.results = append(outcome.results, legacyResults...)
+	if revertErr != nil {
+		return envelope.NewError(envelope.ErrRestoreFailed, revertErr.Error())
+	}
+	if markErr := s.guard.MarkLegacyMemberReverted(context.Background(), member.member); markErr != nil {
+		return envelope.NewError(envelope.ErrRestoreFailed, "Failed to record legacy configuration revert.").
+			WithDetail(map[string]string{"reason": markErr.Error()})
+	}
+	outcome.journalUsed = member.legacyPath
+	return nil
+}
+
+// holdsLatestJournal reports that the newest legacy journal belongs to one of the runs.
+func (s storeRevert) holdsLatestJournal(runs []*configrestore.StoreRun) bool {
+	for _, run := range runs {
+		if s.latestJournal != nil && s.latestJournal.RunID == run.RunID() {
+			return true
+		}
+		for _, member := range run.Members() {
+			if member.Kind() == configrestore.StoreMemberLegacy && filepath.Clean(member.LegacyJournalPath()) == filepath.Clean(s.latestIdentity) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// deferPending records that this revert stopped at the pending changes.
+func (s storeRevert) deferPending(pending []*configrestore.PendingRevert) *envelope.Error {
+	if s.dryRun {
+		return nil
+	}
+	for _, held := range pending {
+		if !firstSeenPending(held) {
+			continue
+		}
+		if err := s.guard.DeferRevert(context.Background(), held); err != nil {
+			return envelope.NewError(envelope.ErrRestoreFailed, "Failed to record the pending configuration revert.").
+				WithDetail(map[string]string{"reason": err.Error()})
+		}
+	}
+	return nil
+}
+
+// firstSeenPending reports that no earlier revert stopped at this change. One that
+// only waits for a newer change has no attempt of its own to record.
+func firstSeenPending(held *configrestore.PendingRevert) bool {
+	return !held.Waits() && !held.Deferred()
+}
+
+// legacyRevertPending answers for the files of a legacy journal: whether a newer
+// pending change holds one of them.
+func legacyRevertPending(walk *configrestore.RevertWalk, journal *restore.Journal) (*configrestore.PendingRevert, *envelope.Error) {
+	var targets []string
+	for _, entry := range journal.Entries {
+		if !strings.HasPrefix(entry.RestoreType, "registry-") {
+			targets = append(targets, entry.TargetPath)
+		}
+	}
+	held, err := walk.LegacyRevertPending(journal.RunID, targets)
+	if err != nil {
+		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to compare a legacy restore with the pending changes: "+err.Error())
+	}
+	return held, nil
+}
+
+// pendingRevertItems lists each target that stays as the restore left it, with its
+// cause and the next step. passesNext says that the next revert that still cannot undo
+// it goes on to the restore before it.
+func pendingRevertItems(pending []*configrestore.PendingRevert, passesNext bool) []RevertItem {
+	var items []RevertItem
+	for _, held := range pending {
+		reason, remediation := describePendingRevert(held)
+		if passesNext {
+			remediation += " If this is still not possible then, the next revert undoes the restore before this one instead."
+		}
+		for _, target := range held.Targets {
+			items = append(items, RevertItem{
+				ID: target, Type: "revert", TargetPath: target, Status: "pending", Reason: reason, Action: "skipped",
+				RestoreRunID: held.RestoreRunID, ModuleID: held.ModuleID, ConfigSetID: held.ConfigSetID, Remediation: remediation,
+			})
+		}
+	}
+	return items
+}
+
+func describePendingRevert(held *configrestore.PendingRevert) (reason, remediation string) {
+	if held.Waits() {
+		return "This waits for a newer change of the same target that is not undone yet.",
+			"Finish the newer change first, then run revert again."
+	}
+	cause, step := "it does not let the value change now", "run revert from the "+held.Desktop+" session that the settings were restored in"
+	var refusal *desktopsettings.Error
+	if errors.As(held.Cause, &refusal) {
+		cause = refusal.Detail
+		if refusal.Remediation != "" {
+			step = refusal.Remediation
+		}
+	} else if errors.Is(held.Cause, desktopsettings.ErrConflict) {
+		cause = "this session keeps its settings in another place than the session that was restored"
+	}
+	step = strings.ToUpper(step[:1]) + step[1:]
+	if !strings.HasPrefix(step, "Run revert") {
+		step += ", then run revert again"
+	}
+	return sanitizeConfigRestoreRefusal(held.Desktop + " cannot undo this setting now: " + cause + "."), sanitizeConfigRestoreRefusal(step + ".")
+}
