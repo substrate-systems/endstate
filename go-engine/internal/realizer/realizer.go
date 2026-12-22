@@ -98,9 +98,10 @@ type HomePreparer interface {
 // Matches preserves portable identity without changing native removal keys.
 func Matches(element Element, desired Installable) bool {
 	if element.ID != "" {
-		// An unchanged bare request can keep its installed pin. A changed request
-		// must not use the portable ID to verify a different native target.
-		return element.ID == desired.ID && desired.Ref != "" &&
+		// The request decides, not the app ID: two profiles can name one package
+		// differently, and adding it again would collide with the installed files.
+		// An unchanged bare request can keep its installed pin.
+		return desired.Ref != "" &&
 			(element.RequestedRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
 	}
 	return false
