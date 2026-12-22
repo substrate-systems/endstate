@@ -25,6 +25,7 @@ type InstallContractPlan struct {
 	ModuleRevision    string
 	ScenarioID        string
 	Inventory         validationmode.Inventory
+	PackageKeys       []string // every package that the module owns, as the engine names it
 	Verifiers         []modules.VerifyDef
 	CommandExecutable string
 	ManifestPath      string
@@ -71,6 +72,13 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 	if len(mod.Verify) != 1 {
 		return reject("verify", "install contract requires exactly one production verifier")
 	}
+	packageKeys := make([]string, len(packageReferences))
+	for index, reference := range packageReferences {
+		if inventory.Driver == "chocolatey" {
+			reference = strings.ToLower(reference)
+		}
+		packageKeys[index] = inventory.Driver + ":" + reference
+	}
 	command, failure := compileInstallVerifier(mod.Verify[0])
 	if failure != nil {
 		return reject(failure.coordinate, failure.detail)
@@ -78,7 +86,7 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 
 	return &InstallContractPlan{
 		ModuleID: mod.ID, ModuleRevision: mod.Revision, ScenarioID: scenario.ID,
-		Inventory: inventory, Verifiers: append([]modules.VerifyDef(nil), mod.Verify...), CommandExecutable: command,
+		Inventory: inventory, PackageKeys: packageKeys, Verifiers: append([]modules.VerifyDef(nil), mod.Verify...), CommandExecutable: command,
 	}, nil
 }
 

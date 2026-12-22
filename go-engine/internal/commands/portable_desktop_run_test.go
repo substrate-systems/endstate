@@ -38,6 +38,10 @@ type bothKinds struct {
 func withBothKinds(t *testing.T, body func(h bothKinds)) {
 	t.Helper()
 	withEditorHost(t, func(apps, editor string, flatpak *fakeBrewDriver) {
+		// The capture and the restore of a desktop setting both ask for the system.
+		oldGOOS := captureGOOSFn
+		captureGOOSFn = func() string { return "linux" }
+		defer func() { captureGOOSFn = oldGOOS }()
 		f := newPendingRevertFixture(t)
 		dir := filepath.Join(f.repoRoot, "modules", "desktop", "clock")
 		if err := os.MkdirAll(dir, 0o700); err != nil {

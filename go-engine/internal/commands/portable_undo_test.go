@@ -289,6 +289,9 @@ func processes(names ...string) configrestore.ProcessObserver {
 // The run wrote below another configuration directory than the one that Endstate
 // sees now. The values are still there, so the run must stay open and say why.
 func TestUndoWaitsForTheConfigurationDirectoryOfTheRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
 	withShippedCatalog(t)
 	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
 		fakeHostPackages{manager: distro.DNF, installed: map[string]bool{"code": true}})

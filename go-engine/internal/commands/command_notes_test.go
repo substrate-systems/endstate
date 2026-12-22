@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -122,6 +123,7 @@ func afterRecovery(t *testing.T, breaks func()) (recovered func() bool) {
 // a failure of each step that comes after the recovery, and when all of them work.
 func TestEveryAnswerNamesWhatTheRecoveryChangedBack(t *testing.T) {
 	const goesOn = "" // the command finishes with a result
+	byMode := []string{"the restore records", "the package history", "the record of the preferences", "a preference", "the list of undone preferences"}
 	folder := func(t *testing.T, path string) {
 		t.Helper()
 		if err := os.MkdirAll(path, 0o700); err != nil {
@@ -190,6 +192,10 @@ func TestEveryAnswerNamesWhatTheRecoveryChangedBack(t *testing.T) {
 	} {
 		for command, says := range fault.says {
 			t.Run(name+"/"+command, func(t *testing.T) {
+				if runtime.GOOS == "windows" && slices.Contains(byMode, name) {
+					// readOnly would skip while the command holds the restore lock.
+					t.Skip("the mode of a folder does not stop a user of Windows")
+				}
 				withRecoveringHost(t, command, func(h *recoveringHost) {
 					var back string
 					recovered := func() bool { return true }

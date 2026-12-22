@@ -14,7 +14,8 @@
   },
 
   "verify": [
-    { "type": "command-exists", "command": "docker" }
+    // Not the docker command: Windows Server and other tools bring one without Docker Desktop.
+    { "type": "file-exists", "path": "%ProgramFiles%\\Docker\\Docker\\Docker Desktop.exe" }
   ],
 
   "restore": [],

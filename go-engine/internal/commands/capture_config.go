@@ -634,6 +634,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 	bundleResult, err := createCaptureBundleFn(bundle.CaptureBundleRequest{
 		ManifestPath:           request.ManifestPath,
 		OutputPath:             outputPath,
+		OS:                     request.Platform,
 		EndstateVersion:        config.ReadVersion(prepared.RepoRoot),
 		Modules:                planning.Modules,
 		GenerationPlans:        planning.GenerationPlans,

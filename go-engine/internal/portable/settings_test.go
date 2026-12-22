@@ -135,6 +135,9 @@ func TestZedReturnTransferKeepsFalseAndPreservesUnrelatedWindowsEdits(t *testing
 }
 
 func TestExclusiveHandlersRespectMissingAppsCompetingClaimsAndScopedUpdates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
 	home := t.TempDir()
 	data := filepath.Join(home, "data")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
@@ -240,6 +243,9 @@ func TestTransferOmitsHardwareNamesAndKeepsLaterRouteEdits(t *testing.T) {
 // XDG allows a config root outside HOME; a default handler there must still be
 // read for planning instead of reporting the setting as unreadable.
 func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
 	home, config, data := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("XDG_DATA_HOME", data)
@@ -344,6 +350,9 @@ func TestUndoRecordsOfTheReleasedVersionStillMatch(t *testing.T) {
 // record of v2.36.0 does not say that the directory is the reason, so its undo
 // closes, as that version closed it.
 func TestUndoUnderAnotherConfigurationDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
 	catalog, home := shippedCatalog(t), t.TempDir()
 	apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}, Copy: manifest.InstalledCopy{Package: "dnf:code"}}}
 	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("3")}

@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -50,6 +51,8 @@ type CaptureBundleRequest struct {
 	ManifestPath    string
 	OutputPath      string
 	EndstateVersion string
+	// OS is the system that the capture ran on, as its manifest names it. Empty is this one.
+	OS              string
 	Modules         []*modules.Module
 	GenerationPlans []ConfigSetCapturePlan
 	OnStage         func(Stage)
@@ -456,7 +459,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		ConfigModulesIncluded: nonNilStrings(legacy.included),
 		ConfigModulesSkipped:  nonNilStrings(legacy.skipped),
 		CaptureWarnings:       nonNilStrings(captureWarnings),
-		OS:                    runtime.GOOS,
+		OS:                    cmp.Or(request.OS, runtime.GOOS),
 		Share:                 request.Share,
 		Name:                  request.Name,
 	}
