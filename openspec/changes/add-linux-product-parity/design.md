@@ -805,8 +805,9 @@ preview of a command that writes only app preferences or a Home Manager generati
 other apply or restore first refuses it live. No preview shows a refusal that only the
 write can show, such as a missing writer tool or a read-only file. The next recovery
 would take the new value for the person's choice, close the run and lose the state from
-before it. The command that ran the recovery names a value that recovery kept, and does
-not write that target itself.
+before it. The command that ran the recovery names a value that recovery kept. An apply,
+restore, rebuild or rollback then does not write that target itself. A revert goes on with
+the older restore, and can change the value when that restore had set exactly it.
 
 A desktop value that is neither the restored nor the earlier one is the person's later
 choice, and so is a value outside the contract. Revert keeps it, says so with the word
