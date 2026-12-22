@@ -323,6 +323,22 @@ func parseConfigRestoreFilter(value string) map[string]struct{} {
 	return result
 }
 
+// manifestEntriesWord selects, in a restore filter, what the manifest itself declares
+// and no module owns.
+const manifestEntriesWord = "_manifest"
+
+// leaveOutHomeManager takes the homeManager configuration out of a manifest when a
+// restore filter does not select it, and reports whether it did. Nothing after this
+// step then prepares, evaluates, activates or verifies that configuration.
+func leaveOutHomeManager(mf *manifest.Manifest, restoreFilter string) bool {
+	filter := parseConfigRestoreFilter(restoreFilter)
+	if _, named := filter[manifestEntriesWord]; named || len(filter) == 0 || mf.HomeManager == nil {
+		return false
+	}
+	mf.HomeManager = nil
+	return true
+}
+
 func configRestoreFilterIncludes(filter map[string]struct{}, moduleID string) bool {
 	if len(filter) == 0 {
 		return true
@@ -380,7 +396,7 @@ func unknownRestoreFilterModules(value string, catalog map[string]*modules.Modul
 	}
 	var unknown []string
 	for item := range parseConfigRestoreFilter(value) {
-		known := false
+		known := item == manifestEntriesWord
 		for id := range catalog {
 			if configRestoreFilterIncludes(map[string]struct{}{item: {}}, id) {
 				known = true

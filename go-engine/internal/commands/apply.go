@@ -132,6 +132,9 @@ type ApplyFlags struct {
 	configRestoreRuntime  *configRestoreRuntime
 	configRestoreRepoRoot string
 	configRestoreBrewErr  error
+	// homeLeftOut records that the restore filter left out the homeManager
+	// configuration of the manifest.
+	homeLeftOut bool
 	// sideLanes carries the Linux Flatpak lane and host-provided apps that
 	// RunApply split off before the realizer runners.
 	sideLanes sideLanes
@@ -474,6 +477,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	flags.homeLeftOut = leaveOutHomeManager(mf, flags.RestoreFilter)
 	if !flags.DryRun && currentValidationMode == nil {
 		unlock, e := lockMachineState()
 		if e != nil {

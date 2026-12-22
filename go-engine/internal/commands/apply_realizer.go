@@ -234,7 +234,7 @@ type preparedHomeManager struct {
 	// importRef is the generated module that the owning configuration has to import.
 	importRef                string
 	capturedPreparationError error
-	forceBlock               planner.ResolutionReason
+	forceBlock               configRestoreBlock
 	// explicitProjected and definedOutside come from the explicit configuration's
 	// own preparation, never from the combined one: the combined module defines
 	// the typed programs itself.

@@ -983,14 +983,16 @@ func configRestoreResultsForSet(
 // interrupted restore that still owns one of its targets: writing there would lose the
 // state that recovery has to put back. With setting_conflict, kept names a desktop value
 // that this command's own recovery left, because something changed it after the restore.
+// With home_files_would_be_removed, cause and remedy name the files that stay.
 type configRestoreBlock struct {
-	reason planner.ResolutionReason
-	held   *configrestore.PendingRevert
-	kept   string
+	reason        planner.ResolutionReason
+	held          *configrestore.PendingRevert
+	kept          string
+	cause, remedy string
 }
 
-// leaves says what of an earlier restore this block leaves alone, and what the person does
-// next. cause is "" for a block of another kind.
+// leaves says what this block leaves alone, and what the person does next. cause is ""
+// for a block of another kind.
 func (b configRestoreBlock) leaves() (cause, remediation string) {
 	switch {
 	case b.held != nil:
@@ -998,7 +1000,7 @@ func (b configRestoreBlock) leaves() (cause, remediation string) {
 	case b.kept != "":
 		return b.kept + " " + keptSettingReason + ".", keptSettingStep
 	}
-	return "", ""
+	return b.cause, b.remedy
 }
 
 // mark records the block on the config set of its owner.

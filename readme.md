@@ -199,6 +199,8 @@ endstate profile inspect ./extracted-profile/manifest.jsonc --json
 
 When multiple installed app versions are valid configuration targets, `apply`, `restore`, and `rebuild` accept repeatable `--restore-target <captureId>=<targetInstanceId>` mappings. `--restore-filter` still selects modules first; Endstate never silently chooses the newest side-by-side version.
 
+A restore filter also governs the `homeManager` configuration of the manifest: it runs only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. With a filter, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
+
 ### Import from UniGetUI
 
 Already tracking your apps in [UniGetUI](https://github.com/marticliment/UniGetUI)? Export a bundle (or grab a local backup `.ubundle`) and turn it into an Endstate manifest:

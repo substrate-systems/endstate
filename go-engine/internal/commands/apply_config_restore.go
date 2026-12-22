@@ -57,7 +57,7 @@ func executePreparedApplyConfigRestore(
 	}
 	execution, envErr := session.Execute(ctx, options)
 	if home != nil && execution.HomeManagerBlock.reason == "" {
-		execution.HomeManagerBlock.reason = home.forceBlock
+		execution.HomeManagerBlock = home.forceBlock
 	}
 	flags.configRestoreRuntime.itemFailed = slices.ContainsFunc(execution.RestoreItems, func(item restore.RestoreResult) bool { return item.Status == "failed" })
 	if !inputs.hasConfigPayloads {
