@@ -210,6 +210,9 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 		}
 
 		inclPath = filepath.Clean(inclPath)
+		if onAnotherShare(basePath, inc) || onAnotherShare(basePath, inclPath) {
+			return fmt.Errorf("%w: include %q is on a network share; keep a copy next to the manifest", ErrValidation, inc)
+		}
 
 		included, err := loadManifestInternal(inclPath, visited, parentVersion, false, nil, false)
 		if err != nil {

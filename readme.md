@@ -335,6 +335,7 @@ Large manifests can be split into reusable modules:
 - Arrays (`apps`, `restore`, `verify`) are concatenated
 - Scalar fields in the root manifest take precedence
 - Circular includes are detected and rejected with a clear error
+- An include on a network share is refused, unless the manifest lies on that share too
 
 ---
 
