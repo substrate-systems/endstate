@@ -32,7 +32,9 @@ type PlanResult struct {
 	Manifest PlanManifestRef      `json:"manifest"`
 	Plan     planner.PlanSummary  `json:"plan"`
 	Actions  []planner.PlanAction `json:"actions"`
-	Warnings []CommandWarning     `json:"warnings,omitempty"`
+	// RestoreEntries lists what a restore of this manifest can write.
+	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
+	Warnings       []CommandWarning  `json:"warnings,omitempty"`
 }
 
 // PlanManifestRef identifies the manifest used for the plan.
@@ -62,6 +64,11 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
 	var catalog map[string]*modules.Module
+	defer func() {
+		if p, ok := result.(*PlanResult); ok && len(mf.Restore) > 0 {
+			p.RestoreEntries = restoreEntryRows(mf, hostCatalog(catalog, resolveRepoRootFn()))
+		}
+	}()
 	defer func() { // after the preferences below are in the result
 		p, ok := result.(*PlanResult)
 		if !ok {

@@ -548,6 +548,33 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 ---
 
+## Command: `plan`
+
+Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app.
+
+`data.restoreEntries` has a row for each restore entry that `apply --enable-restore` can run on this system, with or without a module. It is absent when there are none. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it.
+
+```json
+{
+  "restoreEntries": [
+    { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "claimedModule": "apps.demo" },
+    { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
+    { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `type` | The type of the entry. An entry without a type is `copy`. |
+| `target` | The target, expanded as the restore expands it. |
+| `source` | The source as the manifest gives it. |
+| `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
+| `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
+| `claimedModule` | The module that the manifest names for the entry. The engine has not confirmed that the entry belongs to it. |
+
+---
+
 ## Command: `apply`
 
 Executes provisioning plan.

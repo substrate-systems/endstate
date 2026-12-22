@@ -94,6 +94,19 @@ type ActionDescriptor struct {
 	Label         string
 }
 
+// DescribeTarget returns the target that a restore of action writes. It expands
+// the path as RunRestore does and looks nothing up.
+func DescribeTarget(action RestoreAction) string {
+	switch action.Type {
+	case "registry-set":
+		return registrySetTarget(action)
+	case "registry-import":
+		return action.Target
+	default:
+		return resolveTarget(action.Target)
+	}
+}
+
 // DescribeAction performs the same path resolution used by RunRestore so a
 // caller can emit an in-progress transition before the action mutates state.
 func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor {
@@ -123,21 +136,18 @@ func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor 
 		}
 		return descriptor
 	}
+	descriptor.Target = DescribeTarget(action)
 	switch restoreType {
 	case "registry-set":
-		descriptor.Target = registrySetTarget(action)
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
 	case "registry-import":
 		descriptor.Source = resolveSource(action.Source, opts)
-		descriptor.Target = action.Target
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
-	case "delete-glob":
-		descriptor.Target = resolveTarget(action.Target)
+	case "delete-glob": // has no source
 	default:
 		descriptor.Source = resolveSource(action.Source, opts)
-		descriptor.Target = resolveTarget(action.Target)
 	}
 	_, err := os.Stat(descriptor.Target)
 	descriptor.TargetExisted = err == nil

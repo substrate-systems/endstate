@@ -1,0 +1,124 @@
+// Copyright 2025 Substrate Systems OU
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+func planForRows(t *testing.T, manifestText string) *PlanResult {
+	t.Helper()
+	raw, envErr := RunPlan(PlanFlags{Manifest: writeTempManifest(t, manifestText)})
+	if envErr != nil {
+		t.Fatalf("RunPlan: %+v", envErr)
+	}
+	return raw.(*PlanResult)
+}
+
+// A plan has one row for each entry that a restore can write, with and without
+// a module, and says what the entry does.
+func TestRunPlan_ListsEveryRestoreEntry(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("ENDSTATE_TEST_CONFIG", config)
+	const text = `{
+  "version": 1, "name": "demo", "apps": [],
+  "restore": [
+    { "type": "copy", "source": "./configs/alpha/a.json", "target": "$ENDSTATE_TEST_CONFIG/alpha/../alpha/a.json", "fromModule": "apps.alpha" },
+    { "type": "append", "source": "./own/lines.txt", "target": "$ENDSTATE_TEST_CONFIG/lines.txt" },
+    { "type": "delete-glob", "target": "$ENDSTATE_TEST_CONFIG/cache", "pattern": "*.tmp" },
+    { "type": "registry-set", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" }
+  ]
+}`
+	want := []RestoreEntryRow{
+		{Type: "copy", Target: filepath.Join(config, "alpha", "a.json"), Source: "./configs/alpha/a.json", ClaimedModule: "apps.alpha"},
+		{Type: "append", Target: filepath.Join(config, "lines.txt"), Source: "./own/lines.txt"},
+		{Type: "delete-glob", Target: filepath.Join(config, "cache"), Pattern: "*.tmp"},
+		{Type: "registry-set", Target: `HKCU\Software\Demo\Theme`, Key: `HKCU\Software\Demo`, ValueName: "Theme", ValueType: "REG_SZ", Data: "dark"},
+	}
+	t.Run("driver lane", func(t *testing.T) {
+		withMockDriver(&mockDriver{}, func() {
+			if got := planForRows(t, text).RestoreEntries; !reflect.DeepEqual(got, want) {
+				t.Errorf("rows = %+v\nwant   %+v", got, want)
+			}
+		})
+	})
+	t.Run("realizer lane", func(t *testing.T) {
+		withRealizerAndBrew(&fakeRealizer{}, nil, func() {
+			if got := planForRows(t, text).RestoreEntries; !reflect.DeepEqual(got, want) {
+				t.Errorf("rows = %+v\nwant   %+v", got, want)
+			}
+		})
+	})
+}
+
+// Each entry of a schema 2 legacy lane writes its own target, so each is a row.
+func TestRestoreEntryRows_EachEntryOfALegacyLane(t *testing.T) {
+	config := t.TempDir()
+	mf := &manifest.Manifest{Version: 2, LegacyConfigLanes: []manifest.LegacyConfigLane{{CaptureID: "legacy-alpha", ModuleID: "apps.alpha", PayloadRoot: "configs/alpha"}}}
+	var want []RestoreEntryRow
+	for _, name := range []string{"a.json", "b.json"} {
+		source, target := "./configs/alpha/"+name, filepath.Join(config, name)
+		mf.Restore = append(mf.Restore, manifest.RestoreEntry{Source: source, Target: target, FromModule: "apps.alpha", LegacyCaptureID: "legacy-alpha"})
+		want = append(want, RestoreEntryRow{Type: "copy", Target: target, Source: source, ClaimedModule: "apps.alpha"})
+	}
+	if got := restoreEntryRows(mf, nil); !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %+v\nwant   %+v", got, want)
+	}
+}
+
+// The rows are those of the entries that apply runs on this system, also when
+// the setup was saved on another one. An older save names its module only by
+// the folder of its source.
+func TestRunPlan_RowsFollowTheHostAndTheSourceFolder(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("ENDSTATE_TEST_CONFIG", config)
+	placeOnHostOS(t, "linux")
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{
+			"apps.alpha": {ID: "apps.alpha", Platforms: map[string]modules.PlatformVariant{"linux": {
+				Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/alpha/a.json", Target: "$ENDSTATE_TEST_CONFIG/alpha/a.json"}},
+			}}},
+			"apps.beta": {ID: "apps.beta"},
+		}, nil
+	}
+	withRealizerAndBrew(&fakeRealizer{}, nil, func() {
+		got := planForRows(t, `{
+  "version": 1, "name": "demo", "apps": [],
+  "restore": [
+    { "type": "copy", "source": "./configs/alpha/a.json", "target": "%APPDATA%\\Alpha\\a.json", "fromModule": "apps.alpha" },
+    { "type": "copy", "source": "./own/b.json", "target": "%APPDATA%\\Own\\b.json" },
+    { "type": "copy", "source": "./configs/beta/b.json", "target": "$ENDSTATE_TEST_CONFIG/beta/b.json" }
+  ]
+}`).RestoreEntries
+		rows := map[string]string{}
+		for _, row := range got {
+			rows[row.Target] = row.ClaimedModule
+		}
+		want := map[string]string{
+			filepath.Join(config, "alpha", "a.json"): "apps.alpha",
+			filepath.Join(config, "beta", "b.json"):  "apps.beta",
+		}
+		if len(got) != 2 || !reflect.DeepEqual(rows, want) {
+			t.Errorf("rows = %+v, want targets %v", got, want)
+		}
+	})
+}
+
+func TestRunPlan_NoRowsWithoutRestoreEntries(t *testing.T) {
+	withMockDriver(&mockDriver{}, func() {
+		encoded, err := json.Marshal(planForRows(t, `{ "version": 1, "name": "demo", "apps": [] }`))
+		if err != nil || strings.Contains(string(encoded), "restoreEntries") {
+			t.Errorf("plan = %s, %v", encoded, err)
+		}
+	})
+}
