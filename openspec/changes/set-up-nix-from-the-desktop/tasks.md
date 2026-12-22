@@ -12,6 +12,6 @@
 
 ## 3. Proof
 
-- [ ] 3.1 On a clean Fedora desktop system without Nix: the preview shows the warning, one password sets Nix up, and the same run installs the Nix programs
-- [ ] 3.2 On the same system: a closed window leaves the other programs installed and no Nix behind, a stopped daemon is repaired by the next run, and an offline host is not asked
+- [x] 3.1 On a clean Fedora desktop system without Nix: the preview shows the warning, one password sets Nix up, and the same run installs the Nix programs
+- [x] 3.2 On the same system: a closed window leaves the other programs installed and no Nix behind, a stopped daemon is repaired by the next run, and an offline host is not asked
 - [ ] 3.3 On a clean Ubuntu system: the preview shows the command, and running it makes the next run install the Nix programs

@@ -268,7 +268,7 @@ On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs 
 
 The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards a password. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
 
-After a run with consent, `backend_setup_cancelled`, `backend_setup_not_authorized`, `backend_setup_blocked`, `backend_setup_failed` or `backend_setup_manual` says why the programs were skipped. The other results of the run stand. Branch on the code, never on the message text.
+After a run with consent, `backend_setup_cancelled`, `backend_setup_not_authorized`, `backend_setup_blocked`, `backend_setup_failed` or `backend_setup_manual` says why the programs were skipped. The other results of the run stand. `backend_setup_not_authorized` can mean that the person closed the window, because KDE does not report the difference, so offer to try again. Branch on the code, never on the message text.
 
 ### Dry-Run Disclosure
 

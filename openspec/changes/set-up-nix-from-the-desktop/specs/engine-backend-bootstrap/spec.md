@@ -98,13 +98,14 @@ On package-based Fedora, with consent, the engine SHALL install and start Nix in
 When a consented setup on Linux does not end with a working backend, apply SHALL skip the programs that depend on it, continue the other lanes, and add one warning whose code names the outcome.
 
 #### Scenario: The person closes the authorization window
-- **WHEN** the authorization window is dismissed
+- **WHEN** the authorization window is dismissed and the desktop reports that
 - **THEN** the code SHALL be `backend_setup_cancelled`
+- **AND** on a desktop that reports a dismissed window as a refusal, as KDE does, the code SHALL be `backend_setup_not_authorized`
 
 #### Scenario: Authorization cannot be obtained
 - **WHEN** `pkexec` is missing, no authorization agent answers, or authorization is refused
 - **THEN** the code SHALL be `backend_setup_not_authorized`
-- **AND** the message SHALL give the command that the person can run in a terminal
+- **AND** the message SHALL say to apply again and give the command that the person can run in a terminal
 
 #### Scenario: The step or its verification fails
 - **WHEN** the authorized step fails, or the daemon does not answer after it

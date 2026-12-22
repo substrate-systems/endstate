@@ -137,7 +137,7 @@ func setupFailedWarning(programs int, failure bootstrap.SetupFailure, setup boot
 			Message: "The one-time setup was cancelled, so " + skipped + ". To finish it, apply again and enter the administrator password."}
 	case bootstrap.SetupNotAuthorized:
 		return CommandWarning{Code: WarningBackendSetupNotAuthorized,
-			Message: fmt.Sprintf("The one-time setup was not authorized, so %s. Run this command in a terminal, then try again: `%s`", skipped, setup.TerminalCommand)}
+			Message: fmt.Sprintf("The one-time setup did not get the administrator password, so %s. Apply again to enter it, or run this command in a terminal first: `%s`", skipped, setup.TerminalCommand)}
 	case bootstrap.SetupBlocked:
 		return CommandWarning{Code: WarningBackendSetupBlocked,
 			Message: "A system update waits for a restart, so the one-time setup did not start and " + skipped + ". Restart to finish the update, then try again."}

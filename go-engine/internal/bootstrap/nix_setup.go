@@ -21,7 +21,8 @@ import (
 type SetupFailure string
 
 const (
-	// SetupCancelled: the person closed the authorization window.
+	// SetupCancelled: the person closed the authorization window, and the desktop
+	// says so. KDE's window reports SetupNotAuthorized instead.
 	SetupCancelled SetupFailure = "cancelled"
 	// SetupNotAuthorized: authorization was refused or could not be requested.
 	SetupNotAuthorized SetupFailure = "not_authorized"
