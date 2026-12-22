@@ -302,6 +302,13 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** it SHALL say that the value and the run's apps stay
 - **AND** it SHALL close the run of a record from v2.36.0 or earlier in the same way when it does not find the file, because that record does not name the configuration directory
 
+#### Scenario: An interrupted restore holds the file of a preference
+- **WHEN** apply or undo reaches a preference whose file or registry value an interrupted restore of desktop settings and files still holds
+- **THEN** it SHALL leave that preference alone, report `recovery_required` and name the app, the preference, the cause and the next step
+- **AND** apply SHALL write the other preferences, and its outcome SHALL be `partial`
+- **AND** undo SHALL undo the other preferences, keep the run's packages and keep the run open, so that the same undo finishes after the interrupted restore is undone
+- **AND** a preview SHALL report the same
+
 #### Scenario: Undo runs again after it left a run open
 - **WHEN** an undo gave back a preference, left the run open and runs again
 - **THEN** the later undo SHALL leave that preference alone, also when the person has set the carried value themselves

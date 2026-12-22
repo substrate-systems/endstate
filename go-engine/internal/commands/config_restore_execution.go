@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -1033,6 +1034,7 @@ type ownedConfigRestoreClaim struct {
 	captureID   string
 	actionIndex int
 	held        *configrestore.PendingRevert
+	backing     bool // of a held claim, see heldClaim
 }
 
 func (claim ownedConfigRestoreClaim) ownerKey() string {
@@ -1059,11 +1061,16 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		legacyCaptures: make(map[string]configRestoreBlock), ordinaryActions: make(map[int]configRestoreBlock),
 		named: make(map[*configrestore.PendingRevert]bool), heldItems: make(map[string]bool),
 	}
-	claims := []ownedConfigRestoreClaim{}
+	claims, unread := []ownedConfigRestoreClaim{}, []ownedConfigRestoreClaim{}
 	for _, item := range prepared {
 		for _, action := range item.materialized.Actions {
 			claim := concreteConfigRestoreClaim(action)
 			if claim == "" {
+				if action.Target != "" {
+					// A folder above the target cannot be listed. Its path as given still
+					// tells that an interrupted restore holds it.
+					unread = append(unread, ownedConfigRestoreClaim{claim: "file\x00" + filepath.ToSlash(action.Target), kind: "generation", setIndex: item.setIndex})
+				}
 				continue
 			}
 			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "generation", setIndex: item.setIndex})
@@ -1105,8 +1112,8 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	heldClaims := []ownedConfigRestoreClaim{}
 	for _, held := range aside {
 		for _, action := range held.Actions() {
-			for _, claim := range heldActionClaims(action) {
-				heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: claim, kind: "held", held: held})
+			for _, holds := range heldActionClaims(action) {
+				heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: holds.claim, kind: "held", held: held, backing: holds.backing})
 			}
 		}
 	}
@@ -1152,11 +1159,18 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			state.homeManagerBlock.reason = planner.ReasonTargetCollision
 		}
 	}
+	writers := append(slices.Clone(claims), unread...)
+	spellings := make([][]string, len(writers))
+	if len(heldClaims) > 0 {
+		for index, owner := range writers {
+			spellings[index] = claimSpellings(owner.claim)
+		}
+	}
 	// An owner that is blocked already writes nothing, so it keeps its first reason.
 	for _, held := range heldClaims {
-		block := configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: held.held}
-		for _, owner := range claims {
-			if !concreteConfigRestoreClaimsOverlap(owner.claim, held.claim) {
+		block, holds := configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: held.held}, heldClaim{held.claim, held.backing}
+		for index, owner := range writers {
+			if !holds.meets(spellings[index]) {
 				continue
 			}
 			switch owner.kind {
@@ -1180,7 +1194,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 				}
 			}
 		}
-		if state.homeManagerBlock.reason == "" && anyClaimOverlaps(homeClaims, held.claim) {
+		if state.homeManagerBlock.reason == "" && holds.meets(homeClaims) {
 			state.homeManagerBlock, state.named[block.held] = block, true
 		}
 	}
@@ -1244,13 +1258,50 @@ func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state 
 	recomputeConfigPlanSummary(plan)
 }
 
+// heldClaim names one target of an interrupted restore. backing marks the file that
+// stores a held desktop value: writing that file changes the value, and writing another
+// value in it does not.
+type heldClaim struct {
+	claim   string
+	backing bool
+}
+
+// meets reports whether a write of one of these claims changes what is held.
+func (held heldClaim) meets(writes []string) bool {
+	return slices.ContainsFunc(writes, func(claim string) bool {
+		return (!held.backing || strings.HasPrefix(claim, "file\x00")) && concreteConfigRestoreClaimsOverlap(held.claim, claim)
+	})
+}
+
 // heldActionClaims names what an interrupted restore holds. Its file may be a link by
 // now, so its claim must not ask for a writable target.
-func heldActionClaims(action configrestore.Action) []string {
-	if action.DesktopTarget != nil || action.RegistryValue != nil {
-		return []string{concreteConfigRestoreClaim(action)}
+func heldActionClaims(action configrestore.Action) []heldClaim {
+	if action.DesktopTarget == nil && action.RegistryValue == nil {
+		return heldFileClaims(action.Target, false)
 	}
-	return homeTargetClaims(action.Target)
+	held := []heldClaim{{claim: concreteConfigRestoreClaim(action)}}
+	if action.DesktopTarget != nil {
+		if file, err := config.ResolveHostEnginePath(action.DesktopTarget.Backing()); err == nil {
+			held = append(held, heldFileClaims(file, true)...)
+		}
+	}
+	return held
+}
+
+func heldFileClaims(path string, backing bool) []heldClaim {
+	var held []heldClaim
+	for _, claim := range homeTargetClaims(path) {
+		held = append(held, heldClaim{claim, backing})
+	}
+	return held
+}
+
+// claimSpellings gives a claim, and for a file also its other known spellings.
+func claimSpellings(claim string) []string {
+	if path, file := strings.CutPrefix(claim, "file\x00"); file {
+		return append(homeTargetClaims(path), claim)
+	}
+	return []string{claim}
 }
 
 func concreteConfigRestoreClaim(action configrestore.Action) string {

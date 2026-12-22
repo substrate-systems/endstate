@@ -565,7 +565,26 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	var changes []portable.Change
 	var indices []int
 	running := runningApps{}
-	for _, obs := range available.inspect(mf, catalog, flags.RestoreFilter) {
+	observed := available.inspect(mf, catalog, flags.RestoreFilter)
+	interrupted := &interruptedRestores{}
+	if flags.EnableRestore && slices.ContainsFunc(observed, func(obs portable.Observation) bool { return obs.Result.Status != "skipped" }) {
+		outcome := "This apply has finished its other steps, but it wrote no app preferences."
+		if flags.DryRun {
+			outcome = "An apply now would write no app preferences."
+		}
+		var release func()
+		var envErr *envelope.Error
+		if interrupted, release, envErr = guardPreferences(flags.DryRun, run, outcome); envErr != nil {
+			return envErr
+		}
+		defer release()
+		result.Warnings = append(result.Warnings, interrupted.kept...)
+		if !flags.DryRun {
+			// The recovery can have put earlier values back.
+			observed = available.inspect(mf, catalog, flags.RestoreFilter)
+		}
+	}
+	for _, obs := range observed {
 		r, c := obs.Result, obs.Change
 		if c != nil {
 			switch {
@@ -573,6 +592,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 				r.Status = "skipped"
 				r.Reason = settingRestoreDisabled
 			case !running.closed(catalog, &r):
+			case !interrupted.free(catalog, home, *c, &r):
 			case flags.DryRun:
 				r.Status = "planned"
 			default:
@@ -585,6 +605,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	if flags.EnableRestore {
 		defer func() {
 			result.Warnings = append(result.Warnings, available.writeWarnings(catalog, running, result.Settings, "apply again")...)
+			result.Warnings = append(result.Warnings, interrupted.warnings(catalog, "not written")...)
 		}()
 	}
 	if len(changes) == 0 {
@@ -605,7 +626,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	return nil
 }
 
-func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interface{}, *envelope.Error) {
+func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result interface{}, resultErr *envelope.Error) {
 	var header *provision.Generation
 	packages := false
 	for _, g := range selected {
@@ -654,6 +675,17 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot load the app catalogue to check this run's preferences. No changes were made; run endstate bootstrap, then undo again.")
 	}
 	catalog := portable.Catalog(loaded)
+	interrupted := &interruptedRestores{}
+	if slices.Contains(undone, false) {
+		var release func()
+		var envErr *envelope.Error
+		interrupted, release, envErr = guardPreferences(flags.DryRun, buildRunID("rollback"), "The rollback of this run does not start, so its app preferences and its packages stay.")
+		if envErr != nil {
+			return nil, envErr
+		}
+		defer release()
+		defer func() { nameKeptSettings(result, resultErr, interrupted.kept) }()
+	}
 	res := &RollbackResult{Backend: settingsBackend, DryRun: flags.DryRun}
 	flags.EnableRestore = false
 	// A preference edited after apply, or whose catalogue target changed, keeps
@@ -672,7 +704,8 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		}
 		s := c.Setting
 		r := portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: "exact", Status: "planned"}
-		if !running.closed(catalog, &r) {
+		// A held file can show the value of the interrupted restore, which is no edit.
+		if !running.closed(catalog, &r) || !interrupted.free(catalog, home, c, &r) {
 			results = append(results, r)
 			continue
 		}
@@ -704,9 +737,11 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	}
 	// A running app would write its own values over the previous ones. Its
 	// preferences and the run's apps wait, and the run stays open. So does a run
-	// whose app may be running. A file that cannot be read holds back no app.
+	// whose app may be running, or whose file an interrupted restore holds: an
+	// uninstaller can delete that file. A file that cannot be read holds back no app.
 	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."),
 		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container.")...)
+	held = append(held, interrupted.warnings(catalog, "not undone")...)
 	removePackages := packages && !kept && len(held) == 0
 	held = append(held, unread...)
 	if removePackages {

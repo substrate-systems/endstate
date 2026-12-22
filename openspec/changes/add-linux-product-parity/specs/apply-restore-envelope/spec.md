@@ -53,7 +53,8 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 #### Scenario: Interrupted restore of a locked setting
 - **WHEN** an interrupted restore changed a desktop setting that a lock now refuses
 - **THEN** `revert` lists it as `pending` and undoes the newest finished restore
-- **AND** no part of an apply writes a target of it: a config set, a module restore, an inline `restore` entry and a Home Manager activation that shares one is left out with `recovery_required`, the cause and the next step
+- **AND** no part of an apply writes a target of it: a config set, a module restore, an inline `restore` entry, an app preference and a Home Manager activation that shares one is left out with `recovery_required`, the cause and the next step
+- **AND** a target counts as shared under every path that leads to it, such as one through a link
 - **AND** a Home Manager write that the collision check does not claim, such as an activation block, is the exception
 - **AND** a dry run waits for a running restore and reports the same, except a refusal that only the write can show
 - **AND** everything that shares no target is applied, and the outcome is `partial`
@@ -62,6 +63,18 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **WHEN** `rollback --to <n> --enable-restore` would reactivate a build that writes a held target, that calls dconf while a GNOME setting is held, or that is no longer available
 - **THEN** it fails with `recovery_required`, the cause and the next step before it changes packages, and its dry run fails the same way
 - **AND** a rollback without `--enable-restore` still runs
+
+#### Scenario: App preferences beside an interrupted restore
+- **WHEN** an apply would write app preferences, or a rollback of a run would undo them, and an interrupted restore that holds a desktop setting also holds the file or registry value of one of them
+- **THEN** that preference is `skipped` with reason `recovery_required`, a warning names the app, the preference, the cause and the next step, and the other preferences are written or undone
+- **AND** the apply reports `partial`, also when the run has no other configuration
+- **AND** the rollback removes no package, fails with `ROLLBACK_FAILED` and keeps the run open, so that the same undo finishes after a `revert` that undoes the interrupted restore
+- **AND** the dry run of each gives the same answer, except a refusal that only the write can show
+
+#### Scenario: App preferences beside a restore history that cannot be used
+- **WHEN** an interrupted restore of files alone cannot be undone, or a restore record is damaged or cannot be read, and a command has app preferences to restore or undo
+- **THEN** it fails with `RESTORE_FAILED` and detail reason `recovery_required` and writes no preference, and a rollback also removes no package
+- **AND** its dry run fails the same way
 
 #### Scenario: Home Manager alone beside an interrupted restore of files
 - **WHEN** an interrupted restore of files alone cannot be undone, and the command is that rollback or an apply whose only configuration is Home Manager

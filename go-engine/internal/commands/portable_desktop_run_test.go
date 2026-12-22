@@ -299,8 +299,10 @@ func TestOneBlockedKindOfSettingLeavesTheOtherAlone(t *testing.T) {
 	}
 }
 
-// A damaged undo record of one kind stops the undo of that kind only.
-func TestADamagedUndoRecordStopsOnlyItsOwnKind(t *testing.T) {
+// A damaged record of the preferences stops only their own undo. A damaged record of the
+// desktop setting stops both: without it, nothing can say which files an interrupted
+// restore holds.
+func TestADamagedUndoRecordOfEitherKind(t *testing.T) {
 	t.Run("record of the preferences", func(t *testing.T) {
 		withBothKinds(t, func(h bothKinds) {
 			result := h.apply(t, false)
@@ -335,10 +337,13 @@ func TestADamagedUndoRecordStopsOnlyItsOwnKind(t *testing.T) {
 				t.Fatal("revert read a damaged record")
 			}
 			h.want(t, "refused revert", editorWritten, "false")
-			if envErr := h.rollback(result.StateRunID); envErr != nil {
-				t.Fatalf("rollback: %+v", envErr)
+			if envErr := h.rollback(result.StateRunID); envErr == nil || envErr.Code != envelope.ErrRestoreFailed {
+				t.Fatalf("rollback beside a damaged record = %+v", envErr)
 			}
-			h.want(t, "rollback", editorUnwritten, "false")
+			h.want(t, "refused rollback", editorWritten, "false")
+			if !h.flatpak.installed["org.example.Editor"] {
+				t.Error("the refused rollback removed the app")
+			}
 		})
 	})
 }

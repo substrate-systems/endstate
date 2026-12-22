@@ -258,6 +258,48 @@ func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
 	if change == nil || r.Reason != "" {
 		t.Fatalf("handler outside HOME was not planned: %+v", r)
 	}
+	if at, err := catalog.Destination(home, "linux", *change); err != nil || at.File != filepath.Join(config, "mimeapps.list") {
+		t.Errorf("the change goes to %+v, %v", at, err)
+	}
+}
+
+// A guard asks for the one place that a change writes, and has to get the file that
+// Execute then writes, in the directory of the copy that the change is for.
+func TestDestinationIsWhatExecuteWrites(t *testing.T) {
+	catalog := shippedCatalog(t)
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("3")}
+	for copied, want := range map[string]string{
+		"":         ".var/app/com.visualstudio.code/config/Code/User/settings.json",
+		"dnf:code": ".config/Code/User/settings.json",
+	} {
+		home := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", "")
+		apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}, Copy: manifest.InstalledCopy{Package: copied}}}
+		_, change := catalog.Inspect(home, "linux", apps, setting)
+		if change == nil {
+			t.Fatalf("%q: nothing to change", copied)
+		}
+		at, err := catalog.Destination(home, "linux", *change)
+		if err != nil || at != (Destination{File: filepath.Join(home, filepath.FromSlash(want))}) {
+			t.Fatalf("%q: the change goes to %+v, %v", copied, at, err)
+		}
+		if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(at.File); err != nil {
+			t.Errorf("%q: Execute wrote another file: %v", copied, err)
+		}
+		change.Binding = "another place"
+		if at, err := catalog.Destination(home, "linux", *change); err == nil {
+			t.Errorf("%q: a change without a place goes to %+v", copied, at)
+		}
+	}
+	target := modules.SettingTarget{Format: "registry-dword", RegistryKey: `HKCU\Software\Editor`, Key: "Wrap"}
+	registry := Catalog{"editor": {ID: "editor", PortableSettings: map[string]modules.PortableSettingDef{"wrap": {Type: "integer", Targets: map[string]modules.SettingTarget{"windows": target}}}}}
+	change := Change{Setting: manifest.PortableSetting{ModuleID: "editor", ID: "wrap"}, Binding: binding(target)}
+	if at, err := registry.Destination(t.TempDir(), "windows", change); err != nil || at != (Destination{RegistryKey: target.RegistryKey, RegistryValue: target.Key}) {
+		t.Errorf("the registry change goes to %+v, %v", at, err)
+	}
 }
 
 // An undo record of v2.36.0 names its file by a hash of the target as that

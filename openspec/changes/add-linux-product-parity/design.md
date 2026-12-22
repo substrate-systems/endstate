@@ -778,18 +778,20 @@ a session bus on which its writer can start; a lock that only a session's own
 
 An interrupted restore that cannot be undone yet holds its targets. No lane of an apply
 writes there: not a config set, the module restore of an older bundle, an inline
-`restore` entry or a Home Manager activation. The exception is what an activation writes
-without a claim, listed in decision 28: the check compares claims and cannot see those
-writes. A rollback that activates a recorded Home Manager generation follows the same rule
-and refuses before it changes the packages, as it does for every other refusal of its
-configuration part. It reads the claims from the recorded build. History does not record
-dconf keys, so a build that calls dconf meets every held GNOME setting, and a build that
-is gone meets everything. A preview reads the same set-aside restores and reports the
-same refusals, except one that only the write can show, such as a missing writer tool or
-a read-only file. The next
-recovery would take the new value for the person's choice, close the run and lose the
-state from before it. A value that recovery itself kept is named by the command that ran
-it, with the words that revert uses.
+`restore` entry, an app preference or a Home Manager activation. A target is compared
+under every path that leads to it, because a link above HOME can change between the two
+runs. The exception is what an activation writes without a claim, listed in decision 28:
+the check compares claims and cannot see those writes. A rollback that activates a
+recorded Home Manager generation follows the same rule and refuses before it changes the
+packages, as it does for every other refusal of its configuration part. A rollback of a
+run leaves a held app preference and the run's packages alone and stays open. The Home
+Manager rollback reads the claims from the recorded build. History does not record dconf
+keys, so a build that calls dconf meets every held GNOME setting, and a build that is
+gone meets everything. A preview reads the same set-aside restores and reports the same
+refusals, except one that only the write can show, such as a missing writer tool or a
+read-only file. The next recovery would take the new value for the person's choice,
+close the run and lose the state from before it. A value that recovery itself kept is
+named by the command that ran it, with the words that revert uses.
 
 A desktop value that is neither the restored nor the earlier one is the person's later
 choice, and so is a value outside the contract. Revert keeps it, says so with the word

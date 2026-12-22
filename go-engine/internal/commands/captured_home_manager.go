@@ -81,10 +81,14 @@ func homeFilesExpectations(files []configrestore.HomeFile) (*provision.HomeFileE
 // homeTargetClaims returns the file claims of one concrete target, with the
 // aliases of its live ancestors.
 func homeTargetClaims(target string) []string {
+	if target == "" {
+		return nil
+	}
 	identities, err := restore.FilesystemTargetIdentities(target)
 	if err != nil {
-		// Unavailable filesystem identity supplies no known overlapping claim.
-		return nil
+		// A folder above the target cannot be listed, so its path as given is the
+		// only known one.
+		identities = []string{filepath.Clean(target)}
 	}
 	claims := make([]string, 0, len(identities))
 	for _, identity := range identities {

@@ -468,15 +468,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		// Checked before the packages change, like every other refusal of the config part.
 		release, kept, heldErr := guardHomeRollback(homeRef, false, rollbackRunID)
 		defer release()
-		defer func() {
-			if payload, ok := result.(*RollbackResult); ok && payload != nil {
-				payload.Warnings = append(payload.Warnings, kept...)
-			} else if resultErr != nil {
-				for _, warning := range kept { // no result carries them
-					resultErr.Message += " " + warning.Message
-				}
-			}
-		}()
+		defer func() { nameKeptSettings(result, resultErr, kept) }()
 		if heldErr != nil {
 			return nil, heldErr
 		}

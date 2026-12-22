@@ -16,32 +16,48 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 )
 
-// guardHomeRollback applies the rule of every apply lane to a recorded Home Manager
-// generation: nothing writes over an interrupted restore that cannot be undone yet,
-// because recovery would lose the state to put back. A live rollback undoes the
-// interrupted restores that it can and holds the restore lock until release, which runs
-// after the activation. A preview only looks. kept names the settings that recovery left
-// because something changed them.
-func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), kept []CommandWarning, envErr *envelope.Error) {
-	ctx, release := configrestore.WithHeldFiles(desktopSettingsContext(context.Background())), func() {}
+// recoverInterruptedRestores is the start of every command that writes outside of the
+// configuration restore: nothing writes over an interrupted restore that cannot be
+// undone yet, because recovery would lose the state to put back. A live command undoes
+// the interrupted restores that it can and holds the restore lock until release, which
+// runs after its writes. A preview only looks. aside is what stays, and kept names the
+// settings that recovery left because something changed them.
+func recoverInterruptedRestores(ctx context.Context, dryRun bool, runID string) (aside []*configrestore.PendingRevert, kept []CommandWarning, release func(), err error) {
 	stateDir, _ := restoreDirectories(resolveRepoRootFn())
 	options := configRestoreExecutionOptions{StateDir: stateDir, RunID: runID, HostBoundary: newConfigRestoreHostBoundary(currentValidationMode)}
 	options.Registry, _ = newConfigRestorePlatformAdapters(currentValidationMode)
-	var aside []*configrestore.PendingRevert
 	if dryRun {
-		var err error
-		if aside, err = previewSetAside(ctx, options); err != nil {
-			return release, nil, configRestoreRecoveryError(err)
+		aside, err = previewSetAside(ctx, options)
+		return aside, nil, func() {}, err
+	}
+	guard, err := beginLiveConfigRestoreFn(ctx, stateDir, runID, options.Registry, options.HostBoundary)
+	if err != nil {
+		return nil, nil, func() {}, err
+	}
+	for _, target := range guard.KeptInRecovery() {
+		kept = append(kept, keptSettingWarning(target))
+	}
+	return guard.SetAside(), kept, func() { _ = guard.Close() }, nil
+}
+
+// nameKeptSettings puts the settings that recovery kept in a rollback's warnings, or in
+// its error when no result carries them.
+func nameKeptSettings(result interface{}, resultErr *envelope.Error, kept []CommandWarning) {
+	if payload, ok := result.(*RollbackResult); ok && payload != nil {
+		payload.Warnings = append(payload.Warnings, kept...)
+	} else if resultErr != nil {
+		for _, warning := range kept {
+			resultErr.Message += " " + warning.Message
 		}
-	} else {
-		guard, err := beginLiveConfigRestoreFn(ctx, stateDir, runID, options.Registry, options.HostBoundary)
-		if err != nil {
-			return release, nil, configRestoreRecoveryError(err)
-		}
-		aside, release = guard.SetAside(), func() { _ = guard.Close() }
-		for _, target := range guard.KeptInRecovery() {
-			kept = append(kept, keptSettingWarning(target))
-		}
+	}
+}
+
+// guardHomeRollback applies the rule of every apply lane to a recorded Home Manager
+// generation: its activation runs between the recovery and release.
+func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), kept []CommandWarning, envErr *envelope.Error) {
+	aside, kept, release, err := recoverInterruptedRestores(configrestore.WithHeldFiles(desktopSettingsContext(context.Background())), dryRun, runID)
+	if err != nil {
+		return release, nil, configRestoreRecoveryError(err)
 	}
 	if len(aside) == 0 {
 		return release, kept, nil
@@ -71,6 +87,6 @@ func homeGenerationWrites(output string) func(configrestore.Action) bool {
 		if action.DesktopTarget != nil && action.DesktopTarget.File == "" && callsDconf {
 			return true
 		}
-		return slices.ContainsFunc(heldActionClaims(action), func(claim string) bool { return anyClaimOverlaps(claims, claim) })
+		return slices.ContainsFunc(heldActionClaims(action), func(held heldClaim) bool { return held.meets(claims) })
 	}
 }

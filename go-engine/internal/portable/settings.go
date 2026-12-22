@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -433,35 +434,61 @@ var (
 	ErrRetired   = errors.New("the catalogue no longer names the place of the change")
 )
 
-// Execute resolves the destination again from local data. No manifest or backup
-// ever supplies a path. A later change to this key stops undo before any write.
-func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bool) error {
-	s := c.Setting
-	m := catalog[s.ModuleID]
+// placeOf finds the place of a change again from local data. No manifest or backup
+// ever supplies a path.
+func (catalog Catalog) placeOf(home, platform string, c Change) (placement, error) {
+	m := catalog[c.Setting.ModuleID]
 	if m == nil {
-		return ErrRetired
+		return placement{}, ErrRetired
 	}
-	def := m.PortableSettings[s.ID]
-	// The record holds the previous value as the file spelled it.
-	previous := c.Previous
-	if def.Type == "integer" {
-		previous = wholeNumber(previous)
-	}
-	target, ok := def.Targets[platform]
+	target, ok := m.PortableSettings[c.Setting.ID].Targets[platform]
 	if !ok {
-		return ErrRetired
+		return placement{}, ErrRetired
 	}
 	// The record says which of the app's files the change was made to.
 	options := placements(m, platform, target)
 	i := slices.IndexFunc(options, func(p placement) bool { return bindingFor(home, p.target) == c.Binding })
 	if i < 0 && slices.ContainsFunc(options, func(p placement) bool { return binding(p.target) == c.Place }) {
-		return ErrElsewhere
+		return placement{}, ErrElsewhere
 	}
 	if i < 0 {
-		return ErrRetired
+		return placement{}, ErrRetired
 	}
-	at := options[i]
-	target = at.target
+	return options[i], nil
+}
+
+// Destination is all that a change writes, or that its undo writes or removes: one
+// file, or one registry value.
+type Destination struct{ File, RegistryKey, RegistryValue string }
+
+// Destination gives what Execute changes for c. On an error, Execute writes nothing.
+func (catalog Catalog) Destination(home, platform string, c Change) (Destination, error) {
+	at, err := catalog.placeOf(home, platform, c)
+	if err != nil {
+		return Destination{}, err
+	}
+	if at.target.RegistryKey != "" {
+		return Destination{RegistryKey: at.target.RegistryKey, RegistryValue: at.target.Key}, nil
+	}
+	base, name, err := locate(home, at.target.File)
+	return Destination{File: filepath.Join(base, filepath.FromSlash(name))}, err
+}
+
+// Execute writes a change, or undoes it. A later change to this key stops undo
+// before any write.
+func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bool) error {
+	at, err := catalog.placeOf(home, platform, c)
+	if err != nil {
+		return err
+	}
+	s := c.Setting
+	def := catalog[s.ModuleID].PortableSettings[s.ID]
+	// The record holds the previous value as the file spelled it.
+	previous := c.Previous
+	if def.Type == "integer" {
+		previous = wholeNumber(previous)
+	}
+	target := at.target
 	if target.Format == "url-choice" || !def.Accepts(s.Value) || previous != nil && target.Format != "xdg-default" && target.Format != "alsa-device" && !def.Accepts(previous) {
 		return errConflict
 	}
