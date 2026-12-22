@@ -9,7 +9,7 @@ The engine SHALL set up a backend only through its official installer: the Deter
 - **AND** it SHALL NOT use a vendored, forked, or reimplemented installer
 
 #### Scenario: Nix bootstrap runs the official installer
-- **WHEN** the engine bootstraps Nix on macOS, or on a Linux distribution without a supported packaged Nix
+- **WHEN** the engine bootstraps Nix on macOS, or on a Linux distribution other than package-based Fedora
 - **THEN** it SHALL run the official Determinate installer
 - **AND** it SHALL NOT use a vendored, forked, or reimplemented installer
 
@@ -58,49 +58,62 @@ The engine SHALL set up Nix as a multi-user installation with a background daemo
 
 ## ADDED Requirements
 
-### Requirement: A Linux run asks for authorization once and through the system
-On Linux, with consent to set up a backend, the engine SHALL run everything the setup needs as root in one privileged call: directly when it is already root, through `sudo` when a terminal is attached, and through `pkexec` otherwise. It SHALL complete every download before that call. It SHALL NOT read, forward or store a password, and SHALL NOT run its own binary as root.
+### Requirement: Fedora sets up Nix in one privileged call
+On package-based Fedora, with consent, the engine SHALL install and start Nix in one privileged call: directly when it is already root, through `sudo` when a terminal is attached, and through `pkexec` otherwise. Before the call it SHALL check, without privilege, that Fedora's repositories offer the packages and that no system update is staged. It SHALL NOT read, forward or store a password, and SHALL NOT run a file that the user can write as root.
 
 #### Scenario: The desktop app starts the setup
 - **WHEN** an apply with `--bootstrap-backends` needs Nix, Nix does not work and no terminal is attached
 - **THEN** the system's authorization window SHALL ask for the administrator password once
 - **AND** after a successful setup and verification the same run SHALL install the Nix programs
 
-#### Scenario: Flatpak is missing too
-- **WHEN** the same run also needs Flatpak and the host does not have it
-- **THEN** the one privileged call SHALL also install the distribution's Flatpak package
-- **AND** the same run SHALL install the Flatpak programs
+#### Scenario: A setup stopped half-way
+- **WHEN** the packages are installed but the daemon does not answer, and a consented apply runs
+- **THEN** the engine SHALL run the step again and start the daemon
+
+#### Scenario: The step cannot succeed
+- **WHEN** Fedora's repositories cannot be reached or a system update is staged
+- **THEN** the engine SHALL NOT ask for authorization
+- **AND** it SHALL report `backend_setup_failed` for the repositories and `backend_setup_blocked` for the staged update
+
+### Requirement: A setup that did not succeed says how it ended
+When a consented setup on Linux does not end with a working backend, apply SHALL skip the programs that depend on it, continue the other lanes, and add one warning whose code names the outcome.
 
 #### Scenario: The person closes the authorization window
 - **WHEN** the authorization window is dismissed
-- **THEN** the run SHALL skip the programs that depend on the setup and continue the other lanes
-- **AND** it SHALL report that the setup was cancelled, not that it failed
+- **THEN** the code SHALL be `backend_setup_cancelled`
 
 #### Scenario: Authorization cannot be obtained
 - **WHEN** `pkexec` is missing, no authorization agent answers, or authorization is refused
-- **THEN** the run SHALL skip the programs that depend on the setup and continue the other lanes
-- **AND** it SHALL report the command that the person can run in a terminal
+- **THEN** the code SHALL be `backend_setup_not_authorized`
+- **AND** the message SHALL give the command that the person can run in a terminal
 
-#### Scenario: The installer cannot be downloaded
-- **WHEN** the official installer is needed and cannot be downloaded
-- **THEN** the engine SHALL NOT ask for authorization
-- **AND** it SHALL report that the download failed
+#### Scenario: The step or its verification fails
+- **WHEN** the authorized step fails, or the daemon does not answer after it
+- **THEN** the code SHALL be `backend_setup_failed`
 
-### Requirement: Nix counts as present only when its daemon answers
-On Linux the engine SHALL treat Nix as present only when a request to its daemon succeeds. The same check SHALL verify a setup. The setup SHALL be safe to repeat.
+### Requirement: Nix counts as present on Linux only when its daemon answers
+On Linux the engine SHALL treat Nix as present only when a request to its daemon succeeds, both before a run and after a setup. A request that fails only because the daemon is still starting SHALL be retried for a short bounded time after a setup.
 
-#### Scenario: A setup stopped half-way
-- **WHEN** Nix is installed but its daemon does not answer
-- **THEN** read-only commands SHALL report `backend_setup_required`
-- **AND** a consented apply SHALL run the setup again and finish it
+#### Scenario: Nix is installed and its daemon is silent
+- **WHEN** a read-only command needs Nix and the daemon does not answer
+- **THEN** the engine SHALL report Nix as absent and warn that a setup is required
 
 ### Requirement: Read-only commands say once that a backend has to be set up
-When a needed bootstrappable backend does not work on Linux, `plan`, `apply --dry-run` and `verify` SHALL add one warning with code `backend_setup_required`. The message SHALL give the number of programs that depend on the backend, and SHALL say that the setup happens once and needs the administrator password. It SHALL NOT name a backend product.
+When programs need Nix and it does not work on a Linux host, `plan`, `apply --dry-run` and `verify` SHALL add one warning with the number of those programs. The message SHALL say that the setup happens once and needs the administrator password. It SHALL NOT name a backend product outside a command.
 
-#### Scenario: Preview on a new system
-- **WHEN** a manifest with programs for Nix and for Flatpak is previewed on a Linux host without Nix
+#### Scenario: Preview on a new Fedora system
+- **WHEN** a manifest with programs for Nix and for Flatpak is previewed on package-based Fedora without Nix
 - **THEN** the result SHALL carry one `backend_setup_required` warning with the number of Nix programs
 - **AND** each of those programs SHALL still be listed as skipped with reason `backend_unavailable`
+
+#### Scenario: Preview where the setup needs a terminal
+- **WHEN** the same manifest is previewed on image-based Fedora or another distribution, without a terminal
+- **THEN** the code SHALL be `backend_setup_manual` and the message SHALL give the command
+
+#### Scenario: A consented run where the setup needs a terminal
+- **WHEN** an apply with `--bootstrap-backends` runs there without a terminal
+- **THEN** the engine SHALL NOT start the installer
+- **AND** it SHALL add the same `backend_setup_manual` warning and continue the other lanes
 
 #### Scenario: Nothing depends on the absent backend
 - **WHEN** no selected program needs Nix
