@@ -42,6 +42,7 @@ func putSettings(t *testing.T, home, name, content string) {
 // Each shipped editor carries its listed preferences from its Windows settings
 // file to the file that its Linux package reads.
 func TestShippedEditorsCarryPreferencesFromWindowsToLinux(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "") // of the shell
 	catalog := shippedCatalog(t)
 	family := `{
   // stays on Windows

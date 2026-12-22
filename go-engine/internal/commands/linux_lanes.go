@@ -95,15 +95,16 @@ func partitionFlatpakApps(apps []manifest.App) (flatpakApps, rest []manifest.App
 
 // resolveLinuxSideLanes splits the Flatpak lane and the host-provided apps off
 // a realizer run's apps. It returns the side lanes, the apps left for the
-// Nix and Brew lanes, and any warning for the envelope. Off Linux it only
-// routes Flatpak apps to a lane that skips them visibly.
-func resolveLinuxSideLanes(apps []manifest.App, catalog map[string]*modules.Module) (sideLanes, []manifest.App, []CommandWarning) {
+// Nix and Brew lanes, and any warning for the envelope. outside has the apps from
+// filesOutsideRun. Off Linux it only routes Flatpak apps to a lane that skips
+// them visibly.
+func resolveLinuxSideLanes(apps, outside []manifest.App, catalog map[string]*modules.Module) (sideLanes, []manifest.App, []CommandWarning) {
 	flatpakApps, rest := partitionFlatpakApps(apps)
 	linux := hostOSFn() == "linux"
 
 	var flatpakDrv driver.Driver
 	unavailable := errNoFlatpakDriver.Error()
-	needFlatpak := len(flatpakApps) > 0
+	needFlatpak := len(flatpakApps)+len(outside) > 0
 	if needFlatpak {
 		drv, err := newFlatpakDriverFn()
 		switch {
@@ -120,7 +121,7 @@ func resolveLinuxSideLanes(apps []manifest.App, catalog map[string]*modules.Modu
 		if needFlatpak {
 			catalog = hostCatalog(catalog, resolveRepoRootFn())
 		}
-		side, flatpakApps, rest, warnings = checkHostProvided(flatpakApps, rest, flatpakDrv, catalog)
+		side, flatpakApps, rest, warnings = checkHostProvided(flatpakApps, rest, outside, flatpakDrv, catalog)
 		pending := rest[:0]
 		for _, app := range rest {
 			if app.Driver == modules.NativeDriver {
@@ -154,10 +155,11 @@ func flatpakMissingMessage() string {
 // install lanes. Without an answer an app counts as not installed.
 //
 // catalog adds the packages that each app's own module names to those that the
-// manifest carries: a capture records the names of its own system only.
-func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Driver, catalog map[string]*modules.Module) (side sideLanes, flatpakLeft, restLeft []manifest.App, warnings []CommandWarning) {
+// manifest carries: a capture records the names of its own system only. The apps
+// in outside get the same check and no lane.
+func checkHostProvided(flatpakApps, rest, outside []manifest.App, flatpakDrv driver.Driver, catalog map[string]*modules.Module) (side sideLanes, flatpakLeft, restLeft []manifest.App, warnings []CommandWarning) {
 	var refs []string
-	for _, app := range flatpakApps {
+	for _, app := range slices.Concat(flatpakApps, outside) {
 		if flatpakDrv != nil && app.Refs["linux"] != "" {
 			refs = append(refs, app.Refs["linux"])
 		}
@@ -168,8 +170,8 @@ func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Drive
 			Message: "Endstate could not ask Flatpak which apps are installed: " + err.Error() + ". A Flatpak could not be ruled out. This run treats an app that Flatpak did not report as not installed."})
 	}
 	owners := installingModules(catalog)
-	asked := make([]manifest.App, 0, len(flatpakApps)+len(rest))
-	for _, app := range append(slices.Clone(flatpakApps), rest...) {
+	asked := make([]manifest.App, 0, len(flatpakApps)+len(rest)+len(outside))
+	for _, app := range slices.Concat(flatpakApps, rest, outside) {
 		app.Equivalents = withModuleNames(app.Equivalents, owners.of(app))
 		asked = append(asked, app)
 	}
@@ -177,14 +179,10 @@ func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Drive
 	if err != nil && slices.ContainsFunc(asked, func(app manifest.App) bool {
 		return len(app.Equivalents) > 0 && packages[app.ID].Package == "" && !flatpaks[app.Refs["linux"]].Installed
 	}) {
-		message := "The host package check is unavailable on this distribution, so host-provided apps were not detected: " + err.Error()
-		if !errors.Is(err, distro.ErrUnavailable) {
-			message = "Endstate could not ask the distribution which packages are installed: " + err.Error() + ". A copy from the distribution could not be ruled out. This run treats an app that the distribution did not report as not installed."
-		}
-		warnings = append(warnings, CommandWarning{Code: WarningHostCheckUnavailable, Message: message})
+		warnings = append(warnings, packageQueryWarning(err, missingAsAbsent))
 	}
-	side.flatpaks = map[string]flatpakApp{}
-	keep := func(apps []manifest.App) (left []manifest.App) {
+	side.catalog, side.flatpaks = catalog, map[string]flatpakApp{}
+	split := func(apps []manifest.App) (there []hostProvidedApp, left []manifest.App) {
 		for _, app := range apps {
 			m, found, installed := owners.of(app), packages[app.ID], flatpaks[app.Refs["linux"]]
 			p := m.PlatformFor(modules.PlatformLinux)
@@ -196,10 +194,10 @@ func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Drive
 			switch {
 			case installed.Installed:
 				app.Copy = manifest.InstalledCopy{Version: installed.Version}
-				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: "flatpak"})
+				there = append(there, hostProvidedApp{app: app, via: "flatpak"})
 			case found.Package != "":
 				app.Copy = found
-				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: string(manager)})
+				there = append(there, hostProvidedApp{app: app, via: string(manager)})
 				if isFlatpak && !slices.Contains(m.SourceIdentities(), found.Package) && len(m.PortableSettings)+len(p.Restore) > 0 {
 					warnings = append(warnings, unnamedPackageWarning(app, m))
 				}
@@ -207,11 +205,26 @@ func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Drive
 				left = append(left, app)
 			}
 		}
-		return left
+		return there, left
 	}
-	flatpakLeft = keep(flatpakApps)
-	restLeft = keep(rest)
+	provided, flatpakLeft := split(flatpakApps)
+	more, restLeft := split(rest)
+	side.hostProvided = append(provided, more...)
+	side.outside, _ = split(outside)
 	return side, flatpakLeft, restLeft, warnings
+}
+
+// missingAsAbsent is what plan, apply and verify do after a failed package query.
+const missingAsAbsent = "This run treats an app that the distribution did not report as not installed."
+
+// packageQueryWarning says that err hides which distribution packages are
+// installed. then is what the command makes of that.
+func packageQueryWarning(err error, then string) CommandWarning {
+	message := "Endstate could not ask the distribution which packages are installed: " + err.Error() + ". A copy from the distribution could not be ruled out. " + then
+	if errors.Is(err, distro.ErrUnavailable) {
+		message = "The host package check is unavailable on this distribution, so host-provided apps were not detected: " + err.Error()
+	}
+	return CommandWarning{Code: WarningHostCheckUnavailable, Message: message}
 }
 
 // unnamedPackageWarning says why an app whose package name only the manifest
@@ -233,7 +246,7 @@ type flatpakApp struct {
 // Flatpak or gave it the preferences, or with ahead that it will. wrote has the
 // modules whose preferences the run writes.
 func (side sideLanes) copyWarnings(actions []ApplyAction, wrote map[string]bool, ahead bool) (out []CommandWarning) {
-	for _, a := range actions {
+	for _, a := range side.withOutside(actions) {
 		app := side.flatpaks[a.ID]
 		installs := a.isThere(ahead) && a.Status != driver.StatusPresent
 		if app.beside == "" || !installs && (a.Driver != "flatpak" || !wrote[app.module.ID]) {
@@ -262,27 +275,74 @@ func (side sideLanes) copyWarnings(actions []ApplyAction, wrote map[string]bool,
 	return out
 }
 
-// placeFiles makes the whole files of the run's Flatpak apps follow the install
-// step: they go to the copy that is there, and stay out when there is none or
-// when the module does not name it.
-func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
-	home, _ := os.UserHomeDir()
-	for _, a := range actions {
-		app, ok := side.flatpaks[a.ID]
-		if !ok {
+// withOutside adds the copies of the apps outside of the run to its actions.
+func (side sideLanes) withOutside(actions []ApplyAction) []ApplyAction {
+	all := slices.Clone(actions)
+	for _, hp := range side.outside {
+		all = append(all, hp.action())
+	}
+	return all
+}
+
+// filesOutsideRun lists the apps whose whole files lanes carries and that no app
+// of the run installs. It deselects the files of an app that the choices skip,
+// which leave out its preferences too. Only a module that installs a Flatpak
+// counts: the files of the others have one place, whatever copy is there.
+func filesOutsideRun(lanes []configRestoreLegacyLane, run, skipped []manifest.App, catalog map[string]*modules.Module) (outside []manifest.App) {
+	if hostOSFn() != "linux" {
+		return nil
+	}
+	owners := installingModules(catalog)
+	for i := range lanes {
+		m := flatpakModule(catalog, lanes[i].moduleID)
+		if m == nil || !lanes[i].selected || slices.ContainsFunc(run, func(app manifest.App) bool { return owners.of(app) == m }) {
 			continue
 		}
-		i := slices.IndexFunc(lanes, func(lane configRestoreLegacyLane) bool { return lane.moduleID == app.module.ID && lane.selected })
-		switch {
-		case i < 0:
-		case !a.isThere(ahead) || a.Copy.Package != "" && !slices.Contains(app.module.SourceIdentities(), a.Copy.Package):
+		if slices.ContainsFunc(skipped, m.Owns) {
+			lanes[i].selected = false
+			continue
+		}
+		p := m.PlatformFor(modules.PlatformLinux)
+		outside = append(outside, manifest.App{ID: m.ID, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
+	}
+	return outside
+}
+
+// flatpakModule gives the module with id when it installs its app as a Flatpak.
+func flatpakModule(catalog map[string]*modules.Module, id string) *modules.Module {
+	if p := catalog[id].PlatformFor(modules.PlatformLinux); p != nil && p.Install != nil && p.Install.Driver == "flatpak" {
+		return catalog[id]
+	}
+	return nil
+}
+
+// placeFiles makes the whole files of an app that a module installs as a Flatpak
+// follow the install step: they go to the copy that is there, the Flatpak first,
+// and stay out without a copy that the module names.
+func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
+	home, _ := os.UserHomeDir()
+	for i := range lanes {
+		m := flatpakModule(side.catalog, lanes[i].moduleID)
+		if m == nil || !lanes[i].selected {
+			continue
+		}
+		there, inFlatpak := false, false
+		for _, a := range side.withOutside(actions) {
+			source := cmp.Or(a.Copy.Package, modules.PackageIdentity(modules.PlatformLinux, a.Driver, derefRef(a.Ref)))
+			if a.isThere(ahead) && slices.Contains(m.SourceIdentities(), source) {
+				there, inFlatpak = true, inFlatpak || a.Copy.Package == "" && a.Driver == "flatpak"
+			}
+		}
+		if !there {
 			lanes[i].selected, lanes[i].reason = false, planner.ReasonTargetNotDetected
-		case a.Copy.Package != "":
-			for j := range lanes[i].restoreEntries {
-				target := &lanes[i].restoreEntries[j].Target
-				if personal, ok := portable.PersonalPath(home, strings.TrimPrefix(*target, "~/")); ok {
-					*target = personal
-				}
+		}
+		if !there || inFlatpak {
+			continue
+		}
+		for j := range lanes[i].restoreEntries {
+			target := &lanes[i].restoreEntries[j].Target
+			if personal, ok := portable.PersonalPath(home, strings.TrimPrefix(*target, "~/")); ok {
+				*target = personal
 			}
 		}
 	}
@@ -418,14 +478,17 @@ type hostLane struct {
 func (l *hostLane) plan() (present, toInstall int) {
 	l.actions = make([]ApplyAction, 0, len(l.apps))
 	for _, hp := range l.apps {
-		ref := hp.app.Refs["linux"]
-		name := brewItemName(hp.app, ref)
-		message := hostProvidedMessage(hp.via)
-		l.actions = append(l.actions, ApplyAction{ID: hp.app.ID, Ref: refPtrOrNil(ref), Driver: hp.via, Copy: hp.app.Copy, Name: name,
-			Status: driver.StatusPresent, Reason: ReasonHostProvided, Message: message})
-		l.emitter.EmitItem(hostItemRef(hp.app), hp.via, driver.StatusPresent, ReasonHostProvided, message, name)
+		a := hp.action()
+		l.actions = append(l.actions, a)
+		l.emitter.EmitItem(hostItemRef(hp.app), hp.via, a.Status, a.Reason, a.Message, a.Name)
 	}
 	return len(l.apps), 0
+}
+
+func (hp hostProvidedApp) action() ApplyAction {
+	ref := hp.app.Refs["linux"]
+	return ApplyAction{ID: hp.app.ID, Ref: refPtrOrNil(ref), Driver: hp.via, Copy: hp.app.Copy, Name: brewItemName(hp.app, ref),
+		Status: driver.StatusPresent, Reason: ReasonHostProvided, Message: hostProvidedMessage(hp.via)}
 }
 
 func (l *hostLane) apply() (installed, skipped, failed int) { return 0, len(l.apps), 0 }
@@ -488,15 +551,21 @@ func planSideLanes(side sideLanes, emitter *events.Emitter) (actions []planner.P
 
 // appendCommandWarnings adds warnings to an apply, verify or plan result.
 func appendCommandWarnings(result interface{}, warnings []CommandWarning) {
-	if len(warnings) == 0 {
-		return
-	}
+	var all *[]CommandWarning
 	switch r := result.(type) {
 	case *ApplyResult:
-		r.Warnings = append(r.Warnings, warnings...)
+		all = &r.Warnings
 	case *VerifyResult:
-		r.Warnings = append(r.Warnings, warnings...)
+		all = &r.Warnings
 	case *PlanResult:
-		r.Warnings = append(r.Warnings, warnings...)
+		all = &r.Warnings
+	default:
+		return
+	}
+	for _, w := range warnings {
+		// Placement and the lanes can meet the same failed query.
+		if !slices.Contains(*all, w) {
+			*all = append(*all, w)
+		}
 	}
 }

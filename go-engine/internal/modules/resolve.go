@@ -565,6 +565,12 @@ func appIdentities(app manifest.App) []string {
 	return ids
 }
 
+// Owns reports whether m names a package of app on any system.
+func (m *Module) Owns(app manifest.App) bool {
+	names := m.SourceIdentities()
+	return slices.ContainsFunc(appIdentities(app), func(id string) bool { return slices.Contains(names, id) })
+}
+
 // InventoryAppID is the ID of the app that a source inventory package gets from
 // its module. Capture names the preferences of such a package's app by it.
 func InventoryAppID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }

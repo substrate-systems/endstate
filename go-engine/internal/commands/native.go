@@ -24,9 +24,9 @@ var (
 
 // Resolve native targets together. A slow package service must not prevent
 // the independent user-scope lanes from planning or applying.
-func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
+func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr error) {
 	if len(resolved.Mapped) == 0 {
-		return
+		return nil
 	}
 	release, releaseErr := hostReleaseFn()
 	data, dataErr := modules.LoadNative(resolveRepoRootFn())
@@ -69,7 +69,7 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 		}
 	}
 	if len(rows) == 0 {
-		return
+		return nil
 	}
 	var req []packagekit.Request
 	var targets []*modules.AppResolution
@@ -145,13 +145,15 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 		}
 	}
 	if len(unresolved) > 0 {
-		installed, e := newHostPackagesFn().Installed(release.Manager, unresolved)
-		if e == nil {
-			for _, r := range targets {
-				if _, present := installed[r.Native.Package]; r.Reason == "native_unknown" && present {
-					r.Native.Status = string(packagekit.Installed)
-					r.Reason = ReasonHostProvided
-				}
+		installed, err := newHostPackagesFn().Installed(release.Manager, unresolved)
+		for _, r := range targets {
+			if _, present := installed[r.Native.Package]; r.Reason != "native_unknown" {
+				continue
+			} else if present {
+				r.Native.Status = string(packagekit.Installed)
+				r.Reason = ReasonHostProvided
+			} else {
+				queryErr = err
 			}
 		}
 	}
@@ -188,4 +190,5 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 		apps = append(apps, app)
 	}
 	resolved.Apps = apps
+	return queryErr
 }

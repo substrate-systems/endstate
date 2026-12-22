@@ -33,12 +33,12 @@ func executePreparedApplyConfigRestore(
 	emitter *events.Emitter,
 	session *configRestoreExecutionSession,
 	home *preparedHomeManager,
-	lanes laneGroup,
+	actions []ApplyAction,
 ) (*ConfigResultFields, planner.ResolutionReason, *envelope.Error) {
 	if session == nil || flags.configRestoreRuntime == nil {
 		return nil, "", nil
 	}
-	flags.sideLanes.placeFiles(flags.configRestoreRuntime.inputs.legacyLanes, lanes.laneActions(), flags.DryRun)
+	flags.sideLanes.placeFiles(flags.configRestoreRuntime.inputs.legacyLanes, actions, flags.DryRun)
 	inputs := flags.configRestoreRuntime.inputs
 	options := applyConfigRestoreExecutionOptions(flags, runID, flags.configRestoreRepoRoot, emitter)
 	if home != nil {

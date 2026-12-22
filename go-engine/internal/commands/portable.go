@@ -89,10 +89,11 @@ type installedCopies struct {
 // Flatpak, so the label does not say which copy is installed. An app that only
 // the distribution's own list names gets the ID under which that list places it
 // on another system; inventory holds the packages that the manifest carries.
-// With selected the person chose apps, and no other app gets a row.
-func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp, inventory map[string][]string, selected bool) []manifest.App {
+// With selected the person chose apps, and no other app gets a row. hidden is
+// the failure that hides whether a Flatpak in rows has a second copy.
+func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp, inventory map[string][]string, selected bool) (rows []manifest.App, hidden error) {
 	const linux = modules.PlatformLinux
-	rows := buildModuleMatchApps(apps)
+	rows = buildModuleMatchApps(apps)
 	var known []manifest.App // by module: what installs its app on Linux
 	for _, id := range slices.Sorted(maps.Keys(catalog)) {
 		if p := catalog[id].PlatformFor(linux); len(catalog[id].PortableSettings) > 0 && p != nil && p.Install != nil {
@@ -127,6 +128,9 @@ func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp,
 					second.Copy = app.Copy
 					rows = append(rows, second)
 				}
+				if !packaged && unanswered {
+					hidden = err
+				}
 			case copies.listing != discovery.SourceSucceeded:
 				row.Copy = manifest.InstalledCopy{Package: portable.CopyUnknown}
 			case labelled && app.Copy.Package != "":
@@ -147,7 +151,7 @@ func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp,
 			rows = append(rows, app)
 		}
 	}
-	return rows
+	return rows, hidden
 }
 
 func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifestOutput, prior []manifest.PortableSetting, copies installedCopies) []CommandWarning {
@@ -168,15 +172,18 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	home, _ := os.UserHomeDir()
 	platform := captureGOOSFn()
 	rows := buildModuleMatchApps(apps)
+	var warnings []CommandWarning
 	if platform == modules.PlatformLinux {
-		rows = copies.rows(catalog, apps, out.SourceInventory, flags.Only != "")
+		var hidden error
+		if rows, hidden = copies.rows(catalog, apps, out.SourceInventory, flags.Only != ""); hidden != nil {
+			warnings = append(warnings, packageQueryWarning(hidden, "Of an app that is installed as a Flatpak, this capture read only the Flatpak's preferences. Check the package manager, then capture again."))
+		}
 	}
 	for _, name := range copies.listed {
 		rows = append(rows, manifest.App{DisplayName: name, Installed: true})
 	}
 	values, unread := catalog.Capture(home, platform, rows, prior)
 	out.Settings = values
-	var warnings []CommandWarning
 	for _, note := range unread {
 		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
 	}
@@ -717,7 +724,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 			name = m.DisplayName
 		}
 		res.Warnings = append(res.Warnings, CommandWarning{Code: settingTargetChanged, ModuleID: id,
-			Message: fmt.Sprintf("This version of Endstate does not write %s of %s where the run wrote it, so this was not undone. The value stays in the app's settings.", strings.Join(retired[id], ", "), name)})
+			Message: fmt.Sprintf("Endstate no longer writes %s of %s where the run wrote it, so this was not undone. The value stays in the app's settings.", strings.Join(retired[id], ", "), name)})
 	}
 	if packages && kept {
 		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them."})

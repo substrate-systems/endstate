@@ -249,7 +249,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver detect loop below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, placementCatalog)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, nil, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)

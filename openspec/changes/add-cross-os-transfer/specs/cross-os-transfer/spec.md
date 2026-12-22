@@ -208,6 +208,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** when both have a settings file it SHALL warn `two_copies_installed` and name the copy whose preferences stay behind
 - **AND** it SHALL read neither file when only another package or source provides the app, or when the Flatpak apps could not be listed
 - **AND** when the question about the distribution's packages fails and no Flatpak is found, it SHALL read neither file and the warning SHALL give the tool's message
+- **AND** when that question fails and the Flatpak is installed, it SHALL read the Flatpak's file and warn `host_check_unavailable`
 
 #### Scenario: Apply writes to the installed copy of an app
 - **WHEN** a Linux target lies under `.var/app/<app>/config/`
@@ -235,6 +236,13 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **THEN** apply SHALL write no preference of the app
 - **AND** whole files of an app that its module installs as a Flatpak SHALL stay out with reason `target_not_detected`
 - **AND** no warning SHALL say that preferences were written
+
+#### Scenario: A bundle has whole files of an app that is not in the run
+- **WHEN** a capture without a source OS has whole files of an app that its module installs as a Flatpak, and the bundle does not list the app or it is not placed
+- **THEN** apply SHALL look for the Flatpak and for the distribution packages that the module names, and SHALL write the files to the copy that is there
+- **AND** without such a copy the files SHALL stay out with reason `target_not_detected`
+- **AND** when the choices skip the app or `--only` leaves it out, the files SHALL stay out with reason `restore_filtered`, whatever copy is there
+- **AND** a dry run SHALL report the same
 
 #### Scenario: Windows lists an app without a package
 - **WHEN** a Windows capture finds an app's name in the list of installed software and no package identity that the module names

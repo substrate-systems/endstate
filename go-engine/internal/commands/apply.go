@@ -589,7 +589,12 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		// a brew/`cask:` ref.
 		// Linux side lanes split first: Flatpak apps, and apps the host already
 		// provides (read-only check), never reach the Nix or Brew lanes.
-		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, placementCatalog)
+		var skipped []manifest.App
+		if placement != nil {
+			skipped = placement.excluded
+		}
+		outside := filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, skipped, placementCatalog)
+		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, outside, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 

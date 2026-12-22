@@ -372,6 +372,7 @@ func TestSettingsWorkThroughLinkedHomeAncestryButNotLinksBelowIt(t *testing.T) {
 	}
 	home := filepath.Join(link, "home")
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "") // of the shell
 
 	const mod = "apps.editor"
 	def := modules.PortableSettingDef{Type: "boolean", Targets: map[string]modules.SettingTarget{

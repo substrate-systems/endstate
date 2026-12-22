@@ -70,3 +70,4 @@ Before the Nix and Flatpak lanes, apply on Linux SHALL check each app's `equival
 - **WHEN** the distribution's query tool or Flatpak fails instead of saying that an app is absent
 - **THEN** apply SHALL warn `host_check_unavailable` with the tool's message and say that a copy could not be ruled out
 - **AND** it SHALL still install each app that it could not find
+- **AND** when the only app is unfree and waits for consent, plan, apply and verify SHALL give the same warning, once

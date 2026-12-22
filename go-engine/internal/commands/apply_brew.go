@@ -10,6 +10,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // partitionRealizerLanes preserves Nix as the default whole-set realizer while
@@ -64,7 +65,9 @@ func brewLaneSpec(apps []manifest.App, drv driver.Driver) packageLaneSpec {
 type sideLanes struct {
 	packages     []packageLaneSpec
 	hostProvided []hostProvidedApp
-	flatpaks     map[string]flatpakApp // by app ID
+	outside      []hostProvidedApp     // apps of filesOutsideRun, by module ID
+	flatpaks     map[string]flatpakApp // by app ID, or by module ID for outside
+	catalog      map[string]*modules.Module
 }
 
 func (s sideLanes) hasApps() bool { return len(s.packages)+len(s.hostProvided) > 0 }

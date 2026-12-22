@@ -24,6 +24,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -35,6 +36,7 @@ type linuxSources struct {
 	queryFails              bool   // discovery cannot list Flatpaks
 	laneFails               bool   // the Flatpak capture lane cannot list them
 	hostFails               bool   // the query for the distribution's packages by name
+	unsupported             bool   // Endstate does not know the distribution's package manager
 	version                 string // of each distribution package, instead of a new one
 }
 
@@ -71,8 +73,9 @@ func (s linuxSources) Run(_ context.Context, command discovery.Command) ([]byte,
 }
 
 // captureFromSources runs a whole Linux capture with the shipped package
-// catalogue and modules. It returns the preferences as "module/id=value" and the
-// warnings about them by module, and the file that it wrote.
+// catalogue and modules. It returns the preferences as "module/id=value", the
+// warnings about them by module, with an empty one for a failed package query,
+// and the file that it wrote.
 func captureFromSources(t *testing.T, sources linuxSources, home string, flags CaptureFlags) ([]string, map[string][]CommandWarning, string) {
 	t.Helper()
 	repo, err := filepath.Abs("../../..")
@@ -127,6 +130,9 @@ func captureFromSources(t *testing.T, sources linuxSources, home string, flags C
 			host.versions = map[string]string{name: sources.version}
 		}
 	}
+	if sources.unsupported {
+		host.managerErr = distro.ErrUnavailable
+	}
 	if sources.hostFails {
 		host.installedErr = errors.New("rpm: error: cannot open Packages database")
 	}
@@ -165,7 +171,7 @@ func captureFromSources(t *testing.T, sources linuxSources, home string, flags C
 	slices.Sort(values)
 	warnings := map[string][]CommandWarning{}
 	for _, w := range result.Warnings {
-		if strings.HasPrefix(w.ModuleID, "apps.") {
+		if strings.HasPrefix(w.ModuleID, "apps.") || w.Code == WarningHostCheckUnavailable {
 			warnings[w.ModuleID] = append(warnings[w.ModuleID], w)
 		}
 	}
@@ -235,13 +241,15 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 		"RPM only, no Flatpak": {sources: linuxSources{rpm: threeRPMs, noFlatpak: true}, values: personalValues},
 		// Arch names its build of Code - OSS "code". That program has its own
 		// settings directory.
-		"another program under the same name": {sources: linuxSources{arch: []string{"code"}}, says: notNamed, warned: []string{"apps.vscode"}},
-		"neither":                             {sources: linuxSources{rpm: []string{"ripgrep"}}},
-		"the lane cannot list":                {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks, laneFails: true}, says: notListed, warned: every},
-		"discovery cannot list":               {sources: linuxSources{rpm: threeRPMs, queryFails: true}, says: notListed, warned: every},
-		"lane fails, Flatpak copy only":       {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, laneFails: true}, says: notListed, warned: []string{"apps.vscode"}},
-		"the package query fails":             {sources: linuxSources{rpm: append([]string{"codium"}, threeRPMs...), hostFails: true}, says: noAnswer, warned: append(slices.Clone(every), "apps.vscodium")},
-		"the package query fails, Flatpaks":   {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks, hostFails: true}, values: flatpakValues},
+		"another program under the same name":             {sources: linuxSources{arch: []string{"code"}}, says: notNamed, warned: []string{"apps.vscode"}},
+		"neither":                                         {sources: linuxSources{rpm: []string{"ripgrep"}}},
+		"the lane cannot list":                            {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks, laneFails: true}, says: notListed, warned: every},
+		"discovery cannot list":                           {sources: linuxSources{rpm: threeRPMs, queryFails: true}, says: notListed, warned: every},
+		"lane fails, Flatpak copy only":                   {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, laneFails: true}, says: notListed, warned: []string{"apps.vscode"}},
+		"the package query fails":                         {sources: linuxSources{rpm: append([]string{"codium"}, threeRPMs...), hostFails: true}, says: noAnswer, warned: append(slices.Clone(every), "apps.vscodium")},
+		"the package query fails, Flatpaks":               {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks, hostFails: true}, values: flatpakValues, says: noAnswer, warned: []string{""}},
+		"no supported package manager, Flatpaks":          {sources: linuxSources{flatpak: threeFlatpaks, unsupported: true}, values: flatpakValues},
+		"the package query fails, no second copy to know": {sources: linuxSources{flatpak: []string{"org.example.Tool"}, hostFails: true}},
 	} {
 		t.Run(label, func(t *testing.T) {
 			values, warnings, _ := captureFromSources(t, state.sources, twoCopies(t), CaptureFlags{})
@@ -255,6 +263,9 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 				code := "setting_owner_unavailable"
 				if state.says == both {
 					code = "two_copies_installed"
+				}
+				if module == "" {
+					code = "host_check_unavailable"
 				}
 				if len(said) != 1 || said[0].Code != code || !strings.Contains(said[0].Message, state.says) ||
 					!strings.Contains(said[0].Message, threeNames[module]) || !strings.Contains(said[0].Message, "capture again") || strings.Contains(said[0].Message, "earlier capture") {
@@ -1270,6 +1281,221 @@ func TestWholeFileRestoreReachesTheInstalledCopy(t *testing.T) {
 				if files := changed(); len(files) != 0 {
 					t.Errorf("revert left %v", files)
 				}
+			})
+		})
+	}
+}
+
+// The whole files of a bundle can belong to an app that is not in the run: the
+// choices skip it, the bundle does not list it, or --only leaves it out. They
+// follow the same rule as those of an app in the run, and the files of a copy
+// that the person keeps from another source stay as they are.
+func TestWholeFilesOfAnAppOutsideTheRunNeedItsCopy(t *testing.T) {
+	withShippedCatalog(t)
+	const (
+		inFlatpak = ".var/app/com.visualstudio.code/config/Code/User/settings.json"
+		personal  = ".config/Code/User/settings.json"
+		listed    = `{"id":"vscode","refs":{"windows":"Microsoft.VisualStudioCode"}}`
+		other     = `{"id":"tool","driver":"flatpak","refs":{"linux":"org.example.Tool"}}`
+		skip      = `{"version":1,"target":"linux","apps":{"winget:Microsoft.VisualStudioCode":{"skip":true}}}`
+	)
+	code := map[string]bool{"code": true}
+	for label, state := range map[string]struct {
+		apps, choices, only string
+		host                fakeHostPackages
+		flatpak, snap       bool
+		fails, silent       bool
+		want                string // the file that gets the bundle's bytes
+		reason              string // of its configuration resolution
+		says                string // the code of the only warning
+	}{
+		"skipped beside a snap":                  {apps: listed, choices: skip, snap: true, reason: "restore_filtered"},
+		"skipped with a distribution package":    {apps: listed, choices: skip, host: fakeHostPackages{installed: code}, reason: "restore_filtered"},
+		"skipped with the Flatpak":               {apps: listed, choices: skip, flatpak: true, reason: "restore_filtered"},
+		"not listed, no copy":                    {apps: other, reason: "target_not_detected"},
+		"not listed, a snap":                     {apps: other, snap: true, reason: "target_not_detected"},
+		"not listed, a distribution package":     {apps: other, host: fakeHostPackages{installed: code}, want: personal},
+		"not listed, the Flatpak":                {apps: other, flatpak: true, want: inFlatpak},
+		"not listed, both":                       {apps: other, host: fakeHostPackages{installed: code}, flatpak: true, want: inFlatpak, says: "two_copies_installed"},
+		"not listed, the package query fails":    {apps: other, host: fakeHostPackages{installedErr: errors.New("rpm: error")}, reason: "target_not_detected", says: "host_check_unavailable"},
+		"not listed, the Flatpak query fails":    {apps: other, silent: true, reason: "target_not_detected", says: "host_check_unavailable"},
+		"no apps at all, a distribution package": {host: fakeHostPackages{installed: code}, want: personal},
+		"outside of --only":                      {apps: listed + "," + other, only: "tool", flatpak: true, reason: "restore_filtered"},
+		"the install fails":                      {apps: listed, fails: true, reason: "target_not_detected"},
+		"listed twice, both copies":              {apps: `{"id":"code","driver":"flatpak","refs":{"linux":"com.visualstudio.code"}},{"id":"vscode","refs":{"linux":"vscode"},"equivalents":{"dnf":["code"]}}`, host: fakeHostPackages{installed: code}, flatpak: true, want: inFlatpak, says: "two_copies_installed"},
+		"listed as its Nix package, the Flatpak": {apps: `{"id":"vscode","refs":{"linux":"vscode"}}`, flatpak: true, want: inFlatpak},
+		"listed as its Nix package":              {apps: `{"id":"vscode","refs":{"linux":"vscode"}}`, want: personal},
+	} {
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			oldRoot := hostRoot
+			defer func() { hostRoot = oldRoot }()
+			hostRoot = t.TempDir()
+			if state.snap {
+				putFile(t, filepath.Join(hostRoot, "snap/code/current/meta/snap.yaml"), "")
+			}
+			flatpak := &fakeBrewDriver{installed: map[string]bool{"org.example.Tool": true, "com.visualstudio.code": state.flatpak}, installFails: map[string]bool{"com.visualstudio.code": state.fails}}
+			state.host.manager = distro.DNF
+			withLinuxLanes(t, func() (driver.Driver, error) {
+				if state.silent {
+					return silentFlatpak{flatpak}, nil
+				}
+				return flatpak, nil
+			}, state.host)
+			placeOnHostOS(t, "linux")
+			mf := writeTempManifest(t, `{"version":1,"name":"older-bundle","apps":[`+state.apps+`],
+			"restore":[{"type":"copy","source":"./configs/vscode/settings.json","target":"%APPDATA%\\Code\\User\\settings.json","optional":true,"fromModule":"apps.vscode"}]}`)
+			const earlier, carried = `{"editor.tabSize":8}`, `{"editor.tabSize":3}`
+			putHome(t, filepath.Dir(mf), map[string]string{"configs/vscode/settings.json": carried})
+			putHome(t, home, map[string]string{inFlatpak: earlier, personal: earlier})
+			choices := ""
+			if state.choices != "" {
+				choices = writeTempManifest(t, state.choices)
+			}
+			nix := &fakeRealizer{currentSet: setOf(1), planDiff: realizer.Diff{Present: []realizer.Installable{{ID: "vscode", Ref: "vscode"}}}}
+			withRealizerOnly(nix, func() {
+				for _, dryRun := range []bool{true, false} {
+					raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true, DryRun: dryRun, Choices: choices, Only: state.only})
+					if e != nil {
+						t.Fatal(e)
+					}
+					applied, reason := raw.(*ApplyResult), ""
+					if len(applied.ConfigResolutions) != 1 {
+						t.Fatalf("dry run %t: configuration %+v", dryRun, applied.ConfigResultFields)
+					}
+					if r := applied.ConfigResolutions[0].Reason; r != nil {
+						reason = string(*r)
+					}
+					// Only the install itself shows that it fails.
+					if want := state.reason; reason != want && !(dryRun && state.fails) {
+						t.Errorf("dry run %t: reason %q, want %q", dryRun, reason, want)
+					}
+					var codes []string
+					for _, w := range applied.Warnings {
+						codes = append(codes, w.Code)
+					}
+					if strings.Join(codes, " ") != state.says {
+						t.Errorf("dry run %t: warnings %+v, want %q", dryRun, applied.Warnings, state.says)
+					}
+				}
+			})
+			for _, file := range []string{inFlatpak, personal} {
+				want := earlier
+				if file == state.want {
+					want = carried
+				}
+				if data, _ := os.ReadFile(filepath.Join(home, file)); string(data) != want {
+					t.Errorf("%s has %s, want %s", file, data, want)
+				}
+			}
+		})
+	}
+}
+
+// Alacritty's module installs the distribution's package, and each copy of
+// Alacritty reads one file. When the module carries that file, a bundle that does
+// not list the app still brings it.
+func TestWholeFilesWithOnePlaceDoNotNeedACopy(t *testing.T) {
+	shipped, err := shippedModules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	alacritty := *shipped["apps.alacritty"]
+	linux := alacritty.Platforms[modules.PlatformLinux]
+	linux.Restore = []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/alacritty/alacritty.toml", Target: "~/.config/alacritty/alacritty.toml", Optional: true}}
+	alacritty.Platforms = map[string]modules.PlatformVariant{modules.PlatformLinux: linux}
+	catalog := maps.Clone(shipped)
+	catalog[alacritty.ID] = &alacritty
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	flatpak := &fakeBrewDriver{installed: map[string]bool{"org.example.Tool": true}}
+	withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.DNF})
+	placeOnHostOS(t, "linux")
+	mf := writeTempManifest(t, `{"version":1,"name":"older-bundle","apps":[{"id":"tool","driver":"flatpak","refs":{"linux":"org.example.Tool"}}],
+	"restore":[{"type":"copy","source":"./configs/alacritty/alacritty.toml","target":"%APPDATA%\\alacritty\\alacritty.toml","optional":true,"fromModule":"apps.alacritty"}]}`)
+	const carried = "[font]\nsize = 14\n"
+	putHome(t, filepath.Dir(mf), map[string]string{"configs/alacritty/alacritty.toml": carried})
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+		raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		if data, _ := os.ReadFile(filepath.Join(home, ".config/alacritty/alacritty.toml")); string(data) != carried {
+			t.Errorf("the file has %q, want %q: %+v", data, carried, raw.(*ApplyResult).Warnings)
+		}
+	})
+}
+
+// Cursor is unfree, so its installation needs consent, and an installed package
+// does not. When the distribution gives no answer, the person can have Cursor
+// already, and each command says why it still asks.
+func TestConsentQuestionNamesAFailedPackageQuery(t *testing.T) {
+	withShippedCatalog(t)
+	for label, state := range map[string]struct {
+		apps string
+		err  error
+		says string // empty: no warning
+	}{
+		"only Cursor": {apps: `{"id":"cursor","refs":{"windows":"Anysphere.Cursor"}}`, err: errors.New("rpm: error: cannot open Packages database"),
+			says: "Endstate could not ask the distribution which packages are installed: rpm: error: cannot open Packages database."},
+		"Cursor beside an app with the same question": {apps: `{"id":"cursor","refs":{"windows":"Anysphere.Cursor"}},{"id":"code","refs":{"windows":"Microsoft.VisualStudioCode"}}`,
+			err: errors.New("rpm: error: cannot open Packages database"), says: "rpm: error: cannot open Packages database"},
+		"no supported package manager": {apps: `{"id":"cursor","refs":{"windows":"Anysphere.Cursor"}}`, err: distro.ErrUnavailable,
+			says: "The host package check is unavailable on this distribution"},
+		"the distribution answers": {apps: `{"id":"cursor","refs":{"windows":"Anysphere.Cursor"}}`},
+	} {
+		t.Run(label, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil }, fakeHostPackages{manager: distro.DNF, installedErr: state.err})
+			placeOnHostOS(t, "linux")
+			mf := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows","apps":[`+state.apps+`]}`)
+			check := func(command string, asked bool, warnings []CommandWarning) {
+				t.Helper()
+				var said []string
+				for _, w := range warnings {
+					if w.Code == "host_check_unavailable" {
+						said = append(said, w.Message)
+					}
+				}
+				if !asked || (state.says == "") != (len(said) == 0) || len(said) > 1 || len(said) == 1 && !strings.Contains(said[0], state.says) {
+					t.Errorf("%s: asks for consent %t, says %q", command, asked, said)
+				}
+			}
+			withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+				raw, e := RunPlan(PlanFlags{Manifest: mf})
+				if e != nil {
+					t.Fatal(e)
+				}
+				planned := raw.(*PlanResult)
+				check("plan", slices.ContainsFunc(planned.Actions, func(a planner.PlanAction) bool {
+					return a.ID == "cursor" && a.PlannedAction == "skip" && strings.Contains(a.Message, "consent")
+				}), planned.Warnings)
+				for _, dryRun := range []bool{true, false} {
+					raw, e = RunApply(ApplyFlags{Manifest: mf, DryRun: dryRun})
+					if e != nil {
+						t.Fatal(e)
+					}
+					applied := raw.(*ApplyResult)
+					check("apply", slices.ContainsFunc(applied.Actions, func(a ApplyAction) bool { return a.ID == "cursor" && a.Reason == "unfree_consent_required" }), applied.Warnings)
+				}
+				raw, e = RunVerify(VerifyFlags{Manifest: mf})
+				if e != nil {
+					t.Fatal(e)
+				}
+				verified := raw.(*VerifyResult)
+				check("verify", slices.ContainsFunc(verified.Results, func(v VerifyItem) bool { return v.ID == "cursor" && v.Reason == "unfree_consent_required" }), verified.Warnings)
 			})
 		})
 	}
