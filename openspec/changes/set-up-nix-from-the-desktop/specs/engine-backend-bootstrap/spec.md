@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The engine orchestrates the official installer, never a vendored fork
-When bootstrapping a backend, the engine SHALL orchestrate its official upstream installer: the distribution's own signed Nix packages on a Linux distribution whose packaged Nix the engine supports and the Determinate installer for Nix elsewhere, the upstream installer script for Homebrew, or Chocolatey's official PowerShell installation endpoint. It SHALL NOT vendor, fork, or reimplement those installers. The privileged, system-modifying step SHALL be inspectable. The engine SHALL NOT suppress or bypass operating-system credential or component prompts, such as the macOS administrator password or Xcode Command Line Tools installation, and SHALL NOT mutate Chocolatey source configuration.
+The engine SHALL set up a backend only through its official installer: the Determinate installer for Nix, the upstream script for Homebrew, or Chocolatey's PowerShell endpoint. On a Linux distribution whose packaged Nix the engine supports, it SHALL use the distribution's signed packages instead. It SHALL NOT vendor, fork or reimplement an installer, hide the privileged step, bypass a system prompt, or change Chocolatey's sources.
 
 #### Scenario: Homebrew bootstrap runs the official installer
 - **WHEN** the engine bootstraps Homebrew
@@ -30,7 +30,7 @@ When bootstrapping a backend, the engine SHALL orchestrate its official upstream
 - **AND** it SHALL NOT download or run an installer script
 
 ### Requirement: The Nix backend bootstrap accounts for its heavier footprint and is never silently removed
-The engine SHALL treat bootstrapping the Nix realizer as a heavier, privileged system change than Homebrew or Chocolatey: a multi-user installation with a background daemon and, on macOS, a dedicated store volume, installed by the official Determinate installer or by the distribution's own Nix packages. When Nix remains unavailable because bootstrap was declined or verification failed, the engine SHALL visibly skip the realizer lane and continue any other available lane, including Brew, without a top-level error solely for the skipped Nix lane. The engine SHALL NOT silently uninstall any backend it installed; removal SHALL be a separate explicit user-owned action. Winget SHALL never be bootstrapped because it is operating-system provided. Chocolatey MAY be bootstrapped on Windows only when a selected manifest lane needs it and the existing consent flow authorizes it.
+The engine SHALL set up Nix as a multi-user installation with a background daemon and, on macOS, a dedicated store volume. When Nix stays unavailable, it SHALL visibly skip the Nix lane and continue the others without a top-level error. It SHALL NOT silently remove a backend it installed. Winget SHALL never be bootstrapped; Chocolatey MAY be, on Windows, when a selected lane needs it and consent allows it.
 
 #### Scenario: Nix is bootstrapped as a multi-user system change
 - **WHEN** the engine bootstraps Nix on macOS or Linux
