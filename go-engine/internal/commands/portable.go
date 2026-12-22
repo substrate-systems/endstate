@@ -569,14 +569,8 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	interrupted := &interruptedRestores{}
 	if flags.EnableRestore && slices.ContainsFunc(observed, func(obs portable.Observation) bool { return obs.Result.Status != "skipped" }) {
 		var release func()
-		interrupted, release = guardPreferences(flags.DryRun, run)
+		interrupted, release = guardPreferences(flags.configRestoreRuntime.notes, flags.DryRun, run)
 		defer release()
-		for _, warning := range interrupted.done {
-			// The preview of this run's config sets can have said the same.
-			if !slices.Contains(result.Warnings, warning) {
-				result.Warnings = append(result.Warnings, warning)
-			}
-		}
 		if !flags.DryRun {
 			// The recovery can have put earlier values back.
 			observed = available.inspect(mf, catalog, flags.RestoreFilter)
@@ -610,9 +604,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 		return nil
 	}
 	if err := recordSettings(run, changes); err != nil {
-		envErr := envelope.NewError(envelope.ErrRestoreFailed, "Cannot record previous settings. No portable settings were written.")
-		nameWarnings(envErr, interrupted.done)
-		return envErr
+		return envelope.NewError(envelope.ErrRestoreFailed, "Cannot record previous settings. No portable settings were written.")
 	}
 	for index, c := range changes {
 		item := &result.Settings[indices[index]]
@@ -662,7 +654,7 @@ func (failures writeFailures) warnings(catalog portable.Catalog) []CommandWarnin
 	return out
 }
 
-func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result interface{}, resultErr *envelope.Error) {
+func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provision.Generation) (interface{}, *envelope.Error) {
 	var header *provision.Generation
 	for _, g := range selected {
 		if g.Backend == settingsBackend {
@@ -677,7 +669,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 				flags.EnableRestore = false
 			}
 		}
-		return rollbackPackages(flags)
+		return rollbackPackages(notes, flags)
 	}
 	if !flags.EnableRestore {
 		return nil, envelope.NewError(envelope.ErrConfirmationRequired, "This run includes preferences. Use --enable-restore to undo the run together.")
@@ -711,9 +703,8 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 	interrupted := &interruptedRestores{}
 	if slices.Contains(undone, false) {
 		var release func()
-		interrupted, release = guardPreferences(flags.DryRun, buildRunID("rollback"))
+		interrupted, release = guardPreferences(notes, flags.DryRun, buildRunID("rollback"))
 		defer release()
-		defer func() { nameRecovered(interrupted.done, result, resultErr) }()
 	}
 	res := &RollbackResult{Backend: settingsBackend, DryRun: flags.DryRun}
 	flags.EnableRestore = false
@@ -764,14 +755,18 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 		}
 		results = append(results, r)
 	}
+	packages := slices.ContainsFunc(selected, hasPackages)
 	// A running app would write its own values over the previous ones. Its
 	// preferences and the run's apps wait, and the run stays open. So does a run
 	// whose app may be running. A file that an interrupted restore holds keeps the run
 	// open too, but only its own app waits, because an uninstaller can delete that file.
 	// A file that cannot be read holds back no app.
-	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."),
-		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container.")...)
-	packages := slices.ContainsFunc(selected, hasPackages)
+	stays := ""
+	if packages && !kept {
+		stays = " Until then, all apps of this run stay installed."
+	}
+	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."+stays),
+		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container."+stays)...)
 	removePackages := packages && !kept && len(held) == 0
 	var waiting []*provision.Generation // whose packages only a held preference keeps
 	if removePackages && len(interrupted.held) > 0 {
@@ -782,13 +777,13 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 	}
 	held = append(held, interrupted.warnings(catalog, "not undone", changes, waiting)...)
 	held = append(held, unread...)
+	notes.add(held...)
 	if removePackages {
 		// The packages are checked before anything changes. A live run lists only what it did.
 		preview := flags
 		preview.DryRun = true
-		raw, e := rollbackPackages(preview)
+		raw, e := rollbackPackages(notes, preview)
 		if e != nil {
-			nameWarnings(e, held)
 			return nil, e
 		}
 		if flags.DryRun {
@@ -807,14 +802,12 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them."})
 	}
 	res.Settings = results
-	res.Warnings = append(res.Warnings, held...)
 	if flags.DryRun {
 		return res, nil
 	}
-	// fail ends an undo that leaves something. The error says everything that waits.
+	// fail ends an undo that leaves something.
 	fail := func(envErr *envelope.Error) (interface{}, *envelope.Error) {
 		res.Partial = true
-		nameWarnings(envErr, held)
 		return res, envErr
 	}
 	var failed writeFailures
@@ -836,18 +829,16 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 		undone[i] = true
 		recordErr = writeUndone(path, undone)
 	}
-	if said := failed.warnings(catalog); len(said) > 0 {
-		res.Warnings = append(res.Warnings, said...)
-		held = append(said, held...)
-	}
+	said := failed.warnings(catalog)
+	notes.add(said...)
 	if recordErr != nil {
 		return fail(envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Cannot record in %s which preferences were undone: %v. No package was removed. Check that Endstate can write that file, then undo again.", undonePath(path), recordErr)))
 	}
 	if len(failed) > 0 {
-		return fail(envelope.NewError(envelope.ErrRollbackFailed, held[0].Message+" No package was removed."))
+		return fail(envelope.NewError(envelope.ErrRollbackFailed, said[0].Message+" No package was removed."))
 	}
 	if removePackages {
-		raw, e := rollbackPackages(flags)
+		raw, e := rollbackPackages(notes, flags)
 		if actual, ok := raw.(*RollbackResult); ok && actual != nil {
 			actual.Settings, actual.Warnings = res.Settings, append(actual.Warnings, res.Warnings...)
 			res = actual
@@ -856,7 +847,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 			return fail(e)
 		}
 		if res.Partial {
-			return fail(envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed: "+strings.Join(res.FailedRefs, ", ")+"."))
+			return fail(envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed: "+strings.Join(res.FailedRefs, ", ")+". Close these apps and what uses them, or uninstall them yourself, then undo again."))
 		}
 	}
 	if len(held) > 0 {

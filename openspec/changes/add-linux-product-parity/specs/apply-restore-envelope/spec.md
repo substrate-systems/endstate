@@ -85,10 +85,15 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **AND** the packages of apps without a held preference are installed or removed as usual, and its dry run gives the same answer
 
 #### Scenario: The recovery changes targets back
-- **WHEN** an apply, a restore or a rollback first undoes an interrupted restore
+- **WHEN** an apply, a restore, a rebuild or a rollback first undoes an interrupted restore
 - **THEN** an `interrupted_restore_undone` warning names each target that it changed back, also when the recovery could not finish
-- **AND** a command that fails after it, also a `revert`, names these targets in `error.message`
+- **AND** a command that fails after it, at any later step, names these targets in `error.message`, also a `revert`
+- **AND** a `revert` that is tried again does not name a target that an earlier try changed back
 - **AND** a dry run names the targets that a live run would change back, and says that the preview shows them as they are now
+
+#### Scenario: A rebuild cannot verify
+- **WHEN** the verify step of a rebuild cannot run after its apply step
+- **THEN** the rebuild returns that error, and its `data` keeps the `apply` result with its warnings and the configuration arrays
 
 #### Scenario: Home Manager alone beside an interrupted restore of files
 - **WHEN** an interrupted restore of files alone cannot be undone, and the command is that rollback or an apply whose only configuration is Home Manager
@@ -105,7 +110,8 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **WHEN** a live rollback cannot write a preference back, cannot record what it undid or cannot remove a package
 - **THEN** it gives back the other preferences, and removes no package when a preference or its record failed
 - **AND** its result lists as removed or `reverted` only what it removed or gave back, and in `failedRefs` the packages whose removal failed
-- **AND** the error names what failed with its file, registry key or package, and the same undo finishes once the cause is gone
+- **AND** the error names what failed with its file, registry key or package and the next step, and the same undo finishes once the cause is gone
+- **AND** a Home Manager step that fails after the package step names the packages that the rollback removed
 
 #### Scenario: Revert that only finishes an interrupted restore
 - **WHEN** `revert` recovers an interrupted restore and no finished restore is left to undo

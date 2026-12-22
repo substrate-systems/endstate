@@ -252,7 +252,7 @@ func TestHomeOwnershipUncertainActivationRetainsPackageCommit(t *testing.T) {
 					}
 					return native(args...)
 				}
-				_, eerr = runRealizerRollback(RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
+				_, eerr = runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
 				expectedNative, expectedRecords = "2", 2
 			} else {
 				mf, flags := freezeManifest(t)
@@ -319,7 +319,7 @@ func TestHomeOwnershipFailedRetryWithUnreadableResultInvalidatesCompletion(t *te
 			}
 			var eerr *envelope.Error
 			if rollback {
-				_, eerr = runRealizerRollback(RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
+				_, eerr = runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
 			} else {
 				_, eerr = runApplyRealizer(flags, mf, f.backend, noopEmitter(), "failed-home-retry", nil, nil, nil, nil, nil)
 			}
@@ -439,7 +439,7 @@ func TestHomeOwnershipLegacyRollbackRetainsCommitWhenEnrichmentFails(t *testing.
 	if err := provision.Write(&provision.Generation{Backend: "nix", HomeManager: &provision.HomeGenRef{Generation: 3, ActivationOutput: "/nix/store/home-output", Flake: "github:example/config#profile", FileExpectations: &provision.HomeFileExpectations{Files: []provision.HomeFileExpectation{}}}}); err != nil {
 		t.Fatal(err)
 	}
-	_, eerr := runRealizerRollback(RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
+	_, eerr := runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
 	history, err := provision.List()
 	if eerr == nil || err != nil || len(history) != 2 || !history[0].Partial || !history[0].Rollback || history[0].HomeManager == nil {
 		t.Fatalf("the enrichment read erased the proved config-only rollback: %+v, %v, %+v", history, err, eerr)
@@ -552,7 +552,7 @@ func TestHomeManagerCompletionAfterUncertainTransition(t *testing.T) {
 			}
 			var eerr *envelope.Error
 			if tc.rollback {
-				_, eerr = runRealizerRollback(RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
+				_, eerr = runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
 			} else {
 				_, eerr = runApplyRealizer(flags, mf, f.backend, noopEmitter(), "uncertain-home-transition", nil, nil, nil, nil, nil)
 			}
@@ -641,7 +641,7 @@ func TestHomeManagerRollbackCurrentReadOutageDoesNotRefuseActivation(t *testing.
 		}
 		return nil, nil, 0, nil
 	}
-	raw, eerr := runRealizerRollback(RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
+	raw, eerr := runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
 	if eerr != nil || raw.(*RollbackResult).HomeManager.NewGeneration != 2 {
 		t.Fatalf("the preliminary read added a refusal to an explicit rollback: %+v, %+v", raw, eerr)
 	}

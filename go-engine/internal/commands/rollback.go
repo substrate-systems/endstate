@@ -121,6 +121,10 @@ type RollbackHomeResult struct {
 // drivers it needs. This lets a named backend roll back independently of the
 // platform default.
 func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRollback(notes, flags) })
+}
+
+func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelope.Error) {
 	if flags.RunID != "" && flags.To != "" {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Choose either a run or a generation.")
 	}
@@ -135,9 +139,9 @@ func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
 		return nil, err
 	}
 	if flags.selection.target == nil {
-		return undoSettings(flags, flags.selection.pending)
+		return undoSettings(notes, flags, flags.selection.pending)
 	}
-	return rollbackPackages(flags)
+	return rollbackPackages(notes, flags)
 }
 
 type rollbackSelection struct {
@@ -268,9 +272,9 @@ func rollbackRecords(backend string, records []provision.PackageRecord, refs []s
 	return records
 }
 
-func rollbackPackages(flags RollbackFlags) (interface{}, *envelope.Error) {
+func rollbackPackages(notes *commandNotes, flags RollbackFlags) (interface{}, *envelope.Error) {
 	if r, rerr := newRealizerFn(); rerr == nil {
-		return runRealizerRollback(flags, r)
+		return runRealizerRollback(notes, flags, r)
 	}
 	return runDriverRollback(flags, nil, nil)
 }
@@ -278,7 +282,7 @@ func rollbackPackages(flags RollbackFlags) (interface{}, *envelope.Error) {
 // runRealizerRollback performs a native, atomic rollback via a realizer that
 // advertises native rollback (Nix). The target is identified by engine
 // generation number and mapped to the backend-native anchor.
-func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result interface{}, resultErr *envelope.Error) {
+func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Realizer) (result interface{}, resultErr *envelope.Error) {
 	// Native rollback capability is checked only after history routing decides a
 	// native package lane is selected. Brew-only runs do not require it.
 	rb, hasNativeRollbacker := r.(provision.Rollbacker)
@@ -427,9 +431,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 
 	if flags.DryRun {
 		if homeRef != nil {
-			_, done, heldErr := guardHomeRollback(homeRef, true, "")
-			defer func() { nameRecovered(done, result, resultErr) }()
-			if heldErr != nil {
+			if _, heldErr := guardHomeRollback(notes, homeRef, true, ""); heldErr != nil {
 				return nil, heldErr
 			}
 		}
@@ -470,9 +472,8 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	rollbackRunID := buildRunID("rollback")
 	if homeRef != nil {
 		// Checked before the packages change, like every other refusal of the config part.
-		release, done, heldErr := guardHomeRollback(homeRef, false, rollbackRunID)
+		release, heldErr := guardHomeRollback(notes, homeRef, false, rollbackRunID)
 		defer release()
-		defer func() { nameRecovered(done, result, resultErr) }()
 		if heldErr != nil {
 			return nil, heldErr
 		}
@@ -490,6 +491,10 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		}
 		if nativeCommitted && resultErr != nil && result == nil {
 			// The packages went back before the configuration failed.
+			resultErr.Message += fmt.Sprintf(" Before that, this command put the packages back to generation %d.", targetGen)
+			if len(nativeRefs) > 0 {
+				resultErr.Message += " It removed: " + strings.Join(nativeRefs, ", ") + "."
+			}
 			result = &RollbackResult{Backend: r.Name(), TargetGeneration: targetGen, FromNative: fromNative, ToNative: native,
 				RemovedRefs: nativeRefs, RemovedPackages: namedRollbackPackages(nativeRefs, flags.selection.pending), Partial: true}
 		}
@@ -503,7 +508,11 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		}
 		number, err := appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef, partial, flags.reverting, boundary)
 		if err != nil {
-			resultErr = provenanceWriteError(err)
+			unsaved := provenanceWriteError(err)
+			if resultErr != nil {
+				unsaved.Message = resultErr.Message + " " + unsaved.Message
+			}
+			resultErr = unsaved
 			return
 		}
 		if payload, ok := result.(*RollbackResult); ok && number > payload.NewGeneration {

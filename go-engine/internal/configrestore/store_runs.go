@@ -121,6 +121,9 @@ type GenerationRevertAction struct {
 	KeptParent string
 	// Kept says that the desktop value changed after the restore, so it stays.
 	Kept bool
+	// Unchanged says that the target had its earlier state before this revert, for
+	// example because an earlier try changed it back.
+	Unchanged bool
 }
 
 // GenerationRevertResult reports the concrete actions restored for one member.
@@ -420,7 +423,11 @@ func (g *Guard) RevertGenerationMember(
 	if err != nil {
 		return nil, err
 	}
+	untouched := plan.targetsAtPrior(ctx, g.registry)
 	undone := g.undoActions(context.WithoutCancel(ctx), plan, replaced)
+	for index := range undone.actions {
+		undone.actions[index].Unchanged = untouched[undone.actions[index].Target]
+	}
 	result := &GenerationRevertResult{Actions: undone.actions}
 	if len(undone.failures) > 0 {
 		return result, errors.Join(append(undone.failures, undone.refusals...)...)

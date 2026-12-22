@@ -195,12 +195,10 @@ func (session *configRestoreExecutionSession) Execute(
 		var aside []*configrestore.PendingRevert
 		if needsGuard {
 			var asideErr error
-			var recovered []configrestore.GenerationRevertAction
-			if aside, recovered, asideErr = previewSetAside(ctx, options); asideErr != nil {
+			if aside, asideErr = session.runtime.notes.preview(ctx, options); asideErr != nil {
 				emitGenerationConfigResolutions(options.Emitter, result.Plan)
 				return result, configRestoreRecoveryError(asideErr)
 			}
-			session.runtime.warnings = append(session.runtime.warnings, warnRecovered(recovered, true)...)
 		}
 		prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 		defer closePreparedConfigRestoreExecutions(prepared)
@@ -218,7 +216,7 @@ func (session *configRestoreExecutionSession) Execute(
 			}
 		}
 		applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
-		session.runtime.warnings = append(session.runtime.warnings, collisions.heldItemWarnings...)
+		session.runtime.notes.add(collisions.heldItemWarnings...)
 		emitUntouchedInterruptedRestores(options.Emitter, aside, collisions)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		dryRunOutcomes := make(map[int]configRestoreSetOutcome, len(prepared))
@@ -262,10 +260,9 @@ func (session *configRestoreExecutionSession) Execute(
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		return result, configRestoreInternalError("live configuration restore lock/recovery coordinator is unavailable")
 	}
-	guard, err := beginLiveConfigRestoreFn(ctx, options.StateDir, options.RunID, options.Registry, options.HostBoundary)
+	guard, err := session.runtime.notes.begin(ctx, options)
 	if err != nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
-		session.runtime.warnings = append(session.runtime.warnings, warnRecovered(recoveredBefore(err), false)...)
 		recoveryErr := configRestoreRecoveryError(err)
 		if needsHomeManager {
 			recoveryErr.Message += " " + packagesOnlyNote
@@ -276,7 +273,6 @@ func (session *configRestoreExecutionSession) Execute(
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		return result, configRestoreInternalError("live configuration restore coordinator returned a nil guard")
 	}
-	session.runtime.warnings = append(session.runtime.warnings, warnRecovered(guard.Recovered(), false)...)
 	if options.Emitter != nil {
 		for _, target := range guard.KeptInRecovery() {
 			emitKeptSetting(options.Emitter, target)
@@ -302,7 +298,7 @@ func (session *configRestoreExecutionSession) Execute(
 	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside)
 	result.HomeManagerBlock = collisions.homeManagerBlock
 	applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
-	session.runtime.warnings = append(session.runtime.warnings, collisions.heldItemWarnings...)
+	session.runtime.notes.add(collisions.heldItemWarnings...)
 	emitUntouchedInterruptedRestores(options.Emitter, aside, collisions)
 	earlyItems := make(map[int][]restore.RestoreResult, len(prepared))
 	for index := range prepared {
@@ -500,18 +496,6 @@ func configRestoreRecoveryError(err error) *envelope.Error {
 	}
 	detail["reason"] = reason
 	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(detail).WithRemediation(remediation)
-}
-
-// previewSetAside reads which interrupted restores the live run would leave as they
-// are, so that a preview plans no write over their targets, and what it would undo in the
-// others. It changes nothing.
-func previewSetAside(ctx context.Context, options configRestoreExecutionOptions) (aside []*configrestore.PendingRevert, recovered []configrestore.GenerationRevertAction, err error) {
-	guard, err := configrestore.BeginPreviewWithBoundary(ctx, options.StateDir, options.Registry, options.HostBoundary)
-	if err != nil {
-		return nil, nil, err
-	}
-	aside, err = guard.PreviewSetAside(ctx)
-	return aside, guard.Recovered(), errors.Join(err, guard.Close())
 }
 
 // emitUntouchedInterruptedRestores names each interrupted restore that recovery could

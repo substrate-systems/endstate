@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -443,7 +444,11 @@ func (a ApplyAction) isThere(ahead bool) bool {
 //
 // EnableRestore opts into configuration restore after package installation and
 // immediately before verification.
-func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
+func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runApply(notes, flags) })
+}
+
+func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	runID := buildRunID("apply")
 	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
@@ -500,6 +505,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	if configInputErr != nil {
 		return nil, configInputErr
 	}
+	configRuntime.notes = notes
 	flags.configRestoreRuntime = configRuntime
 	flags.configRestoreRepoRoot = repoRoot
 
@@ -548,8 +554,6 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		return nil, choiceErr
 	}
 	defer func() {
-		// The recovery can have changed files before the step that failed.
-		nameWarnings(envErr, configRuntime.warnings)
 		v, ok := result.(*ApplyResult)
 		if !ok || v == nil {
 			return
@@ -557,7 +561,6 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if !flags.DryRun {
 			v.StateRunID = runID
 		}
-		v.Warnings = append(v.Warnings, configRuntime.warnings...)
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
@@ -566,7 +569,8 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if flags.DryRun {
 			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
 		}
-		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.DryRun, envErr != nil || configRuntime.itemFailed)
+		failed := envErr != nil || configRuntime.itemFailed || slices.ContainsFunc(notes.warnings, func(w CommandWarning) bool { return w.Code == settingHeld })
+		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.DryRun, failed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {

@@ -165,16 +165,21 @@ type configRestoreRevertMember struct {
 // for it, so a later revert finishes it. A run in which nothing else is left stays the
 // newest one, and only SkipPending goes past it, because the person asked for this
 // change and not for an older one.
-func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
+func RunRevert(flags RevertFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRevert(notes, flags) })
+}
+
+func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	runID := buildRunID("revert")
 	emitter := newRevertEmitterFn(runID, flags.Events == "jsonl")
 	emitter.EmitPhase("restore")
 	results := []restore.RevertResult{}
 	var pendingItems []RevertItem
 	dryRun := flags.DryRun
+	recovered := 0 // how many of the results are of the recovery, which has its own note
 	defer func() {
 		if !dryRun {
-			nameWarnings(envErr, revertedBefore(results))
+			notes.add(revertedBefore(results[recovered:])...)
 		}
 		emitConfigRevertResults(emitter, results, pendingItems, envErr != nil, dryRun)
 	}()
@@ -229,17 +234,20 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 			desktopSettingsContext(context.Background()), filepath.Clean(stateDir), registry, boundary,
 		)
 	} else {
-		guard, beginErr = configrestore.BeginLiveWithBoundary(
-			desktopSettingsContext(context.Background()), filepath.Clean(stateDir), runID, registry,
-			boundary,
-		)
+		var live liveConfigRestoreGuard
+		live, beginErr = notes.begin(desktopSettingsContext(context.Background()), configRestoreExecutionOptions{
+			StateDir: filepath.Clean(stateDir), RunID: runID, Registry: registry, HostBoundary: boundary,
+		})
+		guard, _ = live.(*configrestore.Guard)
 	}
 	if beginErr != nil {
 		results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: recoveredBefore(beginErr)})
+		recovered = len(results)
 		return nil, configRestoreRecoveryError(beginErr)
 	}
 	defer guard.Close()
 	results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: guard.Recovered()})
+	recovered = len(results)
 
 	// Journal selection belongs under the same live restore lease as store
 	// history inspection. A concurrent restore may publish history while a
@@ -618,7 +626,7 @@ func appendGenerationRevertResults(results []restore.RevertResult, generation *c
 		case action.BackupUsed:
 			revertAction = "reverted"
 		}
-		results = append(results, restore.RevertResult{Target: action.Target, Action: revertAction, KeptParent: action.KeptParent})
+		results = append(results, restore.RevertResult{Target: action.Target, Action: revertAction, KeptParent: action.KeptParent, Unchanged: action.Unchanged})
 	}
 	return results
 }
@@ -638,16 +646,17 @@ func newerStandaloneLegacyJournal(run *configrestore.StoreRun, journal *restore.
 	return timestamp.After(startedSecond), nil
 }
 
-// revertedBefore says what a revert changed before it failed. Its error has no list of
-// results, and no later revert names a target that has its earlier state.
+// revertedBefore says what a revert changed before it failed, because its error has no list
+// of results. A target that an earlier try changed back is not one of them.
 func revertedBefore(results []restore.RevertResult) []CommandWarning {
 	var targets []string
 	var said []CommandWarning
 	for _, result := range results {
-		switch result.Action {
-		case "reverted", "deleted":
+		switch {
+		case result.Unchanged:
+		case result.Action == "reverted", result.Action == "deleted":
 			targets = append(targets, result.Target)
-		case "kept":
+		case result.Action == "kept":
 			said = append(said, keptSettingWarning(result.Target))
 		}
 	}

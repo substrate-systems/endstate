@@ -462,7 +462,7 @@ func TestRollbackRecordsNativeCommitWhenLaterHomeRollbackFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &fakeRealizer{caps: provision.Capabilities{NativeRollback: true}, currentSet: realizer.Set{Generation: 11, Elements: map[string]realizer.Element{}}, homeRollbackErr: &realizer.Error{Code: envelope.ErrInstallFailed, Raw: "activation precheck failed"}}
-	_, eerr := runRealizerRollback(RollbackFlags{To: fmt.Sprint(target.Number), Confirm: true, EnableRestore: true}, r)
+	_, eerr := runRealizerRollback(&commandNotes{}, RollbackFlags{To: fmt.Sprint(target.Number), Confirm: true, EnableRestore: true}, r)
 	if eerr == nil || r.rollbackCalls != 1 {
 		t.Fatalf("rollback failure was hidden or packages were not committed: %v", eerr)
 	}

@@ -144,18 +144,61 @@ func TestAFailedRevertNamesWhatItChangedBack(t *testing.T) {
 		t.Errorf("a preview says that it changed something: %+v", envErr)
 	}
 
-	f = newPendingRevertFixture(t)
-	if err := os.MkdirAll(filepath.Join(f.repoRoot, "held"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, oneSet := range []bool{false, true} {
+		f = newPendingRevertFixture(t)
+		if err := os.MkdirAll(filepath.Join(f.repoRoot, "held"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		second, stays := f.copyAction(t, filepath.Join("held", "other.json"))
+		first, target := f.copyAction(t, "settings.json")
+		if oneSet {
+			f.restoreRun(t, "apply-both", []configrestore.Action{second, first})
+		} else {
+			f.restoreRun(t, "apply-both", []configrestore.Action{second}, []configrestore.Action{first})
+		}
+		readOnly(t, filepath.Dir(stays))
+		_, envErr = RunRevert(RevertFlags{})
+		wantRefusal(t, envErr, "changed back: "+target+".", "Check that Endstate can read and write "+stays)
+		f.wantFile(t, target, "before")
+		f.wantFile(t, stays, "after")
+		if _, envErr = RunRevert(RevertFlags{}); envErr == nil || strings.Contains(envErr.Message, "changed back") {
+			t.Errorf("one config set %v: a second try says again what the first changed back: %+v", oneSet, envErr)
+		}
 	}
-	second, stays := f.copyAction(t, filepath.Join("held", "other.json"))
-	first, target := f.copyAction(t, "settings.json")
-	f.restoreRun(t, "apply-both", []configrestore.Action{second}, []configrestore.Action{first})
-	readOnly(t, filepath.Dir(stays))
-	_, envErr = RunRevert(RevertFlags{})
-	wantRefusal(t, envErr, "changed back: "+target+".", "Check that Endstate can read and write "+stays)
-	f.wantFile(t, target, "before")
-	f.wantFile(t, stays, "after")
+}
+
+// A restore of files without config sets has a journal of its own. A revert of it that
+// fails names what it changed back, and a second try does not name that again.
+func TestAFailedRevertOfFilesNamesThemOnce(t *testing.T) {
+	withEditorHost(t, func(string, string, *fakeBrewDriver) {
+		f := newPendingRevertFixture(t)
+		stays, back := filepath.Join(f.repoRoot, "held", "other.json"), filepath.Join(f.repoRoot, "settings.json")
+		putFile(t, stays, "before")
+		putFile(t, back, "before")
+		entry := func(target string) string {
+			return `{"type":"copy","backup":true,"source":"` + filepath.ToSlash(f.file(t, "payload", "after")) + `","target":"` + filepath.ToSlash(target) + `"}`
+		}
+		if _, envErr := RunRestore(RestoreFlags{EnableRestore: true, Manifest: writeTempManifest(t, `{"version":1,"name":"files","restore":[`+entry(stays)+`,`+entry(back)+`]}`)}); envErr != nil {
+			t.Fatal(envErr)
+		}
+		f.wantFile(t, back, "after")
+		allow := readOnly(t, filepath.Dir(stays))
+		_, envErr := RunRevert(RevertFlags{})
+		if envErr == nil {
+			t.Fatal("the revert wrote in a read-only folder")
+		}
+		wantNamed(t, "revert", envErr.Message, "changed back: "+back+".")
+		f.wantFile(t, back, "before")
+		f.wantFile(t, stays, "after")
+		if _, envErr = RunRevert(RevertFlags{}); envErr == nil || strings.Contains(envErr.Message, "changed back") {
+			t.Errorf("a second try says again what the first changed back: %+v", envErr)
+		}
+		allow()
+		if _, envErr = RunRevert(RevertFlags{}); envErr != nil {
+			t.Fatal(envErr)
+		}
+		f.wantFile(t, stays, "before")
+	})
 }
 
 // An interrupted restore with a desktop setting waits, and does not stop a revert. The
@@ -499,7 +542,7 @@ func TestAFailedRollbackListsOnlyWhatItDid(t *testing.T) {
 		}, says: "no packages could be uninstalled", failed: []string{editorRef, otherRef, viewerRef}},
 		"one uninstall refused": {arrange: func(_ *testing.T, h interruptedPreferences, _ *fakeRealizer, _ string) {
 			stays(h, otherRef)
-		}, says: "Some packages could not be removed: " + otherRef + ".", removed: []string{editorRef, viewerRef}, failed: []string{otherRef}},
+		}, says: "Some packages could not be removed: " + otherRef + ". Close these apps and what uses them, or uninstall them yourself, then undo again.", removed: []string{editorRef, viewerRef}, failed: []string{otherRef}},
 		"no uninstaller": {arrange: func(_ *testing.T, h interruptedPreferences, _ *fakeRealizer, _ string) {
 			h.flatpak.uninstallErr = errors.New("the uninstaller is not there")
 		}, says: "no packages could be uninstalled", failed: []string{editorRef, otherRef, viewerRef}},
@@ -536,7 +579,7 @@ func TestAFailedRollbackListsOnlyWhatItDid(t *testing.T) {
 				editor.Platforms["linux"] = variant
 				return catalog, err
 			}
-		}, says: "Example Editor is running."},
+		}, says: "Example Editor is running. Its preferences are not undone while it runs. Close it, then undo again. Until then, all apps of this run stay installed."},
 		"preference file that cannot be read": {arrange: func(t *testing.T, h interruptedPreferences, _ *fakeRealizer, _ string) {
 			putFile(t, h.wrap, "{")
 		}, says: "Cannot read wrap of Example Editor", removed: []string{editorRef, otherRef, viewerRef}},
@@ -682,7 +725,8 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 			check(t, raw, winget.calls[:1], winget.calls[1:])
 		})
 	})
-	t.Run("Home Manager fails after the packages", func(t *testing.T) {
+	homeFails := func(t *testing.T, body func(backend *fakeRealizer)) {
+		t.Helper()
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
 		seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7})
 		if err := provision.Write(&provision.Generation{Backend: "nix", Native: "5", PreviousNative: "4", AddedRefs: []string{"nixpkgs#rg"},
@@ -691,12 +735,23 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 		}
 		backend := capableRealizer(setOf(5, "jq", "rg"))
 		backend.homeRollbackErr = &realizer.Error{Code: envelope.ErrRollbackFailed, Stage: "rollback", Raw: "refused"}
-		withFakeRealizer(backend, func() {
+		withFakeRealizer(backend, func() { body(backend) })
+	}
+	t.Run("Home Manager fails after the packages", func(t *testing.T) {
+		homeFails(t, func(backend *fakeRealizer) {
 			raw, envErr := RunRollback(RollbackFlags{To: "1", EnableRestore: true, Confirm: true})
 			if envErr == nil || backend.rollbackCalls != 1 {
 				t.Fatalf("error = %+v after %d rollbacks", envErr, backend.rollbackCalls)
 			}
+			wantNamed(t, "rollback", envErr.Message, "put the packages back to generation 1. It removed: nixpkgs#rg.")
 			check(t, raw, []string{"nixpkgs#rg"}, nil)
+		})
+	})
+	t.Run("Home Manager and the history fail after the packages", func(t *testing.T) {
+		homeFails(t, func(*fakeRealizer) {
+			readOnly(t, provision.Dir())
+			_, envErr := RunRollback(RollbackFlags{To: "1", EnableRestore: true, Confirm: true})
+			wantRefusal(t, envErr, "configuration rollback failed", "put the packages back to generation 1. It removed: nixpkgs#rg.", "provenance could not be saved")
 		})
 	})
 }

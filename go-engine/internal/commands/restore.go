@@ -48,6 +48,10 @@ type RestoreData struct {
 // RestoreEntries to RestoreActions, runs restore, writes the journal, and
 // returns an envelope.
 func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRestore(notes, flags) })
+}
+
+func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope.Error) {
 	runID := buildRunID("restore")
 	emitter := events.NewEmitter(runID, flags.Events == "jsonl")
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
@@ -70,6 +74,7 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 	if configInputErr != nil {
 		return nil, configInputErr
 	}
+	configRuntime.notes = notes
 
 	if !configRuntime.inputs.hasConfigPayloads && len(mf.Restore) == 0 {
 		return &RestoreData{
@@ -146,10 +151,8 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 		Results:            execution.Results,
 		JournalPath:        execution.JournalPath,
 		DryRun:             flags.DryRun,
-		Warnings:           configRuntime.warnings,
 		ConfigResultFields: configFields,
 	}
-	nameWarnings(executeErr, configRuntime.warnings)
 	return data, executeErr
 }
 

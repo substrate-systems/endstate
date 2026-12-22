@@ -24,7 +24,6 @@ var settingHeld = planner.ReasonRecoveryRequired.String()
 // restores that cannot be undone yet, as the collision check does for the config sets.
 type interruptedRestores struct {
 	aside []*configrestore.PendingRevert
-	done  []CommandWarning // what the recovery changed back or kept
 	held  []heldPreferences
 }
 
@@ -38,8 +37,8 @@ type heldPreferences struct {
 // guardPreferences undoes the interrupted restores that it can, and holds the restore
 // lock until release. Only what the others hold is left out. A restore history that
 // cannot be used at all counts as one restore that can hold every preference.
-func guardPreferences(dryRun bool, runID string) (*interruptedRestores, func()) {
-	aside, done, release, err := recoverInterruptedRestores(dryRun, runID)
+func guardPreferences(notes *commandNotes, dryRun bool, runID string) (*interruptedRestores, func()) {
+	aside, release, err := recoverInterruptedRestores(notes, dryRun, runID)
 	if err != nil {
 		var unusable *configrestore.RecoveryError
 		if !errors.As(err, &unusable) || unusable.Record == "" {
@@ -48,7 +47,7 @@ func guardPreferences(dryRun bool, runID string) (*interruptedRestores, func()) 
 		}
 		aside = append(aside, &configrestore.PendingRevert{Unknown: true, Cause: err})
 	}
-	return &interruptedRestores{aside: aside, done: done}, release
+	return &interruptedRestores{aside: aside}, release
 }
 
 // free marks a preference as skipped when an interrupted restore holds what c writes.

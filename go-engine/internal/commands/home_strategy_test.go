@@ -364,7 +364,7 @@ func TestCapturedHomeManagerApplyReapplyVerifyRepairAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertConfigVerify(t, path, capture.CaptureID, "pass", "")
-	rollbackRaw, rollbackErr := runRealizerRollback(RollbackFlags{To: fmt.Sprint(prior.Number), Confirm: true, EnableRestore: true}, backend)
+	rollbackRaw, rollbackErr := runRealizerRollback(&commandNotes{}, RollbackFlags{To: fmt.Sprint(prior.Number), Confirm: true, EnableRestore: true}, backend)
 	rollback, ok := rollbackRaw.(*RollbackResult)
 	if !ok || rollbackErr != nil || rollback.HomeManager == nil || !rollback.HomeManager.Reactivated || rollback.HomeManager.Verification != "verified" {
 		t.Fatalf("captured activation rollback failed: %+v %+v", rollback, rollbackErr)
