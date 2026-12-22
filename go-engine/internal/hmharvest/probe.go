@@ -143,8 +143,10 @@ func renderProbeExpression(inputs releaseinputs.Inputs, system, program string, 
   nixpkgs = builtins.getFlake %s;
   homeManager = builtins.getFlake %s;
   pkgs = nixpkgs.legacyPackages.%s;
+  # A module can declare a file for every system and disable it on this one.
+  enabledFiles = files: builtins.filter (target: files.${target}.enable) (builtins.attrNames files);
   evaluate = module:
-    builtins.attrNames ((homeManager.lib.homeManagerConfiguration {
+    enabledFiles ((homeManager.lib.homeManagerConfiguration {
       inherit pkgs;
       modules = [
         {

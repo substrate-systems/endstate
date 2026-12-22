@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "inputs": {
-    "nixpkgsRevision": "5880666fd9eb563038431edb35c2d0aa595884e6",
-    "homeManagerRevision": "65258d5c65a250189fde2e35f490d15e064c4c62"
+    "nixpkgsRevision": "21757821b3c182b13d9a7eea3d907e0e8b2a83c3",
+    "homeManagerRevision": "9119e111003c5f7bacaf5c51e554f93d8c32f1f1"
   },
-  "docsJsonSha256": "f609ca1cd712e200dcda099b022b5a3e6b34af53cf866fdb5d0b51c8da95e216",
+  "docsJsonSha256": "a25299dbfc83ccca2484d905ddf9959511dead63f70ee058e0a9a558b318d4b4",
   "programs": [
     "abaddon",
     "abook",
@@ -28,7 +28,6 @@
     "amoco",
     "amp",
     "andcli",
-    "animdl",
     "anime-downloader",
     "anki",
     "antigravity",
@@ -38,16 +37,19 @@
     "anyrun",
     "aperture",
     "aphorme",
+    "arf",
     "aria2",
     "aria2p",
     "asciinema",
     "ashell",
     "astroid",
     "atool",
+    "attic-client",
     "atuin",
     "autojump",
     "autorandr",
     "awscli",
+    "b4",
     "bacon",
     "bash",
     "bashmount",
@@ -75,12 +77,15 @@
     "codex",
     "command-not-found",
     "comodoro",
+    "concord",
+    "crush",
     "cudatext",
     "cursor",
     "darcs",
     "dbeaver",
     "delta",
     "desktoppr",
+    "devenv",
     "diff-highlight",
     "diff-so-fancy",
     "difftastic",
@@ -90,9 +95,11 @@
     "discord",
     "distrobox",
     "docker-cli",
+    "dprint",
     "earthly",
     "ec",
     "eclipse",
+    "eilmeldung",
     "element-desktop",
     "emacs",
     "equibop",
@@ -106,8 +113,10 @@
     "firefox",
     "firefoxpwa",
     "fish",
+    "flake-edit",
     "flashspace",
     "floorp",
+    "fnox",
     "foliate",
     "foot",
     "formiko",
@@ -130,31 +139,37 @@
     "gnome-shell",
     "gnome-terminal",
     "go",
+    "go-musicfox",
     "goto",
     "gpg",
     "gradle",
+    "gram",
     "granted",
     "grep",
     "grype",
+    "gtt",
     "gurk-rs",
     "halloy",
     "havoc",
     "helix",
-    "hexchat",
+    "herdr",
     "himalaya",
     "home-manager",
     "hstr",
     "htop",
     "hwatch",
     "hyfetch",
+    "hyprland-qt-support",
     "hyprlock",
     "hyprpanel",
     "hyprshot",
+    "hyprtoolkit",
     "i3bar-river",
     "i3blocks",
     "i3status",
     "i3status-rust",
     "iamb",
+    "impala",
     "imv",
     "infat",
     "info",
@@ -179,6 +194,7 @@
     "khard",
     "kickoff",
     "kiro",
+    "kiro-cli",
     "kitty",
     "kodi",
     "kraftkit",
@@ -193,15 +209,18 @@
     "less",
     "lesspipe",
     "lf",
+    "libreoffice",
     "librewolf",
     "lieer",
     "looking-glass-client",
     "lsd",
     "lutris",
     "macchina",
+    "macos-terminal",
     "man",
     "mangohud",
     "matplotlib",
+    "mblaze",
     "mbsync",
     "mc",
     "mcfly",
@@ -213,6 +232,7 @@
     "mise",
     "mistral-vibe",
     "mods",
+    "moor",
     "mpv",
     "mpvpaper",
     "mr",
@@ -231,11 +251,13 @@
     "newsboat",
     "nh",
     "nheko",
+    "ninjabrain-bot",
     "nix-index",
     "nix-init",
     "nix-search-tv",
     "nix-your-shell",
     "nnn",
+    "noctalia",
     "nom",
     "noti",
     "notmuch",
@@ -248,6 +270,7 @@
     "obsidian",
     "offlineimap",
     "oh-my-posh",
+    "omniwm",
     "onagre",
     "onedrive",
     "onlyoffice",
@@ -255,6 +278,7 @@
     "opencode",
     "openstackclient",
     "opkssh",
+    "oyui",
     "pandoc",
     "papis",
     "parallel",
@@ -264,13 +288,18 @@
     "pazi",
     "pet",
     "pgcli",
+    "pi-coding-agent",
     "pianobar",
     "pidgin",
     "pimsync",
     "pistol",
     "piston-cli",
     "pls",
+    "pnpm",
     "poetry",
+    "pomo",
+    "positron",
+    "posting",
     "powerline-go",
     "pqiv",
     "prismlauncher",
@@ -284,6 +313,7 @@
     "qcal",
     "quickshell",
     "qutebrowser",
+    "radare2",
     "radicle",
     "radio-active",
     "radio-cli",
@@ -291,12 +321,14 @@
     "rbenv",
     "rbw",
     "rclone",
+    "readest",
     "readline",
     "rectangle",
     "retext",
     "retroarch",
     "riff",
     "rio",
+    "ripasso",
     "ripgrep",
     "ripgrep-all",
     "rizin",
@@ -311,6 +343,7 @@
     "scmpuff",
     "screen",
     "script-directory",
+    "secretspec",
     "senpai",
     "sesh",
     "sftpman",
@@ -326,6 +359,7 @@
     "ssh",
     "starship",
     "streamlink",
+    "stylua",
     "superfile",
     "swappy",
     "sway-easyfocus",
@@ -354,6 +388,7 @@
     "tray-tui",
     "trippy",
     "ttyper",
+    "tuicr",
     "twitch-tui",
     "ty",
     "urxvt",
@@ -371,23 +406,27 @@
     "vscodium",
     "w3m",
     "wallust",
+    "warp-terminal",
     "watson",
     "waveterm",
     "waybar",
     "waylogout",
-    "wayprompt",
     "wezterm",
     "windsurf",
+    "wiremix",
     "wleave",
     "wlogout",
+    "wlr-which-key",
     "wofi",
     "workstyle",
+    "worktrunk",
     "xmobar",
     "xplr",
     "yambar",
     "yarn",
     "yazi",
     "yofi",
+    "yopass",
     "yt-dlp",
     "z-lua",
     "zapzap",
@@ -435,9 +474,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/alacritty.nix": "d0b39108757cb17cc56960c60331e36ae9f1dddaef9333c31e69b73b7e0279d1"
+        "modules/programs/alacritty.nix": "1cc1d6ec076ed10b7eee1c8efcd56000f223ecec32f287e54a70fc19aabec709"
       },
-      "reviewFingerprint": "c0d1d2c5e874065ee7f1651d64cbd2eecc3657dcb85494c65a489292c6f10e90"
+      "reviewFingerprint": "fcbdf0392449efa5f31570e72c001f93bddf0f8fc4b9eb4c799f0726c4a650ad"
     },
     {
       "id": "atuin",
@@ -472,9 +511,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/atuin.nix": "0ac54b6f7af665aea6877220d6a95e5676cf0775e2f7347b496b1da99f49a91d"
+        "modules/programs/atuin.nix": "e4f2006fc73a7da549b14eb42d995d8877d1ce2c022cbb0cd03d484b37113a35"
       },
-      "reviewFingerprint": "5438ada7b416ce13df79c37adbb80d6ba6058c59979ac24b1fe33bb282fadfd7"
+      "reviewFingerprint": "4dbe6ca22114a9a5dc294792ae173a75e3c4142df6bac024fd4ee5d092fcc225"
     },
     {
       "id": "bash",
@@ -495,9 +534,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/bash.nix": "598f970f6599d5520fea3b1cf0ffc3a22ee34867d49f1cbcf38b7658577e7b58"
+        "modules/programs/bash.nix": "25793e171bcabeb544429ebec6ffd236431a739198b266e0bfcaffdc8dbb8e83"
       },
-      "reviewFingerprint": "9f098843064d48652c75127e2513ef9dbeeec099d6410fbd41b2890a0067882b"
+      "reviewFingerprint": "413643b11ac4040b7515c6b55b896a42e5d3bb83fc8ae4585eb777d6c5f76226"
     },
     {
       "id": "bat",
@@ -533,9 +572,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/bat.nix": "997b0dab7d2b24c7231dc618b6c012d7dd8ec09aaf967b9c98f12470f94d75a7"
+        "modules/programs/bat.nix": "d8244e9c83aacfb94c4ffdb1f3f2f1c85b885a9b3aecef0d15abb60b846c9ba8"
       },
-      "reviewFingerprint": "4299011cf95a3b8d5a1625dc23eb2d0e3f8b6018243514a9bdf374714dcc559e"
+      "reviewFingerprint": "2fa831288c712d306d1eff9904c263489c1c5777eca434113e71de6def232016"
     },
     {
       "id": "btop",
@@ -593,9 +632,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/direnv.nix": "b982ffbf1237b10ff2b3481fb75bee17eb304e85e2edad31299b3d13ed2a67ac"
+        "modules/programs/direnv.nix": "58d2877db43ff75b6d165fa7765880026d5b9285147cd2bc41b45132eb5eea9d"
       },
-      "reviewFingerprint": "c46cb27a9c6d1a33e30b57932eb5e0af2e52f9da2905b2ad639dabb830622d4d"
+      "reviewFingerprint": "ed95081e021dc5353a79ff4600aa38c26fefa3c32571b33c352c071893accc0e"
     },
     {
       "id": "eza",
@@ -616,9 +655,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/eza.nix": "e9ee47b883c86d2468659a07eef2d7340261e012fc31ba542f6820752978a7b0"
+        "modules/programs/eza.nix": "afdf069676569b225251e686117ac882410d709347376efca59a9dc8cc544751"
       },
-      "reviewFingerprint": "65be836f225ee31d745315485db971e51e3c2790d402a2530336fb99f57535b8"
+      "reviewFingerprint": "30e590166948bfa6d3149ebcf0b16ae9e9f2434826973f58967ba0f6afaaa03f"
     },
     {
       "id": "fastfetch",
@@ -715,9 +754,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/fzf.nix": "88b9ce318acfbcb4a041980f9cf5945d5c76c209d992666186bf3b433b3b342a"
+        "modules/programs/fzf.nix": "97aac4ca8014be49688d9702b12ec82720047d5604c8c6b3088e360a8a05bbc9"
       },
-      "reviewFingerprint": "1d24a8adc08cd86e4e0894cdc9f2ce0f151a1d38bf1f12be00c045224042466f"
+      "reviewFingerprint": "abff3e3bf05b0ae433f59383ffd50dfdc8b5cda3adf2d334e39e9e002efdcc61"
     },
     {
       "id": "gh",
@@ -753,9 +792,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/gh.nix": "b57920be52800d9444826f361f58a8544a15a99d1e6ee65ef541316a73984338"
+        "modules/programs/gh.nix": "8466d909a579057651ef552908b361d3f0e5a7e08fffad7c63a9508ae6a790c2"
       },
-      "reviewFingerprint": "2f546c4d51f91fc11129472b73df9ce73af0539fd43fbc931899ad0d06526939"
+      "reviewFingerprint": "c0cc57dd41e5ebd7282b3b409d735dae2ec517baba077c3e9ee0c52f43cf35bd"
     },
     {
       "id": "git",
@@ -811,9 +850,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/git.nix": "d6bd012795457bda5cc1672ea229124f88ad2944e96fd9b87d723f42841a06b8"
+        "modules/programs/git.nix": "0e1fd05dd152bbbffd9c88db21c6c971d6b839d12c5d733007f74505eeb06162"
       },
-      "reviewFingerprint": "5af600a0d4b7178a5830c3a994dee8113c070a46d585fb5efec3725db74f6b87"
+      "reviewFingerprint": "6fcc368e04d9fe24ae5cf6a4c27776a3828ae9d6dbf4c34d8b46894c118c2ae5"
     },
     {
       "id": "helix",
@@ -866,7 +905,7 @@
         },
         {
           "name": "programs.helix.languages",
-          "type": "(TOML value) or (list of (TOML value)) convertible to it",
+          "type": "TOML value",
           "declarations": [
             "modules/programs/helix.nix"
           ]
@@ -894,9 +933,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/helix.nix": "44c49469add005e2094514488cce6ed3d92e6c6ae5281c2ce120f14dccfd8739"
+        "modules/programs/helix.nix": "c596b25970feade216e84dac78076c3789de42bb96dbcc230adda56622d898af"
       },
-      "reviewFingerprint": "cf0bab3299b13b3c69e70f642f1a9cc80bd4097b0194ce46e7c2573ce6f34700"
+      "reviewFingerprint": "2e0c62fe29563bd6588fde4c4554265ac53c4165a219c59aa65a4b7a4a54f585"
     },
     {
       "id": "jujutsu",
@@ -933,9 +972,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/jujutsu.nix": "271b65f72c67e80923e950f2d525a93de34da8a87b8cad6830ba4991b15117a4"
+        "modules/programs/jujutsu.nix": "cc55704e30bcc68cf5cdbceb5fbfc2a188125aa96c861375c1b2a21deec2573d"
       },
-      "reviewFingerprint": "c845ba43b7940e88925d4e665d390a37d98dd69127c042e14079a3c5e792deb4"
+      "reviewFingerprint": "d865fb1272e37a406fda5e013b095059b914032202539e6a601bc5ecfd38f63c"
     },
     {
       "id": "keepassxc",
@@ -973,9 +1012,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/keepassxc.nix": "f09ac4793b579e1cf7a3877999d8af75398ea4264b94f37bbc9cbee6639517d6"
+        "modules/programs/keepassxc.nix": "b7219f7ce49108d49b027251971c6a9346d273d9aa3fa8b6421e02e29e801633"
       },
-      "reviewFingerprint": "d09d2b90b6e7be2f8b120ab83d98d3f18c339a4cea218ea9c964a84c6be396ac"
+      "reviewFingerprint": "314b9abc90cc868759da91500c72569b98c58d881d3047bd5a3241ca2033de2b"
     },
     {
       "id": "kitty",
@@ -995,9 +1034,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/kitty.nix": "2211bd12befd560c936928ee2b75bb46f71c4c50ffa502d181c18c8e9f7dfcf7"
+        "modules/programs/kitty.nix": "d74f0909a00b96fc5bec0e1d3e2e50ea8d06700e78f74d821b37c3d1f33501c9"
       },
-      "reviewFingerprint": "d73961845b733dee0160817a61f48d2a32c7dee3e88b040ee0c5e2d0e7b2c74c"
+      "reviewFingerprint": "50ba8cd2f93f791e3e67753b15fca837a0c6478ebd91e99f720ef0e28d41984b"
     },
     {
       "id": "lazydocker",
@@ -1098,9 +1137,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/neovim": "b396ce0c518c6fd641c8c07a95e295272aae00a0a59e6c59c53be642e995e2f8"
+        "modules/programs/neovim": "071822d27d219604e30951bff02e5b959151591cb4b516e3d9783543de1d9315"
       },
-      "reviewFingerprint": "4db89347170c202586fe802254ec7eaac0ee5f252433163909298311bca79286"
+      "reviewFingerprint": "41d6210ef92c2620635cb895689fa8ee352757c37d5f0b365d764849d3d94d9a"
     },
     {
       "id": "poetry",
@@ -1145,9 +1184,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/poetry.nix": "70cfe8807ebe638bcb8096d60430e4a609ffd4ae42b57d10dd741e0acd0ad5eb"
+        "modules/programs/poetry.nix": "83c94af4143b2254c8d6d2d5ff9a43e94fc2bfb3169719718d148b7e726b4cde"
       },
-      "reviewFingerprint": "e7bd75a4c60bc06db68c7f7eeb3287d33a832e50baf4404af1983191a8b82949"
+      "reviewFingerprint": "6c847c9269d138f741c0b5ac273f391180c7c0db4d173e1429a241566a29f292"
     },
     {
       "id": "ripgrep",
@@ -1214,9 +1253,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/ssh.nix": "1f27924cad7528e31d12ad8ab8b13753132a1fc6a386bfa427049abb295b440f"
+        "modules/programs/ssh.nix": "d1cb7ce27e556fa659f1b079f00c0f07942f010d398be5cf9b0fa1c599508b77"
       },
-      "reviewFingerprint": "ceccec9da7bc6664dfa10b7f022a5c44407c6bda90ea75366462de3a5cc794a7"
+      "reviewFingerprint": "88cb4b0990a848cabd0c14c8b27b3ecabc98df3bcc1bd33bc2bf5d5877c4252d"
     },
     {
       "id": "starship",
@@ -1252,9 +1291,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/starship.nix": "e8e2c7094693df539333e241998c5c8ec1ec9b3aa125f84d0b741f0f000827b4"
+        "modules/programs/starship.nix": "c3accfc06bdfbd12969a5bcee31379bbe7208ef4ee25483151089918185f8ddf"
       },
-      "reviewFingerprint": "bdb7d6508879a3e2ec5486584383369e83dcb3c90372ce62627fa6edffa1ce4a"
+      "reviewFingerprint": "ba481ba7de42d4cc58ff547dae0dafe6eff7f5e4432f784f5b76280c2668a141"
     },
     {
       "id": "tmux",
@@ -1288,9 +1327,9 @@
         }
       ],
       "sourceHashes": {
-        "modules/programs/tmux.nix": "89bd74de0b4bedbfe90f0642f714dcef28b18f98af6dedf5e72fb2076cf1913e"
+        "modules/programs/tmux.nix": "f6675bd729feffe49f5bf96e5cce1f9b941185af40fa2604d19e64f948b715b3"
       },
-      "reviewFingerprint": "6b856fc21d652976a12641776c75b359d31c10a539fcb70e32734b10c1af8a9c"
+      "reviewFingerprint": "ad5a49951fe04c0210e111e3694b30dbd14a45ade5a83dd3b482a1806e5280d1"
     },
     {
       "id": "wezterm",
@@ -1311,9 +1350,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/wezterm.nix": "ad774b32a9d1c778d53326b03607263b2ed7cc9bb1ddb108f0b2973a4e0b881c"
+        "modules/programs/wezterm.nix": "ec004e950fde2f84601cbf5cafb557474de286bf12ebcbbc7964858fee9d362a"
       },
-      "reviewFingerprint": "eda48e73e263144db7962e45840ade3ef67e1d221afcb334628066fca0435b68"
+      "reviewFingerprint": "76538bc788f6b862214b27c4cbaccad3329a1bed593c7bf482fc708cbec7876c"
     },
     {
       "id": "yazi",
@@ -1462,9 +1501,9 @@
       ],
       "targets": [],
       "sourceHashes": {
-        "modules/programs/zsh": "a822f31b12bcb588c6e981b7c745a1f45cba0d2bc2d8e319ffbb11400d15c6c2"
+        "modules/programs/zsh": "f6662251f75072dc05c97387fbd7e8cd3d53475a14285f412218495947b85e62"
       },
-      "reviewFingerprint": "e5e58c78c0fe49846f4739e5358771bb1f0e1df99a0d6d9b0255ccc67d7ef678"
+      "reviewFingerprint": "97265b9b7a5c41f93bcd240eba3d441729dceb8719f834e6c30a88e442c49846"
     }
   ]
 }
