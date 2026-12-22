@@ -125,6 +125,10 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 
 const keptSettingReason = "changed after the restore, so it stays as it is"
 
+func keptSettingWarning(target string) CommandWarning {
+	return CommandWarning{Code: "setting_conflict", Message: target + " " + keptSettingReason + "."}
+}
+
 func emitKeptSetting(emitter *events.Emitter, target string) {
 	emitter.EmitItem(target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
 }

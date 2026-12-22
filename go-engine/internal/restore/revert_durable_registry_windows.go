@@ -624,13 +624,15 @@ func keepReplacedLegacyRegistryState(
 		if err != nil {
 			return err
 		}
-		return boundary.replaced.SaveRecord(entry.TargetPath, "current-value.json", record)
+		_, err = boundary.replaced.SaveRecord(entry.TargetPath, "current-value.json", record)
+		return err
 	case "registry-import":
 		state, data, err := exportDurableRegistryKey(entry.TargetPath, workRoot, boundary)
 		if err != nil || state.Kind == "absent" || digestDurableRegistryExport(data) == prepared.Desired {
 			return err
 		}
-		return boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data)
+		_, err = boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data)
+		return err
 	default:
 		return fmt.Errorf("unsupported durable registry revert type %q", entry.RestoreType)
 	}

@@ -5,6 +5,7 @@ package configrestore
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -86,5 +87,39 @@ func TestTypedValueTransactionRecoversInterruptedMutation(t *testing.T) {
 	marker, err := readJournalMarkerFile(root, journalMarkerPath(filepath.Join(root, "journal"), JournalRolledBack, intent.Digest()), intent)
 	if err != nil || marker.State() != JournalRolledBack {
 		t.Fatalf("recovery terminal state: %+v %v", marker, err)
+	}
+}
+
+// GNOME can end in the middle of a restore. The rollback of that transaction then puts
+// the value back at rest, as a revert does, and does not leave it half restored.
+func TestTransactionRollsBackAfterItsDesktopEnded(t *testing.T) {
+	session := dconftest.New(t)
+	ctx := desktopsettings.WithBackend(context.Background(), dconf.New(session.Host()))
+	root, target, shown := t.TempDir(), desktopTestTarget(), false
+	prepared, err := PrepareSnapshots(ctx, SnapshotRequest{TransactionRoot: root, Set: &MaterializedSet{Actions: []Action{{
+		Kind: ActionDesktopValue, Strategy: "desktop-value", Target: target.Identity(), DesktopTarget: &target,
+		DesktopValue: &desktopsettings.Value{Type: "boolean", Present: true, Value: &shown}, SnapshotRequired: true,
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent, err := PersistJournalIntent(ctx, JournalIntentRequest{Prepared: prepared, TransactionRoot: root, Lineage: testJournalLineage()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor := NewTransactionExecutor()
+	executor.checkpoint = func(_ context.Context, phase transactionPhase, _ int, _ string) error {
+		if phase != transactionPhaseBeforeCommittedMarker {
+			return nil
+		}
+		if session.Values[dconfClockKey] != "false" {
+			t.Fatalf("the restore did not write the value: %v", session.Values)
+		}
+		session.ShellVersion = ""
+		return errors.New("terminal publication failed")
+	}
+	result, err := executor.Execute(ctx, TransactionRequest{Prepared: prepared, Intent: intent})
+	if _, left := session.Values[dconfClockKey]; err == nil || result.Status() != TransactionRolledBack || left {
+		t.Fatalf("rollback without GNOME: result=%+v values=%v err=%v", result, session.Values, err)
 	}
 }

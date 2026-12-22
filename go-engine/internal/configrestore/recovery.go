@@ -40,6 +40,18 @@ type ChangedTargetError struct {
 func (e *ChangedTargetError) Error() string { return e.Target + ": " + e.Err.Error() }
 func (e *ChangedTargetError) Unwrap() error { return e.Err }
 
+// UndoError is why one change cannot be undone now, though nothing edited its target.
+type UndoError struct {
+	Target string
+	// Desktop is the name of the desktop that owns the target, or "" for a target that is
+	// no desktop setting.
+	Desktop string
+	Err     error
+}
+
+func (e *UndoError) Error() string { return e.Err.Error() }
+func (e *UndoError) Unwrap() error { return e.Err }
+
 // RecoveryError identifies the transaction that remains pending.
 type RecoveryError struct {
 	TransactionID string

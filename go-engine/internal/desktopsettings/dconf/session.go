@@ -223,7 +223,7 @@ func (s *session) proveUnlocked(ctx context.Context) error {
 	for _, lock := range strings.Split(string(out.Stdout), "\n") {
 		if lock == s.key() || strings.HasSuffix(lock, "/") && strings.HasPrefix(s.key(), lock) {
 			return refuse(ReasonProfileUnsupported, fmt.Sprintf("the administrator locked %s %s with the dconf lock %s", s.target.Schema, s.target.Key, lock)).
-				Fix("ask the administrator to remove the lock, or keep the current value")
+				Fix("ask the administrator to remove the lock").Or("keep the current value")
 		}
 	}
 	return nil
@@ -238,7 +238,7 @@ func (s *session) proveProfile() error {
 	candidates := []string{filepath.Join(s.host.RuntimeProfileDir, strconv.Itoa(s.host.UID))}
 	for _, ns := range []namespace{s.reader, s.writer} {
 		if _, set := ns.env["DCONF_PROFILE"]; set {
-			return refuse(ReasonProfileUnsupported, "DCONF_PROFILE is set for "+ns.who)
+			return refuse(ReasonProfileUnsupported, "DCONF_PROFILE is set for "+ns.who).Fix("unset DCONF_PROFILE and log in again")
 		}
 		candidates = append(candidates, filepath.Join(ns.runtimeDir, "dconf", "profile"))
 	}
@@ -250,7 +250,7 @@ func (s *session) proveProfile() error {
 	for _, candidate := range candidates {
 		_, err := os.Lstat(candidate)
 		if err == nil {
-			return refuse(ReasonProfileUnsupported, "a custom dconf profile exists").Fix("only the system profile " + s.host.SystemProfile + " is supported")
+			return refuse(ReasonProfileUnsupported, "a custom dconf profile exists, and only the system profile "+s.host.SystemProfile+" is supported").Fix("remove the custom profile")
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return refuse(ReasonScopeUnproven, "cannot rule out a custom dconf profile").Because(err)
@@ -281,8 +281,8 @@ func (s *session) checkSystemProfile() error {
 	if err != nil {
 		return refuse(ReasonProfileUnsupported, "cannot read the dconf profile "+name).Because(err)
 	}
-	unsupported := refuse(ReasonProfileUnsupported, "the dconf profile "+name+" has an unsupported form").
-		Fix("only user-db:user followed by system databases is supported")
+	unsupported := refuse(ReasonProfileUnsupported, "the dconf profile "+name+" has another form than user-db:user followed by system databases").
+		Fix("change the profile to that form")
 	if len(content) > maxProfileBytes {
 		return unsupported
 	}

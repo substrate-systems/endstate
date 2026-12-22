@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,6 +25,8 @@ import (
 type pendingDesktop struct {
 	clockBackend
 	read, plan, write error
+	// silent makes the writer report success without a change.
+	silent bool
 }
 
 func (b *pendingDesktop) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
@@ -35,12 +39,12 @@ func (b *pendingDesktop) CheckPlan(context.Context, desktopsettings.Target, desk
 	return b.plan
 }
 func (b *pendingDesktop) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
-	if b.write != nil {
+	if b.write != nil || b.silent {
 		return b.write
 	}
 	return b.clockBackend.Write(ctx, target, scope, value)
 }
-func (b *pendingDesktop) allow() { b.read, b.plan, b.write = nil, nil, nil }
+func (b *pendingDesktop) allow() { b.read, b.plan, b.write, b.silent = nil, nil, nil, false }
 
 type pendingRevertFixture struct {
 	repoRoot, stateDir string
@@ -311,6 +315,106 @@ func TestRevertLeavesASettingPendingThatOnlyTheWriteRefuses(t *testing.T) {
 	}
 }
 
+func (f pendingRevertFixture) backups(t *testing.T) []string {
+	t.Helper()
+	folders, err := filepath.Glob(filepath.Join(f.stateDir, "backups", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return folders
+}
+
+// failingDesktops are failures that are no recognised refusal: the tool that writes the
+// setting fails, hangs or changes nothing, or the read breaks. want is what the pending
+// item says.
+func failingDesktops() map[string]struct {
+	fail func(*pendingDesktop)
+	want string
+} {
+	return map[string]struct {
+		fail func(*pendingDesktop)
+		want string
+	}{
+		"exit code": {func(b *pendingDesktop) { b.write = errors.New("kwriteconfig6 failed with exit code 2") }, "kwriteconfig6 failed with exit code 2"},
+		"timeout":   {func(b *pendingDesktop) { b.write = fmt.Errorf("the writer: %w", context.DeadlineExceeded) }, "deadline exceeded"},
+		"no change": {func(b *pendingDesktop) { b.silent = true }, "does not have the new value"},
+		"read":      {func(b *pendingDesktop) { b.read = errors.New("the settings answer is truncated") }, "the settings answer is truncated"},
+	}
+}
+
+// No failure of a desktop setting, of whatever kind, stops the undo of another set or of
+// an older run. The setting is pending with its cause, and a retry that changes
+// nothing leaves no backup folder.
+func TestAFailingDesktopStopsNoOtherUndo(t *testing.T) {
+	for name, failing := range failingDesktops() {
+		t.Run(name, func(t *testing.T) {
+			f := newPendingRevertFixture(t)
+			older, olderTarget := f.copyAction(t, "older.json")
+			first, firstTarget := f.copyAction(t, "first.json")
+			last, lastTarget := f.copyAction(t, "last.json")
+			f.restoreRun(t, "apply-older", []configrestore.Action{older})
+			f.restoreRun(t, "apply-mixed", []configrestore.Action{first}, []configrestore.Action{f.desktopAction(false)}, []configrestore.Action{last})
+			failing.fail(f.desktop)
+
+			data := revertData(t, RevertFlags{})
+			if data.Outcome != "partial" || data.PendingCount != 1 || data.RevertCount != 2 || f.shown() != "false" {
+				t.Fatalf("revert data = %+v", data)
+			}
+			held := data.Results[2]
+			if held.TargetPath != f.desktopTarget.Identity() || !strings.HasPrefix(held.Reason, "GNOME cannot undo this setting now: ") || !strings.Contains(held.Reason, failing.want) {
+				t.Fatalf("pending item = %+v", held)
+			}
+			f.wantFile(t, firstTarget, "before")
+			f.wantFile(t, lastTarget, "before")
+			f.wantFile(t, olderTarget, "after")
+
+			backups := f.backups(t)
+			again := revertData(t, RevertFlags{})
+			if again.PendingCount != 1 || again.RevertCount != 0 || again.BackupLocation != nil || !strings.Contains(again.Results[0].Remediation, "--skip-pending") {
+				t.Fatalf("retry = %+v", again)
+			}
+			if after := f.backups(t); !reflect.DeepEqual(backups, after) {
+				t.Fatalf("a retry that changed nothing made a backup folder: %v, then %v", backups, after)
+			}
+			if past := revertData(t, RevertFlags{SkipPending: true}); past.PendingCount != 1 || past.RevertCount != 1 {
+				t.Fatalf("revert past the pending run = %+v", past)
+			}
+			f.wantFile(t, olderTarget, "before")
+			f.desktop.allow()
+			if done := revertData(t, RevertFlags{}); done.Outcome != "complete" || done.RevertCount != 1 || f.shown() != "absent" {
+				t.Fatalf("rerun = %+v, setting %s", done, f.shown())
+			}
+		})
+	}
+}
+
+// The same failure while a command recovers an interrupted restore stops no older undo
+// either, and the item names the desktop and the real cause.
+func TestAFailingDesktopLeavesAnInterruptedRestorePending(t *testing.T) {
+	for name, failing := range failingDesktops() {
+		t.Run(name, func(t *testing.T) {
+			f := newPendingRevertFixture(t)
+			copied, target := f.copyAction(t, "settings.json")
+			f.restoreRun(t, "apply-older", []configrestore.Action{copied})
+			f.restoreRun(t, "apply-interrupted", []configrestore.Action{f.desktopAction(false)})
+			f.interrupt(t)
+			failing.fail(f.desktop)
+			data := revertData(t, RevertFlags{})
+			if data.PendingCount != 1 || data.RevertCount != 1 {
+				t.Fatalf("revert data = %+v", data)
+			}
+			if held := data.Results[1]; !strings.HasPrefix(held.Reason, "An earlier restore was interrupted, and its changes stay for now. GNOME cannot undo this setting now: ") || !strings.Contains(held.Reason, failing.want) {
+				t.Fatalf("pending item = %+v", held)
+			}
+			f.wantFile(t, target, "before")
+			f.desktop.allow()
+			if done := revertData(t, RevertFlags{}); done.Outcome != "complete" || f.shown() != "absent" {
+				t.Fatalf("rerun = %+v, setting %s", done, f.shown())
+			}
+		})
+	}
+}
+
 // A config set is undone whole when its desktop is known to refuse beforehand: a file in
 // the same set waits with the setting, because the module declared them as one state.
 func TestRevertKeepsOneConfigSetTogether(t *testing.T) {
@@ -560,20 +664,48 @@ func TestPendingRevertEventNamesTheCauseAndTheNextStep(t *testing.T) {
 	}
 }
 
-// Each remedy reads as a sentence, and a refusal without one still says what to do.
+// Each text names the desktop, the real cause and a step that can work. A step that may
+// not help, or no known step, also names --skip-pending. None sends a person to
+// a session unless another one holds the setting.
 func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
-	for remedy, want := range map[string]string{
-		"install kwriteconfig6": "Install kwriteconfig6. Then run the command again.",
-		"run the command from the desktop session's own environment": "Run the command from the desktop session's own environment.",
-	} {
-		refusal := desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "KWin does not run on the session bus").Fix(remedy)
-		reason, got := describePendingRevert(&configrestore.PendingRevert{Desktop: "KDE Plasma", Cause: refusal})
-		if got != want || reason != "KDE Plasma cannot undo this setting now: KWin does not run on the session bus." {
-			t.Fatalf("%q %q", reason, got)
-		}
+	const skip = "To undo older restores without this one, run revert with --skip-pending."
+	refuse := func(detail string) *desktopsettings.Error {
+		return desktopsettings.Refuse(desktopsettings.ReasonScopeUnproven, detail)
 	}
-	reason, remedy := describePendingRevert(&configrestore.PendingRevert{Desktop: "KDE Plasma", Cause: desktopsettings.ErrConflict})
-	if !strings.Contains(reason, "another place") || remedy != "Run the command from the KDE Plasma session that the settings were restored in." {
-		t.Fatalf("%q %q", reason, remedy)
+	for name, test := range map[string]struct {
+		cause           error
+		reason, remedy  string
+		file, interrupt bool
+	}{
+		"remedy": {cause: refuse("the kwriteconfig6 command is not installed").Fix("install kwriteconfig6"),
+			reason: "KDE Plasma cannot undo this setting now: the kwriteconfig6 command is not installed.", remedy: "Install kwriteconfig6. Then run the command again."},
+		"remedy that says how to run it": {cause: refuse("KWin did not state a release version").Fix("log out of Plasma, then run the command from a text login or over ssh"),
+			reason: "KDE Plasma cannot undo this setting now: KWin did not state a release version.", remedy: "Log out of Plasma, then run the command from a text login or over ssh."},
+		"lock": {cause: refuse("KDE ignores the user value").Fix("remove the lock").Or("leave this setting unmanaged"),
+			reason: "KDE Plasma cannot undo this setting now: KDE ignores the user value.", remedy: "Remove the lock. Then run the command again. " + skip},
+		"no known step": {cause: refuse("the bus did not identify KWin"),
+			reason: "KDE Plasma cannot undo this setting now: the bus did not identify KWin.", remedy: "Endstate knows no step that makes this undo possible. " + skip},
+		"other session": {cause: desktopsettings.ErrConflict,
+			reason: "KDE Plasma cannot undo this setting now: this session keeps its settings in another place than the session that was restored.",
+			remedy: "Run the command from the KDE Plasma session that the settings were restored in."},
+		"failed writer": {cause: fmt.Errorf("%w: kwriteconfig6 failed with exit code 2", desktopsettings.ErrWrite), interrupt: true,
+			reason: "An earlier restore was interrupted, and its changes stay for now. KDE Plasma cannot undo this setting now: the write failed: kwriteconfig6 failed with exit code 2.",
+			remedy: "Check that the file with the settings of KDE Plasma and its folder are not read-only, and that the disk is not full. Then run the command again. " + skip},
+		"plain error": {cause: errors.New("desktop prior backup differs from journal"),
+			reason: "KDE Plasma cannot undo this setting now: desktop prior backup differs from journal.", remedy: "Endstate knows no step that makes this undo possible. " + skip},
+		"file of an interrupted restore": {cause: errors.New("permission denied"), file: true, interrupt: true,
+			reason: "An earlier restore was interrupted, and its changes stay for now. Endstate cannot undo the change of settings.json now: permission denied.",
+			remedy: "Endstate knows no step that makes this undo possible. " + skip},
+	} {
+		t.Run(name, func(t *testing.T) {
+			undo := &configrestore.UndoError{Target: "kconfig:kwinrc", Desktop: "KDE Plasma", Err: test.cause}
+			if test.file {
+				undo.Target, undo.Desktop = "settings.json", ""
+			}
+			reason, remedy := describePendingRevert(&configrestore.PendingRevert{Cause: errors.Join(fmt.Errorf("revert action[0]: %w", undo)), Interrupted: test.interrupt})
+			if reason != test.reason || remedy != test.remedy {
+				t.Fatalf("got  %q\n     %q\nwant %q\n     %q", reason, remedy, test.reason, test.remedy)
+			}
+		})
 	}
 }

@@ -130,10 +130,12 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 		return err
 	}
 	if file.symlink {
-		return refuse(desktopsettings.ReasonDatabaseUnavailable, target.File+" is a link, which the writer tool would replace")
+		return refuse(desktopsettings.ReasonDatabaseUnavailable, target.File+" is a link, which the writer tool would replace").
+			Fix("put a copy of the linked file in the place of the link")
 	}
 	if file.facts.limitReached {
-		return refuse(desktopsettings.ReasonValueUnsupported, target.File+" has more parse errors than KConfig reads, and a rewrite would drop the lines after them")
+		return refuse(desktopsettings.ReasonValueUnsupported, target.File+" has more parse errors than KConfig reads, and a rewrite would drop the lines after them").
+			Fix("correct the lines that KConfig cannot read")
 	}
 	if current.Equal(value) {
 		return nil

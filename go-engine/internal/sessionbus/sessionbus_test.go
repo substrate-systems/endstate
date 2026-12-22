@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -45,7 +46,12 @@ func TestConnectTellsAMissingBusFromAFailingOne(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("session bus paths are POSIX")
 	}
-	dir := t.TempDir()
+	// A socket path has a limit of 104 bytes on macOS, and t.TempDir adds the test's name.
+	dir, err := os.MkdirTemp("", "bus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	socket := filepath.Join(dir, "bus")
 	connect := func() error {
 		_, err := Connect(context.Background(), "unix:path="+socket)

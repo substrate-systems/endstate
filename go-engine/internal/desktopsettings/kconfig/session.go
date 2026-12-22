@@ -171,6 +171,11 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 		s.reader, s.owner = "this process", ""
 	}
 	if err != nil {
+		var refusal *desktopsettings.Error
+		if s.undo && errors.As(err, &refusal) && refusal.Remediation == "" {
+			// An undo needs no session, so it can go on without the one that proves nothing.
+			refusal.Fix("log out of Plasma, then run the command from a text login or over ssh")
+		}
 		return nil, err
 	}
 	s.tier, s.tool = tier.major, tier.tool

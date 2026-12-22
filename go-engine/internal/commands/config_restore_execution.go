@@ -262,7 +262,7 @@ func (session *configRestoreExecutionSession) Execute(
 		return result, configRestoreInternalError("live configuration restore coordinator returned a nil guard")
 	}
 	for _, target := range guard.KeptInRecovery() {
-		session.runtime.warnings = append(session.runtime.warnings, CommandWarning{Code: "setting_conflict", Message: target + " " + keptSettingReason + "."})
+		session.runtime.warnings = append(session.runtime.warnings, keptSettingWarning(target))
 		if options.Emitter != nil {
 			emitKeptSetting(options.Emitter, target)
 		}
@@ -1082,12 +1082,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	heldClaims := []ownedConfigRestoreClaim{}
 	for _, held := range aside {
 		for _, action := range held.Actions() {
-			// The file may be a link by now, so its claim must not ask for a writable target.
-			actionClaims := homeTargetClaims(action.Target)
-			if action.DesktopTarget != nil || action.RegistryValue != nil {
-				actionClaims = []string{concreteConfigRestoreClaim(action)}
-			}
-			for _, claim := range actionClaims {
+			for _, claim := range heldActionClaims(action) {
 				heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: claim, kind: "held", held: held})
 			}
 		}
@@ -1224,6 +1219,15 @@ func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state 
 		}
 	}
 	recomputeConfigPlanSummary(plan)
+}
+
+// heldActionClaims names what an interrupted restore holds. Its file may be a link by
+// now, so its claim must not ask for a writable target.
+func heldActionClaims(action configrestore.Action) []string {
+	if action.DesktopTarget != nil || action.RegistryValue != nil {
+		return []string{concreteConfigRestoreClaim(action)}
+	}
+	return homeTargetClaims(action.Target)
 }
 
 func concreteConfigRestoreClaim(action configrestore.Action) string {

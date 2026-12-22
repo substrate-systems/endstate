@@ -21,11 +21,11 @@ func TestSaveRecordKeepsEveryCopyOfOneIdentity(t *testing.T) {
 	}
 	const identity = `HKCU\Software\Example\Setting`
 	for _, content := range []string{"value written by the restore", "value the person set afterwards", "a third value"} {
-		if err := backup.SaveRecord(identity, "current-value.json", []byte(content)); err != nil {
+		if _, err := backup.SaveRecord(identity, "current-value.json", []byte(content)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := backup.SaveRecord(identity, "current-key.reg", []byte("key export")); err != nil {
+	if _, err := backup.SaveRecord(identity, "current-key.reg", []byte("key export")); err != nil {
 		t.Fatal(err)
 	}
 	var kept []string
@@ -49,5 +49,35 @@ func TestSaveRecordKeepsEveryCopyOfOneIdentity(t *testing.T) {
 		if kept[index] != want[index] {
 			t.Fatalf("backup holds %q, want every copy %q", kept, want)
 		}
+	}
+}
+
+// A record of a target that did not change after all leaves with its folders, and the
+// other records of the same revert stay.
+func TestForgetTakesBackOnlyItsOwnRecord(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "replaced")
+	backup, err := NewRevertBackup(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forget []func()
+	for _, content := range []string{"first", "second"} {
+		one, err := backup.SaveRecord("setting", "current-desktop.json", []byte(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		forget = append(forget, one)
+	}
+	forget[1]()
+	kept, err := filepath.Glob(filepath.Join(dir, "*", "*"))
+	if err != nil || len(kept) != 1 || !backup.Saved() {
+		t.Fatalf("records after one was taken back = %q, saved %v, %v", kept, backup.Saved(), err)
+	}
+	if data, err := os.ReadFile(kept[0]); err != nil || string(data) != "first" {
+		t.Fatalf("kept record = %q, %v", data, err)
+	}
+	forget[0]()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) || backup.Saved() {
+		t.Fatalf("an empty backup folder stays: %v, saved %v", err, backup.Saved())
 	}
 }

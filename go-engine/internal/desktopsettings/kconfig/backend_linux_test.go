@@ -472,6 +472,51 @@ func TestKConfigUndoesAValueWithoutAPlasmaSession(t *testing.T) {
 	}
 }
 
+// Each refusal of an undo names the cause and a step that can work, and none asks for
+// a login, because an undo needs no session.
+func TestKConfigUndoRefusalsNameTheirStep(t *testing.T) {
+	link := func(s *kconfigtest.Session, to string) {
+		if err := os.Remove(s.Path("kwinrc")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(to, s.Path("kwinrc")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, test := range map[string]struct {
+		change       func(*kconfigtest.Session)
+		detail, step string
+	}{
+		"link": {func(s *kconfigtest.Session) { s.Write("dotfile", "[Windows]\n"); link(s, s.Path("dotfile")) },
+			"kwinrc is a link", "put a copy of the linked file in the place of the link"},
+		"broken link": {func(s *kconfigtest.Session) { link(s, s.Path("missing")) }, "kwinrc is a link that cannot be followed", "correct or remove the link"},
+		"unreadable": {func(s *kconfigtest.Session) {
+			if err := os.Chmod(s.Path("kwinrc"), 0); err != nil {
+				t.Fatal(err)
+			}
+		}, "this user cannot read kwinrc", "allow this user to read the file"},
+		"too large": {func(s *kconfigtest.Session) { s.Write("kwinrc", strings.Repeat("#\n", 1<<20)) }, "kwinrc is larger than 1 MiB", "make the file smaller"},
+		"KWin without a release": {func(s *kconfigtest.Session) { s.KWinSupport = "KWin version: 6.8-git\n" },
+			"KWin did not state a release version", "log out of Plasma, then run the command from a text login or over ssh"},
+		"lock": {func(s *kconfigtest.Session) { s.WriteSystem("kwinrc", "[Windows][$i]\n") }, "locks or localizes it", "remove the lock"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if name == "unreadable" && os.Getuid() == 0 {
+				t.Skip("root reads every file")
+			}
+			s := kconfigtest.New(t)
+			s.Write("kwinrc", "[Windows]\nElectricBorderMaximize=true\n")
+			scope := scopeOf(t, s)
+			test.change(s)
+			err := desktopsettings.Undo(kconfig.New(s.Host())).Write(context.Background(), target, scope, boolean(false, false))
+			var refusal *desktopsettings.Error
+			if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, test.detail) || refusal.Remediation != test.step || len(s.Execs) != 0 {
+				t.Fatalf("refusal = %+v (%v), want %q and %q", refusal, err, test.detail, test.step)
+			}
+		})
+	}
+}
+
 // The version range of a module decides before any other proof, so a Plasma session
 // states its release even when its files or its processes cannot be inspected.
 func TestKConfigStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {

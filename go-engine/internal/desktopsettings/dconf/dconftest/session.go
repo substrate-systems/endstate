@@ -34,8 +34,10 @@ type Session struct {
 	// ShellVersion is what GNOME Shell reports; empty means that it does not run.
 	// ShellErr answers the question for the version instead, as when another desktop
 	// owns the name of GNOME Shell.
+	// EmptyVersion makes the owner of that name answer with an empty text.
 	ShellVersion string
 	ShellErr     error
+	EmptyVersion bool
 	// ToolDir is where the commands are. The distribution's own are in SystemToolDir.
 	ToolDir string
 
@@ -197,7 +199,7 @@ func (c connection) StartServiceByName(context.Context, string) error {
 }
 func (c connection) NameOwner(_ context.Context, name string) (string, error) {
 	if name == "org.gnome.Shell" {
-		if c.s.ShellVersion == "" {
+		if c.s.ShellVersion == "" && !c.s.EmptyVersion {
 			return "", sessionbus.ErrNoOwner
 		}
 		return ":1.7", nil

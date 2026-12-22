@@ -18,13 +18,13 @@ import (
 // holds one of the same targets: undoing the older change first would write over it.
 var ErrNewerRevertPending = errors.New("a newer change of the same target is not undone yet")
 
-// PendingRevert is a change that an undo leaves as the restore wrote it: a lock, a
-// missing tool or another scope than the one that was restored stops its desktop value.
+// PendingRevert is a change that an undo leaves as the restore wrote it, because its
+// desktop value cannot be undone now: a lock, a missing tool, a writer that fails or
+// another scope than the one that was restored. Cause is a *ChangedTargetError or an
+// *UndoError, unless a newer change holds this one.
 // Nothing records it as undone, so a later revert finishes it.
 type PendingRevert struct {
 	RestoreRunID, ModuleID, ConfigSetID string
-	// Desktop is the name of the desktop that refused, or "" for any other cause.
-	Desktop string
 	// Interrupted says that the restore did not finish, so recovery owns the undo.
 	Interrupted bool
 	// Targets are the targets left as they are, in the order the revert undoes them.
@@ -57,7 +57,7 @@ func (p *PendingRevert) Unwrap() error { return p.Cause }
 func (p *PendingRevert) Waits() bool { return errors.Is(p.Cause, ErrNewerRevertPending) }
 
 // newPendingRevert describes what is left of a member. refused holds the action
-// indexes that the desktop refused after the others were undone; nil means all.
+// indexes that failed after the others were undone; nil means all.
 func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause error) *PendingRevert {
 	pending := &PendingRevert{
 		RestoreRunID: plan.lineage.RunID, ModuleID: plan.lineage.ModuleID, ConfigSetID: plan.lineage.ConfigSetID,
@@ -68,9 +68,6 @@ func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause er
 			continue
 		}
 		pending.Targets = append(pending.Targets, generationActionTarget(plan.semanticActions[index]))
-		if target := plan.actions[index].DesktopTarget; target != nil && isDesktopRefusal(cause) {
-			pending.Desktop = desktopsettings.DesktopName(target.Backend())
-		}
 	}
 	return pending
 }
@@ -148,17 +145,6 @@ func (g *Guard) KeptInRecovery() []string {
 		}
 	}
 	return kept
-}
-
-// isDesktopRefusal reports that the desktop, not an edited target, stops the undo: a
-// lock, a missing tool or its writer refuses, or this is another scope than the one that
-// was restored.
-func isDesktopRefusal(err error) bool {
-	if errors.Is(err, ErrTargetChangedSinceRestore) {
-		return false
-	}
-	return errors.Is(err, desktopsettings.ErrUnavailable) || errors.Is(err, desktopsettings.ErrUnsupported) ||
-		errors.Is(err, desktopsettings.ErrConflict)
 }
 
 // checkDesktopRollback classifies the value and asks the backend whether it can make

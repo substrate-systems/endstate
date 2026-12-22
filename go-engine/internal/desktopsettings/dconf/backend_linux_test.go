@@ -317,6 +317,10 @@ func TestDconfStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {
 	if _, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); !errors.Is(err, desktopsettings.ErrNoSession) {
 		t.Fatalf("another desktop was taken for GNOME: %v", err)
 	}
+	s.ShellVersion, s.ShellErr, s.EmptyVersion = "", nil, true
+	if _, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); !errors.Is(err, desktopsettings.ErrNoSession) {
+		t.Fatalf("an owner with an empty version was taken for GNOME: %v", err)
+	}
 }
 
 // Undo needs no GNOME session: dconf reads the database file and the bus starts its

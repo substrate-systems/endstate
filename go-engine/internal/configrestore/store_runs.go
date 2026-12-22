@@ -393,7 +393,7 @@ func (g *Guard) ActiveStoreRuns(ctx context.Context) ([]*StoreRun, error) {
 // Before an action replaces or deletes the current target, replaced keeps a
 // copy of it; the revert refuses to run without one.
 //
-// When the desktop refuses to undo a value, the error is a *PendingRevert. The
+// When a desktop value cannot be undone, the error is a *PendingRevert. The
 // result then lists the actions that were undone, no consumption record exists, and
 // a later revert finishes the member: an action already at its prior state is done.
 func (g *Guard) RevertGenerationMember(
@@ -472,16 +472,22 @@ func (p *generationRevertPlan) keepsValue(index int, err error) bool {
 	return p.actions[index].Kind == ActionDesktopValue && errors.Is(err, ErrTargetChangedSinceRestore)
 }
 
-// named adds the step, and the target when something edited it.
+// named adds the step and the target, with the desktop that owns it.
 func (p *generationRevertPlan) named(step string, index int, err error) error {
 	if errors.Is(err, ErrTargetChangedSinceRestore) {
 		err = &ChangedTargetError{Target: generationActionTarget(p.semanticActions[index]), Err: err}
+	} else {
+		undo := &UndoError{Target: generationActionTarget(p.semanticActions[index]), Err: err}
+		if target := p.actions[index].DesktopTarget; target != nil {
+			undo.Desktop = desktopsettings.DesktopName(target.Backend())
+		}
+		err = undo
 	}
 	return fmt.Errorf("%s action[%d]: %w", step, index, err)
 }
 
 // undoneActions is what undoActions came to. refused holds the indexes of the desktop
-// values that the desktop refused; actions lists the others that did not fail.
+// values that stay; actions lists the others that did not fail.
 type undoneActions struct {
 	actions            []GenerationRevertAction
 	refused            map[int]bool
@@ -490,11 +496,13 @@ type undoneActions struct {
 
 // undoActions puts every action back to its prior state, the last one first, and
 // verifies the result. replaced, when set, keeps a copy of what an action replaces.
+// Every failure of a desktop value is a refusal, whatever its kind: a desktop fails for
+// reasons of its own, so its setting waits and nothing else does.
 func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, replaced *restore.RevertBackup) undoneActions {
 	undone := undoneActions{actions: make([]GenerationRevertAction, 0, len(plan.actions)), refused: make(map[int]bool)}
 	failed := func(index int, step string, err error) {
 		err = plan.named(step, index, err)
-		if isDesktopRefusal(err) {
+		if plan.actions[index].Kind == ActionDesktopValue {
 			undone.refused[index] = true
 			undone.refusals = append(undone.refusals, err)
 			return
@@ -503,8 +511,10 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 	}
 	for index := len(plan.actions) - 1; index >= 0; index-- {
 		action := plan.actions[index]
+		forget := func() {}
 		if replaced != nil {
-			if err := keepReplacedGenerationState(ctx, action, replaced, g.registry); err != nil {
+			var err error
+			if forget, err = keepReplacedGenerationState(ctx, action, replaced, g.registry); err != nil {
 				failed(index, "back up before revert", err)
 				continue
 			}
@@ -512,6 +522,12 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 		keptParent, err := rollbackTransactionAction(ctx, action, g.registry)
 		plan.kept[index] = err != nil && plan.keepsValue(index, err)
 		if err != nil && !plan.kept[index] {
+			// A retry of a write that keeps failing must not leave a folder each time.
+			if action.Kind == ActionDesktopValue {
+				if class, readErr := classifyDesktopState(ctx, action); readErr == nil && class == rollbackStateDesired {
+					forget()
+				}
+			}
 			failed(index, "revert", err)
 			continue
 		}
@@ -1118,7 +1134,7 @@ func generationActionTarget(action JournalAction) string {
 // newer members' removals on entry and takes this member's on return. This is
 // what a live run does, in the same order.
 //
-// refusal is the desktop's reason why it cannot undo a value now. The check then
+// refusal is why a desktop value cannot be undone now, for any cause. The check then
 // goes on, because an edited file in the same member still refuses the revert.
 func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryMutator, gone map[string]struct{}) (refusal, err error) {
 	p.keptParents = make([]string, len(p.actions))
@@ -1131,8 +1147,8 @@ func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryM
 				p.kept[index] = true
 				continue
 			}
-			if err != nil && isDesktopRefusal(err) {
-				refusal = errors.Join(refusal, err)
+			if err != nil {
+				refusal = errors.Join(refusal, p.named("preflight revert", index, err))
 				continue
 			}
 		} else if action.Kind == ActionRegistrySet {
@@ -1178,48 +1194,51 @@ func (p *generationRevertPlan) targetsAtPrior(ctx context.Context, registry Regi
 // when the rollback is about to replace or delete it. A target already at its
 // prior state, or absent, has nothing to keep. A target that classification
 // cannot place is left to the rollback, which classifies it again, refuses it
-// and writes nothing, so there is nothing to keep either.
+// and writes nothing, so there is nothing to keep either. forget takes back the copy
+// of a desktop value that the rollback did not replace after all.
 func keepReplacedGenerationState(
 	ctx context.Context,
 	action JournalAction,
 	replaced *restore.RevertBackup,
 	registry RegistryMutator,
-) error {
+) (forget func(), err error) {
+	forget = func() {}
 	switch action.Kind {
 	case ActionDesktopValue:
 		if class, err := classifyDesktopState(ctx, action); err != nil || class == rollbackStatePrior {
-			return nil
+			return forget, nil
 		}
 		if action.DesktopTarget == nil {
-			return fmt.Errorf("desktop action lacks its target")
+			return forget, fmt.Errorf("desktop action lacks its target")
 		}
 		current, err := readDesktopSnapshot(ctx, *action.DesktopTarget)
 		if err != nil || !current.Value.Present {
-			return err
+			return forget, err
 		}
 		data, err := json.Marshal(current)
 		if err != nil {
-			return err
+			return forget, err
 		}
 		return replaced.SaveRecord(action.Target, "current-desktop.json", append(data, '\n'))
 	case ActionRegistrySet:
 		if class, err := classifyRegistryRollbackState(ctx, action, registry); err != nil || class == rollbackStatePrior {
-			return nil
+			return forget, nil
 		}
 		current, err := readTransactionRegistrySnapshot(ctx, registry, action.RegistryKey, action.RegistryValueName)
 		if err != nil || !current.Exists {
-			return err
+			return forget, err
 		}
 		data, err := json.Marshal(current)
 		if err != nil {
-			return err
+			return forget, err
 		}
-		return replaced.SaveRecord(action.RegistryKey+"\\"+action.RegistryValueName, "current-registry.json", append(data, '\n'))
+		_, err = replaced.SaveRecord(action.RegistryKey+"\\"+action.RegistryValueName, "current-registry.json", append(data, '\n'))
+		return forget, err
 	default:
 		class, current, err := classifyFilesystemRollbackState(ctx, action)
 		if err != nil || class == rollbackStatePrior || current.Kind == StateAbsent {
-			return nil
+			return forget, nil
 		}
-		return replaced.Save(action.Target)
+		return forget, replaced.Save(action.Target)
 	}
 }

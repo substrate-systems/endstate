@@ -86,7 +86,7 @@ func (s storeRevert) revert(run *configrestore.StoreRun, earlier []*configrestor
 		}
 		generation, err := s.guard.RevertGenerationMember(context.Background(), member.member, s.replaced)
 		outcome.results = appendGenerationRevertResults(outcome.results, generation)
-		// The desktop can refuse the write, or go away, after the check above.
+		// The write can fail, or the desktop can go away, after the check above.
 		var held *configrestore.PendingRevert
 		if errors.As(err, &held) {
 			outcome.pending = append(outcome.pending, held)
@@ -168,8 +168,8 @@ func pendingRevertItems(pending []*configrestore.PendingRevert, older bool) []Re
 	var items []RevertItem
 	for _, held := range pending {
 		reason, remediation := describePendingRevert(held)
-		if older {
-			remediation += " To leave it and undo the restore before this one, run revert with --skip-pending."
+		if older && !strings.Contains(remediation, "--skip-pending") {
+			remediation += " " + skipPendingStep
 		}
 		for _, target := range held.Targets {
 			items = append(items, RevertItem{
@@ -181,34 +181,63 @@ func pendingRevertItems(pending []*configrestore.PendingRevert, older bool) []Re
 	return items
 }
 
+// skipPendingStep is what always goes on: an undo that waits holds back no older one.
+const skipPendingStep = "To undo older restores without this one, run revert with --skip-pending."
+
 // describePendingRevert says why a change is not undone and what the person does next.
+// A remedy that may not be theirs to take, or that may not help, names --skip-pending too.
 func describePendingRevert(held *configrestore.PendingRevert) (reason, remediation string) {
 	if held.Waits() {
 		return "This waits for a newer change of the same target that is not undone yet.",
 			"Finish the newer change first, then run revert again."
 	}
 	if target, step := changedTargetStep(held.Cause); target != "" {
-		reason, remediation = target+" changed after the restore.", step+"."
+		reason, remediation = target+" changed after the restore.", step+". Then run the command again."
 	} else {
-		cause, step := "it does not let the value change now", "run the command from the "+held.Desktop+" session that the settings were restored in"
-		var refusal *desktopsettings.Error
-		if errors.As(held.Cause, &refusal) {
-			cause = refusal.Detail
-			if refusal.Remediation != "" {
-				step = refusal.Remediation
+		var skip bool
+		if reason, remediation, skip = describeUndoError(held.Cause); remediation != "" {
+			remediation = capitalized(remediation) + "."
+			if !strings.Contains(remediation, "un the command") {
+				remediation += " Then run the command again."
 			}
-		} else if errors.Is(held.Cause, desktopsettings.ErrConflict) {
-			cause = "this session keeps its settings in another place than the session that was restored"
+		} else {
+			remediation, skip = "Endstate knows no step that makes this undo possible.", true
 		}
-		reason, remediation = held.Desktop+" cannot undo this setting now: "+cause+".", capitalized(step)+"."
-	}
-	if !strings.HasPrefix(remediation, "Run the command") {
-		remediation += " Then run the command again."
+		if skip {
+			remediation += " " + skipPendingStep
+		}
 	}
 	if held.Interrupted {
 		reason = "An earlier restore was interrupted, and its changes stay for now. " + reason
 	}
 	return sanitizeConfigRestoreRefusal(reason), sanitizeConfigRestoreRefusal(remediation)
+}
+
+// describeUndoError says what stops an undo. step is "" when none is known, and skip
+// says that the step may not help.
+func describeUndoError(err error) (reason, step string, skip bool) {
+	subject, desktop := "Endstate cannot undo this change now: ", ""
+	var undo *configrestore.UndoError
+	if errors.As(err, &undo) {
+		err = undo.Err
+		if desktop = undo.Desktop; desktop != "" {
+			subject = desktop + " cannot undo this setting now: "
+		} else {
+			subject = "Endstate cannot undo the change of " + undo.Target + " now: "
+		}
+	}
+	var refusal *desktopsettings.Error
+	switch {
+	case errors.As(err, &refusal):
+		return subject + refusal.Detail + ".", refusal.Remediation, refusal.Alternative != ""
+	case errors.Is(err, desktopsettings.ErrConflict):
+		return subject + "this session keeps its settings in another place than the session that was restored.",
+			"run the command from the " + desktop + " session that the settings were restored in", false
+	case errors.Is(err, desktopsettings.ErrWrite):
+		return subject + err.Error() + ".",
+			"check that the file with the settings of " + desktop + " and its folder are not read-only, and that the disk is not full", true
+	}
+	return subject + err.Error() + ".", "", true
 }
 
 func capitalized(text string) string { return strings.ToUpper(text[:1]) + text[1:] }

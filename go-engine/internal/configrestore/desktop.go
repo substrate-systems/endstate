@@ -239,14 +239,18 @@ func writeDesktopState(ctx context.Context, action JournalAction, state JournalA
 		return err
 	}
 	if err := backend.Write(ctx, snapshot.Target, snapshot.Scope, snapshot.Value.Clone()); err != nil {
-		return err
+		var refusal *desktopsettings.Error
+		if errors.As(err, &refusal) || errors.Is(err, desktopsettings.ErrConflict) {
+			return err
+		}
+		return fmt.Errorf("%w: %w", desktopsettings.ErrWrite, err)
 	}
 	actual, err := readDesktopSnapshot(ctx, snapshot.Target)
 	if err != nil {
 		return err
 	}
 	if actual.digest() != snapshot.digest() {
-		return fmt.Errorf("desktop mutation failed fresh-read verification")
+		return fmt.Errorf("%w: the desktop reported success, but the setting does not have the new value", desktopsettings.ErrWrite)
 	}
 	return nil
 }
