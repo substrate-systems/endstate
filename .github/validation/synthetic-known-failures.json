@@ -4890,6 +4890,598 @@
       "detail": "Recorded from protected-main run 30770992696."
     }
   ],
-  "failureTransitions": [],
-  "inventoryRemovals": []
+  "failureTransitions": [
+    {
+      "identity": {
+        "moduleId": "apps.emacs",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "from": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "capture.files[0]",
+        "sha256": "7b967a0d98ec743668984fc3d4dea3ba9d7b5f71e7d0af948f6993ba5b07fa05"
+      },
+      "to": {
+        "schemaVersion": 1,
+        "code": "isolation_failure",
+        "phase": "fixture",
+        "coordinate": "capture.files[3]",
+        "sha256": "745a63ac7d73d5fd9cd2ef2173f0f090dd15664f4fd3efe25a4ad2e9a445c06e"
+      },
+      "reason": "apps.emacs names the files and folders that travel instead of the whole folder, so the fixture now runs. It stops at the name of an Emacs backup file, because the sandbox refuses a name with a tilde."
+    }
+  ],
+  "inventoryRemovals": [
+    {
+      "identity": {
+        "moduleId": "apps.aida64",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.aida64 becomes install-only: aida64.ini can hold mail and database passwords. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.anki",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.anki becomes install-only: the folder of an add-on can hold an API key or a login. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.anydesk",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.anydesk becomes install-only: user.conf can hold a login token. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.aria2",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.aria2 becomes install-only: aria2.conf can hold the RPC secret and server passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.aws-cli",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.aws-cli becomes install-only: the config file can hold access keys and session tokens. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.betterbird",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.betterbird becomes install-only: prefs.js can hold the secret address of a calendar. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.bruno",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.bruno becomes install-only: preferences.json can hold a proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.claude-code",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.claude-code stops capturing settings.json, which can hold API keys. What it still captures is restored in full, so a config round trip replaces the reviewed one-way capture."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.claude-desktop",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.claude-desktop becomes install-only: claude_desktop_config.json can hold the API keys of MCP servers. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.conda",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.conda becomes install-only: .condarc can hold a channel token and a proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.cryptomator",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.cryptomator becomes install-only: settings.json can hold the licence key. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.digikam",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.digikam becomes install-only: digikamrc can hold database and export logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.ditto",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.ditto becomes install-only: Ditto.settings holds the network password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.docker-desktop",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.docker-desktop becomes install-only: the settings file can hold a proxy address with its login. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.ferdium",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.ferdium becomes install-only: the config folder holds the account token and proxy logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.greenshot",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.greenshot becomes install-only: Greenshot.ini holds the sign-in tokens of upload destinations. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.helm",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.helm becomes install-only: repositories.yaml can hold repository passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.insomnia",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.insomnia becomes install-only: the settings store can hold a proxy address with its password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.irfanview",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.irfanview becomes install-only: its INI files can hold the registration code. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.keepass",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.keepass becomes install-only: KeePass.config.xml can hold the login of a database opened from a URL and the proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.keepassxc",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.keepassxc becomes install-only: keepassxc.ini holds the private signing key of KeeShare. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.kopia",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.kopia becomes install-only: repository.config can hold the access key of the storage provider. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.libre-hardware-monitor",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.libre-hardware-monitor becomes install-only: the config file holds the password hash of the web server. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.macrium-reflect",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.macrium-reflect becomes install-only: a backup definition can hold image and network passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.maven",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.maven becomes install-only: settings.xml can hold server and proxy passwords. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.meshlab",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.meshlab becomes a config round trip: restore entries now put back its settings keys, without the access token. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.mgba",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.mgba becomes a config round trip: a restore entry now puts back the preferences file config.ini. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.minikube",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.minikube becomes a config round trip: a restore entry now puts back the settings file config.json. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.moonlight",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.moonlight becomes a config round trip: a restore entry now puts back the settings key, without the client identity. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.motrix",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.motrix becomes install-only: the preference files can hold the RPC secret and a proxy password. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.netbeans",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.netbeans becomes a config round trip: restore entries now put back the editor options and the shortcuts, and no other file is captured. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.nomachine",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.nomachine saves nothing: its player files can hold the login of a connection. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.obs-studio",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.obs-studio becomes install-only: a scene collection can hold source addresses with a key, and the encoder file has no effect without the profile that names it. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.oh-my-posh",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.oh-my-posh becomes install-only: a theme file can hold the key of a web service. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.okular",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.okular becomes a config round trip: restore entries now put back the two settings files that Okular reads on Windows. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.openscad",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.openscad becomes a config round trip: restore entries now put back the settings key, without the OctoPrint key, and the folders of a person. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.openshot",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.openshot becomes a config round trip: a restore entry now puts back the preferences file openshot.settings. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.pdf-xchange-editor",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.pdf-xchange-editor becomes install-only: its registry key can hold API keys and accounts. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.peazip",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.peazip becomes install-only: conf.txt can hold the password of a RAR archive. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.pnpm",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.pnpm becomes install-only: config.yaml can hold the token of a registry. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.podman-desktop",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.podman-desktop becomes a config round trip: restore entries now put back the registries file of the container tools. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.portmaster",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.portmaster saves nothing: its settings file and its database hold keys. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.potplayer",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.potplayer becomes install-only: the registry keys can hold server and proxy logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.proton-vpn",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.proton-vpn saves nothing: its settings folder also holds the tokens of the sign-in. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.qbittorrent",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.qbittorrent becomes install-only: qBittorrent.ini can hold the mail password and the password hash of the web interface. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.rambox",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.rambox becomes install-only: config.json can hold service and proxy logins. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.rancher-desktop",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.rancher-desktop becomes install-only: settings.json can hold a proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.rekordbox",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.rekordbox saves nothing: no public source lists which of its files are safe to move. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.remote-desktop-manager",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.remote-desktop-manager becomes install-only: the application settings can hold data source and template logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.royal-ts",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.royal-ts becomes install-only: its settings files can hold the password of a proxy. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.rustdesk",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.rustdesk becomes install-only: RustDesk2.toml can hold a proxy password and the unlock PIN. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.screenpresso",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.screenpresso becomes install-only: settings.xml holds the licence key and the sharing accounts. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.sharex",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.sharex saves nothing: each of its settings files can hold a password or a key. Nothing is captured, so an install-v1 scenario replaces the config round trip."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.snipaste",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.snipaste becomes a config round trip: restore entries now put back config.ini of each edition, under a name of its own. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.sqlitestudio",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.sqlitestudio becomes install-only: the settings database holds the passwords of encrypted databases. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.stream-deck",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.stream-deck becomes install-only: a profile can hold the password of a plug-in. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.sumatra-pdf",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.sumatra-pdf becomes install-only: SumatraPDF-settings.txt holds the decryption keys of remembered documents. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.syncthing",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.syncthing becomes install-only: config.xml holds the API key and the folder encryption passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.terraform",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.terraform becomes install-only: terraform.rc can hold a registry token. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.tixati",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.tixati becomes install-only: the data files can hold the web interface login and private keys. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.virtualbox",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.virtualbox becomes install-only: VirtualBox.xml can hold a proxy address with its password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.vlc",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.vlc becomes install-only: vlcrc can hold network and web interface passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.waveform",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.waveform saves nothing: its settings folder can hold the unlock data of a licence. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.winscp",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.winscp becomes install-only: WinSCP.ini holds the saved session passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.wireguard",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.wireguard saves nothing: a tunnel file holds a private key, and Windows binds it to one PC. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.wiztree",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.wiztree becomes install-only: WizTree3.ini can hold the supporter code. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.wps-office",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.wps-office becomes install-only: no public source says which file or value holds the session of the account. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.xtreme-download-manager",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.xtreme-download-manager saves nothing: its settings file can hold saved passwords. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.yt-dlp",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.yt-dlp becomes install-only: the config file can hold a user name and a password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.yubikey-manager",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.yubikey-manager saves nothing: the captured folder is not the folder that the app uses. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.zettlr",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.zettlr becomes a config round trip: restore entries now put back custom.css and the dictionaries, and config.json is not captured because it holds a login. A default-v1 scenario replaces the one-way capture contract and proves more."
+    }
+  ]
 }
