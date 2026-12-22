@@ -189,31 +189,56 @@ const skipPendingStep = "To undo older restores without this one, run revert wit
 // A remedy that may not be theirs to take, or that may not help, names --skip-pending too,
 // unless a revert with that flag stops at the change as well.
 func describePendingRevert(held *configrestore.PendingRevert) (reason, remediation string) {
+	reason, remediation, unsure := describeHeldUndo(held)
+	if remediation == "" {
+		remediation, unsure = "Endstate knows no step that makes this undo possible.", true
+	}
+	if unsure && !held.FilesAlone {
+		remediation = sanitizeConfigRestoreRefusal(remediation + " " + skipPendingStep)
+	}
+	return reason, remediation
+}
+
+// describeHeldUndo is describePendingRevert without --skip-pending. remediation is ""
+// when no step is known, and unsure says that a known one may not help.
+func describeHeldUndo(held *configrestore.PendingRevert) (reason, remediation string, unsure bool) {
 	if held.Waits() {
 		return "This waits for a newer change of the same target that is not undone yet.",
-			"Finish the newer change first, then run revert again."
+			"Finish the newer change first, then run revert again.", false
 	}
-	if target, step := changedTargetStep(held.Cause); target != "" {
-		reason, remediation = target+" changed after the restore.", step+". Then run the command again."
-	} else {
-		var skip bool
-		if reason, remediation, skip = describeUndoError(held.Cause); remediation != "" {
-			remediation = capitalized(remediation) + "."
-			if !strings.Contains(remediation, "un the command") {
-				remediation += " Then run the command again."
-			}
-		} else {
-			remediation, skip = "Endstate knows no step that makes this undo possible.", true
+	var unusable *configrestore.RecoveryError
+	if errors.As(held.Cause, &unusable) && unusable.Record != "" {
+		reason, remediation = "Endstate cannot use its restore records in "+unusable.Record, unusableRecordStep(unusable)
+		if held.Unknown {
+			return sanitizeConfigRestoreRefusal(reason + ", so it does not know what an interrupted restore wrote."), sanitizeConfigRestoreRefusal(remediation), false
 		}
-		if skip && !held.FilesAlone {
-			remediation += " " + skipPendingStep
+		reason += "."
+	} else if target, step := changedTargetStep(held.Cause); target != "" {
+		reason, remediation = target+" changed after the restore.", step+". Then run the command again."
+	} else if reason, remediation, unsure = describeUndoError(held.Cause); remediation != "" {
+		remediation = capitalized(remediation) + "."
+		if !strings.Contains(remediation, "un the command") {
+			remediation += " Then run the command again."
 		}
 	}
 	if held.Interrupted {
 		reason = "An earlier restore was interrupted, and its changes stay for now. " + reason
 	}
-	return sanitizeConfigRestoreRefusal(reason), sanitizeConfigRestoreRefusal(remediation)
+	return sanitizeConfigRestoreRefusal(reason), sanitizeConfigRestoreRefusal(remediation), unsure
 }
+
+// unusableRecordStep has a second way out, because a person may have no backup.
+func unusableRecordStep(unusable *configrestore.RecoveryError) string {
+	gone := recordGone
+	if unusable.TransactionID == "" {
+		gone = "After the move, Endstate can no longer undo any earlier restore."
+	}
+	return "Check that Endstate can read and write " + unusable.Record + " and the files in it. If one of them is missing or changed, " +
+		"put it back from a backup, or move that folder to another place. " + gone + " Then run the command again."
+}
+
+// recordGone is what a person gives up with the record of a restore.
+const recordGone = "After the move, Endstate can no longer undo that restore, so its changes stay."
 
 // describeUndoError says what stops an undo. step is "" when none is known, and skip
 // says that the step may not help.

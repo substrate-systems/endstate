@@ -41,6 +41,7 @@ type liveConfigRestoreGuard interface {
 	RegisterLegacyJournal(path string) (*configrestore.StoreMember, error)
 	SetAside() []*configrestore.PendingRevert
 	KeptInRecovery() []string
+	Recovered() []configrestore.GenerationRevertAction
 	Close() error
 }
 
@@ -192,10 +193,12 @@ func (session *configRestoreExecutionSession) Execute(
 		var aside []*configrestore.PendingRevert
 		if needsGuard {
 			var asideErr error
-			if aside, asideErr = previewSetAside(ctx, options); asideErr != nil {
+			var recovered []configrestore.GenerationRevertAction
+			if aside, recovered, asideErr = previewSetAside(ctx, options); asideErr != nil {
 				emitGenerationConfigResolutions(options.Emitter, result.Plan)
 				return result, configRestoreRecoveryError(asideErr)
 			}
+			session.runtime.warnings = append(session.runtime.warnings, warnRecovered(recovered, true).all()...)
 		}
 		prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 		defer closePreparedConfigRestoreExecutions(prepared)
@@ -271,9 +274,9 @@ func (session *configRestoreExecutionSession) Execute(
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		return result, configRestoreInternalError("live configuration restore coordinator returned a nil guard")
 	}
-	for _, target := range guard.KeptInRecovery() {
-		session.runtime.warnings = append(session.runtime.warnings, keptSettingWarning(target))
-		if options.Emitter != nil {
+	session.runtime.warnings = append(session.runtime.warnings, warnRecovered(guard.Recovered(), false).all()...)
+	if options.Emitter != nil {
+		for _, target := range guard.KeptInRecovery() {
 			emitKeptSetting(options.Emitter, target)
 		}
 	}
@@ -487,8 +490,7 @@ func configRestoreRecoveryError(err error) *envelope.Error {
 			message = "Endstate keeps its restore records in " + filepath.Dir(recovery.Record) + ", and " + recovery.Record + " is not one of them."
 			remediation = "Move " + recovery.Record + " to another folder. Then run the command again."
 		} else {
-			message = "Endstate cannot use its restore records in " + recovery.Record + "."
-			remediation = "Check that Endstate can read and write " + recovery.Record + " and the files in it. If one of them is missing or changed, put it back from a backup. Then run the command again."
+			message, remediation = "Endstate cannot use its restore records in "+recovery.Record+".", unusableRecordStep(recovery)
 		}
 	}
 	return envelope.NewError(envelope.ErrRestoreFailed, message).
@@ -497,14 +499,15 @@ func configRestoreRecoveryError(err error) *envelope.Error {
 }
 
 // previewSetAside reads which interrupted restores the live run would leave as they
-// are, so that a preview plans no write over their targets. It changes nothing.
-func previewSetAside(ctx context.Context, options configRestoreExecutionOptions) ([]*configrestore.PendingRevert, error) {
+// are, so that a preview plans no write over their targets, and what it would undo in the
+// others. It changes nothing.
+func previewSetAside(ctx context.Context, options configRestoreExecutionOptions) (aside []*configrestore.PendingRevert, recovered []configrestore.GenerationRevertAction, err error) {
 	guard, err := configrestore.BeginPreviewWithBoundary(ctx, options.StateDir, options.Registry, options.HostBoundary)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	aside, err := guard.PreviewSetAside(ctx)
-	return aside, errors.Join(err, guard.Close())
+	aside, err = guard.PreviewSetAside(ctx)
+	return aside, guard.Recovered(), errors.Join(err, guard.Close())
 }
 
 // emitUntouchedInterruptedRestores names each interrupted restore that recovery could

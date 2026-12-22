@@ -184,3 +184,36 @@ func TestStoppedRollbackNamesTheSettingThatItsRecoveryKept(t *testing.T) {
 		}
 	}
 }
+
+// A rollback says which targets its recovery changed back, because its own result names
+// none of them: in a warning, or in the error when it has no result. The preview says it
+// before.
+func TestRollbackOfHomeManagerNamesWhatItsRecoveryChangedBack(t *testing.T) {
+	for name, packages := range map[string]error{"finishes": nil, "fails": errors.New("package rollback failed")} {
+		f := newPendingRevertFixture(t)
+		t.Setenv("ENDSTATE_ROOT", t.TempDir())
+		t.Setenv("HOME", f.repoRoot)
+		copied, target := f.copyAction(t, "settings.json")
+		f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
+		f.interrupt(t)
+		seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7, ActivationOutput: builtActivation(t, useFakeHomeStore(t), ".bashrc")})
+		for _, dryRun := range []bool{true, false} {
+			result, envErr, _ := rollbackHome(t, RollbackFlags{EnableRestore: true, DryRun: dryRun}, packages)
+			said := ""
+			if !dryRun && packages != nil {
+				if envErr == nil {
+					t.Fatalf("%s: the rollback succeeded", name)
+				}
+				said = envErr.Message
+			} else if envErr != nil || len(result.Warnings) != 1 || result.Warnings[0].Code != "interrupted_restore_undone" {
+				t.Fatalf("%s, dry run %t: %+v, %+v", name, dryRun, result, envErr)
+			} else {
+				said = result.Warnings[0].Message
+			}
+			if want := map[bool]string{true: "would change back: ", false: "changed back: "}[dryRun] + target; !strings.Contains(said, want) {
+				t.Errorf("%s, dry run %t: %q does not say %q", name, dryRun, said, want)
+			}
+			f.wantFile(t, target, map[bool]string{true: "after", false: "before"}[dryRun])
+		}
+	}
+}

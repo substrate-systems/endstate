@@ -568,17 +568,15 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	observed := available.inspect(mf, catalog, flags.RestoreFilter)
 	interrupted := &interruptedRestores{}
 	if flags.EnableRestore && slices.ContainsFunc(observed, func(obs portable.Observation) bool { return obs.Result.Status != "skipped" }) {
-		outcome := "This apply has finished its other steps, but it wrote no app preferences."
-		if flags.DryRun {
-			outcome = "An apply now would write no app preferences."
-		}
 		var release func()
-		var envErr *envelope.Error
-		if interrupted, release, envErr = guardPreferences(flags.DryRun, run, outcome); envErr != nil {
-			return envErr
-		}
+		interrupted, release = guardPreferences(flags.DryRun, run)
 		defer release()
-		result.Warnings = append(result.Warnings, interrupted.kept...)
+		for _, warning := range interrupted.done.all() {
+			// The preview of this run's config sets can have said the same.
+			if !slices.Contains(result.Warnings, warning) {
+				result.Warnings = append(result.Warnings, warning)
+			}
+		}
 		if !flags.DryRun {
 			// The recovery can have put earlier values back.
 			observed = available.inspect(mf, catalog, flags.RestoreFilter)
@@ -605,7 +603,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	if flags.EnableRestore {
 		defer func() {
 			result.Warnings = append(result.Warnings, available.writeWarnings(catalog, running, result.Settings, "apply again")...)
-			result.Warnings = append(result.Warnings, interrupted.warnings(catalog, "not written")...)
+			result.Warnings = append(result.Warnings, interrupted.warnings(catalog, "not written", nil)...)
 		}()
 	}
 	if len(changes) == 0 {
@@ -678,13 +676,9 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 	interrupted := &interruptedRestores{}
 	if slices.Contains(undone, false) {
 		var release func()
-		var envErr *envelope.Error
-		interrupted, release, envErr = guardPreferences(flags.DryRun, buildRunID("rollback"), "The rollback of this run does not start, so its app preferences and its packages stay.")
-		if envErr != nil {
-			return nil, envErr
-		}
+		interrupted, release = guardPreferences(flags.DryRun, buildRunID("rollback"))
 		defer release()
-		defer func() { nameKeptSettings(result, resultErr, interrupted.kept) }()
+		defer func() { interrupted.done.name(result, resultErr) }()
 	}
 	res := &RollbackResult{Backend: settingsBackend, DryRun: flags.DryRun}
 	flags.EnableRestore = false
@@ -737,12 +731,23 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 	}
 	// A running app would write its own values over the previous ones. Its
 	// preferences and the run's apps wait, and the run stays open. So does a run
-	// whose app may be running, or whose file an interrupted restore holds: an
-	// uninstaller can delete that file. A file that cannot be read holds back no app.
+	// whose app may be running. A file that an interrupted restore holds keeps the run
+	// open too, but only its own app waits, because an uninstaller can delete that file.
+	// A file that cannot be read holds back no app.
 	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."),
 		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container.")...)
-	held = append(held, interrupted.warnings(catalog, "not undone")...)
 	removePackages := packages && !kept && len(held) == 0
+	var stays func(module string) []string
+	if removePackages && len(interrupted.held) > 0 {
+		left, _ := packagesWithout(selected, interrupted.owners(changes, ""))
+		flags.selection = &rollbackSelection{pending: left, checkpoint: flags.selection.checkpoint}
+		removePackages = len(left) > 1 // more than the settings
+		stays = func(module string) []string {
+			_, refs := packagesWithout(selected, interrupted.owners(changes, module))
+			return refs
+		}
+	}
+	held = append(held, interrupted.warnings(catalog, "not undone", stays)...)
 	held = append(held, unread...)
 	if removePackages {
 		preview := flags

@@ -19,7 +19,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
-	"github.com/Artexis10/endstate/go-engine/internal/provision"
 )
 
 const (
@@ -356,79 +355,6 @@ func TestUndoOfAPreferenceWaitsForAnInterruptedRestoreOfItsFile(t *testing.T) {
 				}
 			})
 		})
-	}
-}
-
-// Files alone that cannot be put back, and a restore history that cannot be read, stop
-// the preferences of an apply and of a rollback before anything is written or recorded,
-// as they stop every command that restores.
-func TestPreferencesStopAtARestoreHistoryThatCannotBeUsed(t *testing.T) {
-	for _, how := range []string{"edited file", "damaged record", "damaged finished record", "stray file", "read-only folder"} {
-		for _, undo := range []bool{false, true} {
-			t.Run(map[bool]string{false: "apply, ", true: "rollback, "}[undo]+how, func(t *testing.T) {
-				if how == "read-only folder" && runtime.GOOS == "windows" {
-					t.Skip("the mode of a Windows folder does not stop a write")
-				}
-				withInterruptedPreferences(t, func(h interruptedPreferences) {
-					run, wrap, ruler := "", wrapUnwritten, rulerBefore
-					if undo {
-						run, wrap, ruler = h.apply(t, false).StateRunID, wrapWritten, rulerWritten
-					}
-					held, content := h.holdFile(t, how)
-					records := func() (settings int) {
-						all, err := provision.List()
-						if err != nil {
-							t.Fatal(err)
-						}
-						for _, g := range all {
-							if g.Backend == settingsBackend {
-								settings++
-							}
-						}
-						return settings
-					}
-					recorded := records()
-					for _, dryRun := range []bool{true, false} {
-						if dryRun && how == "read-only folder" {
-							continue // only the write shows it
-						}
-						var envErr *envelope.Error
-						if undo {
-							_, envErr = h.undo(run, dryRun)
-						} else {
-							_, envErr = RunApply(ApplyFlags{Manifest: h.manifest, EnableRestore: true, NoBootstrap: true, DryRun: dryRun})
-						}
-						if envErr == nil || envErr.Code != envelope.ErrRestoreFailed {
-							t.Fatalf("dry run %t: %+v", dryRun, envErr)
-						}
-						detail, _ := envErr.Detail.(map[string]string)
-						if detail["reason"] != planner.ReasonRecoveryRequired.String() || envErr.Remediation == "" || !strings.Contains(envErr.Message, "preferences") {
-							t.Errorf("dry run %t: %+v", dryRun, envErr)
-						}
-						h.wantFile(t, h.wrap, wrap)
-						h.wantFile(t, h.ruler, ruler)
-						h.wantFile(t, held, content)
-					}
-					if got := records(); got != recorded {
-						t.Errorf("%d records of preferences, want %d", got, recorded)
-					}
-					if !undo {
-						return
-					}
-					if !h.flatpak.installed["org.example.Editor"] {
-						t.Error("the refused rollback removed the app")
-					}
-					if how == "edited file" {
-						h.file(t, filepath.Join("held", "settings.json"), "after")
-						if _, envErr := h.undo(run, false); envErr != nil {
-							t.Fatalf("rollback after the file is put back: %+v", envErr)
-						}
-						h.wantFile(t, h.wrap, wrapUnwritten)
-						h.wantFile(t, held, "before")
-					}
-				})
-			})
-		}
 	}
 }
 

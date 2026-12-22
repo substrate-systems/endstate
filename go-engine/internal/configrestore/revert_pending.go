@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ErrNewerRevertPending is the cause of a pending revert when a newer pending change
@@ -30,6 +32,12 @@ type PendingRevert struct {
 	// FilesAlone says that an interrupted restore holds no desktop value, so every command
 	// without WithHeldFiles stops at it, also a revert that skips what is pending.
 	FilesAlone bool
+	// Unknown says that nothing names what the restore wrote, so every target counts as
+	// held. Only WithHeldRecords gives such a restore.
+	Unknown bool
+	// Record is the folder with the record of an interrupted restore. Without that folder
+	// Endstate can no longer undo the restore, and nothing holds its targets.
+	Record string
 	// Targets are the targets left as they are, in the order the revert undoes them.
 	Targets []string
 	Cause   error
@@ -75,9 +83,10 @@ func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause er
 	return pending
 }
 
-func newInterruptedRevert(transactionID string, plan *generationRevertPlan, cause error) *PendingRevert {
+func (g *Guard) newInterruptedRevert(transactionID string, plan *generationRevertPlan, cause error) *PendingRevert {
 	pending := newPendingRevert(plan, nil, cause)
 	pending.Interrupted, pending.transactionID = true, transactionID
+	pending.Record = filepath.Join(g.transactions, transactionID)
 	pending.FilesAlone = !plan.holdsDesktopValue()
 	return pending
 }
@@ -92,6 +101,66 @@ func WithHeldFiles(ctx context.Context) context.Context {
 }
 
 func holdsFiles(ctx context.Context) bool { return ctx.Value(heldFilesKey{}) != nil }
+
+type heldRecordsKey struct{}
+
+// WithHeldRecords is WithHeldFiles for a command that also goes on beside a restore
+// record that cannot be used, because it can leave out each of its writes alone. The
+// record of a finished restore holds nothing. One of an interrupted restore is set aside
+// with the targets that it names, or as Unknown when it names none.
+func WithHeldRecords(ctx context.Context) context.Context {
+	return context.WithValue(WithHeldFiles(ctx), heldRecordsKey{}, true)
+}
+
+func holdsRecords(ctx context.Context) bool { return ctx.Value(heldRecordsKey{}) != nil }
+
+// setUnusableAside sets aside what an entry of the transaction store can hold, when the
+// entry cannot be used because of cause.
+func (g *Guard) setUnusableAside(ctx context.Context, name string, cause error) {
+	root := filepath.Join(g.transactions, name)
+	if !isOpaqueStoreID(name) || finishedRecord(root, g.boundary) {
+		return
+	}
+	intentPath := filepath.Join(root, "journal", "intent.json")
+	if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
+		return // nothing was written before the intent
+	}
+	var unusable *RecoveryError
+	if errors.As(cause, &unusable) {
+		unusable.Record = root
+	}
+	aside := &PendingRevert{Interrupted: true, FilesAlone: true, Unknown: true, Record: root, Cause: cause, transactionID: name}
+	if intent, err := readJournalIntentMetadataFileWithBoundary(ctx, root, intentPath, g.boundary); err == nil {
+		if plan, err := g.newGenerationRevertPlan(intent); err == nil {
+			aside = g.newInterruptedRevert(name, plan, cause)
+		}
+	}
+	g.aside = append(g.aside, aside)
+}
+
+// finishedRecord answers whether a transaction finished, from its terminal record alone.
+// That record proves itself and names the intent that it closes, so it also counts when
+// the rest cannot be read.
+func finishedRecord(root string, boundary HostBoundary) bool {
+	journal := filepath.Join(root, "journal")
+	entries, err := os.ReadDir(journal)
+	if err != nil || rejectExistingTargetLinks(journal) != nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+		path := filepath.Join(journal, entry.Name())
+		if validateBoundaryHostIO(boundary, path) != nil {
+			return false
+		}
+		data, _, err := safepath.ReadRegularFile(path)
+		if err != nil {
+			return false
+		}
+		marker, err := decodeJournalMarker(data)
+		return err == nil && path == journalMarkerPath(journal, marker.State, marker.IntentDigest) &&
+			(marker.State == JournalCommitted || marker.State == JournalRolledBack)
+	})
+}
 
 // asideInStore reports that recovery left this interrupted transaction as it is. A
 // preview recovers nothing, so it asks the same question itself.
@@ -133,13 +202,40 @@ func (g *Guard) PreviewSetAside(ctx context.Context) ([]*PendingRevert, error) {
 	if err != nil {
 		return nil, err
 	}
+	g.recovered = nil
 	for _, transaction := range pending {
 		id := transaction.descriptor.TransactionID
-		if _, err := g.asideInStore(ctx, filepath.Join(g.transactions, id), id); err != nil {
-			return nil, &RecoveryError{TransactionID: id, Err: err}
+		aside, err := g.asideInStore(ctx, filepath.Join(g.transactions, id), id)
+		if err == nil && !aside {
+			err = g.previewRecovery(ctx, transaction.intent)
+		}
+		if err != nil {
+			if err = (&RecoveryError{TransactionID: id, Err: err}); !g.holdsRecords {
+				return nil, err
+			}
+			g.setUnusableAside(ctx, id, err)
 		}
 	}
 	return g.SetAside(), nil
+}
+
+// previewRecovery adds what a live command would change back in one interrupted restore,
+// as recoverOne does. It adds nothing when the undo is refused.
+func (g *Guard) previewRecovery(ctx context.Context, intent *JournalIntent) error {
+	plan, err := g.newGenerationRevertPlan(intent)
+	if err != nil {
+		return err
+	}
+	if refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{})); errors.Join(refusal, err) != nil {
+		return nil
+	}
+	untouched := plan.targetsAtPrior(ctx, g.registry)
+	for index := len(plan.actions) - 1; index >= 0; index-- {
+		if action := plan.undoneAction(index, plan.keptParents[index], plan.kept[index]); !untouched[action.Target] {
+			g.recovered = append(g.recovered, action)
+		}
+	}
+	return nil
 }
 
 // SetAside returns the interrupted restores that stay as they are, because they cannot be
@@ -148,7 +244,8 @@ func (g *Guard) PreviewSetAside(ctx context.Context) ([]*PendingRevert, error) {
 func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
 
 // Recovered returns the targets of interrupted restores that recovery changed back, and
-// the desktop values that it kept because something changed them after the restore.
+// the desktop values that it kept because something changed them after the restore. After
+// PreviewSetAside it returns what a live command would change back or keep.
 func (g *Guard) Recovered() []GenerationRevertAction { return slices.Clone(g.recovered) }
 
 // KeptInRecovery returns only the desktop values that recovery kept.

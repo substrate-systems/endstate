@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -20,33 +21,62 @@ import (
 // configuration restore: nothing writes over an interrupted restore that cannot be
 // undone yet, because recovery would lose the state to put back. A live command undoes
 // the interrupted restores that it can and holds the restore lock until release, which
-// runs after its writes. A preview only looks. aside is what stays, and kept names the
-// settings that recovery left because something changed them.
-func recoverInterruptedRestores(ctx context.Context, dryRun bool, runID string) (aside []*configrestore.PendingRevert, kept []CommandWarning, release func(), err error) {
+// runs after its writes. A preview only looks. aside is what stays, and done names what
+// the recovery changed back, or would change back.
+func recoverInterruptedRestores(ctx context.Context, dryRun bool, runID string) (aside []*configrestore.PendingRevert, done recoveryWarnings, release func(), err error) {
 	stateDir, _ := restoreDirectories(resolveRepoRootFn())
 	options := configRestoreExecutionOptions{StateDir: stateDir, RunID: runID, HostBoundary: newConfigRestoreHostBoundary(currentValidationMode)}
 	options.Registry, _ = newConfigRestorePlatformAdapters(currentValidationMode)
 	if dryRun {
-		aside, err = previewSetAside(ctx, options)
-		return aside, nil, func() {}, err
+		aside, recovered, err := previewSetAside(ctx, options)
+		return aside, warnRecovered(recovered, true), func() {}, err
 	}
 	guard, err := beginLiveConfigRestoreFn(ctx, stateDir, runID, options.Registry, options.HostBoundary)
 	if err != nil {
-		return nil, nil, func() {}, err
+		return nil, recoveryWarnings{}, func() {}, err
 	}
-	for _, target := range guard.KeptInRecovery() {
-		kept = append(kept, keptSettingWarning(target))
-	}
-	return guard.SetAside(), kept, func() { _ = guard.Close() }, nil
+	return guard.SetAside(), warnRecovered(guard.Recovered(), false), func() { _ = guard.Close() }, nil
 }
 
-// nameKeptSettings puts the settings that recovery kept in a rollback's warnings, or in
-// its error when no result carries them.
-func nameKeptSettings(result interface{}, resultErr *envelope.Error, kept []CommandWarning) {
+// recoveryWarnings says what the recovery did before the command itself. undone names
+// what it changed back, and kept the settings that it left because something changed them.
+type recoveryWarnings struct{ undone, kept []CommandWarning }
+
+func warnRecovered(actions []configrestore.GenerationRevertAction, dryRun bool) (done recoveryWarnings) {
+	var targets []string
+	for _, action := range actions {
+		if action.Kept {
+			done.kept = append(done.kept, keptSettingWarning(action.Target))
+		} else {
+			targets = append(targets, action.Target)
+		}
+	}
+	if len(targets) == 0 {
+		return done
+	}
+	message := "An earlier restore was interrupted, so this command undid it first. It changed back: " + strings.Join(targets, ", ") + "."
+	if dryRun {
+		message = "An earlier restore was interrupted, so this command would undo it first. It would change back: " + strings.Join(targets, ", ") + ". The preview shows them as they are now."
+	}
+	done.undone = []CommandWarning{{Code: "interrupted_restore_undone", Message: message}}
+	return done
+}
+
+func (done recoveryWarnings) all() []CommandWarning {
+	return append(slices.Clone(done.undone), done.kept...)
+}
+
+// name puts the warnings in a rollback's result. An error names the kept settings too,
+// because it is what a person reads, and what was changed back when it has no result.
+func (done recoveryWarnings) name(result interface{}, resultErr *envelope.Error) {
+	said := done.kept
 	if payload, ok := result.(*RollbackResult); ok && payload != nil {
-		payload.Warnings = append(payload.Warnings, kept...)
-	} else if resultErr != nil {
-		for _, warning := range kept {
+		payload.Warnings = append(payload.Warnings, done.all()...)
+	} else {
+		said = done.all()
+	}
+	if resultErr != nil {
+		for _, warning := range said {
 			resultErr.Message += " " + warning.Message
 		}
 	}
@@ -54,22 +84,22 @@ func nameKeptSettings(result interface{}, resultErr *envelope.Error, kept []Comm
 
 // guardHomeRollback applies the rule of every apply lane to a recorded Home Manager
 // generation: its activation runs between the recovery and release.
-func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), kept []CommandWarning, envErr *envelope.Error) {
-	aside, kept, release, err := recoverInterruptedRestores(configrestore.WithHeldFiles(desktopSettingsContext(context.Background())), dryRun, runID)
+func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), done recoveryWarnings, envErr *envelope.Error) {
+	aside, done, release, err := recoverInterruptedRestores(configrestore.WithHeldFiles(desktopSettingsContext(context.Background())), dryRun, runID)
 	if err != nil {
-		return release, nil, configRestoreRecoveryError(err)
+		return release, done, configRestoreRecoveryError(err)
 	}
 	if len(aside) == 0 {
-		return release, kept, nil
+		return release, done, nil
 	}
 	writes := homeGenerationWrites(homeRef.ActivationOutput)
 	index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool { return slices.ContainsFunc(held.Actions(), writes) })
 	if index < 0 {
-		return release, kept, nil
+		return release, done, nil
 	}
 	envErr = homeManagerBlockError(configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: aside[index]}, "")
 	envErr.Message = "The rollback changed no packages, because its Home Manager generation can write over an interrupted restore. " + envErr.Message
-	return release, kept, envErr.WithRemediation(envErr.Remediation + " A rollback without --enable-restore changes packages only.")
+	return release, done, envErr.WithRemediation(envErr.Remediation + " A rollback without --enable-restore changes packages only.")
 }
 
 // homeGenerationWrites answers whether a built activation can write what a restore

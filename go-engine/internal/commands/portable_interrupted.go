@@ -5,14 +5,16 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
-	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
+	"github.com/Artexis10/endstate/go-engine/internal/provision"
 )
 
 // settingHeld is the reason for a preference left alone because an interrupted restore
@@ -23,7 +25,7 @@ var settingHeld = planner.ReasonRecoveryRequired.String()
 // restores that cannot be undone yet, as the collision check does for the config sets.
 type interruptedRestores struct {
 	aside []*configrestore.PendingRevert
-	kept  []CommandWarning
+	done  recoveryWarnings
 	held  []heldPreferences
 }
 
@@ -35,26 +37,19 @@ type heldPreferences struct {
 }
 
 // guardPreferences undoes the interrupted restores that it can, and holds the restore
-// lock until release. An interrupted restore of files alone that cannot be undone, and
-// a restore history that cannot be read, stop the run, as they stop every command that
-// restores. outcome ends that error: it says what the run did not do.
-func guardPreferences(dryRun bool, runID, outcome string) (*interruptedRestores, func(), *envelope.Error) {
-	ctx := desktopSettingsContext(context.Background())
-	if dryRun {
-		// A preview is silent about files alone, unless it asks for them.
-		ctx = configrestore.WithHeldFiles(ctx)
-	}
-	aside, kept, release, err := recoverInterruptedRestores(ctx, dryRun, runID)
-	if index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool { return held.FilesAlone }); err == nil && index >= 0 {
-		err = fmt.Errorf("%w: %w", configrestore.ErrRecoveryRequired, aside[index].Cause)
-	}
+// lock until release. Only what the others hold is left out. A restore history that
+// cannot be used at all counts as one restore that can hold every preference.
+func guardPreferences(dryRun bool, runID string) (*interruptedRestores, func()) {
+	aside, done, release, err := recoverInterruptedRestores(configrestore.WithHeldRecords(desktopSettingsContext(context.Background())), dryRun, runID)
 	if err != nil {
-		release()
-		envErr := configRestoreRecoveryError(err)
-		envErr.Message += " " + outcome
-		return nil, nil, envErr
+		var unusable *configrestore.RecoveryError
+		if !errors.As(err, &unusable) || unusable.Record == "" {
+			stateDir, _ := restoreDirectories(resolveRepoRootFn())
+			err = &configrestore.RecoveryError{Record: filepath.Join(stateDir, "config-restore"), Err: err}
+		}
+		aside = append(aside, &configrestore.PendingRevert{Unknown: true, Cause: err})
 	}
-	return &interruptedRestores{aside: aside, kept: kept}, release, nil
+	return &interruptedRestores{aside: aside, done: done}, release
 }
 
 // free marks a preference as skipped when an interrupted restore holds what c writes.
@@ -68,7 +63,7 @@ func (restores *interruptedRestores) free(catalog portable.Catalog, home string,
 	}
 	writes := destinationClaims(at)
 	index := slices.IndexFunc(restores.aside, func(held *configrestore.PendingRevert) bool {
-		return slices.ContainsFunc(held.Actions(), func(action configrestore.Action) bool {
+		return held.Unknown || slices.ContainsFunc(held.Actions(), func(action configrestore.Action) bool {
 			return slices.ContainsFunc(heldActionClaims(action), func(claim heldClaim) bool { return claim.meets(writes) })
 		})
 	})
@@ -97,13 +92,81 @@ func destinationClaims(at portable.Destination) []string {
 }
 
 // warnings says once per app and interrupted restore which preferences were left alone,
-// why, and what to do. left is what did not happen to them.
-func (restores *interruptedRestores) warnings(catalog portable.Catalog, left string) []CommandWarning {
+// why, and what to do. left is what did not happen to them, and stays names the packages
+// that wait with an app, or is nil.
+func (restores *interruptedRestores) warnings(catalog portable.Catalog, left string, stays func(module string) []string) []CommandWarning {
 	var out []CommandWarning
 	for _, held := range restores.held {
-		cause, remediation := describePendingRevert(held.by)
-		out = append(out, CommandWarning{Code: settingHeld, ModuleID: held.module, Message: fmt.Sprintf("%s of %s %s %s. %s %s",
-			strings.Join(held.ids, ", "), catalog[held.module].DisplayName, plural(len(held.ids), "is", "are"), left, cause, remediation)})
+		cause, step, unsure := describeHeldUndo(held.by)
+		if unsure || step == "" {
+			// revert --skip-pending goes past the interrupted restore, which then holds on.
+			step = strings.TrimSpace(step + " To go on without this undo, move " + held.by.Record + " to another place. " + recordGone + " Then run the command again.")
+		}
+		message := fmt.Sprintf("%s of %s %s %s. %s %s",
+			strings.Join(held.ids, ", "), catalog[held.module].DisplayName, plural(len(held.ids), "is", "are"), left, cause, step)
+		if stays != nil {
+			if refs := stays(held.module); len(refs) > 0 {
+				message += fmt.Sprintf(" Until then, %s %s installed.", strings.Join(refs, ", "), plural(len(refs), "stays", "stay"))
+			}
+		}
+		out = append(out, CommandWarning{Code: settingHeld, ModuleID: held.module, Message: message})
 	}
 	return out
+}
+
+// owners returns the apps that the preferences of a held module configure. Without a
+// module it returns those of every held one.
+func (restores *interruptedRestores) owners(changes []portable.Change, module string) map[string]bool {
+	owners := map[string]bool{}
+	for _, held := range restores.held {
+		for _, c := range changes {
+			if c.Setting.ModuleID == held.module && (module == "" || module == held.module) {
+				owners[c.Setting.AppID] = true
+			}
+		}
+	}
+	return owners
+}
+
+// packagesWithout takes the packages of the owners out of the generations that a rollback
+// undoes, so that no uninstaller deletes a file that still waits. stays names them. A
+// package whose app the history does not name stays too. The package profile goes back as
+// a whole, so all of its generations stay when one of them holds such a package.
+func packagesWithout(selected []*provision.Generation, owners map[string]bool) (left []*provision.Generation, stays []string) {
+	keeps := func(g *provision.Generation) func(ref string) bool {
+		return func(ref string) bool {
+			app := slices.IndexFunc(g.Items, func(item provision.ProvItem) bool { return item.Status == "installed" && item.Ref == ref })
+			return app < 0 || owners[g.Items[app].ID]
+		}
+	}
+	profileStays := slices.ContainsFunc(selected, func(g *provision.Generation) bool {
+		return g.Native != "" && slices.ContainsFunc(g.AddedRefs, keeps(g))
+	})
+	for _, g := range selected {
+		if g.Native != "" && profileStays {
+			stays = append(stays, g.AddedRefs...)
+			continue
+		}
+		if keep := keeps(g); g.Native == "" && slices.ContainsFunc(g.AddedRefs, keep) {
+			part := *g
+			part.AddedRefs, part.AddedPackages = nil, nil
+			for _, ref := range g.AddedRefs {
+				if keep(ref) {
+					stays = append(stays, ref)
+				} else {
+					part.AddedRefs = append(part.AddedRefs, ref)
+				}
+			}
+			for _, pkg := range g.AddedPackages {
+				if !keep(pkg.Ref) {
+					part.AddedPackages = append(part.AddedPackages, pkg)
+				}
+			}
+			if g = &part; len(part.AddedRefs) == 0 {
+				continue
+			}
+		}
+		left = append(left, g)
+	}
+	return left, stays
 }

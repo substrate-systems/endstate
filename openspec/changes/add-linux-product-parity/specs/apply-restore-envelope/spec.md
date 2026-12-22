@@ -65,16 +65,27 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **AND** a rollback without `--enable-restore` still runs
 
 #### Scenario: App preferences beside an interrupted restore
-- **WHEN** an apply would write app preferences, or a rollback of a run would undo them, and an interrupted restore that holds a desktop setting also holds the file or registry value of one of them
+- **WHEN** an apply would write app preferences, or a rollback of a run would undo them, and an interrupted restore that cannot be undone now holds the file or registry value of one of them
 - **THEN** that preference is `skipped` with reason `recovery_required`, a warning names the app, the preference, the cause and the next step, and the other preferences are written or undone
 - **AND** the apply reports `partial`, also when the run has no other configuration
-- **AND** the rollback removes no package, fails with `ROLLBACK_FAILED` and keeps the run open, so that the same undo finishes after a `revert` that undoes the interrupted restore
+- **AND** the rollback removes the packages of the other apps, names the ones that stay, fails with `ROLLBACK_FAILED` and keeps the run open, so that the same undo finishes once the interrupted restore is undone
+- **AND** the next step, followed literally, lets the same command finish
 - **AND** the dry run of each gives the same answer, except a refusal that only the write can show
 
-#### Scenario: App preferences beside a restore history that cannot be used
-- **WHEN** an interrupted restore of files alone cannot be undone, or a restore record is damaged or cannot be read, and a command has app preferences to restore or undo
-- **THEN** it fails with `RESTORE_FAILED` and detail reason `recovery_required` and writes no preference, and a rollback also removes no package
-- **AND** its dry run fails the same way
+#### Scenario: App preferences beside restore records of other targets
+- **WHEN** an interrupted restore of other targets cannot be undone, or the record of a finished restore is damaged, and a command has only app preferences to restore or undo
+- **THEN** it writes or undoes every preference and removes every package of the run, and neither its result nor its dry run mentions the record
+
+#### Scenario: App preferences beside a record that does not name its targets
+- **WHEN** the record of an interrupted restore cannot be read well enough to know its targets
+- **THEN** every preference is `skipped` with reason `recovery_required`, and the warning names the folder of the record
+- **AND** the warning gives two ways out, to put the folder back from a backup or to move it to another place, and says that Endstate can no longer undo that restore after a move
+- **AND** the packages of apps without a held preference are installed or removed as usual, and its dry run gives the same answer
+
+#### Scenario: The recovery changes targets back
+- **WHEN** an apply, a restore or a rollback first undoes an interrupted restore
+- **THEN** an `interrupted_restore_undone` warning names each target that it changed back, or `error.message` does when a rollback fails without a result
+- **AND** a dry run names the targets that a live run would change back, and says that the preview shows them as they are now
 
 #### Scenario: Home Manager alone beside an interrupted restore of files
 - **WHEN** an interrupted restore of files alone cannot be undone, and the command is that rollback or an apply whose only configuration is Home Manager
@@ -82,8 +93,9 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **AND** its dry run gives the same answer, except a refusal that only the write can show, and except an apply whose dry run warns `home_manager_collision_check_incomplete`
 
 #### Scenario: Recovery keeps a value that changed since
-- **WHEN** the recovery in an apply, a restore or a revert keeps a desktop setting that changed after the interrupted restore
+- **WHEN** the recovery in an apply, a restore, a rollback or a revert keeps a desktop setting that changed after the interrupted restore
 - **THEN** that command names the setting and says that it changed after the restore, so it stays as it is
+- **AND** a rollback that fails names it in `error.message`, also when its result carries the warning
 
 #### Scenario: Revert that only finishes an interrupted restore
 - **WHEN** `revert` recovers an interrupted restore and no finished restore is left to undo

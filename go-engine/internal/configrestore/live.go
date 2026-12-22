@@ -46,6 +46,8 @@ type Guard struct {
 	recovered []GenerationRevertAction
 	// holdsFiles sets aside interrupted restores of files alone too; see WithHeldFiles.
 	holdsFiles bool
+	// holdsRecords goes on beside a record that cannot be used; see WithHeldRecords.
+	holdsRecords bool
 	// preview marks a read-only guard from BeginPreviewWithBoundary. It holds
 	// a shared lock at most, so every mutating method refuses it.
 	preview bool
@@ -124,7 +126,7 @@ func BeginLiveWithBoundary(
 		return nil, fmt.Errorf("create restore run identity: %w", err)
 	}
 	guard := &Guard{
-		desktop: desktopsettings.Backend(ctx), holdsFiles: holdsFiles(ctx),
+		desktop: desktopsettings.Backend(ctx), holdsFiles: holdsFiles(ctx), holdsRecords: holdsRecords(ctx),
 		lock: processLock, storeRoot: storeRoot, transactions: transactions,
 		legacyMembers: legacyMembers, legacyReverts: legacyReverts, legacyRevertWork: legacyRevertWork,
 		runID: runID, restoreRunID: restoreRunID, runStartedAt: time.Now().UTC(), registry: registry, boundary: boundary,

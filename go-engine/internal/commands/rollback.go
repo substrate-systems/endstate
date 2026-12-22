@@ -425,7 +425,9 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 
 	if flags.DryRun {
 		if homeRef != nil {
-			if _, _, heldErr := guardHomeRollback(homeRef, true, ""); heldErr != nil {
+			_, done, heldErr := guardHomeRollback(homeRef, true, "")
+			defer func() { done.name(result, resultErr) }()
+			if heldErr != nil {
 				return nil, heldErr
 			}
 		}
@@ -466,9 +468,9 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	rollbackRunID := buildRunID("rollback")
 	if homeRef != nil {
 		// Checked before the packages change, like every other refusal of the config part.
-		release, kept, heldErr := guardHomeRollback(homeRef, false, rollbackRunID)
+		release, done, heldErr := guardHomeRollback(homeRef, false, rollbackRunID)
 		defer release()
-		defer func() { nameKeptSettings(result, resultErr, kept) }()
+		defer func() { done.name(result, resultErr) }()
 		if heldErr != nil {
 			return nil, heldErr
 		}

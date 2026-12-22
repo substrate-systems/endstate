@@ -209,7 +209,7 @@ Each selected schema-v2 config set is a separate transaction. After staging and 
 
 A journal-intent failure occurs before target mutation. A commit, validation, or completion-record failure after mutation triggers immediate rollback from the same intent. Successful rollback marks the intent `rolled_back`; incomplete rollback blocks all later config-set mutation in that run.
 
-Before any later restore-capable mutation, the engine scans for `pending` intents and attempts idempotent rollback. If recovery cannot prove complete restoration, the new run fails with `recovery_required` before new config mutation. A transaction that holds a desktop value and cannot be undone now is the exception: only a config set or an app preference that shares a target with it is skipped with `recovery_required`.
+Before any later restore-capable mutation, the engine scans for `pending` intents and attempts idempotent rollback. If recovery cannot prove complete restoration, the new run fails with `recovery_required` before new config mutation. A transaction that holds a desktop value and cannot be undone now is the exception: only a config set or an app preference that shares a target with it is skipped with `recovery_required`. App preferences wait for any other transaction, and for a record that cannot be used, only where it holds their file or registry value too; see "Interrupted restore" in `cli-json-contract.md`.
 
 ---
 

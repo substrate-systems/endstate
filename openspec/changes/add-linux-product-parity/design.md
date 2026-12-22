@@ -784,7 +784,11 @@ runs. The exception is what an activation writes without a claim, listed in deci
 the check compares claims and cannot see those writes. A rollback that activates a
 recorded Home Manager generation follows the same rule and refuses before it changes the
 packages, as it does for every other refusal of its configuration part. A rollback of a
-run leaves a held app preference and the run's packages alone and stays open. The Home
+run leaves a held app preference and the package of its app alone, undoes the rest and
+stays open. App preferences are written one by one, so an interrupted restore or a
+damaged record holds only the ones on its targets. A record of a finished restore holds
+none. Only an unfinished record that names no targets holds them all, and its message
+says that moving the record away gives up its undo. The Home
 Manager rollback reads the claims from the recorded build. History does not record dconf
 keys, so a build that calls dconf meets every held GNOME setting, and a build that is
 gone meets everything. A preview reads the same set-aside restores and reports the same

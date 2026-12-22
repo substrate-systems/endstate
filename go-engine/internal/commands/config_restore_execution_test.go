@@ -647,6 +647,9 @@ func (guard *recordingLiveConfigRestoreGuard) RegisterLegacyJournal(path string)
 
 func (*recordingLiveConfigRestoreGuard) SetAside() []*configrestore.PendingRevert { return nil }
 
+func (*recordingLiveConfigRestoreGuard) Recovered() []configrestore.GenerationRevertAction {
+	return nil
+}
 func (*recordingLiveConfigRestoreGuard) KeptInRecovery() []string {
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -256,5 +257,152 @@ func TestInterruptedDesktopRestoreHoldsOnlyItsTargets(t *testing.T) {
 	defer guard.Close()
 	if data, _ := os.ReadFile(file); string(data) != "before" || backend.value.Present || len(guard.SetAside()) != 0 {
 		t.Fatalf("recovery left file %q, value %+v, set aside %+v", data, backend.value, guard.SetAside())
+	}
+}
+
+// A command with WithHeldRecords goes on beside a record that cannot be used: it holds
+// what the record names, everything when nothing names it, and nothing after a restore
+// that finished. Every other command refuses to begin.
+func TestAnUnusableRecordHoldsOnlyWhatItCanHold(t *testing.T) {
+	ctx := context.Background()
+	const nothing, itsTarget, everything = "nothing", "its target", "everything"
+	intent := filepath.Join("journal", "intent.json")
+	for name, test := range map[string]struct {
+		finished bool
+		damage   string // the file of the record that is damaged
+		arrange  func(t *testing.T, f storedDeleteFixture)
+		holds    string
+	}{
+		"interrupted, no targets":   {damage: intent, holds: everything},
+		"interrupted, descriptor":   {damage: "transaction.json", holds: itsTarget},
+		"interrupted, end":          {damage: filepath.Join("journal", "terminal-*.json"), arrange: finishWithoutEffect, holds: itsTarget},
+		"finished, no targets":      {finished: true, damage: intent, holds: nothing},
+		"finished, descriptor":      {finished: true, damage: "transaction.json", holds: nothing},
+		"end of another restore":    {damage: intent, arrange: endOfAnotherRestore, holds: everything},
+		"no record":                 {arrange: func(t *testing.T, f storedDeleteFixture) { finishWithoutEffect(t, f); strayRecord(t, f) }, holds: nothing},
+		"undo of an older revert":   {arrange: func(t *testing.T, f storedDeleteFixture) { finishWithoutEffect(t, f); strayRevert(t, f) }, holds: nothing},
+		"damaged beside a good one": {damage: "transaction.json", arrange: strayRecord, holds: itsTarget},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := prepareStoredDelete(t, "before")
+			if test.finished {
+				finishWithoutEffect(t, f)
+			}
+			if test.arrange != nil {
+				test.arrange(t, f)
+			}
+			if test.damage != "" {
+				files, err := filepath.Glob(filepath.Join(f.root, test.damage))
+				if err != nil || len(files) != 1 || os.WriteFile(files[0], []byte("{"), 0o600) != nil {
+					t.Fatalf("damage %v, %v", files, err)
+				}
+			}
+			if err := f.guard.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if guard, err := BeginLive(WithHeldFiles(ctx), f.stateDir, "home", nil); guard != nil || !errors.Is(err, ErrRecoveryRequired) {
+				t.Fatalf("a command without WithHeldRecords began: %v", err)
+			}
+			preview, err := BeginPreviewWithBoundary(WithHeldRecords(ctx), f.stateDir, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			previewed, err := preview.PreviewSetAside(ctx)
+			if err = errors.Join(err, preview.Close()); err != nil {
+				t.Fatal(err)
+			}
+			guard, err := BeginLive(WithHeldRecords(ctx), f.stateDir, "preferences", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = guard.Close() }()
+			for step, aside := range map[string][]*PendingRevert{"preview": previewed, "live": guard.SetAside()} {
+				if test.holds == nothing {
+					if len(aside) != 0 {
+						t.Errorf("%s holds %+v", step, aside)
+					}
+					continue
+				}
+				if len(aside) != 1 || aside[0].Record != f.root || !aside[0].Interrupted || aside[0].Unknown != (test.holds == everything) {
+					t.Fatalf("%s holds %+v", step, aside)
+				}
+				if test.holds == itsTarget && (len(aside[0].Actions()) != 1 || aside[0].Actions()[0].Target != f.target) {
+					t.Errorf("%s holds %+v", step, aside[0].Actions())
+				}
+				var unusable *RecoveryError
+				if !errors.As(aside[0].Cause, &unusable) || unusable.Record != f.root {
+					t.Errorf("%s names no record: %v", step, aside[0].Cause)
+				}
+			}
+			if data, err := os.ReadFile(f.target); err != nil || string(data) != "before" {
+				t.Errorf("target = %q, %v", data, err)
+			}
+		})
+	}
+}
+
+func finishWithoutEffect(t *testing.T, f storedDeleteFixture) {
+	t.Helper()
+	if _, err := PersistRolledBackMarker(context.Background(), f.intent, ValidationNotRun); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func endOfAnotherRestore(t *testing.T, f storedDeleteFixture) {
+	t.Helper()
+	_, end, err := newJournalMarkerDisk(strings.Repeat("a", 64), JournalRolledBack, ValidationNotRun, RollbackNotRequired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.root, "journal", "terminal-"+strings.Repeat("b", 64)+".json"), end, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func strayRecord(t *testing.T, f storedDeleteFixture) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(filepath.Dir(f.root), ".DS_Store"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func strayRevert(t *testing.T, f storedDeleteFixture) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(filepath.Dir(filepath.Dir(f.root)), "legacy-revert-work", ".DS_Store"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An undo that cannot record its end is not finished, so the restore keeps its targets
+// until the record can be written.
+func TestARecoveryThatCannotBeRecordedHoldsItsTargets(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("the mode of the folder does not stop a write")
+	}
+	ctx := context.Background()
+	f := prepareStoredDelete(t, "before")
+	if err := f.guard.Close(); err != nil {
+		t.Fatal(err)
+	}
+	journal := filepath.Join(f.root, "journal")
+	if err := os.Chmod(journal, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(journal, 0o700) })
+	if guard, err := BeginLive(WithHeldFiles(ctx), f.stateDir, "home", nil); guard != nil || !errors.Is(err, ErrRecoveryRequired) {
+		t.Fatalf("a command without WithHeldRecords began: %v", err)
+	}
+	for _, held := range []int{1, 0} {
+		guard, err := BeginLive(WithHeldRecords(ctx), f.stateDir, "preferences", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		aside := guard.SetAside()
+		if len(aside) != held || held == 1 && (aside[0].Unknown || aside[0].Record != f.root || aside[0].Actions()[0].Target != f.target) {
+			t.Errorf("held = %+v, want %d", aside, held)
+		}
+		if err := errors.Join(guard.Close(), os.Chmod(journal, 0o700)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -89,7 +89,7 @@ type storedPendingTransaction struct {
 // a target of a transaction that is set aside.
 func (g *Guard) recoverPending(ctx context.Context) error {
 	ctx = g.undoContext(ctx)
-	if err := g.reconcileLegacyRevertWork(ctx); err != nil {
+	if err := g.reconcileLegacyRevertWork(ctx); err != nil && !g.holdsRecords {
 		return err
 	}
 	pending, err := g.scanPending(ctx)
@@ -99,7 +99,11 @@ func (g *Guard) recoverPending(ctx context.Context) error {
 	for _, transaction := range pending {
 		aside, err := g.recoverOne(context.WithoutCancel(ctx), transaction)
 		if err != nil {
-			return &RecoveryError{TransactionID: transaction.descriptor.TransactionID, Err: err}
+			id := transaction.descriptor.TransactionID
+			if err = (&RecoveryError{TransactionID: id, Err: err}); !g.holdsRecords {
+				return err
+			}
+			g.setUnusableAside(ctx, id, err)
 		}
 		if aside != nil {
 			g.aside = append(g.aside, aside)
@@ -612,69 +616,17 @@ func (g *Guard) scanPending(ctx context.Context) (_ []storedPendingTransaction, 
 		if err := checkSnapshotContext(ctx); err != nil {
 			return nil, err
 		}
-		root := filepath.Join(g.transactions, entry.Name())
-		if err := validateHostIO(ctx, root); err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		if !entry.IsDir() || !isOpaqueStoreID(entry.Name()) {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Foreign: true, Err: fmt.Errorf("unexpected transaction-store entry")}
-		}
-		if err := rejectExistingTargetLinks(root); err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		intentPath := filepath.Join(root, "journal", "intent.json")
-		if err := validateHostIO(ctx, intentPath); err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
-			// No durable intent means no mutation was authorized. The root may be
-			// a normal unused preallocation or a crash residue from descriptor/
-			// snapshot preparation; under the global lease it is safe to reap. A
-			// preview holds a shared lease and removes nothing.
-			if g.preview {
-				continue
-			}
-			if err := removeSafeTransactionPath(context.WithoutCancel(ctx), root); err != nil {
-				return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("remove no-intent transaction: %w", err)}
-			}
-			continue
-		} else if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		descriptor, started, err := readStoredTransactionDescriptorWithBoundary(root, g.boundary)
-		if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		intent, err := readJournalIntentMetadataFileWithBoundary(ctx, root, intentPath, g.boundary)
-		if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		lineage := intent.Lineage()
-		if descriptor.TransactionID != entry.Name() || descriptor.RunID != lineage.RunID ||
-			descriptor.CaptureID != lineage.CaptureID {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("descriptor differs from journal lineage")}
-		}
-		ordinalKey := fmt.Sprintf("%s/%020d", descriptor.RestoreRunID, descriptor.MutationOrdinal)
-		if owner, exists := ordinals[ordinalKey]; exists {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("mutation ordinal duplicates transaction %q", owner)}
-		}
-		ordinals[ordinalKey] = entry.Name()
-		terminalPath := journalMarkerPath(filepath.Join(root, "journal"), JournalCommitted, intent.Digest())
-		marker, markerErr := readJournalMarkerFile(root, terminalPath, intent)
-		if markerErr == nil {
-			if marker.State() != JournalCommitted && marker.State() != JournalRolledBack {
-				return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unsupported terminal state %q", marker.State())}
-			}
+		transaction, err := g.readPending(ctx, entry, ordinals)
+		if err != nil && g.holdsRecords {
+			g.setUnusableAside(ctx, entry.Name(), err)
 			continue
 		}
-		if !os.IsNotExist(markerErr) {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("invalid terminal record: %w", markerErr)}
-		}
-		intent, err = ReadJournalIntentWithBoundary(ctx, root, g.boundary)
 		if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+			return nil, err
 		}
-		pending = append(pending, storedPendingTransaction{descriptor: descriptor, started: started, intent: intent})
+		if transaction != nil {
+			pending = append(pending, *transaction)
+		}
 	}
 	sort.Slice(pending, func(left, right int) bool {
 		if !pending[left].started.Equal(pending[right].started) {
@@ -686,6 +638,74 @@ func (g *Guard) scanPending(ctx context.Context) (_ []storedPendingTransaction, 
 		return pending[left].descriptor.MutationOrdinal > pending[right].descriptor.MutationOrdinal
 	})
 	return pending, nil
+}
+
+// readPending reads one entry of the transaction store. It gives nil for a transaction
+// that finished or that never began to write.
+func (g *Guard) readPending(ctx context.Context, entry os.DirEntry, ordinals map[string]string) (*storedPendingTransaction, error) {
+	root := filepath.Join(g.transactions, entry.Name())
+	if err := validateHostIO(ctx, root); err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	if !entry.IsDir() || !isOpaqueStoreID(entry.Name()) {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Foreign: true, Err: fmt.Errorf("unexpected transaction-store entry")}
+	}
+	if err := rejectExistingTargetLinks(root); err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	intentPath := filepath.Join(root, "journal", "intent.json")
+	if err := validateHostIO(ctx, intentPath); err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
+		// No durable intent means no mutation was authorized. The root may be
+		// a normal unused preallocation or a crash residue from descriptor/
+		// snapshot preparation; under the global lease it is safe to reap. A
+		// preview holds a shared lease and removes nothing.
+		if g.preview {
+			return nil, nil
+		}
+		if err := removeSafeTransactionPath(context.WithoutCancel(ctx), root); err != nil {
+			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("remove no-intent transaction: %w", err)}
+		}
+		return nil, nil
+	} else if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	descriptor, started, err := readStoredTransactionDescriptorWithBoundary(root, g.boundary)
+	if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	intent, err := readJournalIntentMetadataFileWithBoundary(ctx, root, intentPath, g.boundary)
+	if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	lineage := intent.Lineage()
+	if descriptor.TransactionID != entry.Name() || descriptor.RunID != lineage.RunID ||
+		descriptor.CaptureID != lineage.CaptureID {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("descriptor differs from journal lineage")}
+	}
+	ordinalKey := fmt.Sprintf("%s/%020d", descriptor.RestoreRunID, descriptor.MutationOrdinal)
+	if owner, exists := ordinals[ordinalKey]; exists {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("mutation ordinal duplicates transaction %q", owner)}
+	}
+	ordinals[ordinalKey] = entry.Name()
+	terminalPath := journalMarkerPath(filepath.Join(root, "journal"), JournalCommitted, intent.Digest())
+	marker, markerErr := readJournalMarkerFile(root, terminalPath, intent)
+	if markerErr == nil {
+		if marker.State() != JournalCommitted && marker.State() != JournalRolledBack {
+			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unsupported terminal state %q", marker.State())}
+		}
+		return nil, nil
+	}
+	if !os.IsNotExist(markerErr) {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("invalid terminal record: %w", markerErr)}
+	}
+	intent, err = ReadJournalIntentWithBoundary(ctx, root, g.boundary)
+	if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	return &storedPendingTransaction{descriptor: descriptor, started: started, intent: intent}, nil
 }
 
 func readStoredTransactionDescriptor(root string) (transactionDescriptorDisk, time.Time, error) {
@@ -729,7 +749,7 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	undone := g.undoActions(ctx, plan, nil)
 	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
 		if plan.holdsDesktopValue() || g.holdsFiles {
-			return newInterruptedRevert(transactionID, plan, err), nil
+			return g.newInterruptedRevert(transactionID, plan, err), nil
 		}
 		return nil, err
 	}
@@ -754,7 +774,7 @@ func (g *Guard) interruptedAside(ctx context.Context, transactionID string, plan
 	}
 	refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{}))
 	if err = errors.Join(err, refusal); err != nil {
-		return newInterruptedRevert(transactionID, plan, err)
+		return g.newInterruptedRevert(transactionID, plan, err)
 	}
 	return nil
 }
