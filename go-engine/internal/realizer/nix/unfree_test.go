@@ -24,9 +24,9 @@ func TestAvailabilitySeparatesApprovedRequestsFromDefaultPolicy(t *testing.T) {
 	b := &Backend{Pin: inputs.Nixpkgs.FlakeRef, Run: func(args ...string) ([]byte, []byte, int, error) {
 		calls++
 		expr := args[len(args)-1]
-		if slices.Contains(args, "--impure") {
-			if strings.Contains(expr, `\"ref\":\"fixture`) {
-				t.Fatal("approved package entered impure evaluation")
+		if slices.Contains(args, "--apply") {
+			if expr != inputs.Nixpkgs.FlakeRef+"#." || strings.Contains(strings.Join(args, " "), `\"ref\":\"fixture`) {
+				t.Fatalf("approved package entered the ordinary evaluation: %q", args)
 			}
 			return []byte(`{"ordinaryFixture":"unfree"}`), nil, 0, nil
 		}
