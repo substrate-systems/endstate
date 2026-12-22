@@ -55,6 +55,7 @@ type configRestoreLegacyLane struct {
 	payloadRoot    string
 	restoreEntries []manifest.RestoreEntry
 	selected       bool
+	reason         planner.ResolutionReason // for a lane that is not selected, instead of the filter
 }
 
 type configRestoreInputErrorDetail struct {

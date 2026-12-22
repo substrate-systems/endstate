@@ -62,6 +62,7 @@ type hostPlacement struct {
 	goos     string
 	mapped   map[string]modules.AppResolution
 	skipped  []modules.AppResolution
+	excluded []manifest.App // that the choices skip
 	warnings []CommandWarning
 	// leftOut holds the modules of the apps that the choices excluded.
 	leftOut map[string]bool
@@ -161,11 +162,24 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 	if includeInventory {
 		prefs.Sections = mf.SourceInventorySections
 	}
+	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}}
+	if goos == modules.PlatformLinux {
+		prefs.Installed = func(app manifest.App) bool {
+			// Without an answer from the distribution the person is asked.
+			found, _, err := distributionCopies([]manifest.App{app})
+			if len(found) == 0 && err != nil {
+				placement.warnings = append(placement.warnings, packageQueryWarning(err, missingAsAbsent))
+			}
+			return len(found) > 0
+		}
+	}
 	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, inventory, goos, prefs)
 	if goos == "linux" {
-		resolveNativeTargets(&resolved, preview)
+		if err := resolveNativeTargets(&resolved, preview); err != nil {
+			placement.warnings = append(placement.warnings, packageQueryWarning(err, "Endstate installs none of the native packages that the distribution did not report."))
+		}
 	}
-	mf.Apps = resolved.Apps
+	placement.skipped, placement.leftOut = resolved.Skipped, resolved.LeftOut
 	// An app the person excluded takes its preferences with it; they are not a gap.
 	excluded := map[string]bool{}
 	for _, s := range resolved.Skipped {
@@ -174,6 +188,11 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 		}
 	}
 	if len(excluded) > 0 {
+		for _, app := range mf.Apps {
+			if excluded[app.ID] {
+				placement.excluded = append(placement.excluded, app)
+			}
+		}
 		kept := mf.Settings[:0:0]
 		for _, s := range mf.Settings {
 			if !excluded[s.AppID] {
@@ -182,7 +201,7 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 		}
 		mf.Settings = kept
 	}
-	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}, skipped: resolved.Skipped, leftOut: resolved.LeftOut}
+	mf.Apps = resolved.Apps
 	if len(catalog) == 0 {
 		// Without the catalogue every skip below reads as "unsupported"; say why.
 		placement.warnings = append(placement.warnings, CommandWarning{
@@ -303,6 +322,7 @@ func (p *hostPlacement) decorate(result interface{}) {
 		}
 		return nil
 	}
+	appendCommandWarnings(result, p.warnings)
 	switch r := result.(type) {
 	case *ApplyResult:
 		for i := range r.Actions {
@@ -316,7 +336,6 @@ func (p *hostPlacement) decorate(result interface{}) {
 		}
 		r.Summary.Total += len(p.skipped)
 		r.Summary.Skipped += len(p.skipped)
-		r.Warnings = append(r.Warnings, p.warnings...)
 	case *VerifyResult:
 		for i := range r.Results {
 			r.Results[i].Mapping = mapping(r.Results[i].ID)
@@ -335,7 +354,6 @@ func (p *hostPlacement) decorate(result interface{}) {
 				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),
 			})
 		}
-		r.Warnings = append(r.Warnings, p.warnings...)
 	case *PlanResult:
 		for i := range r.Actions {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
@@ -348,7 +366,6 @@ func (p *hostPlacement) decorate(result interface{}) {
 		}
 		r.Plan.Total += len(p.skipped)
 		r.Plan.Skipped += len(p.skipped)
-		r.Warnings = append(r.Warnings, p.warnings...)
 	}
 }
 

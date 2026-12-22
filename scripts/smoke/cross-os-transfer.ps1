@@ -54,16 +54,16 @@ if (!$apply.stateRunId -or $apply.actions.Count -ne 1 -or $apply.actions[0].stat
 }
 if ($Leg -eq 'source') {
     New-Item -ItemType Directory -Force -Path (Split-Path $preference) | Out-Null
-    Set-Content -LiteralPath $preference -Value '{"editor.fontSize":17,"editor.wordWrap":"on"}'
+    Set-Content -LiteralPath $preference -Value '{"editor.fontSize":17,"editor.wordWrap":"on","editor.fontFamily":"monospace"}'
     Save-Selection 'winget' 'vscodium-vscodium'
     $manifest = Join-Path $env:RUNNER_TEMP 'outbound.endstate'
 }
 $check = Invoke-Cli verify --manifest $manifest
 $value = Get-Content -LiteralPath $preference -Raw | ConvertFrom-Json
-if ($check.summary.total -ne 2 -or $check.summary.pass -ne 2 -or $value.'editor.fontSize' -ne 17) {
-    throw 'The verified app and the observed preference must agree.'
+if ($check.summary.total -ne 3 -or $check.summary.pass -ne 3 -or $value.'editor.fontSize' -ne 17 -or $value.'editor.wordWrap' -ne 'on') {
+    throw 'The verified app and the observed preferences must agree.'
 }
-if ($Leg -ne 'source' -and $null -ne $value.'editor.wordWrap') { throw 'An undeclared preference crossed hosts.' }
+if ($Leg -ne 'source' -and $null -ne $value.'editor.fontFamily') { throw 'An undeclared preference crossed hosts.' }
 if ($Leg -eq 'relay') { Save-Selection 'flatpak' 'VSCodium' }
 $undo = @('--run-id', $apply.stateRunId)
 if ($Leg -ne 'source') { $undo += '--enable-restore' }

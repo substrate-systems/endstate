@@ -410,8 +410,16 @@ type ApplyAction struct {
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// WasPresent distinguishes a version convergence of an existing package from
 	// a newly added package. It is internal generation/rollback provenance only.
-	WasPresent bool                      `json:"-"`
+	WasPresent bool `json:"-"`
+	// Copy is manifest.App.Copy of the app that provides this one.
+	Copy       manifest.InstalledCopy    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
+}
+
+// isThere reports that the app is on the computer after the install step, or with
+// ahead that it will be.
+func (a ApplyAction) isThere(ahead bool) bool {
+	return a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent || a.AddedOnFailure || ahead && a.Status == "to_install"
 }
 
 // RunApply executes the apply command with the provided flags.
@@ -551,6 +559,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
+		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields), flags.DryRun)...)
 		var arriving map[string]bool
 		if flags.DryRun {
 			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
@@ -639,7 +648,12 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		// a brew/`cask:` ref.
 		// Linux side lanes split first: Flatpak apps, and apps the host already
 		// provides (read-only check), never reach the Nix or Brew lanes.
-		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps)
+		var skipped []manifest.App
+		if placement != nil {
+			skipped = placement.excluded
+		}
+		outside := filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, skipped, placementCatalog)
+		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, outside, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 

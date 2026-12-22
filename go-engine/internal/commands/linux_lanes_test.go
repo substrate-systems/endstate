@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"errors"
 	"strings"
 	"testing"
@@ -21,8 +22,11 @@ type fakeHostPackages struct {
 	manager    distro.Manager
 	managerErr error
 	installed  map[string]bool
+	versions   map[string]string // of an installed package; the others have 99.0
 	manual     []string
 	manualErr  error
+
+	installedErr error // comes with the packages in installed
 }
 
 func (f fakeHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
@@ -31,12 +35,14 @@ func (f fakeHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 
 func (f fakeHostPackages) Manager() (distro.Manager, error) { return f.manager, f.managerErr }
 
-func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[string]bool, error) {
-	out := map[string]bool{}
+func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[string]string, error) {
+	out := map[string]string{}
 	for _, name := range names {
-		out[name] = f.installed[name]
+		if f.installed[name] {
+			out[name] = cmp.Or(f.versions[name], "99.0")
+		}
 	}
-	return out, nil
+	return out, f.installedErr
 }
 
 // withLinuxLanes makes the Linux-only lanes run on any CI host.

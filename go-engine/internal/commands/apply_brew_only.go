@@ -6,6 +6,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -107,7 +108,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	if flags.DryRun {
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, nil,
+			context.Background(), flags, runID, emitter, configSession, nil, slices.Concat(actions, brew.laneActions()),
 		)
 		dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 		dryActions = append(dryActions, unsupportedActions...)
@@ -152,7 +153,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 	var configErr *envelope.Error
 	configFields, _, configErr = executePreparedApplyConfigRestore(
-		context.Background(), flags, runID, emitter, configSession, nil,
+		context.Background(), flags, runID, emitter, configSession, nil, slices.Concat(actions, brew.laneActions()),
 	)
 	if configErr != nil {
 		brewActions := brew.laneActions()

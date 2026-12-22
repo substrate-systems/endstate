@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 
@@ -74,7 +75,7 @@ func projectLegacyConfigRestores(
 
 		switch {
 		case !lane.selected:
-			reason = legacyConfigReason(planner.ReasonRestoreFiltered)
+			reason = legacyConfigReason(cmp.Or(lane.reason, planner.ReasonRestoreFiltered))
 		case !restoreEnabled:
 			reason = legacyConfigReason(planner.ReasonRestoreNotEnabled)
 		case blocked:

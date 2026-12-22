@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -511,7 +512,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	if flags.DryRun {
 		var configErr *envelope.Error
 		configFields, homeBlocked, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, preparedHome,
+			context.Background(), flags, runID, emitter, configSession, preparedHome, slices.Concat(actions, brew.laneActions()),
 		)
 		var previewWarnings []CommandWarning
 		if preparedHome != nil && preparedHome.ownershipAction == nil && preparedHome.checkIncomplete {
@@ -811,7 +812,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 	var configErr *envelope.Error
 	configFields, homeBlocked, configErr = executePreparedApplyConfigRestore(
-		context.Background(), flags, runID, emitter, configSession, preparedHome,
+		context.Background(), flags, runID, emitter, configSession, preparedHome, slices.Concat(actions, brew.laneActions()),
 	)
 	if configErr != nil {
 

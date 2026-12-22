@@ -81,8 +81,9 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 	emitter.EmitDiscoverySources(result.Sources)
 	flatpakAvailable := false
 	for _, source := range result.Sources {
-		if source.ID == (discovery.FlatpakAdapter{}).ID() && source.State == discovery.SourceSucceeded {
-			flatpakAvailable = true
+		if source.ID == (discovery.FlatpakAdapter{}).ID() {
+			flags.linuxFlatpakListing = source.State
+			flatpakAvailable = source.State == discovery.SourceSucceeded
 		}
 		if source.State == discovery.SourceFailed {
 			flags.incompleteInventory = true

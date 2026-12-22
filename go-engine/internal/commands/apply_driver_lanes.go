@@ -226,7 +226,7 @@ func runApplyDriverLanes(
 	if flags.DryRun {
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, nil,
+			context.Background(), flags, runID, emitter, configSession, nil, nil,
 		)
 		if configErr != nil {
 			return &ApplyResult{
@@ -360,7 +360,7 @@ func runApplyDriverLanes(
 
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, nil,
+			context.Background(), flags, runID, emitter, configSession, nil, nil,
 		)
 		if configErr != nil {
 			// Package mutation already committed. Preserve backend rollback facts

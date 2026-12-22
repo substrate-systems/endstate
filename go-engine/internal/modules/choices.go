@@ -52,6 +52,9 @@ type Preferences struct {
 	// distribution filed a sourceInventory package under. It comes from the
 	// manifest, not from the person's choices or the catalogue.
 	Sections map[string]map[string]string
+	// Installed reports that this computer already has the app, so nothing is
+	// installed and the person has nothing to consent to.
+	Installed func(manifest.App) bool
 	// packages maps distribution package names that no module claims to the
 	// Nix attribute that installs the same program. Nil maps nothing.
 	packages *packagecatalog.Catalog

@@ -1,7 +1,8 @@
 {
   // Config Module: OBS Studio
   // Install-only: the profiles and scene collections of OBS Studio (streaming/recording) can
-  // hold stream keys, sign-in tokens and passwords, so nothing is captured or restored.
+  // hold stream keys, sign-in tokens and passwords, so no file is captured or restored. The
+  // preferences named below travel on their own.
 
   "id": "apps.obs-studio",
   "displayName": "OBS Studio",
@@ -17,11 +18,83 @@
     { "type": "file-exists", "path": "%APPDATA%\\obs-studio\\global.ini" }
   ],
 
+  "portableSettingsRequireAppClosed": true,
+  // OBS before 31 keeps these preferences in global.ini and never reads user.ini.
+  // OBS 31 copies global.ini to user.ini while LastVersion there is below 31.0.0.
+  // It cannot when user.ini is already there: it then shows an error, starts, and
+  // leaves the older preferences behind. libobs packs a version as
+  // major << 24 | minor << 16 | patch, so 31.0.0 is 520093696.
+  "portableSettingsSince": "31",
+  "portableSettingsOlderFiles": {
+    "AppData/Roaming/obs-studio/user.ini": { "file": "AppData/Roaming/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 },
+    ".var/app/com.obsproject.Studio/config/obs-studio/user.ini": { "file": ".var/app/com.obsproject.Studio/config/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 }
+  },
+  "portableSettings": {
+    "appearance.theme": {
+      "type": "choice", "values": ["com.obsproject.Yami.Original", "com.obsproject.Yami.Acri", "com.obsproject.Yami.Grey", "com.obsproject.Yami.Light", "com.obsproject.Yami.Rachni", "com.obsproject.Yami.Classic", "com.obsproject.System"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Appearance", "key": "Theme" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Appearance", "key": "Theme" }
+      }
+    },
+    "tray.show": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayEnabled" }
+      }
+    },
+    "tray.startInTray": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayWhenStarted" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayWhenStarted" }
+      }
+    },
+    "snapping.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SnappingEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SnappingEnabled" }
+      }
+    },
+    "snapping.screen": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ScreenSnapping" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ScreenSnapping" }
+      }
+    },
+    "snapping.sources": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SourceSnapping" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SourceSnapping" }
+      }
+    },
+    "snapping.center": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "CenterSnapping" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "CenterSnapping" }
+      }
+    },
+    "studioMode.labels": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioModeLabels" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioModeLabels" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
       "install": { "ref": "com.obsproject.Studio", "driver": "flatpak" },
-      "equivalents": { "dnf": ["obs-studio"] }
+      "equivalents": { "apt": ["obs-studio"], "dnf": ["obs-studio"], "pacman": ["obs-studio"], "zypper": ["obs-studio"] },
+      "otherCopies": { "snap": "obs-studio", "nix": "obs" },
+      "matches": { "exe": ["obs"] }
     }
   },
 
@@ -43,5 +116,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Install-only. A profile of OBS Studio holds the stream key (service.json) and the account sign-in tokens (basic.ini). A scene collection holds the addresses of browser and media sources, which can include a key or a password. The encoder files of a profile work only together with its basic.ini. The module therefore captures nothing from %APPDATA%\\obs-studio. Create the profile again on a new PC. To move the scenes, export the scene collection from OBS, import it there and keep the export private."
+  "notes": "Install-only. A profile of OBS Studio holds the stream key (service.json) and the account sign-in tokens (basic.ini). A scene collection holds the addresses of browser and media sources, which can include a key or a password. The encoder files of a profile work only together with its basic.ini. The module therefore captures no file from %APPDATA%\\obs-studio. Named preferences of the theme, the tray, snapping and the studio mode labels still move between systems on their own. Create the profile again on a new PC. To move the scenes, export the scene collection from OBS, import it there and keep the export private."
 }

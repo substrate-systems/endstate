@@ -6,10 +6,12 @@ package commands
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -50,7 +52,7 @@ func TestHostedAuthorityEnvironmentIsClearedForTests(t *testing.T) {
 type unavailableHostPackages struct{}
 
 func (unavailableHostPackages) Manager() (distro.Manager, error) { return "", distro.ErrUnavailable }
-func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]bool, error) {
+func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]string, error) {
 	return nil, distro.ErrUnavailable
 }
 func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
@@ -117,6 +119,12 @@ func TestMain(m *testing.M) {
 	// these seams locally.
 	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, errNoFlatpakDriver }
 	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
+	// A snap or a system-wide Nix program of the test machine is not part of a test.
+	hostRoot = filepath.Join(os.Getenv("ENDSTATE_ROOT"), "no-host-root")
+
+	// No app runs unless a test says so. The real list would make an apply
+	// depend on the programs that are open on this machine.
+	settingProcesses = configrestore.ProcessObserverFunc(func(context.Context) ([]string, error) { return nil, nil })
 
 	// A test must never read or write the desktop of the person who runs it. Tests of
 	// the desktop lane set a fake backend, or an adapter with a closed environment.

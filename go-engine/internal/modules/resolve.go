@@ -193,7 +193,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			continue
 		}
 		target := hostApp(app, mod, goos)
-		fillResolution(&resolution, mod, target, goos)
+		prefs.fillResolution(&resolution, mod, target, goos)
 		if resolution.Class == ClassLossy && !choice.AllowLossy {
 			resolution.Reason = ReasonNeedsConsent
 			out.Skipped = append(out.Skipped, resolution)
@@ -204,7 +204,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
-		target.PlaybackDevice = choice.PlaybackDevice
+		target.PlaybackDevice, target.ChoiceKey = choice.PlaybackDevice, ids[0]
 		target.AllowUnfree = resolution.RequiresUnfree && choice.AllowUnfree
 		mapped = append(mapped, mappedApp{app: target, resolution: resolution})
 	}
@@ -312,13 +312,13 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				}
 				continue
 			}
-			target := hostApp(manifest.App{ID: moduleDirID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
+			target := hostApp(manifest.App{ID: InventoryAppID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
 			// The same package already present under another app is that app.
 			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken {
 				continue
 			}
 			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity}
-			fillResolution(&resolution, mod, target, goos)
+			prefs.fillResolution(&resolution, mod, target, goos)
 			if resolution.RequiresUnfree && !consented[mod.ID].unfree {
 				resolution.Reason = ReasonNeedsUnfree
 			} else if resolution.Class == ClassLossy && !consented[mod.ID].lossy {
@@ -333,6 +333,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			claim(target)
 			target.AllowUnfree = resolution.RequiresUnfree && consented[mod.ID].unfree
+			target.ChoiceKey = identity
 			out.Apps = append(out.Apps, target)
 			out.Mapped = append(out.Mapped, resolution)
 		}
@@ -421,10 +422,10 @@ func LinuxFlatpakRefs(catalog map[string]*Module, packages map[string]map[string
 	return refs
 }
 
-func fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
+func (prefs Preferences) fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
 	p := hostPlatform(mod, goos)
 	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note
-	resolution.RequiresUnfree = p.Install.RequiresUnfree
+	resolution.RequiresUnfree = p.Install.RequiresUnfree && (prefs.Installed == nil || !prefs.Installed(target))
 	resolution.Ref, resolution.Driver = target.Refs[goos], target.Driver
 }
 
@@ -584,7 +585,15 @@ func appIdentities(app manifest.App) []string {
 	return ids
 }
 
-func moduleDirID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
+// Owns reports whether m names a package of app on any system.
+func (m *Module) Owns(app manifest.App) bool {
+	names := m.SourceIdentities()
+	return slices.ContainsFunc(appIdentities(app), func(id string) bool { return slices.Contains(names, id) })
+}
+
+// InventoryAppID is the ID of the app that a source inventory package gets from
+// its module. Capture names the preferences of such a package's app by it.
+func InventoryAppID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
 
 func (r AppResolution) Mapping() *PlatformMapping {
 	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" {

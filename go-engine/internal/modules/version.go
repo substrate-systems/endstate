@@ -109,6 +109,24 @@ func CompareNumericVersions(left, right string) (int, error) {
 	return 0, nil
 }
 
+// AppVersion is the app's own version in the version of its installed package,
+// or empty when that names none. A distribution puts an epoch and a colon before
+// it and its own release after it, as in 1:30.2.3+dfsg-2.
+func AppVersion(installed string) string {
+	if _, rest, epoch := strings.Cut(installed, ":"); epoch {
+		installed = rest
+	}
+	end := strings.IndexFunc(installed, func(r rune) bool { return r != '.' && (r < '0' || r > '9') })
+	if end >= 0 {
+		installed = installed[:end]
+	}
+	version := strings.Trim(installed, ".")
+	if !numericDottedPattern.MatchString(version) {
+		return ""
+	}
+	return version
+}
+
 // MatchNumericVersionRange evaluates a whitespace-separated AND expression
 // such as ">=25 <28". Supported operators are >, >=, <, <=, =, ==, and !=;
 // an omitted operator means equality.

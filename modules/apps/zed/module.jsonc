@@ -102,14 +102,74 @@
         "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_wrap_guides" },
         "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_wrap_guides" }
       }
+    },
+    "soft_wrap": {
+      "type": "choice",
+      "values": ["none", "prefer_line", "editor_width", "bounded", "preferred_line_length"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "soft_wrap" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "soft_wrap" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "soft_wrap" }
+      }
+    },
+    "format_on_save": {
+      "type": "choice",
+      "values": ["off", "on", "modifications", "modifications_if_available"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "format_on_save" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "format_on_save" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "format_on_save" }
+      }
+    },
+    "relative_line_numbers": {
+      "type": "choice",
+      "values": ["disabled", "enabled", "wrapped"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "relative_line_numbers" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "relative_line_numbers" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "relative_line_numbers" }
+      }
+    },
+    "buffer_font_size": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "buffer_font_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "buffer_font_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "buffer_font_size" }
+      }
+    },
+    "show_whitespaces": {
+      "type": "choice",
+      "values": ["none", "selection", "boundary", "trailing", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_whitespaces" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_whitespaces" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_whitespaces" }
+      }
+    },
+    "autosave": {
+      "type": "choice",
+      "values": ["off", "on_focus_change", "on_window_change"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "autosave" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "autosave" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "autosave" }
+      }
     }
   },
 
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "a vendor-installed Zed is not detected, so the Flatpak copy installs beside it",
       "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
+      // Names from the Zed Linux page, Terra, Arch extra and openSUSE. Debian and
+      // Ubuntu have no package.
+      "equivalents": { "dnf": ["zed"], "pacman": ["zed"], "zypper": ["zed"] },
+      // zed.dev/install.sh unpacks the app into the folder. nixpkgs names the
+      // program zeditor.
+      "otherCopies": { "snap": "zed", "nix": "zeditor", "folder": ".local/zed.app/bin" },
       "restore": [
         // settings.json and tasks.json are not captured any more. These entries
         // restore them from an earlier capture, whose entries this list replaces.

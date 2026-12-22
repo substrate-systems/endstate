@@ -6,6 +6,9 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"path"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
@@ -18,6 +21,7 @@ type PortableSettingDef struct {
 	Type    string                   `json:"type"`
 	Minimum *int64                   `json:"minimum,omitempty"`
 	Maximum *int64                   `json:"maximum,omitempty"`
+	Values  []string                 `json:"values,omitempty"`
 	Targets map[string]SettingTarget `json:"targets"`
 }
 type SettingTarget struct {
@@ -29,6 +33,17 @@ type SettingTarget struct {
 	ActivateKey   string `json:"activateKey,omitempty"`
 	ActivateValue string `json:"activateValue,omitempty"`
 	Handler       string `json:"handler,omitempty"`
+}
+
+// OlderSettingsFile is a file that a later version of an app moves into its
+// settings file. An app that moves it only from some versions keeps the version
+// that wrote the file in Key of the INI Section, and moves it while that number
+// is above zero and below Below. Without a Key it always moves the file.
+type OlderSettingsFile struct {
+	File    string `json:"file"`
+	Section string `json:"section,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Below   int64  `json:"below,omitempty"`
 }
 
 func (def PortableSettingDef) Accepts(raw json.RawMessage) bool {
@@ -44,6 +59,10 @@ func (def PortableSettingDef) Accepts(raw json.RawMessage) bool {
 	case "boolean":
 		var v *bool
 		return json.Unmarshal(raw, &v) == nil && v != nil
+	case "choice":
+		// Compare the bytes, not the decoded string: an escaped spelling of a
+		// listed word is refused too.
+		return slices.ContainsFunc(def.Values, func(v string) bool { return string(raw) == `"`+v+`"` })
 	}
 	return false
 }
@@ -58,12 +77,15 @@ func (m *Module) validatePortableSettings() error {
 			if def.Minimum == nil || def.Maximum == nil || *def.Minimum > *def.Maximum {
 				return fmt.Errorf("%s needs ordered bounds", id)
 			}
-		case "boolean", "default-handler", "direct-playback":
+		case "boolean", "default-handler", "direct-playback", "choice":
 			if def.Minimum != nil || def.Maximum != nil {
 				return fmt.Errorf("%s cannot use numeric bounds", id)
 			}
 		default:
 			return fmt.Errorf("%s has an unsupported value type", id)
+		}
+		if def.Type == "choice" && !closedList(def.Values) || def.Type != "choice" && def.Values != nil {
+			return fmt.Errorf("%s: a choice needs distinct plain words in values, and no other type takes values", id)
 		}
 		for os, target := range def.Targets {
 			key := [4]string{os, target.File, target.Section, target.Key}
@@ -93,11 +115,94 @@ func (m *Module) validatePortableSettings() error {
 				return fmt.Errorf("%s has an invalid device binding", id)
 			}
 			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
+			// JSONC stores a choice as a quoted string and INI as a bare word.
+			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || target.Format == "ini" && bareWords(def.Values))
 			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
 				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
 			}
 			seen[key] = true
+			if m.PortableSettingsRequireAppClosed && !processNames(m.ProcessNames(os)) {
+				return fmt.Errorf("%s: portableSettingsRequireAppClosed needs the %s process name in matches.exe", id, os)
+			}
+		}
+	}
+	if since := m.PortableSettingsSince; since != "" {
+		if _, err := NormalizeNumericVersion(since); err != nil || len(m.PortableSettings) == 0 {
+			return fmt.Errorf("portableSettingsSince: %q needs to be a version in numbers and dots, beside portableSettings", since)
+		}
+	}
+	for file, older := range m.PortableSettingsOlderFiles {
+		_, err := safepath.NormalizePortable(older.File)
+		if err != nil || older.File == file || !m.hasSettingsFile(file) {
+			return fmt.Errorf("portableSettingsOlderFiles: %q needs to be a target's file and name another relative path", file)
+		}
+		if older != (OlderSettingsFile{File: older.File}) && (older.Below <= 0 || configdoc.ValidateINIAddress(older.Section, older.Key) != nil) {
+			return fmt.Errorf("portableSettingsOlderFiles: %q needs section, key and below together, or none of them", file)
 		}
 	}
 	return nil
+}
+
+// hasSettingsFile reports whether a preference of the module lives in file.
+func (m *Module) hasSettingsFile(file string) bool {
+	for _, def := range m.PortableSettings {
+		for _, target := range def.Targets {
+			if target.File == file && file != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ProcessNames lists the names the app's process has on goos: matches.exe for
+// Windows, and platforms.<os>.matches.exe elsewhere.
+func (m *Module) ProcessNames(goos string) []string {
+	if goos == PlatformWindows {
+		return m.windowsMatches().Exe
+	}
+	return m.Platforms[goos].Matches.Exe
+}
+
+// processNames reports a list of at least one process pattern.
+func processNames(names []string) bool {
+	return len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return ValidateProcessPattern(n) != nil })
+}
+
+// ValidateProcessPattern accepts the basename or basename glob of a process.
+func ValidateProcessPattern(pattern string) error {
+	if pattern == "" || pattern != strings.TrimSpace(pattern) || strings.ContainsAny(pattern, `/\:`) || strings.ContainsRune(pattern, '\x00') {
+		return fmt.Errorf("pattern %q must be a basename glob without path syntax", pattern)
+	}
+	for _, character := range pattern {
+		if character < 0x20 {
+			return fmt.Errorf("pattern %q contains a control character", pattern)
+		}
+	}
+	if _, err := path.Match(strings.ToLower(pattern), "process.exe"); err != nil {
+		return fmt.Errorf("invalid basename glob %q: %w", pattern, err)
+	}
+	return nil
+}
+
+var bareWord = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// bareWords reports words that Qt and libobs write to an INI file as they are,
+// with no quote or escape.
+func bareWords(values []string) bool {
+	return !slices.ContainsFunc(values, func(v string) bool { return !bareWord.MatchString(v) })
+}
+
+// closedList reports a list of distinct words that JSON writes without escapes
+// and that are no longer than Accepts allows once quoted. No entry can hold a
+// path.
+func closedList(values []string) bool {
+	seen := map[string]bool{}
+	for _, v := range values {
+		if v == "" || len(v) > 30 || seen[v] || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r > '~' || strings.ContainsRune(`"'\/<>&`, r) }) {
+			return false
+		}
+		seen[v] = true
+	}
+	return len(values) > 0
 }

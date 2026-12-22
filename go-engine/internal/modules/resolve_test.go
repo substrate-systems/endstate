@@ -229,3 +229,20 @@ func TestSkippedInventoryPackageIsExcludedByChoice(t *testing.T) {
 		t.Fatalf("skipped = %+v, want the package excluded by choice", got.Skipped)
 	}
 }
+
+// An app that is there already is not installed, so nobody has to consent to its
+// licence. Nothing else about the row changes.
+func TestInstalledAppNeedsNoNonFreeConsent(t *testing.T) {
+	catalog := resolveCatalog()
+	def := catalog["apps.obsidian"].Platforms["linux"]
+	def.Class, def.Note = ClassExact, ""
+	def.Install = &PlatformInstall{Ref: "example", RequiresUnfree: true}
+	catalog["apps.obsidian"].Platforms["linux"] = def
+	apps := []manifest.App{{ID: "notes", Refs: map[string]string{"windows": "Obsidian.Obsidian"}}}
+	for _, installed := range []bool{false, true} {
+		got := ResolveWithPreferences(catalog, apps, nil, "linux", Preferences{Installed: func(app manifest.App) bool { return installed && app.Refs["linux"] == "example" }})
+		if installed && (len(got.Apps) != 1 || got.Apps[0].AllowUnfree) || !installed && (len(got.Skipped) != 1 || got.Skipped[0].Mapping().Reason != ReasonNeedsUnfree) {
+			t.Errorf("installed %v: %+v", installed, got)
+		}
+	}
+}

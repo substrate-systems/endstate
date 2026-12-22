@@ -41,5 +41,66 @@
     ]
   },
 
+  "portableSettings": {
+    "notifications.desktop": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "showDesktopNotification" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "showDesktopNotification" }
+      }
+    },
+    "capture.help": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "showHelp" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "showHelp" }
+      }
+    },
+    "capture.sidePanelButton": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "showSidePanelButton" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "showSidePanelButton" }
+      }
+    },
+    "capture.magnifier": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "showMagnifier" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "showMagnifier" }
+      }
+    },
+    "capture.copyOnDoubleClick": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "copyOnDoubleClick" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "copyOnDoubleClick" }
+      }
+    },
+    "capture.contrastOpacity": {
+      "type": "integer", "minimum": 0, "maximum": 255,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "contrastOpacity" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "contrastOpacity" }
+      }
+    },
+    "draw.thickness": {
+      "type": "integer", "minimum": 1, "maximum": 50,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/flameshot/flameshot.ini", "section": "General", "key": "drawThickness" },
+        "linux": { "format": "ini", "file": ".var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini", "section": "General", "key": "drawThickness" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.flameshot.Flameshot", "driver": "flatpak" },
+      "equivalents": { "apt": ["flameshot"], "dnf": ["flameshot"], "pacman": ["flameshot"], "zypper": ["flameshot"] },
+      "otherCopies": { "snap": "flameshot", "nix": "flameshot" }
+    }
+  },
+
   "notes": "Captures Flameshot's single settings file %APPDATA%\\flameshot\\flameshot.ini ([General] UI/draw/save preferences + [Shortcuts] key bindings). savePath is machine-specific and should be re-checked after restore (merge-ini preserves the target's existing value when absent from payload). Flameshot stores no settings in HKCU; only HKLM integration entries exist (not captured). Any custom Imgur Client ID in the INI is an anonymous upload quota key, not account credentials. Confidence: high - config path and INI structure confirmed by official Flameshot docs and the upstream flameshot.example.ini."
 }

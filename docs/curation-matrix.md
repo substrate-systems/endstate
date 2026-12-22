@@ -195,7 +195,7 @@
 | Password Manager | **KeePassXC** | M | H | M | 2 |
 | VPN | **WireGuard** | M | H | M | 2 |
 
-**Note**: Password databases are user responsibility. Endstate installs KeePassXC but captures none of its files, because its settings file holds a private signing key.
+**Note**: Password databases are user responsibility. Endstate installs KeePassXC but captures none of its files, because its settings file holds a private signing key. A few named preferences still travel.
 
 ---
 
@@ -215,7 +215,7 @@
 | 8 | Capture One | Photography | Sessions, styles, process recipes |
 | 9 | DxO PhotoLab | Photography | Presets, database, corrections |
 | 10 | DaVinci Resolve | Video | Projects, LUTs, PowerGrades |
-| 11 | OBS Studio | Video/Streaming | Install only: scenes, sources and profiles can hold stream keys and passwords |
+| 11 | OBS Studio | Video/Streaming | Named preferences only: scenes, sources and profiles can hold stream keys and passwords |
 | 12 | Reaper | Audio | Actions, FX chains, templates |
 | 13 | Chrome | Browser | Extensions, settings, bookmarks |
 | 14 | Firefox | Browser | about:config, containers, extensions |
@@ -252,7 +252,7 @@
 | 16 | OpenRGB | Hardware | Niche, medium pain |
 | 17 | Plex | Media | Some cloud sync exists |
 | 18 | Kodi | Media | Niche power user tool |
-| 19 | KeePassXC | Security | Install only: the settings file holds a private signing key |
+| 19 | KeePassXC | Security | Named preferences only: the settings file holds a private signing key |
 | 20 | WireGuard | Security | Simple config surface |
 | 21 | mpv | Media | Config-file based, niche |
 
