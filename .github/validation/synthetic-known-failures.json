@@ -4623,10 +4623,32 @@
         "schemaVersion": 1,
         "code": "isolation_failure",
         "phase": "fixture",
-        "coordinate": "capture.files[3]",
-        "sha256": "745a63ac7d73d5fd9cd2ef2173f0f090dd15664f4fd3efe25a4ad2e9a445c06e"
+        "coordinate": "capture.files[2]",
+        "sha256": "aa3e69822195db7e39ef371d9bbb15a52dc418fe3bb592ac180cc394a7c6dc09"
       },
       "reason": "apps.emacs names the files and folders that travel instead of the whole folder, so the fixture now runs. It stops at the name of an Emacs backup file, because the sandbox refuses a name with a tilde."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.libreoffice",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "from": {
+        "schemaVersion": 1,
+        "code": "isolation_failure",
+        "phase": "fixture",
+        "coordinate": "capture.files[1]",
+        "sha256": "257b76929fdfeb760b03d4977dab6fd7f401e7f4aaa30816a081161ee459dc11"
+      },
+      "to": {
+        "schemaVersion": 1,
+        "code": "isolation_failure",
+        "phase": "fixture",
+        "coordinate": "capture.files[0]",
+        "sha256": "b7e3d2e4cf3e9c06026fc080eb47751003b9a00926877c998989cf066c5dac05"
+      },
+      "reason": "apps.libreoffice no longer captures the options file, because it can hold a key of an extension. The entry that stops the fixture was the second one and is now the first one. The entry and the cause are the same."
     }
   ],
   "inventoryRemovals": [
@@ -4661,6 +4683,14 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.irfanview becomes install-only: its INI files can hold the registration code. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.mediamonkey",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.mediamonkey becomes install-only: MediaMonkey.ini can hold the licence and the options of every add-on. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -4741,6 +4771,30 @@
         "kind": "capture-contract"
       },
       "reason": "apps.openshot becomes a config round trip: a restore entry now puts back the preferences file openshot.settings. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.owncloud",
+        "scenarioId": "generation-preferences-g1-1c4479cb88b9",
+        "kind": "config-generation-v2"
+      },
+      "reason": "apps.owncloud captures only the list of the ignored files, because owncloud.cfg can hold the password of a proxy server. The config set has a new id, and a scenario of the new set replaces this one."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.owncloud",
+        "scenarioId": "generation-preferences-g2-899536c068d4",
+        "kind": "config-generation-v2"
+      },
+      "reason": "apps.owncloud captures only the list of the ignored files, because owncloud.cfg can hold the password of a proxy server. The config set has a new id, and a scenario of the new set replaces this one."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.owncloud",
+        "scenarioId": "migration-preferences-g1-to-g2",
+        "kind": "config-migration-v2"
+      },
+      "reason": "apps.owncloud captures only the list of the ignored files, because owncloud.cfg can hold the password of a proxy server. The config set has a new id, and a scenario of the new set replaces this one."
     },
     {
       "identity": {
