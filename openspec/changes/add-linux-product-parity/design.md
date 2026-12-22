@@ -689,6 +689,14 @@ pending desktop mutation retains the existing global mutation stop. The engine
 stays CGO-free, and the GNOME boundary needs only `dconf` and `gsettings` at runtime. Memory and
 keyfile test backends prove their boundary, never GNOME/dconf promotion.
 
+Acceptance (22 December 2026, GNOME 51.2, dconf 51.0, Wayland): task 10.9 ran in a
+disposable Fedora 45 virtual machine with the profile that Fedora ships.
+`TestDconfInALiveGNOMESession` runs the production backend there. Written values read
+back through `gsettings`, and absence restores the inherited value, also when a system
+database supplies it. A lock on the key, on its directory, or on a directory above that
+refuses the read and the write. `clock-show-date` takes effect at once. This is the
+supported range; other GNOME releases and distributions are unverified and stay dark.
+
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,
 third-value conflict, and revert while preserving an unrelated preference.
