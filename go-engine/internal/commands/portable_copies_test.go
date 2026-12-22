@@ -1374,6 +1374,18 @@ func TestWholeFilesOfAnAppOutsideTheRunNeedItsCopy(t *testing.T) {
 					if want := state.reason; reason != want && !(dryRun && state.fails) {
 						t.Errorf("dry run %t: reason %q, want %q", dryRun, reason, want)
 					}
+					// Files that the person wanted and that did not arrive count. Those of an
+					// app that the choices or --only leave out do not.
+					outcome := "complete"
+					if dryRun {
+						outcome = "preview"
+					}
+					if reason == "target_not_detected" {
+						outcome = "partial"
+					}
+					if applied.Outcome != outcome {
+						t.Errorf("dry run %t: outcome %s, want %s", dryRun, applied.Outcome, outcome)
+					}
 					var codes []string
 					for _, w := range applied.Warnings {
 						codes = append(codes, w.Code)
