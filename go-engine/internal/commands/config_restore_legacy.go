@@ -18,7 +18,7 @@ import (
 type configRestoreLegacyExecution struct {
 	DryRun             bool
 	ResultsByCaptureID map[string][]restore.RestoreResult
-	BlockedReasons     map[string]planner.ResolutionReason
+	Blocked            map[string]configRestoreBlock
 }
 
 type configRestoreLegacyProjection struct {
@@ -70,15 +70,14 @@ func projectLegacyConfigRestores(
 	for _, lane := range lanes {
 		status := planner.StatusSkipped
 		var reason *planner.ResolutionReason
+		block, blocked := execution.Blocked[lane.captureID]
 
 		switch {
 		case !lane.selected:
 			reason = legacyConfigReason(planner.ReasonRestoreFiltered)
 		case !restoreEnabled:
 			reason = legacyConfigReason(planner.ReasonRestoreNotEnabled)
-		case execution.BlockedReasons[lane.captureID] != "":
-			status = planner.StatusFailed
-			reason = legacyConfigReason(execution.BlockedReasons[lane.captureID])
+		case blocked:
 		default:
 			results, exists := execution.ResultsByCaptureID[lane.captureID]
 			if !exists || len(results) == 0 {
@@ -107,7 +106,11 @@ func projectLegacyConfigRestores(
 				Status:          status,
 			},
 		}
-		set.Resolution = planner.ProjectConfigResolution(set)
+		if lane.selected && restoreEnabled && blocked {
+			block.mark(&set)
+		} else {
+			set.Resolution = planner.ProjectConfigResolution(set)
+		}
 		projection.Plan.Sets = append(projection.Plan.Sets, set)
 		resolutions = append(resolutions, set.Resolution)
 	}

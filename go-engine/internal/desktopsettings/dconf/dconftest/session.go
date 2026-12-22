@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package dconftest is a fake desktop session for tests of the dconf backend.
-// It models only what the backend relies on: the three dconf and two gsettings
+// It models only what the backend relies on: the dconf and gsettings
 // argument vectors, the session bus writer, and the writer's environment.
 // Filesystem checks use real temporary directories.
 package dconftest
@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 // ValidHeader is a 24-byte gvdb header that the dconf writer accepts.
@@ -30,6 +31,15 @@ type Session struct {
 
 	UID, WriterUID, WriterPID uint32
 	Owner                     string
+	// ShellVersion is what GNOME Shell reports; empty means that it does not run.
+	// ShellErr answers the question for the version instead, as when another desktop
+	// owns the name of GNOME Shell.
+	// EmptyVersion makes the owner of that name answer with an empty text.
+	ShellVersion string
+	ShellErr     error
+	EmptyVersion bool
+	// ToolDir is where the commands are. The distribution's own are in SystemToolDir.
+	ToolDir string
 
 	// Home and Runtime are real directories. The reader and writer environments
 	// start as the same HOME and XDG_RUNTIME_DIR; tests edit the maps to diverge.
@@ -40,8 +50,13 @@ type Session struct {
 	RuntimeProfileDir, SystemProfile string
 
 	// Values holds each user override as dconf prints it ("true", "'yes'").
-	// Defaults and Locks are what a profile would add to `read -d` and `list-locks`.
-	Values, Defaults, Locks map[string]string
+	// Defaults holds what the system databases set. Locks holds their lock lines,
+	// each a key or a directory that ends in "/".
+	Values, Defaults map[string]string
+	Locks            []string
+	// NamedProfileDenied makes dconf fail to open the file that DCONF_PROFILE
+	// names. dconf then uses a profile without any database.
+	NamedProfileDenied bool
 	// Schemas maps a schema ID to its path; KeyTypes maps "schema key" to the
 	// gsettings type letter. A schema or key that is absent is not installed.
 	Schemas, KeyTypes map[string]string
@@ -49,16 +64,20 @@ type Session struct {
 	// finds the schemas, as when a bundled directory shadows the system's.
 	SchemaDataDirs *string
 
-	MissingCommand      map[string]bool
-	NoBus, NoService    bool
+	MissingCommand   map[string]bool
+	NoBus, NoService bool
+	// BusErr makes the connection to the existing bus fail.
+	BusErr              error
 	ProcessErr          error
 	TruncatedEnviron    bool
 	ProcessUID          *uint32
 	FailMutation        bool
 	OnProcess, OnMutate func()
 
-	// Writes counts dconf write and reset commands that succeeded. Rejected
+	// Starts counts requests to start the dconf writer. Writes counts dconf write
+	// and reset commands that succeeded. Rejected
 	// holds every argument vector outside the fixed shapes.
+	Starts   int
 	Writes   int
 	Rejected [][]string
 }
@@ -68,10 +87,10 @@ func New(t testing.TB) *Session {
 	t.Helper()
 	base := t.TempDir()
 	s := &Session{
-		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42",
+		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42", ShellVersion: "51.2", ToolDir: SystemToolDir,
 		Home: filepath.Join(base, "home"), Runtime: filepath.Join(base, "run"), DataDir: filepath.Join(base, "share"),
 		RuntimeProfileDir: filepath.Join(base, "run-dconf-user"), SystemProfile: filepath.Join(base, "etc-dconf-profile-user"),
-		Values: map[string]string{}, Defaults: map[string]string{}, Locks: map[string]string{},
+		Values: map[string]string{}, Defaults: map[string]string{},
 		Schemas:        map[string]string{"org.gnome.desktop.interface": "/org/gnome/desktop/interface/"},
 		KeyTypes:       map[string]string{"org.gnome.desktop.interface clock-show-date": "b"},
 		MissingCommand: map[string]bool{},
@@ -111,15 +130,18 @@ func (s *Session) WriteDatabase(content []byte) {
 	}
 }
 
+// SystemToolDir is the directory of the fake distribution's own commands.
+const SystemToolDir = "/fake/bin"
+
 // Host returns the injected ports for this session.
 func (s *Session) Host() dconf.Host {
 	return dconf.Host{
 		UID:      int(s.UID),
 		Environ:  func() []string { return list(s.Reader) },
-		LookPath: s.lookPath,
-		Run:      s.run,
-		Connect:  s.connect,
-		Process:  s.process,
+		LookPath: s.lookPath, SystemToolDir: SystemToolDir,
+		Run:     s.run,
+		Connect: s.connect,
+		Process: s.process,
 
 		RuntimeProfileDir: s.RuntimeProfileDir, SystemProfile: s.SystemProfile,
 	}
@@ -138,12 +160,15 @@ func (s *Session) lookPath(name string) (string, error) {
 	if s.MissingCommand[name] {
 		return "", fmt.Errorf("%s: not found in PATH", name)
 	}
-	return "/fake/bin/" + name, nil
+	return filepath.Join(s.ToolDir, name), nil
 }
 
 func (s *Session) connect(_ context.Context, address string) (dconf.Conn, error) {
 	if s.NoBus || address != s.BusAddress() {
-		return nil, errors.New("connection refused")
+		return nil, sessionbus.ErrNoSessionBus
+	}
+	if s.BusErr != nil {
+		return nil, s.BusErr
 	}
 	return connection{s}, nil
 }
@@ -166,16 +191,29 @@ type connection struct{ s *Session }
 
 func (connection) Close() error { return nil }
 func (c connection) StartServiceByName(context.Context, string) error {
+	c.s.Starts++
 	if c.s.NoService {
 		return errors.New("ServiceUnknown")
 	}
 	return nil
 }
-func (c connection) NameOwner(context.Context, string) (string, error) {
+func (c connection) NameOwner(_ context.Context, name string) (string, error) {
+	if name == "org.gnome.Shell" {
+		if c.s.ShellVersion == "" && !c.s.EmptyVersion {
+			return "", sessionbus.ErrNoOwner
+		}
+		return ":1.7", nil
+	}
 	if c.s.Owner == "" {
 		return "", errors.New("NameHasNoOwner")
 	}
 	return c.s.Owner, nil
+}
+func (c connection) TextProperty(_ context.Context, owner, object, iface, name string) (string, error) {
+	if owner != ":1.7" || object != "/org/gnome/Shell" || iface != "org.gnome.Shell" || name != "ShellVersion" {
+		return "", errors.New("UnknownProperty")
+	}
+	return c.s.ShellVersion, c.s.ShellErr
 }
 func (c connection) Credentials(context.Context, string) (dconf.Credentials, error) {
 	return dconf.Credentials{UID: c.s.WriterUID, PID: c.s.WriterPID}, nil
@@ -203,11 +241,26 @@ func (s *Session) run(_ context.Context, argv, env []string) (dconf.Output, erro
 	case "dconf":
 		switch {
 		case len(args) == 2 && args[0] == "read":
-			return ok(line(s.Values, args[1]))
-		case len(args) == 3 && args[0] == "read" && args[1] == "-d":
-			return ok(line(s.Defaults, args[2]))
+			for _, source := range s.sources(child) {
+				if text := line(source, args[1]); text != "" {
+					return ok(text)
+				}
+			}
+			return ok("")
 		case len(args) == 2 && args[0] == "list-locks":
-			return ok(s.Locks[args[1]])
+			switch len(s.sources(child)) {
+			case 0: // Nothing is writable, so dconf lists the directory itself.
+				return ok(args[1] + "\n")
+			case 1:
+				return ok("")
+			}
+			var out strings.Builder
+			for _, lock := range s.Locks {
+				if strings.HasPrefix(lock, args[1]) {
+					out.WriteString(lock + "\n")
+				}
+			}
+			return ok(out.String())
 		case len(args) == 3 && args[0] == "write" && (args[2] == "true" || args[2] == "false"):
 			return s.mutate(child, args[1], args[2], failed)
 		case len(args) == 2 && args[0] == "reset":
@@ -234,6 +287,21 @@ func (s *Session) run(_ context.Context, argv, env []string) (dconf.Output, erro
 	}
 	s.Rejected = append(s.Rejected, append([]string(nil), argv...))
 	return dconf.Output{}, fmt.Errorf("fake session: unexpected argument vector %q", argv)
+}
+
+// sources lists the databases that the child's profile reads, in order: the user
+// database alone when DCONF_PROFILE names a profile that holds only it, and the
+// system databases after it under the session's own profile.
+func (s *Session) sources(child map[string]string) []map[string]string {
+	named, set := child["DCONF_PROFILE"]
+	if !set {
+		return []map[string]string{s.Values, s.Defaults}
+	}
+	content, err := os.ReadFile(named)
+	if err != nil || s.NamedProfileDenied || strings.TrimSpace(string(content)) != "user-db:user" {
+		return nil
+	}
+	return []map[string]string{s.Values}
 }
 
 func line(values map[string]string, key string) string {

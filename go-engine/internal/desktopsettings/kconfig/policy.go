@@ -68,7 +68,7 @@ func (s *session) checkWritePolicy(from, to desktopsettings.Value) error {
 		found := parse(data, s.tier, groupName(s.target), s.target.Key)
 		if len(found.entries) > 0 || found.hidden || found.backslashKey || found.locks(globalFile) {
 			return refuse(desktopsettings.ReasonProfileUnsupported, s.label(layer)+" defines "+s.target.Identity()+", so a return to its default would leave a deletion marker that Endstate cannot read back").
-				Fix("remove that definition or leave this setting unmanaged")
+				Fix("remove that definition").Or("leave this setting unmanaged")
 		}
 	}
 	return nil

@@ -55,6 +55,9 @@ type FeaturesInfo struct {
 	HostedBackup      HostedBackupFeature   `json:"hostedBackup"`
 	Schedule          ScheduleFeature       `json:"schedule"`
 	LinuxDiscovery    LinuxDiscoveryFeature `json:"linuxDiscovery"`
+	// DesktopSettings says whether this engine captures and restores GNOME and
+	// KDE Plasma settings.
+	DesktopSettings DesktopSettingsFeature `json:"desktopSettings"`
 }
 
 // LinuxDiscoveryFeature is the complete engine-owned handshake used by a thin
@@ -70,6 +73,14 @@ type LinuxDiscoveryFeature struct {
 	ImmutableInputs             bool     `json:"immutableInputs"`
 	NixpkgsRevision             string   `json:"nixpkgsRevision,omitempty"`
 	HomeManagerRevision         string   `json:"homeManagerRevision,omitempty"`
+}
+
+// DesktopSettingsFeature describes the desktop-value support of this build and
+// platform. It does not look at the session: a missing session or an unproved
+// desktop release is a result of the command that needs it.
+type DesktopSettingsFeature struct {
+	Supported bool     `json:"supported"`
+	Backends  []string `json:"backends"`
 }
 
 // ScheduleFeature advertises the scheduled drift-check capability. The GUI gates
@@ -185,7 +196,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"revert": {
 				Supported: true,
-				Flags:     []string{"--dry-run", "--json", "--events"},
+				Flags:     []string{"--dry-run", "--skip-pending", "--json", "--events"},
 			},
 			"backup": {
 				Supported: true,
@@ -231,7 +242,8 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				AutoPush:                true,
 				BundleManifestSupported: true,
 			},
-			LinuxDiscovery: linuxDiscoveryFeatureFor(runtime.GOOS),
+			LinuxDiscovery:  linuxDiscoveryFeatureFor(runtime.GOOS),
+			DesktopSettings: desktopSettingsFeatureFor(runtime.GOOS),
 		},
 		Platform:           platformInfoFor(runtime.GOOS),
 		GitCommit:          nil,
@@ -240,6 +252,13 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 	}
 
 	return data, nil
+}
+
+func desktopSettingsFeatureFor(goos string) DesktopSettingsFeature {
+	if goos != "linux" {
+		return DesktopSettingsFeature{Backends: []string{}}
+	}
+	return DesktopSettingsFeature{Supported: true, Backends: []string{"gsettings", "kconfig"}}
 }
 
 func linuxDiscoveryFeatureFor(goos string) LinuxDiscoveryFeature {

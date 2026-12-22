@@ -319,7 +319,7 @@ func validateLiveRevert(output liveCommandOutput, definition LiveDefinition, exp
 		return failure
 	}
 	// The key set is the command's own RevertData, which the contract documents.
-	data, err := liveObject(envelope.Data, "dryRun", "revertedRestoreRunId", "revertCount", "skipCount", "failCount", "backupLocation", "results", "journalUsed")
+	data, err := liveObject(envelope.Data, "dryRun", "outcome", "revertedRestoreRunId", "revertCount", "skipCount", "failCount", "pendingCount", "keptCount", "backupLocation", "results", "journalUsed")
 	if err != nil {
 		return liveDecodeFailure(phase, "data")
 	}

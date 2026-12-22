@@ -24,12 +24,26 @@ import (
 )
 
 // Backend implements desktopsettings.Mutator for one KConfig key.
-type Backend struct{ host Host }
+type Backend struct {
+	host Host
+	// undo marks the backend that Undo returns.
+	undo bool
+}
 
-var _ desktopsettings.Mutator = (*Backend)(nil)
+var (
+	_ desktopsettings.Mutator  = (*Backend)(nil)
+	_ desktopsettings.Releaser = (*Backend)(nil)
+	_ desktopsettings.Undoer   = (*Backend)(nil)
+)
 
 // New returns a backend over injected host ports.
 func New(host Host) *Backend { return &Backend{host: host} }
+
+// Undo returns the backend for revert and recovery. While Plasma runs, it proves the
+// session as every other call does. Without a Plasma session it takes the scope and
+// the system directories from this process, because the writer tool needs neither KWin
+// nor a session bus. It needs no schema either way.
+func (b *Backend) Undo() desktopsettings.Mutator { return &Backend{host: b.host, undo: true} }
 
 // NewSystem returns a backend over the real commands, session bus, and /proc.
 func NewSystem() *Backend { return New(systemHost()) }
@@ -54,6 +68,30 @@ func (s *session) read() (userFile, desktopsettings.Value, error) {
 	return file, value, err
 }
 
+// Release states the Plasma release that the running KWin reports. KWin can run in
+// the session of another desktop, so Plasma Shell on the same bus tells that this is
+// Plasma. Without it the reader's environment decides, as for a read.
+func (b *Backend) Release(ctx context.Context, target desktopsettings.Target) (string, error) {
+	s, err := b.session(target)
+	if err != nil {
+		return "", err
+	}
+	defer s.close()
+	if err := s.connect(ctx); err != nil {
+		return "", err
+	}
+	major, version, err := s.kwinRelease(ctx)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.conn.NameOwner(ctx, plasmaShellName); err != nil {
+		if _, _, err := s.provePlasma(ctx, major, version); err != nil {
+			return "", err
+		}
+	}
+	return version, nil
+}
+
 // Read returns the user's value for target, or absence when the user's file has
 // no such entry. A value that a system file sets is inheritance, not a user
 // value, so it reads as absence.
@@ -65,7 +103,7 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 	defer s.close()
 	_, value, err := s.read()
 	if err != nil {
-		return desktopsettings.Observation{}, err
+		return desktopsettings.Observation{Scope: s.scope}, err
 	}
 	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
 }
@@ -92,10 +130,12 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 		return err
 	}
 	if file.symlink {
-		return refuse(desktopsettings.ReasonDatabaseUnavailable, target.File+" is a link, which the writer tool would replace")
+		return refuse(desktopsettings.ReasonDatabaseUnavailable, target.File+" is a link, which the writer tool would replace").
+			Fix("put a copy of the linked file in the place of the link")
 	}
 	if file.facts.limitReached {
-		return refuse(desktopsettings.ReasonValueUnsupported, target.File+" has more parse errors than KConfig reads, and a rewrite would drop the lines after them")
+		return refuse(desktopsettings.ReasonValueUnsupported, target.File+" has more parse errors than KConfig reads, and a rewrite would drop the lines after them").
+			Fix("correct the lines that KConfig cannot read")
 	}
 	if current.Equal(value) {
 		return nil
@@ -138,7 +178,11 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 	if out.ExitCode != 0 {
 		return fmt.Errorf("%s failed with exit code %d", s.tool, out.ExitCode)
 	}
-	// A reader that changed during the write may now use another directory.
+	// A reader that changed during the write may now use another directory. An undo
+	// without a Plasma session has no reader.
+	if s.owner == "" {
+		return nil
+	}
 	if owner, err := s.conn.NameOwner(ctx, s.reader); err != nil || owner != s.owner {
 		return fmt.Errorf("%s changed during the write", s.reader)
 	}

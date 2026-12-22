@@ -134,6 +134,7 @@ type parsedArgs struct {
 	bundle             string
 	bundleMissingValue bool
 	dryRun             bool
+	skipPending        bool
 	enableRestore      bool
 	export             string   // --export <path>
 	restoreFilter      string   // --restore-filter <expr>
@@ -266,6 +267,8 @@ func parseArgs(args []string) parsedArgs {
 			p.helpRequested = true
 		case "--dry-run":
 			p.dryRun = true
+		case "--skip-pending":
+			p.skipPending = true
 		case "--enable-restore":
 			p.enableRestore = true
 		case "--portable":
@@ -513,7 +516,7 @@ func commandUsage(cmd string) string {
 	case "restore":
 		return "Usage: endstate restore [--manifest <path>] [--enable-restore] [--dry-run] [--export <path>] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--json] [--events jsonl]\n\nRestore configuration files. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence.\n"
 	case "revert":
-		return "Usage: endstate revert [--dry-run] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything.\n"
+		return "Usage: endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything. A desktop setting that cannot be undone now stays pending; with --skip-pending, revert goes on to the restore before it.\n"
 	case "export-config":
 		return "Usage: endstate export-config [--manifest <path>] [--export <path>] [--dry-run] [--json] [--events jsonl]\n\nExport configuration files from system to portable directory.\n"
 	case "validate-export":
@@ -1052,8 +1055,9 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 
 	case "revert":
 		return commands.RunRevert(commands.RevertFlags{
-			Events: p.events,
-			DryRun: p.dryRun,
+			Events:      p.events,
+			DryRun:      p.dryRun,
+			SkipPending: p.skipPending,
 		})
 
 	case "export-config":

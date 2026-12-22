@@ -56,8 +56,13 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 
 	projected.Label = resolutionLabel(projected.Resolution)
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
-	if set.CauseDetail != "" && projected.Reason != nil && (*projected.Reason == ReasonTargetDetectionFailed || *projected.Reason == ReasonDesktopChangeRefused) {
-		projected.Message += " Cause: " + set.CauseDetail
+	if set.CauseDetail != "" && projected.Reason != nil {
+		switch *projected.Reason {
+		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused:
+			projected.Message += " Cause: " + set.CauseDetail
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired:
+			projected.Message = set.CauseDetail
+		}
 	}
 	if set.ExecutionDetail != "" && projected.Reason != nil && *projected.Reason == ReasonSettingsStrategyUnavailable {
 		projected.Message += " " + set.ExecutionDetail

@@ -133,7 +133,7 @@ descriptor identity was not established.
 
 ### Command Warnings
 
-`capture`, `plan`, `apply`, and `verify` MAY include an additive `data.warnings` array. Each warning has this stable shape:
+`capture`, `plan`, `apply`, `restore`, and `verify` MAY include an additive `data.warnings` array. Each warning has this stable shape:
 
 ```json
 {
@@ -172,6 +172,9 @@ The defined warning codes are:
 - `backend_setup_blocked` (`apply`; Linux): a staged or downloaded system update comes first; the message says how to finish it. The engine asked for no authorization. Additive in schema `1.0`.
 - `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
+- `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
+- `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A rollback that is refused or fails after this recovery has no warnings, so its `error.message` names the setting. It is advisory. Additive in schema `1.0`.
+- `recovery_required` (`apply`, `restore`; Linux): an inline `restore` entry shares its target with an interrupted restore that cannot be undone yet, so it was not restored. The message holds the target, the cause and the next step. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
 
@@ -302,6 +305,13 @@ endstate capabilities --json
 > **`platform` is host-dependent.** `platform.os` reflects the host operating system (`windows`, `linux`, `darwin`) and `platform.drivers` lists the supported package backends in deterministic registry order. Windows reports `{ "os": "windows", "drivers": ["winget", "chocolatey"] }`; Winget remains its default. Linux reports the Nix realizer, and macOS reports Nix plus the additive Brew driver. On a host with no implemented backend, `drivers` is an empty array (`[]`). Consumers MUST NOT infer that every advertised optional driver is currently installed.
 
 `features.profileInspection` is an additive boolean. When true, `profile inspect <manifest-path> --json` is supported. Consumers MUST use this feature flag rather than probing a generic subcommand shape.
+
+`features.desktopSettings` is an additive object. `supported` is true on Linux, and
+`backends` lists the backends of this build, `gsettings` for GNOME and `kconfig` for KDE
+Plasma. On other platforms `supported` is false and `backends` is `[]`. The object
+describes the build, not the session: a session that is missing or of an unsupported
+release is reported by the command that needs it. Consumers MUST treat an absent object
+as unsupported.
 
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
@@ -840,15 +850,52 @@ format, never the value. Inherited defaults remain outside the portable payload.
 
 Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"` or
 `backend: "kconfig"` to match the target, and `platform: "linux"`, without
-package identity or private runtime scope. A KDE instance reports the Plasma
-major version, `5` or `6`, as its instance version evidence.
+package identity or private runtime scope. The instance version evidence is the full
+release of the running desktop: the version that GNOME Shell states, such as `51.2`, or
+the version that KWin states, such as `6.8.4`. A module's generation version ranges
+decide on that evidence.
 Standalone content verification compares the captured user override or absence.
 Desktop-bearing private journal intents use version 2 and bind prior and desired
 state to the resolved runtime scope. An intent that holds a non-boolean desktop
 target or value, or a target with `subgroups`, uses version 3, so an engine that
 knows neither refuses it by its header; boolean intents stay version 2 and byte-identical. Existing intents
 retain version 1 unchanged.
-Desktop production detection remains unavailable until its native acceptance gates pass.
+
+The catalog ships two desktop modules in the `desktop` tier, for Linux only:
+
+| Module | Setting |
+|--------|---------|
+| `desktop.gnome-clock-show-date` | `gsettings:/org/gnome/desktop/interface/clock-show-date` |
+| `desktop.kde-electric-border-maximize` | `kconfig:kwinrc[Windows]ElectricBorderMaximize` |
+
+The `versionRange` in each `module.jsonc` is the one statement of the releases that a
+module supports. It starts at the oldest release with a live acceptance run and stays
+open towards later ones, so a desktop upgrade keeps a captured setting. Once the engine
+knows the release, the range decides before any other check, any command and any write:
+outside the range the set is `skipped` with reason `unknown_generation`, whatever else
+that desktop lacks. A pre-release, such as GNOME `51.rc`, counts as its major. An ordinary
+capture passes over an unsupported release without a diagnostic. The diagnostic `detail`
+of a capture that names the module, and the resolution `message` and `remediation` of
+apply and verify, name the desktop, its release, the supported releases and what the
+person can do. A value captured on a supported release and applied on an
+older, unsupported one is skipped that way, and nothing is written. No integer, string
+or nested KDE module ships yet.
+
+A capture on Linux includes the settings of the desktop that runs, as it includes the
+other settings of the catalog, and `--sanitize` and `--portable` leave them out. Restore
+still needs `--enable-restore`. The engine proves the desktop by its running shell: GNOME
+Shell for GNOME, and the program that reads the file, such as KWin, for Plasma. A session
+bus alone, as a remote login has, is not enough. Neither is another desktop that owns the
+bus name of GNOME Shell or of KWin without stating the release: it counts as a desktop
+that does not run. Only a session bus that does not exist counts as no session; a bus
+that refuses or does not answer is an error with its cause. An ordinary capture reports no
+failure for a desktop that does not run. When neither desktop runs, one is installed and
+the capture has no graphical session at all, it adds the warning
+`desktop_settings_not_read`. A
+capture that names a desktop module with `--only` reports `instance_discovery_failed`
+with the cause, and when the capture would hold nothing else, `CAPTURE_FAILED` names the
+cause. A desktop setting that was only found along the way, often an unchanged default,
+does not make a setup: an ordinary capture that found nothing else fails as before.
 
 The GNOME backend reads, writes, and resets values through the `dconf` command and
 checks the schema with `gsettings`. A desktop refusal reports one stable reason per
@@ -879,7 +926,12 @@ absence. The resolved runtime scope is private
 journal data and never appears in results or events.
 
 The KDE backend reads and classifies the user KConfig file itself and writes
-through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Its
+through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Any other major
+is refused by name. Before a capture and an apply of a `kwinrc` target it checks the
+group, the key and the type in `config.kcfg/kwin.kcfg`, the description that KWin installs
+in a system data directory. A key that is not there, or that has another type, is
+`desktop_schema_unavailable`, and so is a missing description, with the file to install. A target in a file for which
+the engine knows no description is refused with the same reason. Its
 refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
 directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
@@ -917,7 +969,9 @@ state only while no lower layer defines the key. A restored KDE row in apply car
 `restoreItems[].warnings` that says KDE applies the value when the program that reads
 the file next reloads its configuration or the user logs in again, and names that
 program: KWin for `kwinrc`, `kscreenlockerrc`, and `kdeglobals`, and PowerDevil for
-`powerdevilrc`. Revert results carry no such note.
+`powerdevilrc`. Revert results carry no such note. When the capture holds no value for a setting
+and the user has one, the item, in a preview too, carries the warning
+`Your own choice for this setting is removed, and the desktop's default applies.`
 
 Generation resolution data and `config-resolution` events add optional `sourcePlatform`, `targetPlatform`, `mappingId`, and `targetConfigSetId`.
 `configSetId` retains source identity; `targetConfigSetId` identifies a mapped target set and otherwise defaults to the source set.
@@ -948,7 +1002,7 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 
 A dry run decides each outcome before any backup write, so it writes no file under the backup root, and each dry-run item reports `backupCreated: false` and no `backupPath`. The streamed `restore-item` events carry the same statuses with an engine-authored plain-language `message`. In a dry run, that message says what would happen and never claims a restore; `event-contract.md` lists the messages.
 
-If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation.
+If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation. An intent that holds a desktop value prevents only the config sets that share a target with it; see "Desktop settings in a revert".
 
 ### Explicit Target Mapping
 
@@ -985,7 +1039,7 @@ Clients may render this list as a per-module selection. An entry that would rest
 | `Vendor.Tool` | a detected app | the captured app `id` |
 | `apps.vscode`, `windows-settings.explorer` | a config module | the catalog module `id` |
 
-A token selects a config module when the text before its first dot names a catalog tier, which is a directory under `modules/` such as `apps` or `windows-settings`. Every other token is an app id, including a dotted id from an existing manifest or another package manager. A bare token is **always** an app id. Bare module ids are not accepted, because a value like `vscode` would otherwise be ambiguous between an app and a module. This is a deliberate asymmetry with `--restore-filter`, which does accept short module ids.
+A token selects a config module when the text before its first dot names a catalog tier, which is a directory under `modules/` such as `apps`, `desktop` or `windows-settings`. Every other token is an app id, including a dotted id from an existing manifest or another package manager. A bare token is **always** an app id. Bare module ids are not accepted, because a value like `vscode` would otherwise be ambiguous between an app and a module. This is a deliberate asymmetry with `--restore-filter`, which does accept short module ids.
 
 Under an active selection, a config module attaches only when **(a)** a selected app matches it by package reference (`matches.winget` / `matches.chocolatey`), or **(b)** the module is named outright. A module matched solely by `matches.pathExists` is never pulled in by a selection: that matcher tests the filesystem without consulting the app list, so including it would attach configs for apps the user did not select.
 
@@ -1190,7 +1244,7 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
-A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable` and `profile_path_conflict` give `partial`. The warning `source_inventory_dependencies` is advisory and leaves the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies` and `setting_conflict` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
@@ -1292,7 +1346,10 @@ its stricter symlink policy.
 
 An explicit flake activates independently. Captured sets require a separate
 generated import module and report `status: "skipped"` with
-`reason: "home_manager_import_required"`. Their `direct` or `migrate`
+`reason: "home_manager_import_required"`, until the live files hold the captured
+content. Then the import is done, and the set reports `skipped` with
+`already_up_to_date`. Apply compares the files after the activation of the explicit
+flake, and a preview compares them as they are now. Their `direct` or `migrate`
 compatibility remains unchanged. Existing per-set remediation carries the stable
 module reference. It is neither a target path nor the explicit flake's external
 ownership action. Independent activation does not complete those captured sets.
@@ -1303,7 +1360,8 @@ or content-success claim. A captured row reports restored only after its own
 activation and content checks complete.
 
 An external Home Manager owner found by the check just before activation also
-makes captured sets report `home_manager_import_required`. An unreadable Home
+makes captured sets report `home_manager_import_required`, with the same check of the
+live files. An unreadable Home
 Manager ownership state or settings registry fails the captured set with
 `status: "failed"` and `reason: "target_detection_failed"`; independent direct
 and package results still complete. When a run stops with a top-level error
@@ -1822,7 +1880,7 @@ The separate `revert` command handles the file restore journal.
 |------|---------|
 | `--to <n>` | Return to this engine generation. Undo newer portable preferences by run first. |
 | `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. |
-| `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration. |
+| `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration, unless it writes over an interrupted restore; see "Desktop settings in a revert". |
 | `--confirm` | Required to execute (rollback changes the installed set). Without it the command refuses. |
 | `--dry-run` | Resolve and report the target without changing state; does not require `--confirm`. |
 
@@ -1885,7 +1943,7 @@ With no `--to`, rollback finds the newest non-rollback generation and selects ev
 Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages; `rollback` does that.
 
 ```powershell
-endstate revert [--dry-run] [--json] [--events jsonl]
+endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]
 ```
 
 ### Response
@@ -1896,10 +1954,13 @@ endstate revert [--dry-run] [--json] [--events jsonl]
   "success": true,
   "data": {
     "dryRun": false,
+    "outcome": "complete",
     "revertedRestoreRunId": "restore-20260101-120000",
     "revertCount": 1,
     "skipCount": 1,
     "failCount": 0,
+    "pendingCount": 0,
+    "keptCount": 0,
     "backupLocation": "C:\\Users\\me\\endstate\\state\\backups\\revert-20260102-090000",
     "results": [
       {
@@ -1928,31 +1989,64 @@ endstate revert [--dry-run] [--json] [--events jsonl]
 | Field | Meaning |
 |-------|---------|
 | `dryRun` | `true` when the caller passed `--dry-run`. |
-| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when there is nothing to revert. |
+| `outcome` | `complete`, `partial` when at least one item is pending, or `preview` for a dry run. |
+| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid no restore run: there is nothing to revert, all that is left is pending, or the revert only recovered an interrupted restore. It means nothing to undo only when `revertCount`, `pendingCount` and `keptCount` are all `0`. |
 | `revertCount`, `skipCount`, `failCount` | Count of `results` whose `status` is `reverted` or `dry-run`, `skip`, and failed. A failed entry fails the command with `RESTORE_FAILED`, so a success response carries `failCount` `0`. |
-| `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
+| `pendingCount`, `keptCount` | Count of `results` whose `status` is `pending`, and `kept`. See "Desktop settings in a revert". |
+| `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, or only recovered an interrupted restore, which keeps no copy, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
 | `results[].id` | The target path, which identifies the item. |
 | `results[].type` | Always `revert`. |
 | `results[].targetPath` | The file or registry target that the restore changed. |
-| `results[].status` | `reverted`, `dry-run` (would be reverted) or `skip`. |
+| `results[].status` | `reverted`, `dry-run` (would be reverted), `skip`, `kept` (a desktop setting that changed after the restore and stays as it is) or `pending` (stays as the restore wrote it; a later revert finishes it). Pending items come last. |
 | `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. When the restore created a folder that now holds files the restore did not write, the reason ends with `; kept <folder> because it holds other files` (`; would keep ...` in a dry run). |
 | `results[].action` | `reverted` (prior content restored), `deleted` (a target that the restore created was removed) or `skipped`. A dry run reports the action that a live run would take. |
 | `results[].backupUsed` | The backup that the revert reads to restore the prior content. Omitted when there is none. |
+| `results[].remediation` | Pending items only: what the person does to finish the item, as one or more sentences. |
+| `results[].restoreRunId`, `results[].moduleId`, `results[].configSetId` | Pending items only: the restore run, module and config set that the item belongs to. |
 | `journalUsed` | The absolute path of the legacy journal. A generation-aware run reports no journal path, so it can be empty while `results` lists the targets. |
 
 ### Backup before revert
 
 A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder.
 
-For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. A client explains from the message and the reason that the person changed the setting after the restore. The remediation is one self-contained instruction that names the setting: `Change the setting you edited after the restore back to the value the restore wrote or to its earlier value, then revert again.`
+For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. `error.detail.target` names the edited target. The remediation is one self-contained instruction that names it too: `Change <target> back to the state the restore wrote or to its earlier state, then revert again.` A desktop setting is not such a target: it is `kept`, as "Desktop settings in a revert" describes.
 
 A revert removes only what the restore wrote. When the restore created a folder for a target, the revert removes that folder only if the revert leaves it empty. A folder that now holds a file the restore did not write stays with its files, the revert still succeeds for that target, and the result's `reason` names the kept folder. A dry run and a live run name the same folders. A retry after a partial revert reaches the same result.
 
+### Desktop settings in a revert
+
+A revert undoes a desktop setting whether or not its desktop runs. The journal holds the state before the restore and the settings store that it belongs to. The engine requires that this process resolves the same store. For GNOME, the settings writer must resolve it too, and GNOME Shell is not asked. For Plasma, a running session must prove that it uses the same store. The release range of the module does not apply to an undo.
+
+**Kept.** A desktop setting that holds neither the state the restore wrote nor the one before it, or a value that Endstate does not know, was changed after the restore. The revert leaves it, reports it with status `kept` and action `skipped`, undoes the rest and closes the restore run.
+
+**Pending.** The engine cannot undo a setting while an administrator lock or an unreadable store refuses it, a tool or, for GNOME, a session bus is missing, the settings store is another than the restored one, a running Plasma does not prove its store, or the settings writer fails or changes nothing. No failure of a desktop setting stops the undo of another config set of the same run. The config set that holds the setting stays as the restore wrote it, each of its items is `pending`, and every other config set of the run is undone. The command succeeds with `outcome` `partial`; `reason` names the desktop and the cause, and `remediation` the next step. When Endstate knows no step, `remediation` says so and names `--skip-pending`. A refusal that only the write can show leaves only that item of the set pending, and a dry run lists it as `dry-run`.
+
+The next revert starts with a pending config set again. While everything that is left of a restore run is pending, that run stays the newest one: the revert changes nothing, returns `revertedRestoreRunId` `null`, adds no backup and leaves the older runs alone, however often it runs. `--skip-pending` goes on to the restore before it and reports the items of both. A client checks that `commands.revert.flags` lists the flag before it sends it. An older change of a target that a newer pending change also holds is `pending` too, because undoing the older one first would write over the newer one.
+
+**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. Except for the Home Manager writes named below, no part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
+
+- A config set, and the module restore of an older bundle, is `skipped` with reason `recovery_required`, the cause in `message` and the next step in `remediation`.
+- An inline `restore` entry is `failed`, its error starts with `recovery_required`, and the warning `recovery_required` names its target.
+- A Home Manager activation does not run, and the command fails with `RESTORE_FAILED`, the cause and the next step.
+- When nothing in the command shares a target with it, an `error` event names it.
+
+The engine does not see every write of a Home Manager activation, so these can still change a held target: an activation block, a module that writes KDE settings from one, `dconf.settings` of a flake that exposes only its activation package, a key that Home Manager resets because a later generation no longer manages it, and a `dconf.databases` entry named `user`.
+
+An interrupted restore of files alone that cannot be undone, because a file was edited since or cannot be written, stops every live command that restores or reverts with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`. Two commands write nothing but a Home Manager generation, so they go on when their build writes none of its files: the rollback below, and an `apply` whose only configuration is Home Manager. A restore record that is damaged or cannot be read, also the journal of a finished restore, stops these two as well, with the same reason, because the engine cannot know which targets are held. So does any other file or folder in the folder of the restore records. `error.message` names the record or the file, and an `apply` with a Home Manager generation adds that it has finished its package step but did not activate Home Manager.
+
+`rollback --to <n> --enable-restore` follows the same rule when it reactivates a Home Manager generation: it first undoes the interrupted restores that it can, then refuses with `RESTORE_FAILED` and `error.detail.reason` `recovery_required` when the recorded build writes a held target. It refuses before it changes the packages. An interrupted restore that shares no target with the build does not stop it. Two builds count as writing a held target because the record cannot say: one that is no longer available, for every held target, and one whose activation script calls dconf, for a held GNOME setting. A rollback without `--enable-restore` is not affected.
+
+A dry run of `apply`, `restore` or this rollback reports the same for an interrupted restore that holds a desktop setting, without recovering anything. An interrupted restore of files alone is reported only by a dry run of this rollback and of an `apply` whose only configuration is Home Manager. A dry run cannot see a refusal that only the write shows, such as a missing writer tool, a read-only settings file or a read-only folder; that one appears first in the live run. A dry run that restores also reads the restore history: it waits while another command restores or reverts, and it fails with `RESTORE_FAILED` when it cannot read that history.
+
+A `revert` lists each target that this recovery changed back in `results[]` with status `reverted` and counts it in `revertCount`. A target that the interrupted restore had not changed yet is not listed. When the recovery is all that the revert did, `revertedRestoreRunId` stays `null`, because no finished restore was undone.
+
+A desktop setting that this recovery keeps, because it changed after the interrupted restore, is named by an item event with reason `setting_conflict`: by `revert` as a `kept` result, by `apply` and `restore` as a `setting_conflict` warning.
+
 ### Dry run
 
-`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two.
+`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two, a target or the desktop session changes, or only the write can show that a desktop refuses a setting. An item that would stay pending has status `pending` in a dry run too.
 
-A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When such a recovery is pending, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
+A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When a live command could finish such a recovery, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
 
 Older engines ran the real revert when they were sent `--dry-run`. A client checks that `commands.revert.flags` in the capabilities response lists `--dry-run` before it sends the flag, and offers no preview when the flag is absent.
 
@@ -1960,7 +2054,7 @@ The `results[]` shape was not documented before this section. Its entries named 
 
 ### Nothing to revert
 
-When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all three counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo.
+When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo only when `revertCount`, `pendingCount` and `keptCount` are all `0`.
 
 A journal that exists but cannot be read, or a logs directory that cannot be listed, stays an error: `RESTORE_FAILED`, for a dry run too. Success then would hide files that the user still needs to recover.
 

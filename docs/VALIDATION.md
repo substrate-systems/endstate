@@ -43,15 +43,17 @@ This document describes how to use the automated Sandbox-based validation loop t
 
 ### Revision pin synchronization
 
-Validation sidecars pin the canonical production-module revision. Check drift
-without changing files with:
+Validation sidecars pin the canonical production-module revision. The validation
+matrix runs on Windows, so each production module with a Windows variant has a
+sidecar. A module without one, such as a Linux desktop setting, has no sidecar and
+the command passes over it. Check drift without changing files with:
 
 ```powershell
 .\endstate-validation.exe sync-revisions --repo (Resolve-Path ..)
 ```
 
 It exits nonzero when a pin is stale. Only the explicit `--write` form updates
-stale sibling `modules/apps/<id>/validation.jsonc` pins:
+stale sibling `modules/<tier>/<id>/validation.jsonc` pins:
 
 ```powershell
 .\endstate-validation.exe sync-revisions --repo (Resolve-Path ..) --write

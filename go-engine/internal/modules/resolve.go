@@ -4,6 +4,7 @@
 package modules
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -85,6 +86,9 @@ type HostApps struct {
 	// installed by name and are not unmapped: the programs that need them bring
 	// their own.
 	Dependencies []string
+	// LeftOut holds the modules that only apps and packages excluded by the choices
+	// match, so their settings are left out with them.
+	LeftOut map[string]bool
 }
 
 // ResolveAppsForHost places apps, and sourceInventory packages when inventory
@@ -101,6 +105,15 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inventory map[string][]string, goos string, prefs Preferences) HostApps {
 	byIdentity := indexInstallClaims(catalog)
 	var out HostApps
+	out.LeftOut = map[string]bool{}
+	kept := map[string]bool{}
+	mark := func(set map[string]bool, identities []string) {
+		for _, identity := range identities {
+			for _, mod := range byIdentity[identity] {
+				set[mod.ID] = true
+			}
+		}
+	}
 	hostPackages := map[string]string{} // host package identity -> app ID
 	claim := func(app manifest.App) (string, bool) {
 		key := PackageIdentity(goos, app.Driver, app.Refs[goos])
@@ -130,10 +143,14 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			resolution.Reason = ReasonExcluded
 			if choice.conflicting {
 				resolution.Reason = ReasonConflictingChoices
+				mark(kept, ids)
+			} else {
+				mark(out.LeftOut, ids)
 			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
+		mark(kept, ids)
 		if strings.TrimSpace(app.Refs[goos]) != "" {
 			app.PlaybackDevice = choice.PlaybackDevice
 			claim(app)
@@ -236,8 +253,10 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				// A package the person chose to skip is shown as skipped by choice,
 				// not reported as a package with no install here.
 				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: ReasonExcluded})
+				mark(out.LeftOut, []string{identity})
 				continue
 			}
+			mark(kept, []string{identity})
 			options := prefs.Alternatives[identity]
 			choice = dropPromotedAlternative(choice, options, byIdentity, []string{identity}, goos)
 			if choice.Alternative != "" {
@@ -318,6 +337,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Mapped = append(out.Mapped, resolution)
 		}
 	}
+	maps.DeleteFunc(out.LeftOut, func(moduleID string, _ bool) bool { return kept[moduleID] })
 	nameSkipped(catalog, out.Skipped)
 	return out
 }

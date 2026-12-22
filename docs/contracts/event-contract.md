@@ -174,6 +174,9 @@ Tracks progress of individual items (apps, configs, etc.).
 - `reason` (string | null, required): Optional reason code:
   - `"already_installed"`
   - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
+  - `"revert_pending"` - `revert` leaves this desktop setting as the restore wrote it, because it cannot be undone now. Emitted with status `skipped`; `message` names the cause and the next step
+  - `"setting_conflict"` - the undo of a restore, by `revert` or by the recovery that `apply` and `restore` begin with, keeps this desktop setting, because it changed after that restore. Emitted with status `skipped`; `message` says so
+  - `"recovery_required"` - `apply` leaves out the Home Manager activation, because it would write a target of an interrupted restore that cannot be undone yet. Emitted with status `failed`; `message` names the cause and the next step
   - `"filtered"`
   - `"filtered_runtime"`
   - `"filtered_store"`
@@ -502,13 +505,15 @@ Reports the engine's final compatibility/target decision for one captured config
 
 A desktop generation uses the existing `config-resolution`, `restore-item`,
 and `config-migration` events. Its portable instance evidence uses
-`type: "desktop"`, `backend: "gsettings"`, and `platform: "linux"`.
+`type: "desktop"`, `backend: "gsettings"` or `backend: "kconfig"`, and `platform: "linux"`,
+with the release that the running desktop states as its version.
 A `restore-item` uses `restorer: "desktop-value"` and the case-sensitive target
 identity `gsettings:<backing-directory><key>` or `kconfig:<file>[<group>]<key>`.
 The identity of a KDE target in a nested group adds one `[<subgroup>]` per segment before the key,
 as in `kconfig:<file>[<group>][<subgroup>]<key>`. An integer or string KDE target has the same
 shape; its `min`, `max`, and `format` appear in no event.
-Events omit the private runtime scope and effective defaults. Native desktop availability remains unadvertised.
+Events omit the private runtime scope and effective defaults. `features.desktopSettings` in
+`capabilities` advertises desktop support.
 A desktop refusal keeps the stable `config-resolution` reason; its cause appears
 only in engine-authored message or detail text, which is not a machine reason.
 

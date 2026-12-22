@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,8 @@ type liveConfigRestoreGuard interface {
 	CreateTransactionRoot(captureID string) (string, error)
 	DiscardTransactionRoot(root string) error
 	RegisterLegacyJournal(path string) (*configrestore.StoreMember, error)
+	SetAside() []*configrestore.PendingRevert
+	KeptInRecovery() []string
 	Close() error
 }
 
@@ -95,15 +98,15 @@ type configRestoreExecutionOptions struct {
 	PrepareHomeManager   func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
 }
 
-// HomeManagerBlock is the reason the selected Home Manager activation must not
-// run; it is empty when the activation is not blocked.
+// HomeManagerBlock is why the selected Home Manager activation must not run; it is
+// empty when the activation is not blocked.
 type configRestoreExecutionResult struct {
 	Plan             planner.ConfigPlan
 	RestoreItems     []restore.RestoreResult
 	Results          []restore.RestoreResult
 	EventResults     []restore.RestoreResult
 	JournalPath      string
-	HomeManagerBlock planner.ResolutionReason
+	HomeManagerBlock configRestoreBlock
 }
 
 type preparedConfigRestoreExecution struct {
@@ -174,7 +177,24 @@ func (session *configRestoreExecutionSession) Execute(
 		return result, nil
 	}
 
+	needsGeneration := selectedGenerationConfigRestoreExists(result.Plan)
+	needsNonGeneration := selectedLegacyConfigRestoreExists(session.runtime.inputs) || len(session.runtime.inputs.ordinaryRestores) > 0
+	// An activation writes files and dconf keys too, so it also waits for the lock and the recovery.
+	needsHomeManager := options.HomeManagerLeaves != nil || options.HomeManagerDconfKeys != nil || len(options.HomeManagerTargets) > 0
+	needsGuard := needsGeneration || needsNonGeneration || needsHomeManager
+	if needsHomeManager && !needsGeneration && !needsNonGeneration {
+		// The collision check compares every file of the activation with what is held.
+		ctx = configrestore.WithHeldFiles(ctx)
+	}
 	if options.DryRun {
+		var aside []*configrestore.PendingRevert
+		if needsGuard {
+			var asideErr error
+			if aside, asideErr = previewSetAside(ctx, options); asideErr != nil {
+				emitGenerationConfigResolutions(options.Emitter, result.Plan)
+				return result, configRestoreRecoveryError(asideErr)
+			}
+		}
 		prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 		defer closePreparedConfigRestoreExecutions(prepared)
 		if options.PrepareHomeManager != nil {
@@ -182,15 +202,17 @@ func (session *configRestoreExecutionSession) Execute(
 		}
 		consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
-		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options)
+		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside)
 		result.HomeManagerBlock = collisions.homeManagerBlock
-		if collisions.homeManagerBlock != "" {
+		if collisions.homeManagerBlock.reason != "" {
 			// Preview reports the row outcome that apply would, before it emits the resolutions.
 			for index := range consumerOwned {
-				markConfigRestoreFailure(&result.Plan.Sets[index], collisions.homeManagerBlock, planner.StatusFailed)
+				collisions.homeManagerBlock.mark(&result.Plan.Sets[index])
 			}
 		}
 		applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
+		session.runtime.warnings = append(session.runtime.warnings, collisions.heldItemWarnings...)
+		emitUntouchedInterruptedRestores(options.Emitter, aside, collisions)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		dryRunOutcomes := make(map[int]configRestoreSetOutcome, len(prepared))
 		dryRunItems := make(map[int][]restore.RestoreResult, len(prepared))
@@ -224,9 +246,7 @@ func (session *configRestoreExecutionSession) Execute(
 		recomputeConfigPlanSummary(&result.Plan)
 		return result, nil
 	}
-	needsGeneration := selectedGenerationConfigRestoreExists(result.Plan)
-	needsNonGeneration := selectedLegacyConfigRestoreExists(session.runtime.inputs) || len(session.runtime.inputs.ordinaryRestores) > 0
-	if !needsGeneration && !needsNonGeneration {
+	if !needsGuard {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		result.Plan = mergeConfigRestorePlans(result.Plan, legacyPreview)
 		recomputeConfigPlanSummary(&result.Plan)
@@ -239,18 +259,21 @@ func (session *configRestoreExecutionSession) Execute(
 	guard, err := beginLiveConfigRestoreFn(ctx, options.StateDir, options.RunID, options.Registry, options.HostBoundary)
 	if err != nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
-		if errors.Is(err, configrestore.ErrRecoveryRequired) {
-			return result, envelope.NewError(envelope.ErrRestoreFailed, "Configuration restore recovery is required.").
-				WithDetail(map[string]string{"reason": planner.ReasonRecoveryRequired.String(), "diagnostic": err.Error()}).
-				WithRemediation("Resolve the pending configuration recovery failure, then retry.")
+		recoveryErr := configRestoreRecoveryError(err)
+		if needsHomeManager {
+			recoveryErr.Message += " " + packagesOnlyNote
 		}
-		return result, envelope.NewError(envelope.ErrRestoreFailed, "Configuration restore recovery failed.").
-			WithDetail(map[string]string{"reason": "recovery_failed", "diagnostic": err.Error()}).
-			WithRemediation("Resolve the pending configuration recovery failure, then retry.")
+		return result, recoveryErr
 	}
 	if guard == nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		return result, configRestoreInternalError("live configuration restore coordinator returned a nil guard")
+	}
+	for _, target := range guard.KeptInRecovery() {
+		session.runtime.warnings = append(session.runtime.warnings, keptSettingWarning(target))
+		if options.Emitter != nil {
+			emitKeptSetting(options.Emitter, target)
+		}
 	}
 	defer func() {
 		if closeErr := guard.Close(); closeErr != nil && envErr == nil {
@@ -268,9 +291,12 @@ func (session *configRestoreExecutionSession) Execute(
 	// The Home Manager consumer emits the one final resolution for each set it accepted.
 	consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
 	prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
-	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options)
+	aside := guard.SetAside()
+	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside)
 	result.HomeManagerBlock = collisions.homeManagerBlock
 	applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
+	session.runtime.warnings = append(session.runtime.warnings, collisions.heldItemWarnings...)
+	emitUntouchedInterruptedRestores(options.Emitter, aside, collisions)
 	earlyItems := make(map[int][]restore.RestoreResult, len(prepared))
 	for index := range prepared {
 		item := &prepared[index]
@@ -421,6 +447,8 @@ func (session *configRestoreExecutionSession) Execute(
 		result.RestoreItems = append(result.RestoreItems, ordinary...)
 		result.EventResults = append(result.EventResults, eventResults...)
 		legacyItems := append(append([]restore.RestoreResult{}, legacy.RestoreItems...), ordinary...)
+		// A held item wrote nothing, so it must not become the newest restore to undo.
+		legacyItems = slices.DeleteFunc(legacyItems, func(item restore.RestoreResult) bool { return collisions.heldItems[item.ID] })
 		if len(legacyItems) > 0 && !allLegacyConfigRestoreResultsUpToDate(legacyItems) {
 			journalPath, journalErr := writeLegacyConfigRestoreJournal(options, legacyItems)
 			if journalErr != nil {
@@ -439,6 +467,56 @@ func (session *configRestoreExecutionSession) Execute(
 	result.Results = append(result.Results, result.RestoreItems...)
 	recomputeConfigPlanSummary(&result.Plan)
 	return result, nil
+}
+
+// packagesOnlyNote ends the error of a live apply that stops before Home Manager runs.
+const packagesOnlyNote = "This apply has finished its package step, but it did not activate Home Manager."
+
+// configRestoreRecoveryError reports that the restore history stops the command.
+func configRestoreRecoveryError(err error) *envelope.Error {
+	message, reason := "Configuration restore recovery failed.", "recovery_failed"
+	remediation := "Resolve the pending configuration recovery failure, then retry."
+	if errors.Is(err, configrestore.ErrRecoveryRequired) {
+		message, reason = "Configuration restore recovery is required.", planner.ReasonRecoveryRequired.String()
+	}
+	var recovery *configrestore.RecoveryError
+	if errors.As(err, &recovery) && recovery.Record != "" {
+		if recovery.Foreign {
+			message = "Endstate keeps its restore records in " + filepath.Dir(recovery.Record) + ", and " + recovery.Record + " is not one of them."
+			remediation = "Move " + recovery.Record + " to another folder. Then run the command again."
+		} else {
+			message = "Endstate cannot use its restore records in " + recovery.Record + "."
+			remediation = "Check that Endstate can read and write " + recovery.Record + " and the files in it. If one of them is missing or changed, put it back from a backup. Then run the command again."
+		}
+	}
+	return envelope.NewError(envelope.ErrRestoreFailed, message).
+		WithDetail(map[string]string{"reason": reason, "diagnostic": err.Error()}).
+		WithRemediation(remediation)
+}
+
+// previewSetAside reads which interrupted restores the live run would leave as they
+// are, so that a preview plans no write over their targets. It changes nothing.
+func previewSetAside(ctx context.Context, options configRestoreExecutionOptions) ([]*configrestore.PendingRevert, error) {
+	guard, err := configrestore.BeginPreviewWithBoundary(ctx, options.StateDir, options.Registry, options.HostBoundary)
+	if err != nil {
+		return nil, err
+	}
+	aside, err := guard.PreviewSetAside(ctx)
+	return aside, errors.Join(err, guard.Close())
+}
+
+// emitUntouchedInterruptedRestores names each interrupted restore that recovery could
+// not undo and that no blocked owner names already.
+func emitUntouchedInterruptedRestores(emitter *events.Emitter, aside []*configrestore.PendingRevert, state configRestoreCollisionState) {
+	if emitter == nil {
+		return
+	}
+	for _, held := range aside {
+		if !state.named[held] {
+			reason, remediation := describePendingRevert(held)
+			emitter.EmitError("item", reason+" "+remediation, held.ModuleID)
+		}
+	}
 }
 
 func allLegacyConfigRestoreResultsUpToDate(results []restore.RestoreResult) bool {
@@ -843,6 +921,10 @@ func kdeAppliesLaterWarning(target desktopsettings.Target) string {
 	return "KDE applies this setting when " + reader + " next reloads its configuration or you log in again."
 }
 
+// desktopChoiceRemovedWarning tells the user that the capture held no choice of its own
+// for a setting that this machine has one for. It reads true before and after the write.
+const desktopChoiceRemovedWarning = "Your own choice for this setting is removed, and the desktop's default applies."
+
 // configRestoreResultsForSet projects one config set's outcome onto its
 // concrete restore items. preview is the run's dry-run flag: a preview's prior
 // snapshots live in a disposable root that is deleted after inspection, so a
@@ -891,6 +973,9 @@ func configRestoreResultsForSet(
 		if index < len(prepared) {
 			prior := prepared[index].Prior()
 			item.TargetExistedBefore = prior.Kind != configrestore.StateAbsent
+			if status == "restored" && prepared[index].RemovesDesktopChoice() {
+				item.Warnings = append(item.Warnings, desktopChoiceRemovedWarning)
+			}
 			if outcome.Status != planner.StatusSkipped && !preview {
 				item.BackupPath = prior.BackupPath
 				item.BackupCreated = prior.BackupPath != ""
@@ -901,11 +986,43 @@ func configRestoreResultsForSet(
 	return results
 }
 
+// configRestoreBlock is why an owner must not write. With recovery_required, held is the
+// interrupted restore that still owns one of its targets: writing there would lose the
+// state that recovery has to put back.
+type configRestoreBlock struct {
+	reason planner.ResolutionReason
+	held   *configrestore.PendingRevert
+}
+
+// mark records the block on the config set of its owner.
+func (b configRestoreBlock) mark(set *planner.PlanSet) {
+	outcome := configRestoreSetOutcome{Status: planner.StatusFailed, Reason: &b.reason, CanContinue: true}
+	if b.held != nil {
+		outcome.Status = planner.StatusSkipped
+		outcome.Refusal, set.ExecutionRemediation = describePendingRevert(b.held)
+	}
+	applyConfigRestoreSetOutcome(set, outcome)
+}
+
+// text is the block for an owner that has no config set to carry it.
+func (b configRestoreBlock) text() string {
+	if b.held == nil {
+		return b.reason.String()
+	}
+	cause, remediation := describePendingRevert(b.held)
+	return b.reason.String() + ": " + cause + " " + remediation
+}
+
 // homeManagerBlock is empty unless the selected Home Manager activation must not run.
+// named holds the interrupted restores that a block names, and heldItems the inline
+// restore entries that one of them stopped.
 type configRestoreCollisionState struct {
-	legacyCaptures   map[string]planner.ResolutionReason
-	ordinaryActions  map[int]planner.ResolutionReason
-	homeManagerBlock planner.ResolutionReason
+	legacyCaptures   map[string]configRestoreBlock
+	ordinaryActions  map[int]configRestoreBlock
+	homeManagerBlock configRestoreBlock
+	named            map[*configrestore.PendingRevert]bool
+	heldItems        map[string]bool
+	heldItemWarnings []CommandWarning
 }
 
 type ownedConfigRestoreClaim struct {
@@ -914,6 +1031,7 @@ type ownedConfigRestoreClaim struct {
 	setIndex    int
 	captureID   string
 	actionIndex int
+	held        *configrestore.PendingRevert
 }
 
 func (claim ownedConfigRestoreClaim) ownerKey() string {
@@ -927,14 +1045,18 @@ func (claim ownedConfigRestoreClaim) ownerKey() string {
 	}
 }
 
+// applyUnifiedConcreteConfigRestoreCollisions blocks every owner whose targets meet
+// those of another owner or of an interrupted restore that recovery set aside.
 func applyUnifiedConcreteConfigRestoreCollisions(
 	plan *planner.ConfigPlan,
 	prepared []preparedConfigRestoreExecution,
 	inputs configRestoreInputs,
 	options configRestoreExecutionOptions,
+	aside []*configrestore.PendingRevert,
 ) configRestoreCollisionState {
 	state := configRestoreCollisionState{
-		legacyCaptures: make(map[string]planner.ResolutionReason), ordinaryActions: make(map[int]planner.ResolutionReason),
+		legacyCaptures: make(map[string]configRestoreBlock), ordinaryActions: make(map[int]configRestoreBlock),
+		named: make(map[*configrestore.PendingRevert]bool), heldItems: make(map[string]bool),
 	}
 	claims := []ownedConfigRestoreClaim{}
 	for _, item := range prepared {
@@ -956,7 +1078,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		for _, action := range convertToActions(lane.restoreEntries, "") {
 			claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 			if err != nil {
-				state.legacyCaptures[lane.captureID] = planner.ReasonStagingValidationFailed
+				state.legacyCaptures[lane.captureID] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
 				valid = false
 				break
 			}
@@ -968,31 +1090,41 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			claims = append(claims, laneClaims...)
 		}
 	}
-	for index, action := range convertToActions(inputs.ordinaryRestores, "") {
+	ordinary := convertToActions(inputs.ordinaryRestores, "")
+	for index, action := range ordinary {
 		claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 		if err != nil {
-			state.ordinaryActions[index] = planner.ReasonStagingValidationFailed
+			state.ordinaryActions[index] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
 			continue
 		}
 		if claim != "" {
 			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "ordinary", actionIndex: index})
 		}
 	}
-	homeClaims, homeErr := homeManagerConfigRestoreClaims(claims, options)
+	heldClaims := []ownedConfigRestoreClaim{}
+	for _, held := range aside {
+		for _, action := range held.Actions() {
+			for _, claim := range heldActionClaims(action) {
+				heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: claim, kind: "held", held: held})
+			}
+		}
+	}
+	homeClaims, homeErr := homeManagerConfigRestoreClaims(append(slices.Clone(claims), heldClaims...), options)
 	if homeErr != nil {
 		// Without the built leaves no overlap is known, but the activation must not
 		// run unchecked; every other owner proceeds because nothing proves a conflict.
-		state.homeManagerBlock = planner.ReasonTargetDetectionFailed
+		state.homeManagerBlock.reason = planner.ReasonTargetDetectionFailed
 	}
-	blockedGeneration := make(map[int]bool)
+	blockedGeneration := make(map[int]configRestoreBlock)
 	blockOwner := func(owner ownedConfigRestoreClaim) {
+		block := configRestoreBlock{reason: planner.ReasonTargetCollision}
 		switch owner.kind {
 		case "generation":
-			blockedGeneration[owner.setIndex] = true
+			blockedGeneration[owner.setIndex] = block
 		case "legacy":
-			state.legacyCaptures[owner.captureID] = planner.ReasonTargetCollision
+			state.legacyCaptures[owner.captureID] = block
 		case "ordinary":
-			state.ordinaryActions[owner.actionIndex] = planner.ReasonTargetCollision
+			state.ordinaryActions[owner.actionIndex] = block
 		}
 	}
 	for left := 0; left < len(claims); left++ {
@@ -1016,11 +1148,43 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	for _, owner := range claims {
 		if anyClaimOverlaps(homeClaims, owner.claim) {
 			blockOwner(owner)
-			state.homeManagerBlock = planner.ReasonTargetCollision
+			state.homeManagerBlock.reason = planner.ReasonTargetCollision
 		}
 	}
-	for index := range blockedGeneration {
-		markConfigRestoreFailure(&plan.Sets[index], planner.ReasonTargetCollision, planner.StatusFailed)
+	// An owner that is blocked already writes nothing, so it keeps its first reason.
+	for _, held := range heldClaims {
+		block := configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: held.held}
+		for _, owner := range claims {
+			if !concreteConfigRestoreClaimsOverlap(owner.claim, held.claim) {
+				continue
+			}
+			switch owner.kind {
+			case "generation":
+				if _, blocked := blockedGeneration[owner.setIndex]; !blocked {
+					blockedGeneration[owner.setIndex], state.named[block.held] = block, true
+				}
+			case "legacy":
+				if _, blocked := state.legacyCaptures[owner.captureID]; !blocked {
+					state.legacyCaptures[owner.captureID], state.named[block.held] = block, true
+				}
+			case "ordinary":
+				if _, blocked := state.ordinaryActions[owner.actionIndex]; !blocked {
+					state.ordinaryActions[owner.actionIndex], state.named[block.held] = block, true
+					action := ordinary[owner.actionIndex]
+					state.heldItems[action.ID] = true
+					cause, remediation := describePendingRevert(block.held)
+					state.heldItemWarnings = append(state.heldItemWarnings, CommandWarning{
+						Code: block.reason.String(), Message: action.Target + " is not restored. " + cause + " " + remediation,
+					})
+				}
+			}
+		}
+		if state.homeManagerBlock.reason == "" && anyClaimOverlaps(homeClaims, held.claim) {
+			state.homeManagerBlock, state.named[block.held] = block, true
+		}
+	}
+	for index, block := range blockedGeneration {
+		block.mark(&plan.Sets[index])
 	}
 	recomputeConfigPlanSummary(plan)
 	return state
@@ -1072,11 +1236,20 @@ func homeManagerDesktopClaims(options configRestoreExecutionOptions) []string {
 
 func applyLegacyConcreteConfigRestoreCollisions(plan *planner.ConfigPlan, state configRestoreCollisionState) {
 	for index := range plan.Sets {
-		if reason, blocked := state.legacyCaptures[plan.Sets[index].Source.CaptureID]; blocked {
-			markConfigRestoreFailure(&plan.Sets[index], reason, planner.StatusFailed)
+		if block, blocked := state.legacyCaptures[plan.Sets[index].Source.CaptureID]; blocked {
+			block.mark(&plan.Sets[index])
 		}
 	}
 	recomputeConfigPlanSummary(plan)
+}
+
+// heldActionClaims names what an interrupted restore holds. Its file may be a link by
+// now, so its claim must not ask for a writable target.
+func heldActionClaims(action configrestore.Action) []string {
+	if action.DesktopTarget != nil || action.RegistryValue != nil {
+		return []string{concreteConfigRestoreClaim(action)}
+	}
+	return homeTargetClaims(action.Target)
 }
 
 func concreteConfigRestoreClaim(action configrestore.Action) string {
@@ -1250,7 +1423,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 ) (configRestoreLegacyProjection, []restore.RestoreResult, []restore.RestoreResult, *envelope.Error) {
 	execution := configRestoreLegacyExecution{
 		DryRun: options.DryRun, ResultsByCaptureID: make(map[string][]restore.RestoreResult),
-		BlockedReasons: make(map[string]planner.ResolutionReason),
+		Blocked: collisions.legacyCaptures,
 	}
 	restoreOptions := configRestoreActionOptions(options)
 	eventResults := []restore.RestoreResult{}
@@ -1258,8 +1431,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 		if !lane.selected {
 			continue
 		}
-		if reason, blocked := collisions.legacyCaptures[lane.captureID]; blocked {
-			execution.BlockedReasons[lane.captureID] = reason
+		if _, blocked := collisions.legacyCaptures[lane.captureID]; blocked {
 			continue
 		}
 		lineage := configRestoreEventLineage{
@@ -1290,10 +1462,10 @@ func executeLegacyAndOrdinaryConfigRestores(
 		for actionIndex, action := range convertToActions(inputs.ordinaryRestores, "") {
 			descriptor := restore.DescribeAction(action, restoreOptions)
 			emitRestoreActionStarts(options.Emitter, []restore.RestoreAction{action}, restoreOptions, configRestoreEventLineage{})
-			if reason, blocked := collisions.ordinaryActions[actionIndex]; blocked {
+			if block, blocked := collisions.ordinaryActions[actionIndex]; blocked {
 				result := restore.RestoreResult{
 					ID: descriptor.ID, Source: descriptor.Source, Target: descriptor.Target,
-					Status: "failed", Error: reason.String(), RestoreType: descriptor.RestoreType,
+					Status: "failed", Error: block.text(), RestoreType: descriptor.RestoreType,
 					TargetExistedBefore: descriptor.TargetExisted, Label: descriptor.Label,
 				}
 				ordinary = append(ordinary, result)

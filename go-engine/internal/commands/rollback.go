@@ -424,6 +424,11 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	}
 
 	if flags.DryRun {
+		if homeRef != nil {
+			if _, _, heldErr := guardHomeRollback(homeRef, true, ""); heldErr != nil {
+				return nil, heldErr
+			}
+		}
 		res := &RollbackResult{
 			DryRun:           true,
 			Backend:          realizerRollbackBackend(r.Name(), hasPackageTarget, sideLanes),
@@ -459,6 +464,23 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	}
 
 	rollbackRunID := buildRunID("rollback")
+	if homeRef != nil {
+		// Checked before the packages change, like every other refusal of the config part.
+		release, kept, heldErr := guardHomeRollback(homeRef, false, rollbackRunID)
+		defer release()
+		defer func() {
+			if payload, ok := result.(*RollbackResult); ok && payload != nil {
+				payload.Warnings = append(payload.Warnings, kept...)
+			} else if resultErr != nil {
+				for _, warning := range kept { // no result carries them
+					resultErr.Message += " " + warning.Message
+				}
+			}
+		}()
+		if heldErr != nil {
+			return nil, heldErr
+		}
+	}
 	nativeCommitted := false
 	var newHomeRef *provision.HomeGenRef
 	defer func() {

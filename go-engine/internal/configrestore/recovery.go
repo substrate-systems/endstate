@@ -18,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -32,10 +31,36 @@ var ErrRecoveryRequired = errors.New("config restore recovery required")
 // something edited it after the restore. The rollback leaves it as it is.
 var ErrTargetChangedSinceRestore = errors.New("target changed since the restore")
 
+// ChangedTargetError names the target that ErrTargetChangedSinceRestore is about.
+type ChangedTargetError struct {
+	Target string
+	Err    error
+}
+
+func (e *ChangedTargetError) Error() string { return e.Target + ": " + e.Err.Error() }
+func (e *ChangedTargetError) Unwrap() error { return e.Err }
+
+// UndoError is why one change cannot be undone now, though nothing edited its target.
+type UndoError struct {
+	Target string
+	// Desktop is the name of the desktop that owns the target, or "" for a target that is
+	// no desktop setting.
+	Desktop string
+	Err     error
+}
+
+func (e *UndoError) Error() string { return e.Err.Error() }
+func (e *UndoError) Unwrap() error { return e.Err }
+
 // RecoveryError identifies the transaction that remains pending.
 type RecoveryError struct {
 	TransactionID string
-	Err           error
+	// Record is the entry of the restore history that cannot be used, or "" when the
+	// entry is fine and its undo failed.
+	Record string
+	// Foreign says that Record is no restore record, but something else in the folder.
+	Foreign bool
+	Err     error
 }
 
 func (e *RecoveryError) Error() string {
@@ -58,9 +83,12 @@ type storedPendingTransaction struct {
 	intent     *JournalIntent
 }
 
+// recoverPending undoes every interrupted transaction, the newest first. One that
+// holds a desktop value and cannot be undone now is set aside, so an unreadable desktop
+// does not stop the others. Two of them never share a target, because a restore refuses
+// a target of a transaction that is set aside.
 func (g *Guard) recoverPending(ctx context.Context) error {
-	ctx = withHostBoundary(ctx, g.boundary)
-	ctx = desktopsettings.WithBackend(ctx, g.desktop)
+	ctx = g.undoContext(ctx)
 	if err := g.reconcileLegacyRevertWork(ctx); err != nil {
 		return err
 	}
@@ -69,8 +97,12 @@ func (g *Guard) recoverPending(ctx context.Context) error {
 		return err
 	}
 	for _, transaction := range pending {
-		if err := g.recoverOne(context.WithoutCancel(ctx), transaction); err != nil {
+		aside, err := g.recoverOne(context.WithoutCancel(ctx), transaction)
+		if err != nil {
 			return &RecoveryError{TransactionID: transaction.descriptor.TransactionID, Err: err}
+		}
+		if aside != nil {
+			g.aside = append(g.aside, aside)
 		}
 	}
 	return nil
@@ -557,7 +589,13 @@ func legacyRevertJournalEntryDigest(entry restore.JournalEntry) (string, error) 
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, error) {
+func (g *Guard) scanPending(ctx context.Context) (_ []storedPendingTransaction, err error) {
+	defer func() {
+		var unusable *RecoveryError
+		if errors.As(err, &unusable) {
+			unusable.Record = filepath.Join(g.transactions, unusable.TransactionID)
+		}
+	}()
 	if err := checkSnapshotContext(ctx); err != nil {
 		return nil, err
 	}
@@ -579,7 +617,7 @@ func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, er
 			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
 		}
 		if !entry.IsDir() || !isOpaqueStoreID(entry.Name()) {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unexpected transaction-store entry")}
+			return nil, &RecoveryError{TransactionID: entry.Name(), Foreign: true, Err: fmt.Errorf("unexpected transaction-store entry")}
 		}
 		if err := rejectExistingTargetLinks(root); err != nil {
 			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
@@ -591,7 +629,11 @@ func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, er
 		if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
 			// No durable intent means no mutation was authorized. The root may be
 			// a normal unused preallocation or a crash residue from descriptor/
-			// snapshot preparation; under the global lease it is safe to reap.
+			// snapshot preparation; under the global lease it is safe to reap. A
+			// preview holds a shared lease and removes nothing.
+			if g.preview {
+				continue
+			}
 			if err := removeSafeTransactionPath(context.WithoutCancel(ctx), root); err != nil {
 				return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("remove no-intent transaction: %w", err)}
 			}
@@ -673,27 +715,46 @@ func readStoredTransactionDescriptorWithBoundary(root string, boundary HostBound
 	return descriptor, started, nil
 }
 
-func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransaction) error {
-	ctx = withHostBoundary(ctx, g.boundary)
-	actions, err := resolveJournalActionsForHostIO(transaction.intent.Actions(), g.boundary)
+func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransaction) (*PendingRevert, error) {
+	plan, err := g.newGenerationRevertPlan(transaction.intent)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var rollbackErrors []error
-	for index := len(actions) - 1; index >= 0; index-- {
-		if _, err := rollbackTransactionAction(ctx, actions[index], g.registry); err != nil {
-			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
+	transactionID := transaction.descriptor.TransactionID
+	if aside := g.interruptedAside(ctx, transactionID, plan); aside != nil {
+		return aside, nil
+	}
+	// An interrupted restore may have stopped before it reached every target.
+	untouched := plan.targetsAtPrior(ctx, g.registry)
+	undone := g.undoActions(ctx, plan, nil)
+	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
+		if plan.holdsDesktopValue() || g.holdsFiles {
+			return newInterruptedRevert(transactionID, plan, err), nil
+		}
+		return nil, err
+	}
+	if _, err := PersistRolledBackMarker(ctx, transaction.intent, ValidationNotRun); err != nil {
+		return nil, fmt.Errorf("persist recovered terminal record: %w", err)
+	}
+	for _, action := range undone.actions {
+		if !untouched[action.Target] {
+			g.recovered = append(g.recovered, action)
 		}
 	}
-	if err := verifyAllRolledBackStates(ctx, actions, g.registry); err != nil {
-		rollbackErrors = append(rollbackErrors, fmt.Errorf("verify complete recovery: %w", err))
+	return nil, nil
+}
+
+// interruptedAside checks, without writing, whether an interrupted transaction can be
+// undone now, and describes it when it cannot. A file of a set with a desktop value that
+// was edited in the meantime counts too: it must not stop other restores. A transaction of
+// files alone gives nil unless the guard holds those as well.
+func (g *Guard) interruptedAside(ctx context.Context, transactionID string, plan *generationRevertPlan) *PendingRevert {
+	if !plan.holdsDesktopValue() && !g.holdsFiles {
+		return nil
 	}
-	if err := errors.Join(rollbackErrors...); err != nil {
-		return err
-	}
-	_, err = PersistRolledBackMarker(ctx, transaction.intent, ValidationNotRun)
-	if err != nil {
-		return fmt.Errorf("persist recovered terminal record: %w", err)
+	refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{}))
+	if err = errors.Join(err, refusal); err != nil {
+		return newInterruptedRevert(transactionID, plan, err)
 	}
 	return nil
 }

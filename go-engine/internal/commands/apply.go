@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -303,7 +304,9 @@ type ApplyManifestRef struct {
 // person chose (restore left off, an app excluded in the choices) is the
 // requested state, not a gap, so it keeps the run complete. A warning that only
 // advises, such as a PATH note after the packages installed, never lowers it.
-func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
+// leftOut holds the modules of the apps that the choices excluded, and arriving those
+// of the apps that a dry run would install.
+func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, dryRun, failed bool) string {
 	outcome := "complete"
 	if dryRun {
 		outcome = "preview"
@@ -318,9 +321,16 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 			outcome = "partial"
 		}
 	}
+	if v.ConfigResultFields != nil {
+		for _, set := range v.ConfigResolutions {
+			if !configSetAsRequested(set, leftOut, arriving) {
+				outcome = "partial"
+			}
+		}
+	}
 	for _, w := range v.Warnings {
 		switch w.Code {
-		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, "profile_path_unavailable", "profile_path_conflict":
+		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, planner.ReasonRecoveryRequired.String(), "profile_path_unavailable", "profile_path_conflict":
 			outcome = "partial"
 		}
 	}
@@ -328,6 +338,50 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 		outcome = "partial"
 	}
 	return outcome
+}
+
+// configSetAsRequested says whether a config set holds what the person asked for: the
+// run restored it, a preview would, it already matched, or the person left it out. A
+// module restore gives no reason when its files match, except optional ones that the
+// bundle does not hold. A preview cannot find an app yet that the same run installs.
+func configSetAsRequested(set planner.ConfigResolution, leftOut, arriving map[string]bool) bool {
+	switch set.Status {
+	case planner.StatusPlanned, planner.StatusRestored:
+		return true
+	case planner.StatusSkipped:
+		if leftOut[set.ModuleID] || set.Reason == nil {
+			return true
+		}
+		switch *set.Reason {
+		case planner.ReasonAlreadyUpToDate, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled:
+			return true
+		case planner.ReasonTargetNotDetected:
+			return arriving[set.ModuleID]
+		}
+	}
+	return false
+}
+
+// arrivingModules returns the modules that own an app which the plan would install. It
+// matches them as the package evidence of the live run does. A manual app does not count,
+// because the person installs it.
+func arrivingModules(actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) map[string]bool {
+	installs := map[string]bool{}
+	for _, action := range actions {
+		installs[action.ID] = installs[action.ID] || action.Status == "to_install" && action.Reason != "manual_required"
+	}
+	arriving := map[string]bool{}
+	for _, app := range apps {
+		if !installs[app.ID] {
+			continue
+		}
+		for id, module := range catalog {
+			if _, _, matched := matchedPackageRef(module, app); matched {
+				arriving[id] = true
+			}
+		}
+	}
+	return arriving
 }
 
 // ApplySummary aggregates outcome counts for the apply run.
@@ -493,10 +547,15 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if !flags.DryRun {
 			v.StateRunID = runID
 		}
+		v.Warnings = append(v.Warnings, configRuntime.warnings...)
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Outcome = applyOutcome(v, flags.DryRun, envErr != nil)
+		var arriving map[string]bool
+		if flags.DryRun {
+			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
+		}
+		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.DryRun, envErr != nil || configRuntime.itemFailed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {

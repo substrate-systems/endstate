@@ -102,6 +102,7 @@ func TestKdeBorderWorkflowOverKConfig(t *testing.T) {
 			if resolutions := preview.(*RestoreData).ConfigResolutions; len(resolutions) != 1 || resolutions[0].Status != planner.StatusPlanned {
 				t.Fatalf("preview: %+v", resolutions)
 			}
+			wantRemovalWarning(t, preview.(*RestoreData).RestoreItems, test.captured == "absent")
 			if _, err := RunRestore(RestoreFlags{Manifest: extracted}); err != nil {
 				t.Fatalf("RunRestore without consent: %+v", err)
 			}
@@ -120,9 +121,10 @@ func TestKdeBorderWorkflowOverKConfig(t *testing.T) {
 					t.Fatalf("apply: %+v", got.ConfigResolutions)
 				}
 				// The file is changed but KWin has not read it, and the result must say so.
-				if len(got.RestoreItems) != 1 || len(got.RestoreItems[0].Warnings) != 1 || !strings.Contains(got.RestoreItems[0].Warnings[0], "KWin next reloads") {
+				if len(got.RestoreItems) != 1 || len(got.RestoreItems[0].Warnings) == 0 || !strings.Contains(got.RestoreItems[0].Warnings[0], "KWin next reloads") {
 					t.Fatalf("restore items: %+v", got.RestoreItems)
 				}
+				wantRemovalWarning(t, got.RestoreItems, test.captured == "absent")
 				if got := target.Content("kwinrc"); got != kdeUserFile(test.captured) {
 					t.Fatalf("apply left %q, want %q", got, kdeUserFile(test.captured))
 				}

@@ -227,7 +227,7 @@ func TestConfigRestoreExecutionEmitsExactlyOneDeleteGlobLifecycleForZeroOneOrMan
 				coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 			}
 			_, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-				RestoreEnabled: true, DryRun: true, ManifestDir: t.TempDir(),
+				RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: t.TempDir(),
 				Emitter: events.NewEmitterWithWriter("delete-glob-events", true, buffer),
 			})
 			if envErr != nil {
@@ -276,7 +276,7 @@ func TestConfigRestoreExecutionKeepsDuplicateInputActionsAsDistinctLifecycles(t 
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 	}
 	_, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		Emitter: events.NewEmitterWithWriter("duplicate-action-events", true, buffer),
 	})
 	if envErr != nil {
@@ -330,7 +330,7 @@ func TestConfigRestoreExecutionPreviewMessagesNeverClaimARestore(t *testing.T) {
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 	}
 	_, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		Emitter: events.NewEmitterWithWriter("preview-messages", true, buffer),
 	})
 	if envErr != nil {
@@ -643,6 +643,12 @@ func (guard *recordingLiveConfigRestoreGuard) RegisterLegacyJournal(path string)
 		return nil, guard.registerErr
 	}
 	return nil, nil
+}
+
+func (*recordingLiveConfigRestoreGuard) SetAside() []*configrestore.PendingRevert { return nil }
+
+func (*recordingLiveConfigRestoreGuard) KeptInRecovery() []string {
+	return nil
 }
 
 func (guard *recordingLiveConfigRestoreGuard) Close() error {
@@ -1066,7 +1072,7 @@ func TestConfigRestoreExecutionStreamsFinalPreflightCollisionResolutionOnce(t *t
 		runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 	}
 	result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(),
 		Emitter: events.NewEmitterWithWriter("collision-resolution-events", true, buffer),
 	})
 	if envErr != nil {
@@ -1123,7 +1129,7 @@ func TestConfigRestoreExecutionBlocksGenerationAndLegacyCollisionBeforeEitherRun
 		runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 	}
 	result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 	})
 	if envErr != nil {
 		t.Fatalf("execute: %+v", envErr)
@@ -1165,7 +1171,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 0 ||
 			result.Plan.Sets[0].Resolution.Reason == nil || *result.Plan.Sets[0].Resolution.Reason != planner.ReasonTargetCollision {
@@ -1199,7 +1205,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 2 || len(result.RestoreItems) != 0 {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1234,7 +1240,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 1 ||
 			result.Plan.Sets[0].Resolution.Reason == nil || *result.Plan.Sets[0].Resolution.Reason != planner.ReasonTargetCollision ||
@@ -1275,7 +1281,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 2 {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1391,7 +1397,7 @@ func TestConfigRestoreExecutionRejectsLegacyScopeEscapesDuringUnifiedPreflight(t
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 0 ||
 			result.Plan.Sets[0].Resolution.Status != planner.StatusFailed || result.Plan.Sets[0].Resolution.Reason == nil ||
@@ -1425,7 +1431,7 @@ func TestConfigRestoreExecutionRejectsLegacyScopeEscapesDuringUnifiedPreflight(t
 			runtime:     newConfigRestoreRuntimeFromInputs(inputs, emptyConfigCatalogSnapshot()),
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
-		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{RestoreEnabled: true, DryRun: true})
+		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{RestoreEnabled: true, DryRun: true, StateDir: t.TempDir()})
 		if envErr != nil || len(result.Plan.Sets) != 1 || result.Plan.Sets[0].Resolution.Reason == nil ||
 			*result.Plan.Sets[0].Resolution.Reason != planner.ReasonStagingValidationFailed {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1468,7 +1474,7 @@ func TestConfigRestoreExecutionCollidesCaseAliasesOnInsensitiveVolume(t *testing
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 	}
 	result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 	})
 	if envErr != nil || len(result.Plan.Sets) != 2 {
 		t.Fatalf("result=%+v error=%+v", result, envErr)

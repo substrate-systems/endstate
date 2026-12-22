@@ -10,11 +10,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -229,6 +231,9 @@ type captureConfigPlanning struct {
 	GenerationPlans        []bundle.ConfigSetCapturePlan
 	PreplanningDiagnostics []bundle.CaptureBundleDiagnostic
 	Candidates             []captureConfigCandidate
+	// DesktopAbsent is true when desktop modules were passed over because no desktop
+	// that the catalog serves runs in this session.
+	DesktopAbsent bool
 }
 
 type captureConfigCandidate struct {
@@ -408,6 +413,7 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 		relevantModuleIDs[mod.ID] = struct{}{}
 	}
 
+	desktopRuns := false
 	for _, mod := range generationModules {
 		candidateStart := len(planning.Candidates)
 		diagnosticStart := len(planning.PreplanningDiagnostics)
@@ -419,6 +425,16 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 			}
 		}
 		instances, err := modules.DiscoverInstances(mod, capturePackageEvidence(mod, apps), discovery)
+		_, explicitlySelected := explicitModuleIDs[mod.ID]
+		if !explicitlySelected && errors.Is(err, desktopsettings.ErrNoSession) {
+			// The catalog serves every desktop, and this one does not run here. That
+			// is no failure of a capture that did not ask for its settings.
+			planning.DesktopAbsent = true
+			continue
+		}
+		var refusal *desktopsettings.Error
+		desktopRuns = desktopRuns || errors.As(err, &refusal) && !errors.Is(err, desktopsettings.ErrNoSession) ||
+			slices.ContainsFunc(instances, func(instance modules.ConfigInstance) bool { return instance.Evidence.Type == "desktop" })
 		if err != nil {
 			planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, bundle.CaptureBundleDiagnostic{
 				ModuleID: mod.ID,
@@ -446,13 +462,24 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 					generation, selectErr := modules.SelectGeneration(set, instance.Version)
 					if selectErr != nil {
 						code := modules.GenerationMatchCode(selectErr)
+						unserved := instance.Evidence.Type == "desktop" && code == modules.GenerationUnknown
+						if unserved && !explicitlySelected {
+							// Nobody asked for the settings of this desktop, and its release is
+							// the distribution's choice.
+							continue
+						}
 						status := bundle.CaptureBundleStatusSkipped
 						if code == "" {
 							code = CapturePlanningSelectionFailed
 							status = bundle.CaptureBundleStatusFailed
 						}
+						detail := selectErr.Error()
+						if unserved {
+							cause, remedy := modules.UnservedDesktop(set, instance.Evidence.Backend, instance.Version.Raw)
+							detail = cause + " " + remedy
+						}
 						planning.Candidates = append(planning.Candidates, candidate)
-						planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, planningDiagnostic(candidate, status, code, selectErr.Error()))
+						planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, planningDiagnostic(candidate, status, code, detail))
 						continue
 					}
 					candidate.Generation = generation
@@ -472,12 +499,12 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 				}
 			}
 		}
-		_, explicitlySelected := explicitModuleIDs[mod.ID]
 		if explicitlySelected || len(planning.Candidates) > candidateStart || len(planning.PreplanningDiagnostics) > diagnosticStart {
 			planning.Modules = append(planning.Modules, mod)
 			relevantModuleIDs[mod.ID] = struct{}{}
 		}
 	}
+	planning.DesktopAbsent = planning.DesktopAbsent && !desktopRuns
 
 	for _, diagnostic := range catalogDiagnostics {
 		_, relevant := relevantModuleIDs[diagnostic.ModuleID]
@@ -611,6 +638,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		Modules:                planning.Modules,
 		GenerationPlans:        planning.GenerationPlans,
 		RequireUsefulPayload:   request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0 && !request.HasInventory,
+		IncidentalModules:      incidentalDesktopModules(request.Flags, planning.GenerationPlans),
 		PreplanningDiagnostics: planning.PreplanningDiagnostics,
 		Share:                  request.Flags.Share,
 		OmitMachineName:        request.Flags.Portable,
@@ -653,7 +681,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
 		CaptureWarnings:      nonNilCommandStrings(bundleResult.CaptureWarnings),
-		Warnings:             captureSecretScopeWarnings(planning, bundleResult),
+		Warnings:             append(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning)...),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,

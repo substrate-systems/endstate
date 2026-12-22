@@ -580,6 +580,76 @@ func TestCapturedHomeManagerObservedExternalOwnerRequiresImport(t *testing.T) {
 	assertDirectCopy(t, filepath.Join(home, ".siblingrc"), "sibling=1\n")
 }
 
+// After the person imported the module and activated it, the files hold the captured
+// content. There is nothing left to import, and the comparison is the one of verify.
+func TestCapturedHomeManagerImportIsDoneWhenTheFilesHoldTheCapturedContent(t *testing.T) {
+	path, _, home, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{typed: true})
+	backend.homeObservation.Generation, backend.active = 7, "/nix/store/external-owner"
+	apply := func(dryRun bool, status string, want planner.ResolutionReason) {
+		t.Helper()
+		raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true, DryRun: dryRun})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := raw.(*ApplyResult)
+		for _, id := range []string{"apps.ripgrep", "apps.poetry"} {
+			assertResolution(t, resolutionFor(t, result.ConfigResultFields, id), planner.StatusSkipped, want)
+		}
+		if result.Outcome != status || backend.activated != 0 {
+			t.Fatalf("dry run %t: outcome %q, want %q; activated %d", dryRun, result.Outcome, status, backend.activated)
+		}
+	}
+	apply(true, "partial", planner.ReasonHomeManagerImportRequired)
+	apply(false, "partial", planner.ReasonHomeManagerImportRequired)
+	// The owner's activation links the files; its TOML writer has its own layout.
+	owned := t.TempDir()
+	for relative, content := range map[string]string{
+		".ripgreprc": "--hidden\n--line-number\n", ".config/ripgrep/config": "--smart-case\n",
+		".config/pypoetry/config.toml": "[virtualenvs]\ncreate = false\nin-project = true\n\n",
+	} {
+		source, target := filepath.Join(owned, filepath.Base(filepath.Dir(relative))+filepath.Base(relative)), filepath.Join(home, filepath.FromSlash(relative))
+		if err := errors.Join(os.WriteFile(source, []byte(content), 0o400), os.MkdirAll(filepath.Dir(target), 0o700), os.Symlink(source, target)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(true, "preview", planner.ReasonAlreadyUpToDate)
+	apply(false, "complete", planner.ReasonAlreadyUpToDate)
+}
+
+// The explicit flake decides what the files hold after the run, so the check follows its
+// activation.
+func TestCapturedHomeManagerBesideExplicitFlakeChecksTheFilesAfterItsActivation(t *testing.T) {
+	path, _, home, _, _ := capturedStrategyFixture(t, capturedFixtureOptions{})
+	flake := filepath.Join(filepath.Dir(path), "explicit-flake")
+	declareInManifest(t, path, map[string]any{"homeManager": map[string]any{"flake": "path:" + flake + "#user"}})
+	declare := func(relative, content string) {
+		name := filepath.Join(flake, "files", fmt.Sprintf("%x", sha256.Sum256([]byte(relative))))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o700), os.WriteFile(name, []byte(content), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply := func(outcome string, want planner.ResolutionReason) {
+		t.Helper()
+		raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := raw.(*ApplyResult)
+		assertResolution(t, resolutionFor(t, result.ConfigResultFields, "apps.ripgrep"), planner.StatusSkipped, want)
+		if result.Outcome != outcome {
+			t.Fatalf("outcome %q, want %q", result.Outcome, outcome)
+		}
+	}
+	declare(".config/ripgrep/config", "--smart-case\n")
+	declare(".ripgreprc", "--hidden\n--line-number\n")
+	apply("complete", planner.ReasonAlreadyUpToDate)
+	declare(".ripgreprc", "--other\n")
+	apply("partial", planner.ReasonHomeManagerImportRequired)
+	if data, err := os.ReadFile(filepath.Join(home, ".ripgreprc")); err != nil || string(data) != "--other\n" {
+		t.Fatalf("the explicit flake did not decide the content: %q %v", data, err)
+	}
+}
+
 func TestCapturedHomeManagerBesideExplicitFlakeRequiresImportWithoutBorrowingActivation(t *testing.T) {
 	path, _, home, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{sibling: true})
 	flake := "path:" + filepath.Join(filepath.Dir(path), "explicit-flake") + "#user"

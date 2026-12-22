@@ -99,6 +99,12 @@ type PreparedAction struct {
 func (a PreparedAction) Action() Action       { return cloneAction(a.action) }
 func (a PreparedAction) Prior() StateRecord   { return cloneStateRecord(a.prior) }
 func (a PreparedAction) Desired() StateRecord { return cloneStateRecord(a.desired) }
+
+// RemovesDesktopChoice reports that the action resets a desktop setting that the person
+// has set to a value of their own.
+func (a PreparedAction) RemovesDesktopChoice() bool {
+	return a.action.DesktopValue != nil && !a.action.DesktopValue.Present && a.prior.desktop != nil && a.prior.desktop.Value.Present
+}
 func (a PreparedAction) SourceDigest() string { return a.sourceDigest }
 func (a PreparedAction) MissingParents() []string {
 	return append([]string(nil), a.missingParents...)

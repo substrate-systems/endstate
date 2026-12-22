@@ -6,10 +6,12 @@
 // the commands only move the value, and `gsettings` only describes schemas.
 // The engine stays CGO-free; both commands are runtime dependencies.
 //
-// Reads are exact only under dconf's fallback profile, where the user database
-// is the sole source. The backend therefore refuses any profile override, any
-// database the dconf writer would rename, and any session whose writer resolves
-// a different configuration directory than this process.
+// The backend manages the user database only. It accepts dconf's fallback profile
+// and a system profile that adds system databases after the user's; a value from
+// those is inheritance and reads as absence. It refuses a setting that a system
+// database locks, any other profile, any database the dconf writer would rename,
+// and any session whose writer resolves a different configuration directory than
+// this process.
 package dconf
 
 import (
@@ -26,23 +28,51 @@ const (
 	dconfCommand     = "dconf"
 	gsettingsCommand = "gsettings"
 	writerName       = "ca.desrt.dconf"
+	shellName        = "org.gnome.Shell"
 )
 
 // Backend implements desktopsettings.Mutator for one boolean GSettings key.
 // It never calls `dconf` Init, which can rename a database.
-type Backend struct{ host Host }
+type Backend struct {
+	host Host
+	// undo marks the backend that Undo returns.
+	undo bool
+}
 
-var _ desktopsettings.Mutator = (*Backend)(nil)
+var (
+	_ desktopsettings.Mutator  = (*Backend)(nil)
+	_ desktopsettings.Releaser = (*Backend)(nil)
+	_ desktopsettings.Undoer   = (*Backend)(nil)
+)
 
 // New returns a backend over injected host ports.
 func New(host Host) *Backend { return &Backend{host: host} }
 
+// Undo returns the backend for revert and recovery. It asks for no GNOME Shell and
+// no schema: dconf reads the database file itself, and a write needs only the dconf
+// writer, which the session bus starts for a user without a GNOME session too. The
+// writer proof, the profile, the database and the locks stay as they are.
+func (b *Backend) Undo() desktopsettings.Mutator { return &Backend{host: b.host, undo: true} }
+
 // NewSystem returns a backend over the real commands, session bus, and /proc.
 func NewSystem() *Backend { return New(systemHost()) }
 
+// Release states the GNOME release that the running GNOME Shell reports.
+func (b *Backend) Release(ctx context.Context, target desktopsettings.Target) (string, error) {
+	s, err := b.connect(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	defer s.close()
+	if err := s.proveShell(ctx); err != nil {
+		return "", err
+	}
+	return s.version, nil
+}
+
 // Read returns the user override for target, or absence when the user database
-// has no value. It proves the writer's namespace and the profile first, so an
-// empty answer always means inheritance in the session's own database.
+// has no value. It proves the writer's namespace, the profile and the locks first,
+// so an empty answer always means inheritance in the session's own database.
 func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
 	s, err := b.open(ctx, target)
 	if err != nil {
@@ -54,9 +84,9 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 	}
 	value, err := s.readValue(ctx)
 	if err != nil {
-		return desktopsettings.Observation{}, err
+		return desktopsettings.Observation{Scope: s.scope}, err
 	}
-	return desktopsettings.Observation{User: value, Scope: s.scope}, nil
+	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
 }
 
 // Write sets the override, or resets it for absence, after proving the same

@@ -10,6 +10,7 @@ import (
 	"reflect"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configvalidate"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -299,6 +300,7 @@ func (e *TransactionExecutor) rollback(
 	touched []bool,
 	validation ValidationStatus,
 ) error {
+	ctx = desktopsettings.WithBackend(ctx, desktopsettings.Undo(desktopsettings.Backend(ctx)))
 	var rollbackErrors []error
 	for index := len(actions) - 1; index >= 0; index-- {
 		if !touched[index] {

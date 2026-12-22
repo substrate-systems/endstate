@@ -23,7 +23,7 @@ import (
 const lockGraceModuleID = "desktop.kde-lock-grace"
 
 func lockGraceRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-integer-allowlist", "kde-lock-grace", lockGraceModuleID, "KDE waits before locking the screen again")
+	return allowlistRepo(t, "kde-integer-allowlist", "kde-lock-grace", lockGraceModuleID)
 }
 
 // lockGraceFile is the user's kscreenlockerrc with the key in one state ("absent"
@@ -125,9 +125,10 @@ func TestLockGraceWorkflowOverKConfig(t *testing.T) {
 					t.Fatalf("apply: %+v", got.ConfigResolutions)
 				}
 				// The file is changed but its reader has not read it, and the result must name that reader.
-				if len(got.RestoreItems) != 1 || len(got.RestoreItems[0].Warnings) != 1 || !strings.Contains(got.RestoreItems[0].Warnings[0], "KWin next reloads") {
+				if len(got.RestoreItems) != 1 || len(got.RestoreItems[0].Warnings) == 0 || !strings.Contains(got.RestoreItems[0].Warnings[0], "KWin next reloads") {
 					t.Fatalf("restore items: %+v", got.RestoreItems)
 				}
+				wantRemovalWarning(t, got.RestoreItems, test.captured == "absent")
 				if got := target.Content("kscreenlockerrc"); got != lockGraceFile(test.captured) {
 					t.Fatalf("apply left %q, want %q", got, lockGraceFile(test.captured))
 				}

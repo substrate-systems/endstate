@@ -117,6 +117,7 @@ Each executable platform variant SHALL explicitly declare either `home-manager` 
 #### Scenario: Explicit flake does not inherit captured module ownership
 - **WHEN** captured placements or typed settings require composition into an explicitly declared Home Manager flake
 - **THEN** their result rows SHALL report skipped with `home_manager_import_required` and a stable module reference in remediation
+- **AND** a set whose live files hold the captured content, in apply after the explicit activation, SHALL report skipped with `already_up_to_date` instead
 - **AND** the engine SHALL NOT edit the flake or label its owner external without observed evidence
 - **AND** an independent explicit activation SHALL NOT make those captured rows successful
 
@@ -539,7 +540,7 @@ Before advertising either desktop adapter, the engine SHALL extend the shared du
 
 #### Scenario: Another owner changes the pending target
 - **WHEN** a pending desktop transaction finds a value that matches neither its prior nor desired state
-- **THEN** recovery SHALL report an ownership conflict and preserve that value
+- **THEN** recovery SHALL keep that value, report it as kept and undo the rest, as `apply-restore-envelope` states for a revert
 - **AND** offline inspection SHALL retain the recorded prior and desired states
 
 #### Scenario: A historical filesystem journal is inspected
@@ -557,26 +558,65 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: The engine loads a desktop runtime
 - **WHEN** the engine checks desktop runtime dependencies
 - **THEN** missing dependencies SHALL affect only desktop availability
-- **AND** an unresolved pending desktop mutation SHALL still stop recovery
+- **AND** an unresolved pending desktop mutation SHALL hold back only changes of its own targets
 - **AND** the engine SHALL load desktop runtimes lazily for unrelated reads and historical journals
 
 #### Scenario: The engine checks GNOME support
 - **WHEN** the engine assesses a GNOME session
 - **THEN** it SHALL explicitly probe the commands, session bus, writer, profile, schema, type, and path
 - **AND** a memory or keyfile backend SHALL NOT establish evidence for GNOME/dconf promotion
-- **AND** initial native support SHALL require proof of the dconf fallback `user-db:user` after checking every supported profile override candidate
+- **AND** native support SHALL require either the dconf fallback `user-db:user` or a regular, readable system profile that names `user-db:user` first and then only `system-db:<name>` databases
+- **AND** every other profile candidate SHALL be absent
 - **AND** the private identity SHALL bind the user ID and the `dconf/user` namespace under the configuration directory that GLib resolves
 - **AND** custom or service profiles SHALL remain unavailable until the engine implements and verifies their actual namespace resolution
+
+#### Scenario: The engine proves the running desktop
+- **WHEN** the engine reads or writes a desktop value for anything but an undo
+- **THEN** it SHALL require the running desktop on the session bus, GNOME Shell for a GNOME value and the reader of the file for a KDE value, before it starts the dconf writer or any command
+- **AND** a session bus without that desktop SHALL report unavailable and change nothing
+- **AND** only a session bus that does not exist SHALL count as no session, while a failed connection to an existing bus is an error with its cause
+- **AND** the version evidence SHALL be the full release that GNOME Shell or KWin states
+
+#### Scenario: Another desktop owns the bus name of GNOME Shell or KWin
+- **WHEN** the owner of `org.gnome.Shell` or `org.kde.KWin` answers without stating a GNOME Shell or KWin release
+- **THEN** the engine SHALL treat the session as one in which that desktop does not run
+- **AND** an ordinary capture SHALL treat it as a desktop that does not run
+
+#### Scenario: The desktop release is outside the supported range
+- **WHEN** the running desktop states a release outside the module's version range, on capture, preview, apply or verify
+- **THEN** the engine SHALL skip the set with reason `unknown_generation` before any other proof of that desktop, any command and any write, also when that desktop lacks a command, a schema or a supported profile
+- **AND** the message SHALL name the desktop, its release, the supported releases and what the person can do
+- **AND** an ordinary capture SHALL pass over that desktop without a diagnostic
+- **AND** a pre-release such as `51.rc` SHALL count as its major
+
+#### Scenario: The desktop is upgraded or downgraded after the capture
+- **WHEN** a captured setting is applied on a later release within the module's open range
+- **THEN** the engine SHALL accept the release and prove schema, type, path, profile and locks at run time
+- **AND** a release older than the range SHALL skip the setting, write nothing and keep the captured value in the profile
+
+#### Scenario: Desktop commands ignore the caller's environment
+- **WHEN** the engine runs a desktop command
+- **THEN** the command SHALL receive a fixed set of variables, proved from the session, and no other variable of the engine's own environment
+- **AND** the engine SHALL prefer the command in the distribution's own directory over a command found on `PATH`
+- **AND** a `dconf` from another directory SHALL be refused when the profile names a system database, because it may read the locks from another place
+- **AND** a command that does not start SHALL be reported without its directory
 
 #### Scenario: The engine accesses a GNOME user value
 - **WHEN** the engine reads, writes, or resets a GNOME user value
 - **THEN** it SHALL use the maintained `dconf` command with fixed argument vectors and reserve `gsettings` for schema introspection
+- **AND** it SHALL read only the entry in the user database and treat a value from a system database as absence
 - **AND** it SHALL accept only `true`, `false`, or no value and report any other stored value as unsupported
 - **AND** writes and resets SHALL use commands that report writer failures
 
+#### Scenario: An administrator locked a GNOME setting
+- **WHEN** a system database locks the target key or a directory above it
+- **THEN** each read and write SHALL be refused as `desktop_profile_unsupported` with a cause that names the lock and a next step
+- **AND** the engine SHALL check the profile and the locks again before each write
+- **AND** a lock on any other key or directory SHALL NOT affect the target
+
 #### Scenario: An empty GNOME read may indicate absence
 - **WHEN** the engine checks the user database
-- **THEN** before interpreting an empty read as absence, it SHALL prove that the database is missing or is a readable regular file
+- **THEN** before interpreting an empty read as absence, it SHALL prove that dconf opened the user database profile, and that the database is missing or is a readable regular file
 - **AND** for an existing file, it SHALL exclude symbolic links and require a header that the dconf writer accepts
 - **AND** it SHALL NOT parse database tables
 
@@ -608,8 +648,19 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** a boolean write SHALL keep its argument vector without `--`, and every shipped integer or string generation SHALL select the Plasma 6 tier through the version selectors, because no task proves `kwriteconfig5` handling of `--`
 - **AND** for absence it SHALL remove only the user entry
 
+#### Scenario: The installed KWin describes the setting
+- **WHEN** the engine captures or applies a `kwinrc` target
+- **THEN** it SHALL first find the group, key and type in the `config.kcfg/kwin.kcfg` that KWin installs in a system data directory
+- **AND** a key or a description that is not there SHALL be refused as `desktop_schema_unavailable` with its own cause, and nothing is written
+- **AND** a target in a file for which the engine knows no description SHALL be refused with the same reason
+
+#### Scenario: The engine undoes a desktop value
+- **WHEN** revert or recovery writes back a journaled value
+- **THEN** the engine SHALL require the journaled scope from this process and, for GNOME, from the dconf writer, and SHALL keep the lock, tool and value checks
+- **AND** it SHALL require neither a running desktop, its schema nor a supported release, but a desktop that runs SHALL still prove its scope
+
 #### Scenario: The engine checks the KDE session environment
-- **WHEN** the engine accesses a KDE target
+- **WHEN** the engine accesses a KDE target while its reader runs
 - **THEN** before each read and mutation, it SHALL prove that the session process reading the file shares its user and resolved configuration directory
 - **AND** if the kernel refuses that process's environment, the engine MAY use its parent's initial environment only after proving the same user and parentage
 - **AND** any other unreadable environment SHALL report unavailable
@@ -627,7 +678,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: A stored value violates the schema
 - **WHEN** the reviewed boolean key contains a raw user value of another type
 - **THEN** inspection SHALL report unsupported state before mutation
-- **AND** apply or revert SHALL NOT treat that value as an absent override
+- **AND** apply SHALL NOT treat that value as an absent override, and revert SHALL keep it
 
 #### Scenario: GNOME value round-trip
 - **WHEN** a selected GNOME module captures and applies one allowlisted schema/key
@@ -689,7 +740,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: A KDE entry holds an empty or marked value
 - **WHEN** the user entry is empty, non-canonical, marked with an option other than `[$i]`, localized, escaped, or duplicated
 - **THEN** inspection SHALL report unsupported state
-- **AND** apply and revert SHALL leave the file unchanged
+- **AND** apply SHALL leave the file unchanged, and revert SHALL keep the entry
 
 #### Scenario: KDE ignores the user value
 - **WHEN** the session's cascade (including the user file) locks the file, group, or key with `[$i]` or a system file localises the key
@@ -714,3 +765,10 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** a GNOME or KDE operation requires a usable user session and none is available
 - **THEN** the desktop-settings lane SHALL report unavailable with remediation
 - **AND** package and independent application-settings capture SHALL continue
+- **AND** a capture that names a desktop module SHALL report the cause
+- **AND** an ordinary capture SHALL report no failure for it
+
+#### Scenario: Ordinary capture outside the desktop
+- **WHEN** an ordinary capture runs without a graphical session, and GNOME Shell or Plasma is installed
+- **THEN** it SHALL add one `desktop_settings_not_read` warning that a capture from the desktop reads these settings
+- **AND** it SHALL add none when neither is installed, or inside any graphical session, also one of another desktop

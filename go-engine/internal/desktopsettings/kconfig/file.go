@@ -35,7 +35,8 @@ func (s *session) readUserFile() (userFile, error) {
 		return userFile{}, nil
 	}
 	if err != nil {
-		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, "cannot inspect "+name).Because(err)
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, "cannot inspect "+name).Because(err).
+			Fix("allow this user to read the folder of " + name)
 	}
 	file, readPath := userFile{exists: true}, s.userPath
 	if info.Mode()&fs.ModeSymlink != 0 {
@@ -44,21 +45,38 @@ func (s *session) readUserFile() (userFile, error) {
 			info, err = os.Lstat(readPath)
 		}
 		if err != nil {
-			return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is a link that cannot be followed").Because(err)
+			return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is a link that cannot be followed").Because(err).
+				Fix("correct or remove the link")
 		}
 	}
 	if !info.Mode().IsRegular() {
-		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is not a regular file")
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is not a regular file").
+			Fix("move it to another place")
 	}
 	if owner, known := fileOwner(info); !known || int64(owner) != int64(s.host.UID) {
-		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is not owned by this user")
+		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is not owned by this user").
+			Fix("make this user the owner of the file")
 	}
 	data, _, err := safepath.ReadRegularFileBounded(readPath, maxFileBytes)
 	if err != nil {
-		return userFile{}, refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is unreadable, too large or changed while it was read").Because(err)
+		return userFile{}, unreadable(name, err)
 	}
 	file.facts = parse(data, s.tier, groupName(s.target), s.target.Key)
 	return file, nil
+}
+
+// unreadable tells the causes of a failed read apart, because each has its own step.
+func unreadable(name string, err error) error {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return refuse(desktopsettings.ReasonDatabaseUnavailable, "this user cannot read "+name).Because(err).
+			Fix("allow this user to read the file")
+	case errors.Is(err, safepath.ErrByteLimit):
+		return refuse(desktopsettings.ReasonDatabaseUnavailable, name+" is larger than 1 MiB, the most that Endstate reads").Because(err).
+			Fix("make the file smaller")
+	}
+	return refuse(desktopsettings.ReasonDatabaseUnavailable, name+" changed while it was read, or its disk failed").Because(err).
+		Fix("wait until no program writes the file")
 }
 
 // value is what the user file holds for the target, or absence. It checks the

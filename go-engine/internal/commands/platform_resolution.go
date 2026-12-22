@@ -63,6 +63,15 @@ type hostPlacement struct {
 	mapped   map[string]modules.AppResolution
 	skipped  []modules.AppResolution
 	warnings []CommandWarning
+	// leftOut holds the modules of the apps that the choices excluded.
+	leftOut map[string]bool
+}
+
+func (p *hostPlacement) leftOutModules() map[string]bool {
+	if p == nil {
+		return nil
+	}
+	return p.leftOut
 }
 
 // needsHostResolution reports whether any app lacks a ref for goos, or the
@@ -173,7 +182,7 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 		}
 		mf.Settings = kept
 	}
-	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}, skipped: resolved.Skipped}
+	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}, skipped: resolved.Skipped, leftOut: resolved.LeftOut}
 	if len(catalog) == 0 {
 		// Without the catalogue every skip below reads as "unsupported"; say why.
 		placement.warnings = append(placement.warnings, CommandWarning{

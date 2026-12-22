@@ -269,6 +269,18 @@ func (t Target) Backend() string {
 	return "gsettings"
 }
 
+// DesktopName is the name that people use for the desktop of an adapter family, or
+// "" for a family that is no desktop.
+func DesktopName(backend string) string {
+	switch backend {
+	case "gsettings":
+		return "GNOME"
+	case "kconfig":
+		return "KDE Plasma"
+	}
+	return ""
+}
+
 // Backing is the engine coordinate of the file that stores the value. A
 // filesystem restore that equals or contains it replaces state that the
 // desktop's own writers rewrite, so it collides with the value.
@@ -474,7 +486,11 @@ func (o Observation) Validate() error {
 			return fmt.Errorf("desktop scope contains a control character")
 		}
 	}
-	if len(o.Version) > 64 || strings.TrimSpace(o.Version) != o.Version || strings.ContainsFunc(o.Version, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+	return validateVersion(o.Version)
+}
+
+func validateVersion(version string) error {
+	if len(version) > 64 || strings.TrimSpace(version) != version || strings.ContainsFunc(version, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return fmt.Errorf("desktop version is invalid")
 	}
 	return nil
@@ -499,22 +515,67 @@ type PlanChecker interface {
 	CheckPlan(ctx context.Context, target Target, prior, desired Value) error
 }
 
-func Read(ctx context.Context, reader Reader, target Target) (Observation, error) {
+// Undoer is an optional Mutator extension for a backend that can undo a journaled
+// value while its desktop does not run.
+type Undoer interface{ Undo() Mutator }
+
+// Undo returns the backend that revert and recovery use. Its reads and writes bind
+// the same scope, locks and value types, but need no running desktop, no release and
+// no schema: the journal holds what a live session proved when the value was set.
+func Undo(backend Mutator) Mutator {
+	if undoer, ok := backend.(Undoer); ok {
+		return undoer.Undo()
+	}
+	return backend
+}
+
+// Releaser is an optional Reader extension for a backend that can state the
+// release of the running desktop without a proof of the value: it runs no command,
+// starts no service and reads no settings file.
+type Releaser interface {
+	Release(context.Context, Target) (string, error)
+}
+
+// Release states the release of the desktop that owns target, or "" when the
+// backend states one only with a value. A module's version range decides on it
+// before anything else can refuse, so a desktop outside the range is a desktop that
+// the module does not serve, never a broken one.
+func Release(ctx context.Context, reader Reader, target Target) (string, error) {
+	if err := checkAccess(ctx, reader, target); err != nil {
+		return "", err
+	}
+	releaser, ok := reader.(Releaser)
+	if !ok {
+		return "", nil
+	}
+	version, err := releaser.Release(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	return version, validateVersion(version)
+}
+
+func checkAccess(ctx context.Context, reader Reader, target Target) error {
 	if err := target.Validate(); err != nil {
-		return Observation{}, err
+		return err
 	}
 	if reader == nil {
-		return Observation{}, ErrUnavailable
+		return ErrUnavailable
 	}
 	if ctx == nil {
-		return Observation{}, fmt.Errorf("desktop read context is nil")
+		return fmt.Errorf("desktop read context is nil")
 	}
-	if err := ctx.Err(); err != nil {
+	return ctx.Err()
+}
+
+func Read(ctx context.Context, reader Reader, target Target) (Observation, error) {
+	if err := checkAccess(ctx, reader, target); err != nil {
 		return Observation{}, err
 	}
 	observed, err := reader.Read(ctx, target)
 	if err != nil {
-		return Observation{}, err
+		// A stored value outside the contract still has a scope, which an undo compares.
+		return Observation{Scope: observed.Scope}, err
 	}
 	if err := observed.Validate(); err != nil {
 		return Observation{}, err

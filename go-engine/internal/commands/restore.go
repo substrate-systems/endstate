@@ -40,6 +40,7 @@ type RestoreData struct {
 	Results     []restore.RestoreResult `json:"results"`
 	JournalPath string                  `json:"journalPath,omitempty"`
 	DryRun      bool                    `json:"dryRun"`
+	Warnings    []CommandWarning        `json:"warnings,omitempty"`
 	*ConfigResultFields
 }
 
@@ -145,6 +146,7 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 		Results:            execution.Results,
 		JournalPath:        execution.JournalPath,
 		DryRun:             flags.DryRun,
+		Warnings:           configRuntime.warnings,
 		ConfigResultFields: configFields,
 	}
 	return data, executeErr

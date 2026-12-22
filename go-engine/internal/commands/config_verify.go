@@ -76,6 +76,9 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 		if set.Resolution.Reason != nil {
 			item.Reason = set.Resolution.Reason.String()
 			item.Message = set.Resolution.Message
+			if *set.Resolution.Reason == planner.ReasonUnknownGeneration && set.ExecutionRemediation != "" {
+				item.Message += " " + set.ExecutionRemediation
+			}
 			if set.Resolution.Status == planner.StatusFailed || *set.Resolution.Reason == planner.ReasonPayloadIntegrityFailed {
 				item.Status = "fail"
 			}
