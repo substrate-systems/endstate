@@ -262,7 +262,7 @@ type Pruner interface {
 // from the switch and reports them failed, so one bad attribute does not sink
 // the whole set.
 type AvailabilityChecker interface {
-	// Unavailable checks toAdd in one evaluation and returns Installable.ID ->
+	// Unavailable checks toAdd in one evaluation and returns Installable.Ref ->
 	// reason for each installable that cannot be realized. An error means the
 	// check itself failed; the caller then realizes the whole set unfiltered.
 	Unavailable(toAdd []Installable) (map[string]string, error)

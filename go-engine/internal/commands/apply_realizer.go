@@ -1131,7 +1131,7 @@ func filterUnavailable(r realizer.Realizer, toAdd []realizer.Installable) ([]rea
 	var keep []realizer.Installable
 	var dropped []unavailableInstallable
 	for _, ins := range toAdd {
-		if reason, bad := reasons[ins.ID]; bad {
+		if reason, bad := reasons[ins.Ref]; bad {
 			dropped = append(dropped, unavailableInstallable{Installable: ins, reason: reason})
 		} else {
 			keep = append(keep, ins)

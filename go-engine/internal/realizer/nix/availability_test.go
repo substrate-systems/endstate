@@ -12,17 +12,17 @@ import (
 )
 
 // The filter must cost one evaluation for the whole set and map answers back
-// to app IDs; a null answer means available.
+// to package references, because an app ID can be shared; null means available.
 func TestUnavailable_OneEvaluationForTheSet(t *testing.T) {
 	var calls [][]string
 	b := &Backend{Pin: "github:NixOS/nixpkgs/abc", Run: func(args ...string) ([]byte, []byte, int, error) {
 		calls = append(calls, args)
-		return []byte(`{"rg":null,"code":"unfree","gone":"not_found"}`), nil, 0, nil
+		return []byte(`{"ripgrep":null,"vscode":"unfree","nixpkgs#nosuchpkg^bin":"not_found"}`), nil, 0, nil
 	}}
 	got, err := b.Unavailable([]realizer.Installable{
 		{ID: "rg", Ref: "ripgrep"},
 		{ID: "code", Ref: "vscode"},
-		{ID: "gone", Ref: "nixpkgs#nosuchpkg^bin"},
+		{ID: "code", Ref: "nixpkgs#nosuchpkg^bin"},
 		{ID: "store", Ref: "/nix/store/abc-foo"},
 	})
 	if err != nil {
@@ -31,8 +31,8 @@ func TestUnavailable_OneEvaluationForTheSet(t *testing.T) {
 	if len(calls) != 1 || calls[0][0] != "eval" {
 		t.Fatalf("nix calls = %v, want exactly one eval", calls)
 	}
-	if len(got) != 2 || got["code"] != "unfree" || got["gone"] != "not_found" {
-		t.Errorf("unavailable = %v, want code=unfree gone=not_found", got)
+	if len(got) != 2 || got["vscode"] != "unfree" || got["nixpkgs#nosuchpkg^bin"] != "not_found" {
+		t.Errorf("unavailable = %v, want vscode=unfree and nosuchpkg=not_found", got)
 	}
 	expr := calls[0][len(calls[0])-1]
 	start, end := strings.Index(expr, `fromJSON "`)+len(`fromJSON "`), strings.Index(expr, `";`)
@@ -42,9 +42,9 @@ func TestUnavailable_OneEvaluationForTheSet(t *testing.T) {
 		t.Fatalf("embedded request is not JSON after Nix unescaping: %v\n%s", err, expr[start:end])
 	}
 	want := []availabilityRequest{
-		{ID: "rg", Flake: "github:NixOS/nixpkgs/abc", Attr: "ripgrep"},
-		{ID: "code", Flake: "github:NixOS/nixpkgs/abc", Attr: "vscode"},
-		{ID: "gone", Flake: "nixpkgs", Attr: "nosuchpkg"},
+		{Ref: "ripgrep", Flake: "github:NixOS/nixpkgs/abc", Attr: "ripgrep"},
+		{Ref: "vscode", Flake: "github:NixOS/nixpkgs/abc", Attr: "vscode"},
+		{Ref: "nixpkgs#nosuchpkg^bin", Flake: "nixpkgs", Attr: "nosuchpkg"},
 	}
 	if len(reqs) != len(want) {
 		t.Fatalf("requests = %+v, want %+v (store paths are not checked)", reqs, want)

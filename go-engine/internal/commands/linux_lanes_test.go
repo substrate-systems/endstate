@@ -247,7 +247,7 @@ func TestRunApply_UnavailableAttributeDoesNotSinkTheSet(t *testing.T) {
 	mfPath := writeTempManifest(t, replaceGOOS(availabilityManifest))
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	fr := availabilityFake()
-	ar := &availabilityRealizer{fakeRealizer: fr, reasons: map[string]string{"vscode": "unfree"}}
+	ar := &availabilityRealizer{fakeRealizer: fr, reasons: map[string]string{"nixpkgs#vscode": "unfree"}}
 
 	var result interface{}
 	withRealizerOnly(ar, func() {

@@ -497,6 +497,75 @@ func TestRunApplyRealizer_KeysPackagesByReference(t *testing.T) {
 	}
 }
 
+// Each answer, in both orders, belongs to the entry that has the reference.
+func TestRunApplyRealizer_SharedIDKeepsEachAnswer(t *testing.T) {
+	good, bad := nixApp("node", "nodejs_22"), nixApp("node", "nosuchpkg")
+	good.DisplayName, bad.DisplayName = "Node 22", "Old Node"
+	twin := nixApp("node-too", "nodejs_22")
+	for _, apps := range [][]manifest.App{{good, bad, twin}, {bad, twin, good}} {
+		t.Setenv("ENDSTATE_ROOT", t.TempDir())
+		var all []realizer.Installable
+		var missing realizer.Installable
+		var present []realizer.Installable
+		for _, app := range apps {
+			ins := realizer.Installable{ID: app.ID, Ref: hostRef(app)}
+			all = append(all, ins)
+			if ins.Ref == "nosuchpkg" {
+				missing = ins
+			} else {
+				present = append(present, ins)
+			}
+		}
+		check := func(diff realizer.Diff, healthy string) *fakeRealizer {
+			t.Helper()
+			fake := &fakeRealizer{planDiff: diff, realizeResult: realizer.Result{Advanced: true, ToGeneration: 1}}
+			r := &availabilityRealizer{fakeRealizer: fake, reasons: map[string]string{"nosuchpkg": "not_found"}}
+			data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), r, noopEmitter(), "run-answers", nil, nil, nil, nil, nil)
+			if envelopeErr != nil {
+				t.Fatal(envelopeErr)
+			}
+			for i, action := range data.(*ApplyResult).Actions {
+				want := healthy
+				if hostRef(apps[i]) == "nosuchpkg" {
+					want = "failed"
+				}
+				if action.Status != want {
+					t.Errorf("%s %s = %s (%s), want %s", action.ID, *action.Ref, action.Status, action.Reason, want)
+				}
+			}
+			return fake
+		}
+		first := check(realizer.Diff{ToAdd: all}, "installed")
+		if len(first.lastRealizeArgs) != 1 || first.lastRealizeArgs[0].Ref != "nodejs_22" {
+			t.Errorf("Realize received %+v, want nodejs_22 once", first.lastRealizeArgs)
+		}
+		second := check(realizer.Diff{Present: present, ToAdd: []realizer.Installable{missing}}, "present")
+		if second.realizeCalls != 0 {
+			t.Errorf("the second apply installed %+v", second.lastRealizeArgs)
+		}
+
+		dry, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test", DryRun: true}, nixManifest(apps...), &fakeRealizer{planDiff: realizer.Diff{Present: present, ToAdd: []realizer.Installable{missing}}}, noopEmitter(), "run-dry", nil, nil, nil, nil, nil)
+		if envelopeErr != nil {
+			t.Fatal(envelopeErr)
+		}
+		for i, action := range dry.(*ApplyResult).Actions {
+			if isPresent := action.Status == "present"; isPresent == (hostRef(apps[i]) == "nosuchpkg") {
+				t.Errorf("dry run: %s %s = %s", action.ID, *action.Ref, action.Status)
+			}
+		}
+
+		data, envelopeErr := runPlanRealizer(PlanFlags{Manifest: "nix-test"}, nixManifest(apps...), &fakeRealizer{planDiff: realizer.Diff{ToAdd: all}}, noopEmitter(), nil, nil)
+		if envelopeErr != nil {
+			t.Fatal(envelopeErr)
+		}
+		for i, action := range data.(*PlanResult).Actions {
+			if action.DisplayName != apps[i].DisplayName {
+				t.Errorf("preview row %d is named %q, want %q", i, action.DisplayName, apps[i].DisplayName)
+			}
+		}
+	}
+}
+
 func TestItemFailureTextNamesTheConnection(t *testing.T) {
 	reason, message := itemFailureText(realizer.ItemFailure{Err: &realizer.Error{Subcode: "network"}}, "", nil)
 	if reason != "build_failed" || !strings.Contains(message, "internet connection") {

@@ -46,17 +46,17 @@ const availabilityExpr = `let
       else if (builtins.tryEval (builtins.seq pkg.drvPath true)).success then null
       else "eval_failed";
   safeReason = r: let res = builtins.tryEval (reasonOf r); in if res.success then res.value else "eval_failed";
-in builtins.listToAttrs (map (r: { name = r.id; value = safeReason r; }) req)`
+in builtins.listToAttrs (map (r: { name = r.ref; value = safeReason r; }) req)`
 
 type availabilityRequest struct {
-	ID       string `json:"id"`
+	Ref      string `json:"ref"`
 	Flake    string `json:"flake"`
 	Attr     string `json:"attr"`
 	Approved bool   `json:"approved,omitempty"`
 }
 
 // Unavailable checks original installable requests before Prepare rewrites their
-// native inputs. Store paths and default flake packages have no attribute to check.
+// native inputs, and answers by Ref. Store paths and default flake packages have no attribute to check.
 func (b *Backend) Unavailable(toAdd []realizer.Installable) (map[string]string, error) {
 	var ordinary, approved []availabilityRequest
 	out := map[string]string{}
@@ -64,10 +64,10 @@ func (b *Backend) Unavailable(toAdd []realizer.Installable) (map[string]string, 
 		if ins.AllowUnfree {
 			approval, err := b.unfreeApproval(ins.Ref)
 			if err != nil {
-				out[ins.ID] = "unfree_scope"
+				out[ins.Ref] = "unfree_scope"
 				continue
 			}
-			approved = append(approved, availabilityRequest{ID: ins.ID, Flake: approval.lockedRef(), Attr: ins.Ref, Approved: true})
+			approved = append(approved, availabilityRequest{Ref: ins.Ref, Flake: approval.lockedRef(), Attr: ins.Ref, Approved: true})
 			continue
 		}
 		flake, attr, ok := strings.Cut(b.ResolveInstallable(ins.Ref), "#")
@@ -75,7 +75,7 @@ func (b *Backend) Unavailable(toAdd []realizer.Installable) (map[string]string, 
 			continue
 		}
 		attr, _, _ = strings.Cut(attr, "^") // drop an output selector such as ^bin
-		ordinary = append(ordinary, availabilityRequest{ID: ins.ID, Flake: flake, Attr: attr})
+		ordinary = append(ordinary, availabilityRequest{Ref: ins.Ref, Flake: flake, Attr: attr})
 	}
 	if err := b.checkAvailability(out, ordinary, "--impure"); err != nil {
 		return nil, err
@@ -108,12 +108,12 @@ func (b *Backend) checkAvailability(out map[string]string, reqs []availabilityRe
 		return fmt.Errorf("parse nix eval output: %w", err)
 	}
 	for _, req := range reqs {
-		reason, exists := answers[req.ID]
+		reason, exists := answers[req.Ref]
 		if !exists {
-			return fmt.Errorf("nix eval returned no availability answer for %q", req.ID)
+			return fmt.Errorf("nix eval returned no availability answer for %q", req.Ref)
 		}
 		if reason != nil {
-			out[req.ID] = *reason
+			out[req.Ref] = *reason
 		}
 	}
 	return nil

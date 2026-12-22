@@ -329,3 +329,34 @@ func TestRealizeBlamesNoPackageWhenTheSearchLosesTheConnection(t *testing.T) {
 		t.Fatalf("want the set to fail without blame, got %+v %v", res, err)
 	}
 }
+
+// A file conflict and a full disk are certain without a connection.
+func TestRealizeOfflineKeepsACauseThatNeedsNoConnection(t *testing.T) {
+	const offline = "warning: you don't have Internet access; disabling some network-dependent features"
+	run := func(message string) realizer.Result {
+		b, items, _ := isolateBackend(t, []string{"a", "b", "c"}, nil, nil)
+		generation := 0
+		b.genFn = func() int { return generation }
+		b.Run = func(args ...string) ([]byte, []byte, int, error) {
+			if args[0] == "profile" && args[1] == "list" {
+				return []byte(`{"version":3,"elements":{}}`), nil, 0, nil
+			}
+			if names(args, "p1") {
+				return nil, mkStderr([]logMsg{{1, offline}, {0, message}}, nil), 1, nil
+			}
+			generation++
+			return nil, nil, 0, nil
+		}
+		res, err := b.Realize(items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := run(conflictBetween("a", "b")); !res.Advanced || len(res.Failed) != 1 || res.Failed[1].ConflictsWith != "a" {
+		t.Errorf("conflict: want only b left out, got %+v", res)
+	}
+	if res := run("error: writing to file: No space left on device"); res.Err == nil || res.Err.Subcode != "store" || len(res.Failed) != 0 {
+		t.Errorf("full disk: want a store failure, got %+v", res)
+	}
+}
