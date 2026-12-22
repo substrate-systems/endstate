@@ -606,7 +606,11 @@ func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, er
 		if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
 			// No durable intent means no mutation was authorized. The root may be
 			// a normal unused preallocation or a crash residue from descriptor/
-			// snapshot preparation; under the global lease it is safe to reap.
+			// snapshot preparation; under the global lease it is safe to reap. A
+			// preview holds a shared lease and removes nothing.
+			if g.preview {
+				continue
+			}
 			if err := removeSafeTransactionPath(context.WithoutCancel(ctx), root); err != nil {
 				return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("remove no-intent transaction: %w", err)}
 			}

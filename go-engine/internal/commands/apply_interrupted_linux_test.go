@@ -53,10 +53,16 @@ func newInterruptedKDE(t *testing.T) interruptedKDE {
 
 func (k interruptedKDE) apply(t *testing.T, path string) (*ApplyResult, *envelope.Error, string) {
 	t.Helper()
+	return k.run(t, ApplyFlags{Manifest: path})
+}
+
+func (k interruptedKDE) run(t *testing.T, flags ApplyFlags) (*ApplyResult, *envelope.Error, string) {
+	t.Helper()
+	flags.EnableRestore, flags.NoBootstrap, flags.Events = true, true, "jsonl"
 	var raw interface{}
 	var applyErr *envelope.Error
 	events := captureStderr(t, func() {
-		raw, applyErr = RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true, Events: "jsonl"})
+		raw, applyErr = RunApply(flags)
 	})
 	result, ok := raw.(*ApplyResult)
 	if !ok {
@@ -85,7 +91,7 @@ func (k interruptedKDE) manifest(t *testing.T, mf manifest.Manifest) string {
 
 // An interrupted restore that recovery cannot undo yet still owns its targets. A lane
 // that wrote over one would make the next recovery take that write for the person's
-// choice, and the state before the restore would be lost.
+// choice, and the state before the restore would be lost. The preview says the same.
 func TestNoApplyLaneWritesOverAnInterruptedRestore(t *testing.T) {
 	for name, lane := range map[string]struct {
 		manifest func(*testing.T, interruptedKDE) string
@@ -116,28 +122,38 @@ func TestNoApplyLaneWritesOverAnInterruptedRestore(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			k := newInterruptedKDE(t)
 			path := lane.manifest(t, k)
-			k.plasma.MissingTool["kwriteconfig6"] = true
-
-			result, applyErr, events := k.apply(t, path)
-			if got := k.plasma.Content("kwinrc"); got != kdeUserFile("false") {
-				t.Fatalf("the lane wrote over the held setting: %q", got)
-			}
-			body, err := json.Marshal([]interface{}{result, applyErr})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for where, text := range map[string]string{"result": string(body), "events": events} {
-				for _, want := range []string{"recovery_required", "An earlier restore was interrupted", "kwriteconfig6", "un the command again."} {
-					if !strings.Contains(text, want) {
-						t.Errorf("the %s do not say %q: %s", where, want, text)
+			// A preview sees the lock. Only the write shows that the writer tool is missing.
+			for _, step := range []struct {
+				cause  string
+				dryRun bool
+			}{{"Remove the lock", true}, {"Remove the lock", false}, {"kwriteconfig6", false}} {
+				if name == "config set" && step.cause == "Remove the lock" {
+					continue // the detection of its target refuses the lock already
+				}
+				system := map[string]string{"Remove the lock": "[Windows][$i]\n"}[step.cause]
+				k.plasma.WriteSystem("kwinrc", system)
+				k.plasma.MissingTool["kwriteconfig6"] = step.cause == "kwriteconfig6"
+				result, applyErr, events := k.run(t, ApplyFlags{Manifest: path, DryRun: step.dryRun})
+				if got := k.plasma.Content("kwinrc"); got != kdeUserFile("false") {
+					t.Fatalf("%+v: the lane wrote over the held setting: %q", step, got)
+				}
+				body, err := json.Marshal([]interface{}{result, applyErr})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for where, text := range map[string]string{"result": string(body), "events": events} {
+					for _, want := range []string{"recovery_required", "An earlier restore was interrupted", step.cause, "un the command again."} {
+						if !strings.Contains(text, want) {
+							t.Errorf("%+v: the %s do not say %q: %s", step, where, want, text)
+						}
 					}
 				}
-			}
-			if result.Outcome != "partial" {
-				t.Errorf("outcome = %q", result.Outcome)
-			}
-			if lane.status != "" && (len(result.ConfigResolutions) != 1 || result.ConfigResolutions[0].Status != lane.status) {
-				t.Fatalf("resolutions = %+v", result.ConfigResolutions)
+				if result.Outcome != "partial" {
+					t.Errorf("%+v: outcome = %q", step, result.Outcome)
+				}
+				if lane.status != "" && (len(result.ConfigResolutions) != 1 || result.ConfigResolutions[0].Status != lane.status) {
+					t.Fatalf("%+v: resolutions = %+v", step, result.ConfigResolutions)
+				}
 			}
 
 			k.plasma.MissingTool["kwriteconfig6"] = false

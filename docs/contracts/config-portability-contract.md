@@ -42,7 +42,8 @@ another writer. An absent optional source adds no placement or content check.
 Apply composes captured placements with explicit settings or a configuration
 wrapper. It preserves the original declaration. An explicit flake remains
 independent: captured sets require a generated import module and remain skipped
-with `home_manager_import_required`. Remediation carries its stable module
+with `home_manager_import_required` until the live files hold the captured
+content, which reports `already_up_to_date`. Remediation carries its stable module
 reference; `resolvedTargets` contains only actual target paths.
 
 Standalone restore cannot activate Home Manager. It skips those sets with

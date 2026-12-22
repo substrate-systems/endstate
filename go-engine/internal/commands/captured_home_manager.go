@@ -23,6 +23,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
+	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
 )
 
@@ -108,6 +109,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	files := []nix.HomeFilePlacement{}
 	typedSettings := []*typedHomeSetting{}
 	expectations := map[string]*provision.HomeFileExpectations{}
+	home.capturedInPlace = map[string]func() bool{}
 	advanced := mf.HomeManager != nil && mf.HomeManager.Flake != ""
 	// Captured placements compose with an explicit configuration into one activation.
 	composes := !advanced && home.ownershipAction == nil
@@ -151,6 +153,10 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 			typedSettings = append(typedSettings, typed)
 			// A preview keeps the staged hash; apply replaces it with the built file's.
 			expectations[set.Source.CaptureID] = expected
+			home.capturedInPlace[set.Source.CaptureID] = func() bool {
+				codec, known := settingscodec.Typed(authority.Codec)
+				return known && verifyTypedHomeFile(VerifyItem{}, codec, item.homeFiles[0]).Status == "pass"
+			}
 			continue
 		}
 		valid := true
@@ -166,6 +172,10 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		}
 		indices = append(indices, item.setIndex)
 		expectations[set.Source.CaptureID] = expected
+		home.capturedInPlace[set.Source.CaptureID] = func() bool {
+			reason, _ := checkHomeFileExpectations(expected)
+			return reason == ""
+		}
 		for _, file := range item.homeFiles {
 			files = append(files, nix.HomeFilePlacement{Source: file.Source, Target: file.Target})
 		}
@@ -242,8 +252,13 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		return home.flatTargets
 	}
 	if advanced || home.ownershipAction != nil {
-		for _, index := range indices {
-			markCapturedImportRequired(&plan.Sets[index], ref)
+		if flags.DryRun {
+			for _, index := range indices {
+				home.settleCapturedImport(&plan.Sets[index], ref)
+			}
+		} else {
+			// An explicit flake that activates in this run decides what the files hold after it.
+			home.importRef, home.capturedFiles = ref, expectations
 		}
 		if !advanced {
 			home.flake, home.generated = ref, true
@@ -346,11 +361,13 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 				continue
 			}
 			switch {
+			case home.importRef != "":
+				home.settleCapturedImport(set, home.importRef)
 			case blocked.reason != "":
 				blocked.mark(set)
 			case home.ownershipAction != nil:
 				// An external owner found at the pre-activation check owns the file placement.
-				markCapturedImportRequired(set, home.flake)
+				home.settleCapturedImport(set, home.flake)
 			case !home.activationAttempted:
 				// Never attempted: the row stays planned, as in the restore stage's other early returns, instead of reporting a failed write.
 			case !activated:
@@ -371,6 +388,16 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 		return nil, envErr
 	}
 	return NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems), envErr
+}
+
+// settleCapturedImport reports a set that another configuration owns: up to date when
+// the live files hold the captured content, else the module that it has to import.
+func (home *preparedHomeManager) settleCapturedImport(set *planner.PlanSet, flake string) {
+	if inPlace := home.capturedInPlace[set.Source.CaptureID]; inPlace != nil && inPlace() {
+		markConfigRestoreFailure(set, planner.ReasonAlreadyUpToDate, planner.StatusSkipped)
+		return
+	}
+	markCapturedImportRequired(set, flake)
 }
 
 // markCapturedImportRequired names the module to import and the release Home

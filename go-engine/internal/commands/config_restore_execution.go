@@ -177,7 +177,20 @@ func (session *configRestoreExecutionSession) Execute(
 		return result, nil
 	}
 
+	needsGeneration := selectedGenerationConfigRestoreExists(result.Plan)
+	needsNonGeneration := selectedLegacyConfigRestoreExists(session.runtime.inputs) || len(session.runtime.inputs.ordinaryRestores) > 0
+	// An activation writes files and dconf keys too, so it also waits for the lock and the recovery.
+	needsHomeManager := options.HomeManagerLeaves != nil || options.HomeManagerDconfKeys != nil || len(options.HomeManagerTargets) > 0
+	needsGuard := needsGeneration || needsNonGeneration || needsHomeManager
 	if options.DryRun {
+		var aside []*configrestore.PendingRevert
+		if needsGuard {
+			var asideErr error
+			if aside, asideErr = previewSetAside(ctx, options); asideErr != nil {
+				emitGenerationConfigResolutions(options.Emitter, result.Plan)
+				return result, configRestoreRecoveryError(asideErr)
+			}
+		}
 		prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 		defer closePreparedConfigRestoreExecutions(prepared)
 		if options.PrepareHomeManager != nil {
@@ -185,7 +198,7 @@ func (session *configRestoreExecutionSession) Execute(
 		}
 		consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
-		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, nil)
+		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside)
 		result.HomeManagerBlock = collisions.homeManagerBlock
 		if collisions.homeManagerBlock.reason != "" {
 			// Preview reports the row outcome that apply would, before it emits the resolutions.
@@ -194,6 +207,8 @@ func (session *configRestoreExecutionSession) Execute(
 			}
 		}
 		applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
+		session.runtime.warnings = append(session.runtime.warnings, collisions.heldItemWarnings...)
+		emitUntouchedInterruptedRestores(options.Emitter, aside, collisions)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		dryRunOutcomes := make(map[int]configRestoreSetOutcome, len(prepared))
 		dryRunItems := make(map[int][]restore.RestoreResult, len(prepared))
@@ -227,11 +242,7 @@ func (session *configRestoreExecutionSession) Execute(
 		recomputeConfigPlanSummary(&result.Plan)
 		return result, nil
 	}
-	needsGeneration := selectedGenerationConfigRestoreExists(result.Plan)
-	needsNonGeneration := selectedLegacyConfigRestoreExists(session.runtime.inputs) || len(session.runtime.inputs.ordinaryRestores) > 0
-	// An activation writes files too, so it also waits for the lock and the recovery.
-	needsHomeManager := options.HomeManagerLeaves != nil || len(options.HomeManagerTargets) > 0
-	if !needsGeneration && !needsNonGeneration && !needsHomeManager {
+	if !needsGuard {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		result.Plan = mergeConfigRestorePlans(result.Plan, legacyPreview)
 		recomputeConfigPlanSummary(&result.Plan)
@@ -244,14 +255,7 @@ func (session *configRestoreExecutionSession) Execute(
 	guard, err := beginLiveConfigRestoreFn(ctx, options.StateDir, options.RunID, options.Registry, options.HostBoundary)
 	if err != nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
-		if errors.Is(err, configrestore.ErrRecoveryRequired) {
-			return result, envelope.NewError(envelope.ErrRestoreFailed, "Configuration restore recovery is required.").
-				WithDetail(map[string]string{"reason": planner.ReasonRecoveryRequired.String(), "diagnostic": err.Error()}).
-				WithRemediation("Resolve the pending configuration recovery failure, then retry.")
-		}
-		return result, envelope.NewError(envelope.ErrRestoreFailed, "Configuration restore recovery failed.").
-			WithDetail(map[string]string{"reason": "recovery_failed", "diagnostic": err.Error()}).
-			WithRemediation("Resolve the pending configuration recovery failure, then retry.")
+		return result, configRestoreRecoveryError(err)
 	}
 	if guard == nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
@@ -455,6 +459,28 @@ func (session *configRestoreExecutionSession) Execute(
 	result.Results = append(result.Results, result.RestoreItems...)
 	recomputeConfigPlanSummary(&result.Plan)
 	return result, nil
+}
+
+// configRestoreRecoveryError reports that the restore history stops the command.
+func configRestoreRecoveryError(err error) *envelope.Error {
+	message, reason := "Configuration restore recovery failed.", "recovery_failed"
+	if errors.Is(err, configrestore.ErrRecoveryRequired) {
+		message, reason = "Configuration restore recovery is required.", planner.ReasonRecoveryRequired.String()
+	}
+	return envelope.NewError(envelope.ErrRestoreFailed, message).
+		WithDetail(map[string]string{"reason": reason, "diagnostic": err.Error()}).
+		WithRemediation("Resolve the pending configuration recovery failure, then retry.")
+}
+
+// previewSetAside reads which interrupted restores the live run would leave as they
+// are, so that a preview plans no write over their targets. It changes nothing.
+func previewSetAside(ctx context.Context, options configRestoreExecutionOptions) ([]*configrestore.PendingRevert, error) {
+	guard, err := configrestore.BeginPreviewWithBoundary(ctx, options.StateDir, options.Registry, options.HostBoundary)
+	if err != nil {
+		return nil, err
+	}
+	aside, err := guard.PreviewSetAside(ctx)
+	return aside, errors.Join(err, guard.Close())
 }
 
 // emitUntouchedInterruptedRestores names each interrupted restore that recovery could

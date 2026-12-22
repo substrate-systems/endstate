@@ -196,17 +196,21 @@ func resolveHomeFlake(flags ApplyFlags, mf *manifest.Manifest) (flake string, ge
 }
 
 type preparedHomeManager struct {
-	flake                    string
-	generated                bool
-	ownershipAction          *HomeManagerOwnershipAction
-	previousHome             *provision.HomeGenRef
-	resolution               *realizer.InputResolution
-	flatTargets              []string
-	dconfKeys                []string
-	fileExpectations         *provision.HomeFileExpectations
-	prepareCaptured          func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
-	capturedStages           []*migration.StageResult
-	capturedFiles            map[string]*provision.HomeFileExpectations
+	flake            string
+	generated        bool
+	ownershipAction  *HomeManagerOwnershipAction
+	previousHome     *provision.HomeGenRef
+	resolution       *realizer.InputResolution
+	flatTargets      []string
+	dconfKeys        []string
+	fileExpectations *provision.HomeFileExpectations
+	prepareCaptured  func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
+	capturedStages   []*migration.StageResult
+	capturedFiles    map[string]*provision.HomeFileExpectations
+	// capturedInPlace compares the live files of a captured set with its staged content, as verify does.
+	capturedInPlace map[string]func() bool
+	// importRef is the generated module that the owning configuration has to import.
+	importRef                string
 	capturedPreparationError error
 	forceBlock               planner.ResolutionReason
 	// explicitProjected and definedOutside come from the explicit configuration's

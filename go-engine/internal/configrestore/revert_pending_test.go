@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -212,6 +213,9 @@ func TestInterruptedDesktopRestoreHoldsOnlyItsTargets(t *testing.T) {
 	if runs, err := preview.ActiveStoreRuns(ctx); err != nil || len(runs) != 0 || len(preview.SetAside()) != 1 {
 		t.Fatalf("preview: runs = %+v, set aside = %+v, %v", runs, preview.SetAside(), err)
 	}
+	if held, err := preview.PreviewSetAside(ctx); err != nil || len(held) != 1 || held[0].Actions()[0].Target != file {
+		t.Fatalf("preview of the set-aside restores = %+v, %v", held, err)
+	}
 	if err := preview.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -227,6 +231,24 @@ func TestInterruptedDesktopRestoreHoldsOnlyItsTargets(t *testing.T) {
 	}
 
 	backend.locked = false
+	preview, err = BeginPreviewWithBoundary(ctx, state, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unused := filepath.Join(state, "config-restore", "v1", "transactions", strings.Repeat("a", len(member.memberID)))
+	if err := os.Mkdir(unused, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A restore that a live command can undo holds nothing, and a preview removes nothing.
+	if held, err := preview.PreviewSetAside(ctx); err != nil || len(held) != 0 {
+		t.Fatalf("preview of a restore that can be undone = %+v, %v", held, err)
+	}
+	if _, err := os.Stat(unused); err != nil || !backend.value.Present {
+		t.Fatalf("the preview changed the store or the setting: %v, %+v", err, backend.value)
+	}
+	if err := preview.Close(); err != nil {
+		t.Fatal(err)
+	}
 	guard, err = BeginLive(ctx, state, "unlocked", nil)
 	if err != nil {
 		t.Fatal(err)

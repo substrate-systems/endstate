@@ -172,7 +172,7 @@ The defined warning codes are:
 - `backend_setup_blocked` (`apply`; Linux): a system update waits for a restart. The engine asked for no authorization. Additive in schema `1.0`.
 - `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
-- `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs in no session of them, as over ssh or from a TTY, so it holds no desktop settings. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
+- `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
 - `setting_conflict` (`apply`, `restore`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. It is advisory. Additive in schema `1.0`.
 - `recovery_required` (`apply`, `restore`; Linux): an inline `restore` entry shares its target with an interrupted restore that cannot be undone yet, so it was not restored. The message holds the target, the cause and the next step. Additive in schema `1.0`.
 
@@ -889,8 +889,9 @@ bus alone, as a remote login has, is not enough. Neither is another desktop that
 bus name of GNOME Shell or of KWin without stating the release: it counts as a desktop
 that does not run. Only a session bus that does not exist counts as no session; a bus
 that refuses or does not answer is an error with its cause. An ordinary capture reports no
-failure for a desktop that does not run. When neither desktop runs and one is installed,
-it adds the warning `desktop_settings_not_read`. A
+failure for a desktop that does not run. When neither desktop runs, one is installed and
+the capture has no graphical session at all, it adds the warning
+`desktop_settings_not_read`. A
 capture that names a desktop module with `--only` reports `instance_discovery_failed`
 with the cause, and when the capture would hold nothing else, `CAPTURE_FAILED` names the
 cause. A desktop setting that was only found along the way, often an unchanged default,
@@ -1243,7 +1244,7 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
-A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A set with a `null` reason counts as a gap. The same rule turns the `preview` of a dry run into `partial`. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies` and `setting_conflict` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies` and `setting_conflict` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
@@ -1345,7 +1346,10 @@ its stricter symlink policy.
 
 An explicit flake activates independently. Captured sets require a separate
 generated import module and report `status: "skipped"` with
-`reason: "home_manager_import_required"`. Their `direct` or `migrate`
+`reason: "home_manager_import_required"`, until the live files hold the captured
+content. Then the import is done, and the set reports `skipped` with
+`already_up_to_date`. Apply compares the files after the activation of the explicit
+flake, and a preview compares them as they are now. Their `direct` or `migrate`
 compatibility remains unchanged. Existing per-set remediation carries the stable
 module reference. It is neither a target path nor the explicit flake's external
 ownership action. Independent activation does not complete those captured sets.
@@ -1356,7 +1360,8 @@ or content-success claim. A captured row reports restored only after its own
 activation and content checks complete.
 
 An external Home Manager owner found by the check just before activation also
-makes captured sets report `home_manager_import_required`. An unreadable Home
+makes captured sets report `home_manager_import_required`, with the same check of the
+live files. An unreadable Home
 Manager ownership state or settings registry fails the captured set with
 `status: "failed"` and `reason: "target_detection_failed"`; independent direct
 and package results still complete. When a run stops with a top-level error
@@ -2018,12 +2023,16 @@ A revert undoes a desktop setting whether or not its desktop runs. The journal h
 
 The next revert starts with a pending config set again. While everything that is left of a restore run is pending, that run stays the newest one: the revert changes nothing, returns `revertedRestoreRunId` `null` and leaves the older runs alone, however often it runs. `--skip-pending` goes on to the restore before it and reports the items of both. A client checks that `commands.revert.flags` lists the flag before it sends it. An older change of a target that a newer pending change also holds is `pending` too, because undoing the older one first would write over the newer one.
 
-**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. No part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
+**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. Except for the Home Manager writes named below, no part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
 
 - A config set, and the module restore of an older bundle, is `skipped` with reason `recovery_required`, the cause in `message` and the next step in `remediation`.
 - An inline `restore` entry is `failed`, its error starts with `recovery_required`, and the warning `recovery_required` names its target.
 - A Home Manager activation does not run, and the command fails with `RESTORE_FAILED`, the cause and the next step.
 - When nothing in the command shares a target with it, an `error` event names it.
+
+The engine does not see every write of a Home Manager activation, so these can still change a held target: an activation block, a module that writes KDE settings from one, `dconf.settings` of a flake that exposes only its activation package, a key that Home Manager resets because a later generation no longer manages it, and a `dconf.databases` entry named `user`.
+
+A dry run reports the same without recovering anything. It cannot see a refusal that only the write shows, such as a missing writer tool; that one appears first in the live run.
 
 A `revert` lists each target that this recovery changed back in `results[]` with status `reverted` and counts it in `revertCount`. A target that the interrupted restore had not changed yet is not listed. When the recovery is all that the revert did, `revertedRestoreRunId` stays `null`, because no finished restore was undone.
 

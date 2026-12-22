@@ -4,10 +4,13 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
@@ -105,11 +108,11 @@ func TestApplyOutcomeIgnoresTheAdvisoryPathNote(t *testing.T) {
 	} {
 		result := installed()
 		result.Warnings = []CommandWarning{{Code: tc.code}}
-		if got := applyOutcome(result, nil, false, false); got != tc.want {
+		if got := applyOutcome(result, nil, nil, false, false); got != tc.want {
 			t.Errorf("one installed app and warning %q: outcome %q, want %q", tc.code, got, tc.want)
 		}
 	}
-	if got := applyOutcome(installed(), nil, true, false); got != "preview" {
+	if got := applyOutcome(installed(), nil, nil, true, false); got != "preview" {
 		t.Errorf("dry run: outcome %q, want preview", got)
 	}
 }
@@ -118,18 +121,20 @@ func TestApplyOutcomeIgnoresTheAdvisoryPathNote(t *testing.T) {
 // state. It is none when the set already matched, or when the person left it out: with
 // the restore filter, with restore off, or with the app that it belongs to.
 func TestApplyOutcomeNamesEveryConfigSetThatWasNotRestored(t *testing.T) {
+	var arriving map[string]bool
 	outcome := func(status planner.TerminalStatus, reason planner.ResolutionReason, leftOut map[string]bool, dryRun bool) string {
 		set := planner.ConfigResolution{ModuleID: "apps.editor", Status: status}
 		if reason != "" {
 			set.Reason = &reason
 		}
-		return applyOutcome(&ApplyResult{ConfigResultFields: &ConfigResultFields{ConfigResolutions: []planner.ConfigResolution{set}}}, leftOut, dryRun, false)
+		return applyOutcome(&ApplyResult{ConfigResultFields: &ConfigResultFields{ConfigResolutions: []planner.ConfigResolution{set}}}, leftOut, arriving, dryRun, false)
 	}
 	requested := map[planner.ResolutionReason]bool{
 		planner.ReasonAlreadyUpToDate: true, planner.ReasonRestoreFiltered: true, planner.ReasonRestoreNotEnabled: true,
+		"": true, // a module restore whose files match, except an optional one that the bundle does not hold
 	}
 	for _, reason := range []planner.ResolutionReason{
-		"", // an older bundle's module restore whose files are all missing gives no reason
+		"",
 		planner.ReasonUnknownGeneration, planner.ReasonAmbiguousGeneration, planner.ReasonDowngradeUnsupported,
 		planner.ReasonMigrationPathMissing, planner.ReasonPlatformMappingMissing, planner.ReasonAmbiguousTargetInstance,
 		planner.ReasonTargetNotDetected, planner.ReasonMappedTargetNotDetected, planner.ReasonMappedTargetIncompatible,
@@ -171,6 +176,74 @@ func TestApplyOutcomeNamesEveryConfigSetThatWasNotRestored(t *testing.T) {
 	if got := outcome(planner.StatusFailed, planner.ReasonCommitFailed, excluded, false); got != "partial" {
 		t.Errorf("failed set of an excluded app: outcome %q, want partial", got)
 	}
+	arriving = map[string]bool{"apps.editor": true}
+	if got := outcome(planner.StatusSkipped, planner.ReasonTargetNotDetected, nil, true); got != "preview" {
+		t.Errorf("dry run that installs the app of the set: outcome %q, want preview", got)
+	}
+	if got := outcome(planner.StatusSkipped, planner.ReasonAppRunning, nil, true); got != "partial" {
+		t.Errorf("dry run that installs the app of a set with another reason: outcome %q, want partial", got)
+	}
+	arriving = map[string]bool{"apps.other": true}
+	if got := outcome(planner.StatusSkipped, planner.ReasonTargetNotDetected, nil, true); got != "partial" {
+		t.Errorf("dry run that installs another app: outcome %q, want partial", got)
+	}
+}
+
+// An optional file that the bundle does not hold is no gap: the second apply of an
+// ordinary flat bundle finds every other file up to date and has nothing left to do.
+func TestApplyTwiceOfAFlatModuleBundleWithAnOptionalFileIsComplete(t *testing.T) {
+	withEditorHost(t, func(string, string, *fakeBrewDriver) {
+		mf := writeTempManifest(t, `{"version":1,"name":"flat","apps":[],"restore":[
+			{"type":"copy","source":"settings.json","target":"~/settings.json","fromModule":"apps.flat"},
+			{"type":"copy","source":"keys.json","target":"~/keys.json","optional":true,"fromModule":"apps.flat"}]}`)
+		if err := os.WriteFile(filepath.Join(filepath.Dir(mf), "settings.json"), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for run, want := range []planner.TerminalStatus{planner.StatusRestored, planner.StatusSkipped} {
+			raw, envErr := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
+			if envErr != nil {
+				t.Fatal(envErr)
+			}
+			applied := raw.(*ApplyResult)
+			if len(applied.ConfigResolutions) != 1 || applied.ConfigResolutions[0].Status != want || applied.ConfigResolutions[0].Reason != nil {
+				t.Fatalf("apply %d: resolutions %+v", run+1, applied.ConfigResolutions)
+			}
+			if applied.Outcome != "complete" {
+				t.Fatalf("apply %d: outcome %q, want complete", run+1, applied.Outcome)
+			}
+		}
+	})
+}
+
+// On a new machine the preview cannot find an app that the same run installs, so its
+// settings are no gap yet. An app that the preview leaves out still is one.
+func TestDryRunOnANewMachineDoesNotCountTheAppsItWouldInstall(t *testing.T) {
+	manifestPath, _, module := chocolateyPostInstallGenerationFixture(t)
+	repoRoot := t.TempDir()
+	originalConfigCatalog, originalModuleCatalog, originalRoot := loadConfigRestoreCatalogFn, loadModuleCatalogFn, resolveRepoRootFn
+	catalog := map[string]*modules.Module{module.ID: module}
+	loadConfigRestoreCatalogFn = func(string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+		return catalog, nil, nil
+	}
+	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
+	resolveRepoRootFn = func() string { return repoRoot }
+	t.Cleanup(func() {
+		loadConfigRestoreCatalogFn, loadModuleCatalogFn, resolveRepoRootFn = originalConfigCatalog, originalModuleCatalog, originalRoot
+	})
+	chocolatey := &laneTestDriver{name: "chocolatey", installed: map[string]bool{}, versions: map[string]string{}}
+	withNamedDriverLanes(t, map[string]driver.Driver{"chocolatey": chocolatey}, nil, func() {
+		raw, envErr := RunApply(ApplyFlags{Manifest: manifestPath, EnableRestore: true, DryRun: true})
+		if envErr != nil {
+			t.Fatal(envErr)
+		}
+		applied := raw.(*ApplyResult)
+		if len(applied.ConfigResolutions) != 1 || applied.ConfigResolutions[0].Reason == nil || *applied.ConfigResolutions[0].Reason != planner.ReasonTargetNotDetected {
+			t.Fatalf("resolutions = %+v", applied.ConfigResolutions)
+		}
+		if applied.Outcome != "preview" {
+			t.Fatalf("outcome %q, want preview (%+v)", applied.Outcome, applied.Actions)
+		}
+	})
 }
 
 // The choices exclude an app, and that names the module whose settings the person left

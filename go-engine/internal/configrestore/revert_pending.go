@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
@@ -104,8 +105,34 @@ func (g *Guard) asideInStore(ctx context.Context, root, transactionID string) (b
 	return true, nil
 }
 
+// PreviewSetAside returns the interrupted restores that a live command would set aside
+// now. It leaves out the ones that a live command would undo first.
+func (g *Guard) PreviewSetAside(ctx context.Context) ([]*PendingRevert, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.requireReadLeaseLocked(); err != nil {
+		return nil, err
+	}
+	if g.storeAbsent {
+		return nil, nil
+	}
+	ctx = g.undoContext(ctx)
+	pending, err := g.scanPending(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, transaction := range pending {
+		id := transaction.descriptor.TransactionID
+		if _, err := g.asideInStore(ctx, filepath.Join(g.transactions, id), id); err != nil {
+			return nil, &RecoveryError{TransactionID: id, Err: err}
+		}
+	}
+	return g.SetAside(), nil
+}
+
 // SetAside returns the interrupted restores that stay as they are, because they hold a
-// desktop value and cannot be undone now. On a preview it is known after ActiveStoreRuns.
+// desktop value and cannot be undone now. On a preview it is known after
+// ActiveStoreRuns or PreviewSetAside.
 func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
 
 // Recovered returns the targets of interrupted restores that recovery changed back, and

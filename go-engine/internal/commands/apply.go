@@ -304,8 +304,9 @@ type ApplyManifestRef struct {
 // person chose (restore left off, an app excluded in the choices) is the
 // requested state, not a gap, so it keeps the run complete. A warning that only
 // advises, such as a PATH note after the packages installed, never lowers it.
-// leftOut holds the modules of the apps that the choices excluded.
-func applyOutcome(v *ApplyResult, leftOut map[string]bool, dryRun, failed bool) string {
+// leftOut holds the modules of the apps that the choices excluded, and arriving those
+// of the apps that a dry run would install.
+func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, dryRun, failed bool) string {
 	outcome := "complete"
 	if dryRun {
 		outcome = "preview"
@@ -322,7 +323,7 @@ func applyOutcome(v *ApplyResult, leftOut map[string]bool, dryRun, failed bool) 
 	}
 	if v.ConfigResultFields != nil {
 		for _, set := range v.ConfigResolutions {
-			if !configSetAsRequested(set, leftOut) {
+			if !configSetAsRequested(set, leftOut, arriving) {
 				outcome = "partial"
 			}
 		}
@@ -340,24 +341,47 @@ func applyOutcome(v *ApplyResult, leftOut map[string]bool, dryRun, failed bool) 
 }
 
 // configSetAsRequested says whether a config set holds what the person asked for: the
-// run restored it, a preview would, it already matched, or the person left it out.
-func configSetAsRequested(set planner.ConfigResolution, leftOut map[string]bool) bool {
+// run restored it, a preview would, it already matched, or the person left it out. A
+// module restore gives no reason when its files match, except optional ones that the
+// bundle does not hold. A preview cannot find an app yet that the same run installs.
+func configSetAsRequested(set planner.ConfigResolution, leftOut, arriving map[string]bool) bool {
 	switch set.Status {
 	case planner.StatusPlanned, planner.StatusRestored:
 		return true
 	case planner.StatusSkipped:
-		if leftOut[set.ModuleID] {
+		if leftOut[set.ModuleID] || set.Reason == nil {
 			return true
-		}
-		if set.Reason == nil {
-			return false
 		}
 		switch *set.Reason {
 		case planner.ReasonAlreadyUpToDate, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled:
 			return true
+		case planner.ReasonTargetNotDetected:
+			return arriving[set.ModuleID]
 		}
 	}
 	return false
+}
+
+// arrivingModules returns the modules that own an app which the plan would install. It
+// matches them as the package evidence of the live run does. A manual app does not count,
+// because the person installs it.
+func arrivingModules(actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) map[string]bool {
+	installs := map[string]bool{}
+	for _, action := range actions {
+		installs[action.ID] = installs[action.ID] || action.Status == "to_install" && action.Reason != "manual_required"
+	}
+	arriving := map[string]bool{}
+	for _, app := range apps {
+		if !installs[app.ID] {
+			continue
+		}
+		for id, module := range catalog {
+			if _, _, matched := matchedPackageRef(module, app); matched {
+				arriving[id] = true
+			}
+		}
+	}
+	return arriving
 }
 
 // ApplySummary aggregates outcome counts for the apply run.
@@ -527,7 +551,11 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Outcome = applyOutcome(v, placement.leftOutModules(), flags.DryRun, envErr != nil || configRuntime.itemFailed)
+		var arriving map[string]bool
+		if flags.DryRun {
+			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
+		}
+		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.DryRun, envErr != nil || configRuntime.itemFailed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {

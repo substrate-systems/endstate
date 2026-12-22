@@ -5,6 +5,7 @@ package commands
 
 import (
 	"context"
+	"os"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
@@ -65,16 +66,19 @@ func (b desktopBackends) CheckPlan(ctx context.Context, target desktopsettings.T
 // WarningDesktopSettingsNotRead says that a capture outside the desktop left its settings out.
 const WarningDesktopSettingsNotRead = "desktop_settings_not_read"
 
-// desktopNotReadWarnings warns once when a desktop is installed and the capture runs
-// outside a session of it, as over ssh. In the session of one desktop, nothing is said
-// about another installed one.
+// desktopNotReadWarnings warns once when a desktop is installed and the capture runs in
+// no graphical session, as over ssh. In a graphical session it says nothing: an installed
+// shell does not show which desktop the person uses, and a login manager can bring one.
 func desktopNotReadWarnings(planning captureConfigPlanning) []CommandWarning {
+	if os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") != "" {
+		return nil
+	}
 	if !planning.DesktopAbsent || !desktopShellInstalledFn("gnome-shell") && !desktopShellInstalledFn("plasmashell") {
 		return nil
 	}
 	return []CommandWarning{{
 		Code:    WarningDesktopSettingsNotRead,
-		Message: "The desktop settings of this computer were not read, because this capture does not run in a GNOME or Plasma session. To include them, run the capture from the desktop.",
+		Message: "The desktop settings of this computer were not read, because this capture runs outside a graphical session. To include the settings of GNOME or Plasma, run the capture from that desktop.",
 	}}
 }
 

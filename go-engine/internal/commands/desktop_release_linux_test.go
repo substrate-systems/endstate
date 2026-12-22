@@ -144,36 +144,46 @@ func TestAnOrdinaryCaptureIsSilentOnAnotherDesktop(t *testing.T) {
 	}
 }
 
-// A capture over ssh or from a TTY reaches no desktop session, so it cannot read the
-// settings of the desktop that the person uses on that computer. It says so once. In the
-// session of one desktop, the other one is not worth a word.
+// A capture over ssh or from a TTY reaches no desktop session, so it says once that it
+// read no desktop settings. In any graphical session it says nothing about a desktop that
+// is only installed, because the login manager can bring GNOME Shell to a Sway or i3 user.
 func TestACaptureOutsideTheDesktopSaysOnceThatItReadNoSettings(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		installed []string
+		display   string
 		session   func(*dconftest.Session, *kconfigtest.Session)
 		warnings  int
 	}{
-		{"no session of an installed desktop", []string{"gnome-shell"}, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+		{"no session of an installed desktop", []string{"gnome-shell"}, "", func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
 			gnome.ShellVersion, plasma.NoBus = "", true
 		}, 1},
-		{"no session of two installed desktops", []string{"gnome-shell", "plasmashell"}, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+		{"no session of two installed desktops", []string{"gnome-shell", "plasmashell"}, "", func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
 			gnome.ShellVersion, plasma.NoBus = "", true
 		}, 1},
-		{"no desktop installed", nil, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+		{"a Wayland session of another desktop", []string{"gnome-shell"}, "WAYLAND_DISPLAY", func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
 			gnome.ShellVersion, plasma.NoBus = "", true
 		}, 0},
-		{"a GNOME session with Plasma installed", []string{"gnome-shell", "plasmashell"}, func(_ *dconftest.Session, plasma *kconfigtest.Session) {
+		{"an X11 session of another desktop", []string{"gnome-shell", "plasmashell"}, "DISPLAY", func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+			gnome.ShellVersion, plasma.NoBus = "", true
+		}, 0},
+		{"no desktop installed", nil, "", func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+			gnome.ShellVersion, plasma.NoBus = "", true
+		}, 0},
+		{"a GNOME session with Plasma installed", []string{"gnome-shell", "plasmashell"}, "", func(_ *dconftest.Session, plasma *kconfigtest.Session) {
 			plasma.NoBus = true
 		}, 0},
-		{"a Plasma session with GNOME installed", []string{"gnome-shell", "plasmashell"}, func(gnome *dconftest.Session, _ *kconfigtest.Session) {
+		{"a Plasma session with GNOME installed", []string{"gnome-shell", "plasmashell"}, "", func(gnome *dconftest.Session, _ *kconfigtest.Session) {
 			gnome.ShellVersion = ""
 		}, 0},
-		{"a session of a release that no module serves", []string{"gnome-shell", "plasmashell"}, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+		{"a session of a release that no module serves", []string{"gnome-shell", "plasmashell"}, "", func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
 			gnome.ShellVersion, plasma.NoBus = "46.2", true
 		}, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			for _, name := range []string{"WAYLAND_DISPLAY", "DISPLAY"} {
+				t.Setenv(name, map[bool]string{true: "display-0"}[name == test.display])
+			}
 			root := gnomeRepo(t)
 			if err := os.CopyFS(filepath.Join(root, "modules"), os.DirFS(filepath.Join(kdeRepo(t), "modules"))); err != nil {
 				t.Fatal(err)
