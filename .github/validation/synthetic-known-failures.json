@@ -4662,6 +4662,22 @@
     },
     {
       "identity": {
+        "moduleId": "apps.aria2",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.aria2 captures aria2.conf without its logins and the RPC secret. With a capture entry the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.aws-cli",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.aws-cli captures the shared config file without access keys and session tokens. With a capture entry the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
         "moduleId": "apps.betterbird",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4670,11 +4686,27 @@
     },
     {
       "identity": {
+        "moduleId": "apps.bruno",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.bruno captures preferences.json without the password of a proxy. With a capture entry the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
         "moduleId": "apps.cryptomator",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.cryptomator becomes install-only: settings.json can hold the licence key. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.digikam",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.digikam captures its two settings files without their logins. With a capture entry the module needs a config round trip, which replaces the install contract."
     },
     {
       "identity": {
@@ -4838,6 +4870,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.rancher-desktop",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.rancher-desktop captures settings.json without the password of a proxy. With a capture entry the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
         "moduleId": "apps.rekordbox",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -4875,6 +4915,14 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.stream-deck becomes install-only: a profile can hold the password of a plug-in. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.vlc",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.vlc captures vlcrc without its passwords. With a capture entry the module needs a config round trip, which replaces the install contract."
     },
     {
       "identity": {
