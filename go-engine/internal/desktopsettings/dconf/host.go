@@ -6,7 +6,6 @@ package dconf
 import (
 	"context"
 	"os"
-	"os/exec"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -42,12 +41,13 @@ type (
 	Process     = sessionbus.Process
 )
 
-// Conn is the slice of the session bus that the writer proof needs. The writer
-// is started by name, so this one has an activation call.
+// Conn is the slice of the session bus that the session and writer proofs need.
+// The writer is started by name, so this one has an activation call.
 type Conn interface {
 	StartServiceByName(ctx context.Context, name string) error
 	NameOwner(ctx context.Context, name string) (string, error)
 	Credentials(ctx context.Context, owner string) (Credentials, error)
+	TextProperty(ctx context.Context, owner, object, iface, name string) (string, error)
 	Close() error
 }
 
@@ -66,7 +66,7 @@ func systemHost() Host {
 	return Host{
 		UID:      os.Getuid(),
 		Environ:  os.Environ,
-		LookPath: exec.LookPath,
+		LookPath: desktopsettings.LookTool,
 		Run: func(ctx context.Context, argv, env []string) (Output, error) {
 			return desktopsettings.RunCommand(ctx, commandTimeout, maxStdoutBytes, argv, env)
 		},

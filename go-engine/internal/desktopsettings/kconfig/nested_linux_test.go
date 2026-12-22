@@ -119,7 +119,7 @@ func TestKConfigRefusesNonBooleanAndNestedTargetsOnPlasma5(t *testing.T) {
 	scope := scopeOf(t, s)
 	s.KWin["KDE_SESSION_VERSION"] = "5"
 	s.Parent["KDE_SESSION_VERSION"] = "5"
-	if observed, err := read(s); err != nil || observed.Version != "5" {
+	if observed, err := read(s); err != nil || observed.Version != "5.27.11" {
 		t.Fatalf("a boolean target stopped working on Plasma 5: %+v %v", observed, err)
 	}
 	for name, test := range map[string]struct {

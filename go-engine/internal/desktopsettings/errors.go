@@ -3,6 +3,8 @@
 
 package desktopsettings
 
+import "errors"
+
 // Reason says why a desktop adapter refused. Each value appears in error text
 // so an operator can act on it; callers branch on the package sentinels.
 type Reason string
@@ -15,6 +17,11 @@ const (
 	ReasonDatabaseUnavailable Reason = "desktop_database_unavailable"
 	ReasonValueUnsupported    Reason = "desktop_value_unsupported"
 )
+
+// ErrNoSession is the cause of a refusal when the desktop that owns the target
+// does not run for this user. Such a host has no value to read, which is not a
+// failure of an ordinary capture.
+var ErrNoSession = errors.New("the desktop session is not running")
 
 // Error is a refusal that never mutated the desktop. It matches ErrUnsupported
 // for a stored value outside the contract and ErrUnavailable for every other
@@ -49,6 +56,9 @@ func (e *Error) Because(err error) *Error {
 	e.Err = err
 	return e
 }
+
+// NoSession marks a refusal whose cause is that the desktop does not run.
+func (e *Error) NoSession(err error) *Error { return e.Because(errors.Join(ErrNoSession, err)) }
 func (e *Error) Fix(remediation string) *Error {
 	e.Remediation = remediation
 	return e

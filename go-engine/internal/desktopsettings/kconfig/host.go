@@ -6,7 +6,6 @@ package kconfig
 import (
 	"context"
 	"os"
-	"os/exec"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -54,6 +53,7 @@ var ErrNoOwner = sessionbus.ErrNoOwner
 type Conn interface {
 	NameOwner(ctx context.Context, name string) (string, error)
 	Credentials(ctx context.Context, owner string) (Credentials, error)
+	TextCall(ctx context.Context, owner, object, method string) (string, error)
 	Close() error
 }
 
@@ -74,7 +74,7 @@ func systemHost() Host {
 	return Host{
 		UID:      os.Getuid(),
 		Environ:  os.Environ,
-		LookPath: exec.LookPath,
+		LookPath: desktopsettings.LookTool,
 		Exec: func(ctx context.Context, argv, env []string) (Output, error) {
 			return desktopsettings.RunCommand(ctx, commandTimeout, maxStdoutBytes, argv, env)
 		},

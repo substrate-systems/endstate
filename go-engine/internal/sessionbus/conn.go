@@ -95,3 +95,30 @@ func (c *Conn) Credentials(ctx context.Context, owner string) (Credentials, erro
 	}
 	return Credentials{UID: uid, PID: pid}, nil
 }
+
+// TextCall calls one method that takes no argument and returns one string. The
+// call goes to a unique name, so it never activates a service.
+func (c *Conn) TextCall(ctx context.Context, owner, object, method string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	var text string
+	err := c.conn.Object(owner, dbus.ObjectPath(object)).CallWithContext(ctx, method, dbus.FlagNoAutoStart).Store(&text)
+	return text, err
+}
+
+// TextProperty reads one string property of an object that the connection owner
+// exports. The call goes to a unique name, so it never activates a service.
+func (c *Conn) TextProperty(ctx context.Context, owner, object, iface, name string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	var value dbus.Variant
+	call := c.conn.Object(owner, dbus.ObjectPath(object)).CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", dbus.FlagNoAutoStart, iface, name)
+	if err := call.Store(&value); err != nil {
+		return "", err
+	}
+	text, ok := value.Value().(string)
+	if !ok {
+		return "", errors.New("the property is not text")
+	}
+	return text, nil
+}

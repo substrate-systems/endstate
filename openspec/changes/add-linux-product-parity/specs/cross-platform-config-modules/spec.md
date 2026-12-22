@@ -569,6 +569,18 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** the private identity SHALL bind the user ID and the `dconf/user` namespace under the configuration directory that GLib resolves
 - **AND** custom or service profiles SHALL remain unavailable until the engine implements and verifies their actual namespace resolution
 
+#### Scenario: The engine proves the running desktop
+- **WHEN** the engine reads or writes a desktop value
+- **THEN** it SHALL require the running desktop on the session bus, GNOME Shell for a GNOME value and the reader of the file for a KDE value, before it starts the dconf writer or any command
+- **AND** a session bus without that desktop SHALL report unavailable and change nothing
+- **AND** the version evidence SHALL be the full release that GNOME Shell or KWin states, and a release outside the module's version range SHALL be skipped with a cause
+
+#### Scenario: Desktop commands ignore the caller's environment
+- **WHEN** the engine runs a desktop command
+- **THEN** the command SHALL receive a fixed set of variables, proved from the session, and no other variable of the engine's own environment
+- **AND** the engine SHALL prefer the command in the distribution's own directory over a command found on `PATH`
+- **AND** a command that does not start SHALL be reported without its directory
+
 #### Scenario: The engine accesses a GNOME user value
 - **WHEN** the engine reads, writes, or resets a GNOME user value
 - **THEN** it SHALL use the maintained `dconf` command with fixed argument vectors and reserve `gsettings` for schema introspection
@@ -722,3 +734,4 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** a GNOME or KDE operation requires a usable user session and none is available
 - **THEN** the desktop-settings lane SHALL report unavailable with remediation
 - **AND** package and independent application-settings capture SHALL continue
+- **AND** an ordinary capture SHALL NOT report a desktop that does not run, while a capture that names a desktop module SHALL report the cause

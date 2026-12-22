@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 // ValidHeader is a 24-byte gvdb header that the dconf writer accepts.
@@ -30,6 +31,8 @@ type Session struct {
 
 	UID, WriterUID, WriterPID uint32
 	Owner                     string
+	// ShellVersion is what GNOME Shell reports; empty means that it does not run.
+	ShellVersion string
 
 	// Home and Runtime are real directories. The reader and writer environments
 	// start as the same HOME and XDG_RUNTIME_DIR; tests edit the maps to diverge.
@@ -62,8 +65,10 @@ type Session struct {
 	FailMutation        bool
 	OnProcess, OnMutate func()
 
-	// Writes counts dconf write and reset commands that succeeded. Rejected
+	// Starts counts requests to start the dconf writer. Writes counts dconf write
+	// and reset commands that succeeded. Rejected
 	// holds every argument vector outside the fixed shapes.
+	Starts   int
 	Writes   int
 	Rejected [][]string
 }
@@ -73,7 +78,7 @@ func New(t testing.TB) *Session {
 	t.Helper()
 	base := t.TempDir()
 	s := &Session{
-		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42",
+		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42", ShellVersion: "51.2",
 		Home: filepath.Join(base, "home"), Runtime: filepath.Join(base, "run"), DataDir: filepath.Join(base, "share"),
 		RuntimeProfileDir: filepath.Join(base, "run-dconf-user"), SystemProfile: filepath.Join(base, "etc-dconf-profile-user"),
 		Values: map[string]string{}, Defaults: map[string]string{},
@@ -171,16 +176,29 @@ type connection struct{ s *Session }
 
 func (connection) Close() error { return nil }
 func (c connection) StartServiceByName(context.Context, string) error {
+	c.s.Starts++
 	if c.s.NoService {
 		return errors.New("ServiceUnknown")
 	}
 	return nil
 }
-func (c connection) NameOwner(context.Context, string) (string, error) {
+func (c connection) NameOwner(_ context.Context, name string) (string, error) {
+	if name == "org.gnome.Shell" {
+		if c.s.ShellVersion == "" {
+			return "", sessionbus.ErrNoOwner
+		}
+		return ":1.7", nil
+	}
 	if c.s.Owner == "" {
 		return "", errors.New("NameHasNoOwner")
 	}
 	return c.s.Owner, nil
+}
+func (c connection) TextProperty(_ context.Context, owner, object, iface, name string) (string, error) {
+	if owner != ":1.7" || object != "/org/gnome/Shell" || iface != "org.gnome.Shell" || name != "ShellVersion" {
+		return "", errors.New("UnknownProperty")
+	}
+	return c.s.ShellVersion, nil
 }
 func (c connection) Credentials(context.Context, string) (dconf.Credentials, error) {
 	return dconf.Credentials{UID: c.s.WriterUID, PID: c.s.WriterPID}, nil

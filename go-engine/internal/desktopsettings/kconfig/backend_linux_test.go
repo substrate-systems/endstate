@@ -85,8 +85,8 @@ func TestKConfigReadReportsTheUserValueAndAScopeWithoutAPID(t *testing.T) {
 	if err != nil || !observed.User.Equal(boolean(true, false)) {
 		t.Fatalf("observed %+v, %v", observed, err)
 	}
-	if want := fmt.Sprintf("kconfig:user;uid=%d;config=%s", s.UID, s.Config); observed.Scope != want || observed.Version != "6" {
-		t.Fatalf("scope %q version %q, want %q and 6", observed.Scope, observed.Version, want)
+	if want := fmt.Sprintf("kconfig:user;uid=%d;config=%s", s.UID, s.Config); observed.Scope != want || observed.Version != "6.8.4" {
+		t.Fatalf("scope %q version %q, want %q and 6.8.4", observed.Scope, observed.Version, want)
 	}
 }
 
@@ -283,6 +283,9 @@ func TestKConfigSessionProofRefusals(t *testing.T) {
 		{"process unreadable", func(s *kconfigtest.Session) { s.ProcessErr = errors.New("gone") }, desktopsettings.ReasonScopeUnproven},
 		{"no session version", func(s *kconfigtest.Session) { delete(s.KWin, "KDE_SESSION_VERSION") }, desktopsettings.ReasonRuntimeUnavailable},
 		{"unsupported session version", func(s *kconfigtest.Session) { s.KWin["KDE_SESSION_VERSION"] = "4" }, desktopsettings.ReasonRuntimeUnavailable},
+		{"KWin does not state its version", func(s *kconfigtest.Session) { s.KWinSupport = "KWin Support Information:\n" }, desktopsettings.ReasonScopeUnproven},
+		{"KWin states a version that is no number", func(s *kconfigtest.Session) { s.KWinSupport = "KWin version: 6.8-git\n" }, desktopsettings.ReasonScopeUnproven},
+		{"KWin is of another major than the session", func(s *kconfigtest.Session) { s.KWinSupport = "KWin version: 5.27.11\n" }, desktopsettings.ReasonScopeUnproven},
 		{"HOME relative for KWin", func(s *kconfigtest.Session) { s.KWin["HOME"] = "home" }, desktopsettings.ReasonScopeUnproven},
 		{"KWin uses another configuration directory", func(s *kconfigtest.Session) {
 			s.KWin["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "validation-config")
@@ -293,6 +296,12 @@ func TestKConfigSessionProofRefusals(t *testing.T) {
 			scope := scopeOf(t, s)
 			test.change(s)
 			refusesReadAndWrite(t, s, scope, test.reason)
+			// Every runtime refusal here means that Plasma does not run for this
+			// user. An ordinary capture passes over that and reports the others.
+			_, err := kconfig.New(s.Host()).Read(context.Background(), target)
+			if noSession := errors.Is(err, desktopsettings.ErrNoSession); noSession != (test.reason == desktopsettings.ReasonRuntimeUnavailable) {
+				t.Fatalf("no session = %v for %v", noSession, err)
+			}
 		})
 	}
 	t.Run("a file with no reviewed reader", func(t *testing.T) {
@@ -318,7 +327,7 @@ func TestKConfigReadsTheParentEnvironmentWhenKWinsIsRefused(t *testing.T) {
 	s.EnvironDenied = true
 	scope := scopeOf(t, s)
 	observed, err := read(s)
-	if err != nil || observed.Version != "6" {
+	if err != nil || observed.Version != "6.8.4" {
 		t.Fatalf("parent fallback: %+v %v", observed, err)
 	}
 
@@ -437,7 +446,7 @@ func writeInteger(s *kconfigtest.Session, scope string, value desktopsettings.Va
 func TestKConfigScreenLockerFileUsesTheKWinSessionProof(t *testing.T) {
 	s := kconfigtest.New(t)
 	s.Write("kscreenlockerrc", "[Daemon]\nLockGrace=300\n")
-	if observed, err := readInteger(s); err != nil || !observed.User.Equal(integerValue(300)) || observed.Version != "6" {
+	if observed, err := readInteger(s); err != nil || !observed.User.Equal(integerValue(300)) || observed.Version != "6.8.4" {
 		t.Fatalf("read through the KWin proof: %+v %v", observed, err)
 	}
 	for _, test := range []struct {

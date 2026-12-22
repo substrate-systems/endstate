@@ -840,8 +840,10 @@ format, never the value. Inherited defaults remain outside the portable payload.
 
 Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"` or
 `backend: "kconfig"` to match the target, and `platform: "linux"`, without
-package identity or private runtime scope. A KDE instance reports the Plasma
-major version, `5` or `6`, as its instance version evidence.
+package identity or private runtime scope. The instance version evidence is the full
+release of the running desktop: the version that GNOME Shell states, such as `51.2`, or
+the version that KWin states, such as `6.8.4`. A module's generation version ranges
+decide on that evidence.
 Standalone content verification compares the captured user override or absence.
 Desktop-bearing private journal intents use version 2 and bind prior and desired
 state to the resolved runtime scope. An intent that holds a non-boolean desktop

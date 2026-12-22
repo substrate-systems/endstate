@@ -28,6 +28,7 @@ const (
 	dconfCommand     = "dconf"
 	gsettingsCommand = "gsettings"
 	writerName       = "ca.desrt.dconf"
+	shellName        = "org.gnome.Shell"
 )
 
 // Backend implements desktopsettings.Mutator for one boolean GSettings key.
@@ -58,7 +59,7 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 	if err != nil {
 		return desktopsettings.Observation{}, err
 	}
-	return desktopsettings.Observation{User: value, Scope: s.scope}, nil
+	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
 }
 
 // Write sets the override, or resets it for absence, after proving the same

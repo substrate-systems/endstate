@@ -58,6 +58,8 @@ type Session struct {
 	// parent own org.freedesktop.systemd1.
 	NoReader, ParentIsSystemd bool
 	KWinProcessUID, ParentUID *uint32
+	// KWinSupport replaces the support text of a KWin that matches the session.
+	KWinSupport string
 	// ReparentAfterRead gives KWin another parent from its second /proc read of
 	// a connection on, as when the parent exits while the engine inspects it.
 	ReparentAfterRead bool
@@ -223,6 +225,19 @@ func (c connection) NameOwner(_ context.Context, name string) (string, error) {
 		return ":1.1", nil
 	}
 	return "", kconfig.ErrNoOwner
+}
+func (c connection) TextCall(_ context.Context, owner, object, method string) (string, error) {
+	if owner != c.s.Owner || object != "/KWin" || method != "org.kde.KWin.supportInformation" {
+		return "", fmt.Errorf("fake session: unexpected call %s on %s of %s", method, object, owner)
+	}
+	version := "6.8.4"
+	if c.s.KWin["KDE_SESSION_VERSION"] == "5" || c.s.EnvironDenied && c.s.Parent["KDE_SESSION_VERSION"] == "5" {
+		version = "5.27.11"
+	}
+	if c.s.KWinSupport != "" {
+		return c.s.KWinSupport, nil
+	}
+	return "KWin Support Information:\n\nVersion\n=======\nKWin version: " + version + "\nQt Version: 6.12.0\n", nil
 }
 func (c connection) Credentials(_ context.Context, owner string) (kconfig.Credentials, error) {
 	if owner == ":1.1" {

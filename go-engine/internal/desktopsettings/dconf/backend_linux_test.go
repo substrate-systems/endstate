@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +70,7 @@ func refusesReadAndWrite(t *testing.T, s *dconftest.Session, scope string, reaso
 func TestGSettingsUserOverrideVersusDefault(t *testing.T) {
 	s := dconftest.New(t)
 	absentWithoutDatabase, err := read(s)
-	if err != nil || absentWithoutDatabase.User.Present {
+	if err != nil || absentWithoutDatabase.User.Present || absentWithoutDatabase.Version != "51.2" {
 		t.Fatalf("missing database: %+v %v", absentWithoutDatabase, err)
 	}
 	s.WriteDatabase(dconftest.ValidHeader())
@@ -253,18 +254,22 @@ func TestDconfRefusesWhenWriterScopeCannotBeProven(t *testing.T) {
 // A missing dependency or session scopes only the desktop lane and says how to fix it.
 func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		change func(*dconftest.Session)
+		name string
+		// noSession says that the refusal means "GNOME does not run here", which an
+		// ordinary capture passes over, and not "GNOME runs but cannot be read".
+		noSession bool
+		change    func(*dconftest.Session)
 	}{
-		{"no dconf command", func(s *dconftest.Session) { s.MissingCommand["dconf"] = true }},
-		{"no gsettings command", func(s *dconftest.Session) { s.MissingCommand["gsettings"] = true }},
-		{"no session bus address", func(s *dconftest.Session) {
+		{"no dconf command", false, func(s *dconftest.Session) { s.MissingCommand["dconf"] = true }},
+		{"no gsettings command", false, func(s *dconftest.Session) { s.MissingCommand["gsettings"] = true }},
+		{"no session bus address", true, func(s *dconftest.Session) {
 			delete(s.Reader, "DBUS_SESSION_BUS_ADDRESS")
 			delete(s.Reader, "XDG_RUNTIME_DIR")
 		}},
-		{"bus refuses connection", func(s *dconftest.Session) { s.NoBus = true }},
-		{"no dconf service to activate", func(s *dconftest.Session) { s.NoService = true }},
-		{"writer without a runtime directory", func(s *dconftest.Session) { delete(s.Writer, "XDG_RUNTIME_DIR") }},
+		{"bus refuses connection", true, func(s *dconftest.Session) { s.NoBus = true }},
+		{"a remote login without a GNOME session", true, func(s *dconftest.Session) { s.ShellVersion = "" }},
+		{"no dconf service to activate", false, func(s *dconftest.Session) { s.NoService = true }},
+		{"writer without a runtime directory", false, func(s *dconftest.Session) { delete(s.Writer, "XDG_RUNTIME_DIR") }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := dconftest.New(t)
@@ -276,6 +281,12 @@ func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 			}
 			if refusal.Remediation == "" {
 				t.Fatalf("no remediation: %v", err)
+			}
+			if errors.Is(err, desktopsettings.ErrNoSession) != test.noSession {
+				t.Fatalf("no session = %v, want %v: %v", !test.noSession, test.noSession, err)
+			}
+			if test.noSession && s.Starts != 0 {
+				t.Fatal("started the dconf writer without a GNOME session")
 			}
 		})
 	}
@@ -491,19 +502,45 @@ func TestDconfRefusesTargetThatCommandsWouldReadAsAnOption(t *testing.T) {
 	}
 }
 
-// An AppImage-style environment must not change what the commands report.
+// An AppImage-style environment must not change what the commands load or report.
+// Each command gets a closed environment, so no loader, module or schema variable
+// of this process reaches it, whatever its name.
 func TestDconfPinsChildEnvironmentToTheSessionsView(t *testing.T) {
 	s := dconftest.New(t)
 	sessionDirs := s.DataDir
 	s.SchemaDataDirs = &sessionDirs
 	// An empty and a relative entry are harmless here: the commands never see this value.
 	s.Reader["XDG_DATA_DIRS"] = "/tmp/.mount_endstate/usr/share::share:" + s.DataDir
-	s.Reader["G_MESSAGES_DEBUG"] = "all"
-	s.Reader["GSETTINGS_SCHEMA_DIR"] = "/tmp/.mount_endstate/schemas"
+	for _, name := range []string{
+		"G_MESSAGES_DEBUG", "GSETTINGS_SCHEMA_DIR", "GSETTINGS_BACKEND", "GIO_EXTRA_MODULES", "GIO_MODULE_DIR",
+		"XDG_DATA_HOME", "PATH", "LD_LIBRARY_PATH", "LD_PRELOAD",
+	} {
+		s.Reader[name] = "/tmp/.mount_endstate/" + name
+	}
+	s.Writer["XDG_DATA_HOME"] = "/session/data"
 	s.Values[clockKey] = "true"
-	observed, err := read(s)
+	want := []string{
+		"DBUS_SESSION_BUS_ADDRESS=" + s.BusAddress(), "HOME=" + s.Home, "LC_ALL=C", "XDG_CONFIG_HOME=" + filepath.Join(s.Home, ".config"),
+		"XDG_DATA_DIRS=" + sessionDirs, "XDG_DATA_HOME=/session/data", "XDG_RUNTIME_DIR=" + s.Runtime,
+	}
+	host, commands := s.Host(), 0
+	run := host.Run
+	host.Run = func(ctx context.Context, argv, env []string) (dconf.Output, error) {
+		commands++
+		got := slices.DeleteFunc(slices.Clone(env), func(entry string) bool { return strings.HasPrefix(entry, "DCONF_PROFILE=") })
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q ran with\n%q, want\n%q", argv, got, want)
+		}
+		return run(ctx, argv, env)
+	}
+	backend := dconf.New(host)
+	observed, err := backend.Read(context.Background(), clockTarget)
 	if err != nil || !observed.User.Equal(boolean(true, true)) {
-		t.Fatalf("ambient GLib settings leaked into the commands: %+v %v", observed, err)
+		t.Fatalf("the ambient environment changed the read: %+v %v", observed, err)
+	}
+	if err := backend.Write(context.Background(), clockTarget, observed.Scope, boolean(true, false)); err != nil || commands == 0 {
+		t.Fatalf("write after %d commands: %v", commands, err)
 	}
 }
 

@@ -81,7 +81,7 @@ func TestHeadlessCaptureKeepsPackages(t *testing.T) {
 		backend desktopsettings.Mutator
 		fix     string
 	}{
-		{"GNOME without tools", gnomeRepo, dconf.NewSystem(), "install the dconf command line tools"},
+		{"GNOME without a bus", gnomeRepo, dconf.NewSystem(), "logged-in GNOME session"},
 		{"Plasma without a bus", kdeRepo, kconfig.NewSystem(), "logged-in Plasma session"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

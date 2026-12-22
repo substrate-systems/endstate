@@ -32,7 +32,7 @@ type session struct {
 	dconf, gsettings string
 	conn             Conn
 	owner            string
-	scope            string
+	scope, version   string
 	reader, writer   namespace
 	env              []string
 }
@@ -46,8 +46,8 @@ func (s *session) run(ctx context.Context, argv []string, extraEnv ...string) (O
 	return s.host.Run(ctx, argv, slices.Concat(s.env, extraEnv))
 }
 
-// open resolves the command paths and session bus, then proves that the
-// session's dconf writer is this user's and resolves this process's database.
+// open resolves the session bus, the GNOME session on it and the command paths,
+// then proves that the session's dconf writer is this user's and resolves this process's database.
 func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
 	if err := target.Validate(); err != nil {
 		return nil, err
@@ -58,34 +58,54 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	}
 	h := b.host
 	s := &session{host: h, target: target}
-	if s.dconf, err = h.LookPath(dconfCommand); err != nil {
-		return nil, missingCommand(dconfCommand, err)
-	}
-	if s.gsettings, err = h.LookPath(gsettingsCommand); err != nil {
-		return nil, missingCommand(gsettingsCommand, err)
-	}
 	environ := h.Environ()
-	if s.reader, err = resolveNamespace(sessionbus.ParseEnvironment(environ), "this process"); err != nil {
-		return nil, err
-	}
 	address, busErr := sessionbus.Address(environ)
 	if busErr != nil {
-		return nil, refuse(ReasonRuntimeUnavailable, "no existing user session bus").Because(busErr).Fix("run from a logged-in desktop session")
+		return nil, noSession("no existing user session bus", busErr)
 	}
 	if s.conn, err = h.Connect(ctx, address); err != nil {
-		return nil, refuse(ReasonRuntimeUnavailable, "cannot connect to the user session bus").Because(err).Fix("run from a logged-in desktop session")
+		return nil, noSession("cannot connect to the user session bus", err)
 	}
 	defer func() {
 		if err != nil {
 			s.close()
 		}
 	}()
+	if err = s.proveShell(ctx); err != nil {
+		return nil, err
+	}
+	if s.reader, err = resolveNamespace(sessionbus.ParseEnvironment(environ), "this process"); err != nil {
+		return nil, err
+	}
+	if s.dconf, err = h.LookPath(dconfCommand); err != nil {
+		return nil, missingCommand(dconfCommand, err)
+	}
+	if s.gsettings, err = h.LookPath(gsettingsCommand); err != nil {
+		return nil, missingCommand(gsettingsCommand, err)
+	}
 	if err = s.proveWriter(ctx); err != nil {
 		return nil, err
 	}
 	s.scope = fmt.Sprintf("dconf:user-db:user;uid=%d;db=%s", h.UID, s.reader.database)
-	s.env = s.childEnvironment(environ, address)
+	s.env = s.childEnvironment(address)
 	return s, nil
+}
+
+// proveShell requires a running GNOME Shell on this bus and takes the release from
+// it. The bus alone proves no session: it also exists for a remote login, and the
+// dconf writer starts on it whether or not a GNOME session ever reads the value.
+func (s *session) proveShell(ctx context.Context) error {
+	owner, err := s.conn.NameOwner(ctx, shellName)
+	if errors.Is(err, sessionbus.ErrNoOwner) {
+		return noSession("GNOME Shell does not run on the session bus", err)
+	}
+	if err == nil {
+		s.version, err = s.conn.TextProperty(ctx, owner, "/org/gnome/Shell", shellName, "ShellVersion")
+	}
+	if err != nil {
+		return refuse(ReasonRuntimeUnavailable, "GNOME Shell did not report its version").Because(err)
+	}
+	return nil
 }
 
 // proveWriter starts the writer by name, then requires that its user and
@@ -129,24 +149,20 @@ func (s *session) proveWriter(ctx context.Context) error {
 	return nil
 }
 
-// childEnvironment pins what the commands resolve their database, schemas, and
-// bus from. The writer's XDG_DATA_DIRS keeps a bundled schema from answering
-// for the session's, and the cleared variables are the GLib settings that
-// change a command's output or backend.
-func (s *session) childEnvironment(environ []string, address string) []string {
-	pinned := map[string]bool{
-		"DBUS_SESSION_BUS_ADDRESS": true, "HOME": true, "XDG_CONFIG_HOME": true, "XDG_RUNTIME_DIR": true, "XDG_DATA_DIRS": true,
-		"G_MESSAGES_DEBUG": true, "GSETTINGS_SCHEMA_DIR": true, "GSETTINGS_BACKEND": true, "GIO_EXTRA_MODULES": true,
+// childEnvironment is everything that the commands see. It holds only what they
+// resolve their database, schemas and bus from, so a loader, module or debug
+// variable of this process cannot change what they load or print. The data
+// directories are the writer's, because a schema in this process's own could
+// answer for the session's.
+func (s *session) childEnvironment(address string) []string {
+	env := []string{
+		"LC_ALL=C", "DBUS_SESSION_BUS_ADDRESS=" + address, "HOME=" + s.reader.home,
+		"XDG_CONFIG_HOME=" + s.reader.configRoot, "XDG_RUNTIME_DIR=" + s.reader.runtimeDir,
 	}
-	var env []string
-	for _, entry := range environ {
-		if key, _, ok := strings.Cut(entry, "="); !ok || !pinned[key] {
-			env = append(env, entry)
+	for _, name := range []string{"XDG_DATA_HOME", "XDG_DATA_DIRS"} {
+		if value := s.writer.env[name]; value != "" {
+			env = append(env, name+"="+value)
 		}
-	}
-	env = append(env, "DBUS_SESSION_BUS_ADDRESS="+address, "HOME="+s.reader.home, "XDG_CONFIG_HOME="+s.reader.configRoot, "XDG_RUNTIME_DIR="+s.reader.runtimeDir)
-	if dirs := s.writer.env["XDG_DATA_DIRS"]; dirs != "" {
-		env = append(env, "XDG_DATA_DIRS="+dirs)
 	}
 	return env
 }
@@ -326,6 +342,10 @@ func (s *session) readValue(ctx context.Context) (desktopsettings.Value, error) 
 	return desktopsettings.Value{}, refuse(ReasonValueUnsupported, fmt.Sprintf("%s %s holds a value that is not a boolean", s.target.Schema, s.target.Key))
 }
 
+func noSession(detail string, err error) *Error {
+	return refuse(ReasonRuntimeUnavailable, detail).NoSession(err).Fix("run from a logged-in GNOME session")
+}
+
 func missingCommand(name string, err error) *Error {
 	return refuse(ReasonRuntimeUnavailable, "the "+name+" command is not installed").Because(err).Fix("install the dconf command line tools and GLib's gsettings")
 }
@@ -405,7 +425,7 @@ func resolveNamespace(env map[string]string, who string) (namespace, error) {
 		return ns, refuse(ReasonScopeUnproven, "XDG_CONFIG_HOME is relative for "+who)
 	}
 	if !path.IsAbs(ns.runtimeDir) {
-		return ns, refuse(ReasonRuntimeUnavailable, "XDG_RUNTIME_DIR is unset or relative for "+who).Fix("run from a logged-in desktop session")
+		return ns, refuse(ReasonRuntimeUnavailable, "XDG_RUNTIME_DIR is unset or relative for "+who).Fix("run from a logged-in GNOME session")
 	}
 	environment := config.PathEnvironment{GOOS: "linux", Home: ns.home, Env: map[string]string{"XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"]}}
 	var err error
