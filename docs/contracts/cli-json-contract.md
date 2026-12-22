@@ -1272,6 +1272,7 @@ A setting with a pending change that was left alone because restore is off (`res
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
+This undoes the run's app preferences and packages only. Whole files, registry values of a config set and desktop settings are undone by `revert`, which needs no run ID: it undoes the newest restore. After a run that did both, use both commands, the rollback first, because a preference can be in a file that the run also restored.
 Undo keeps a preference that changed after apply, and reports it as `kept` with reason `setting_conflict`.
 A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
 It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
@@ -1895,7 +1896,7 @@ A backend that cannot roll back or uninstall returns `ROLLBACK_UNSUPPORTED`.
 Without a selector, Endstate chooses the newest outstanding apply run.
 Rollback retires each completed package removal, including removals by generation.
 After a partial rollback, retry checks the recorded native profile and retries only outstanding work.
-The separate `revert` command handles the file restore journal.
+The separate `revert` command undoes what a restore wrote: whole files, registry values and desktop settings. A rollback leaves those as they are.
 
 ### Request
 
@@ -1963,7 +1964,7 @@ With no `--to`, rollback finds the newest non-rollback generation and selects ev
 
 ## Command: `revert`
 
-Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages; `rollback` does that.
+Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages or the app preferences of a run; `rollback` does that.
 
 ```powershell
 endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]
