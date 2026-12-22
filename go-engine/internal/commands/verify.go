@@ -71,6 +71,8 @@ type VerifyFlags struct {
 	restoredRegistryValues []registryValueIdentity
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
+	// nixUnavailable is set when the pre-step found no working Nix.
+	nixUnavailable bool
 	// Rebuild retains its selected configuration scope for the fresh comparison.
 	selectedModules []*modules.Module
 	// RestoreFilter limits the settings and captured configuration that verify
@@ -123,6 +125,8 @@ type VerifyItem struct {
 	Expected string `json:"expected,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
+	// Copy is manifest.App.Copy of the app that this item checked.
+	Copy manifest.InstalledCopy `json:"-"`
 }
 
 var runVerifierFn = verifier.RunVerifyWithValidation
@@ -245,10 +249,13 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver detect loop below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, nil, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
+		unavailable, setupWarnings := readOnlyNixUnavailable(restApps, emitter)
+		flags.nixUnavailable = unavailable
+		warnings = append(warnings, setupWarnings...)
 		rzMf := *mf
 		rzMf.Apps = restApps
 		result, runErr := runVerifyRealizer(flags, &rzMf, rz, emitter, brewApps, brewDrv, unsupportedApps)

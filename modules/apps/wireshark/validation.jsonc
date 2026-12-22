@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.wireshark",
-  "moduleRevision": "b43f17606ceba79a052e88e19ea4928e31f7d3bb91644a5edeaa58b9ab3b735d",
+  "moduleRevision": "cb0065a0a47f1d2b1e22c44d2f850ce259e43fb43b93761e03ca7999732aa2c2",
   "synthetic": {
     "scenarios": [
       {

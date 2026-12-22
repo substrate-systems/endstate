@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"slices"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -43,7 +44,9 @@ func writeProvisioningGeneration(runID, backend string, actions []ApplyAction, r
 			if a.WasPresent {
 				changedExisting = true
 			} else {
-				added = append(added, ref)
+				if !slices.Contains(added, ref) { // two profiles can name one package
+					added = append(added, ref)
+				}
 				if backend == "winget" {
 					addedPackages = append(addedPackages, provision.PackageRecord{Ref: ref, Source: packagesource.ResolveWinget(ref, a.Source)})
 				}

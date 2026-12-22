@@ -6,7 +6,6 @@ package dconf
 import (
 	"context"
 	"os"
-	"os/exec"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -22,6 +21,9 @@ type Host struct {
 	Environ func() []string
 	// LookPath resolves one command name to the path that Run receives.
 	LookPath func(name string) (string, error)
+	// SystemToolDir is the directory of the distribution's own tools. A dconf from
+	// elsewhere may be built to read another /etc.
+	SystemToolDir string
 	// Run executes one fixed argument vector with exactly the given environment.
 	// A non-zero exit is an Output, not an error.
 	Run func(ctx context.Context, argv, env []string) (Output, error)
@@ -42,12 +44,13 @@ type (
 	Process     = sessionbus.Process
 )
 
-// Conn is the slice of the session bus that the writer proof needs. The writer
-// is started by name, so this one has an activation call.
+// Conn is the slice of the session bus that the session and writer proofs need.
+// The writer is started by name, so this one has an activation call.
 type Conn interface {
 	StartServiceByName(ctx context.Context, name string) error
 	NameOwner(ctx context.Context, name string) (string, error)
 	Credentials(ctx context.Context, owner string) (Credentials, error)
+	TextProperty(ctx context.Context, owner, object, iface, name string) (string, error)
 	Close() error
 }
 
@@ -66,7 +69,7 @@ func systemHost() Host {
 	return Host{
 		UID:      os.Getuid(),
 		Environ:  os.Environ,
-		LookPath: exec.LookPath,
+		LookPath: desktopsettings.LookTool, SystemToolDir: desktopsettings.SystemToolDir,
 		Run: func(ctx context.Context, argv, env []string) (Output, error) {
 			return desktopsettings.RunCommand(ctx, commandTimeout, maxStdoutBytes, argv, env)
 		},

@@ -60,6 +60,21 @@ The zip MUST contain all captured source payload and provenance needed on anothe
 ### INV-BUNDLE-2: Sensitive files never bundled
 Files listed in `module.secrets.files` MUST NOT appear in the zip. Enforced at capture time.
 
+#### Scenario: A shipped module leaves the credentials of its app behind
+
+- **WHEN** an app itself stores a credential in a file or a registry value: a saved login, a sign-in token, a generated key or the value of a password option
+- **THEN** each module in the table of `go-engine/internal/bundle/shipped_credentials_test.go` MUST withhold every such place, so that no file name and no file content in the zip holds that credential
+- **AND** such a place that is found later, in any shipped module, is a defect of that module
+- **AND** free text that a person types (a command or a script) is not such a place, and the notes of the module name the captured item that holds it
+- **AND** the settings that the module captures from other places are still in the zip
+- **AND** the only exception is `settings.json` of the six editors that the next scenario names
+
+#### Scenario: Six editors keep a settings file that can hold a login
+
+- **WHEN** `vscode`, `vscodium`, `cursor`, `windsurf`, `arduino-ide` or `azure-data-studio` is captured before a capture can withhold single keys
+- **THEN** the zip holds `settings.json` of that editor as it is, together with any login or key in it
+- **AND** the notes of the module MUST name `settings.json` and the settings in it that can hold a login or a key
+
 ### INV-BUNDLE-3: Config capture failures don't block app capture
 Missing or inaccessible config files are reported in `captureWarnings` and `metadata.json`. Manifest is always written.
 

@@ -6,7 +6,6 @@ package kconfig
 import (
 	"context"
 	"os"
-	"os/exec"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -36,6 +35,12 @@ type Host struct {
 	// leaves no usable entry. Empty means there is none, so the cascade scan
 	// never resolves file names against the working directory.
 	SystemConfigDir string
+	// SystemDataDirs are the directories Qt reads when XDG_DATA_DIRS leaves no
+	// usable entry.
+	SystemDataDirs []string
+	// Schemas names the KConfigXT description of each file that a target can be in. An
+	// empty name states that the reader installs none, so nothing is checked.
+	Schemas map[string]string
 }
 
 // The command, process and credential types are shared with every desktop
@@ -54,6 +59,7 @@ var ErrNoOwner = sessionbus.ErrNoOwner
 type Conn interface {
 	NameOwner(ctx context.Context, name string) (string, error)
 	Credentials(ctx context.Context, owner string) (Credentials, error)
+	TextCall(ctx context.Context, owner, object, method string) (string, error)
 	Close() error
 }
 
@@ -74,7 +80,7 @@ func systemHost() Host {
 	return Host{
 		UID:      os.Getuid(),
 		Environ:  os.Environ,
-		LookPath: exec.LookPath,
+		LookPath: desktopsettings.LookTool,
 		Exec: func(ctx context.Context, argv, env []string) (Output, error) {
 			return desktopsettings.RunCommand(ctx, commandTimeout, maxStdoutBytes, argv, env)
 		},
@@ -88,5 +94,7 @@ func systemHost() Host {
 		Process:         sessionbus.ReadProcess,
 		SystemKderc:     "/etc/kde5rc",
 		SystemConfigDir: "/etc/xdg",
+		SystemDataDirs:  []string{"/usr/local/share", "/usr/share"},
+		Schemas:         schemas,
 	}
 }

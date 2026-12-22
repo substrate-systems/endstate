@@ -15,7 +15,7 @@ import (
 const displayOffModuleID = "desktop.kde-display-off"
 
 func displayOffRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-nested-allowlist", "kde-display-off", displayOffModuleID, "KDE turns the display off when idle")
+	return allowlistRepo(t, "kde-nested-allowlist", "kde-display-off", displayOffModuleID)
 }
 
 // displayOffFile is the user's powerdevilrc with the key in [AC][Display] and

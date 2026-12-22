@@ -4,7 +4,7 @@
   "displayName": "KeePassXC",
   "nix": { "attribute": "keepassxc" },
   "aliases": {
-    "debian": ["keepassxc"],
+    "debian": ["keepassxc", "keepassxc-full", "keepassxc-minimal"],
     "rpm": ["keepassxc"],
     "arch": ["keepassxc"],
     "flatpak": ["org.keepassxc.KeePassXC"],

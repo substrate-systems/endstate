@@ -5,7 +5,6 @@ package configrestore
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"testing"
 
@@ -102,6 +101,8 @@ func TestKConfigRecoversInterruptedMutation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The session ended with the process, and recovery does not need it.
+	session.NoBus = true
 	recovered, err := BeginLive(ctx, state, "recover-border", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +121,7 @@ func TestKConfigRecoversInterruptedMutation(t *testing.T) {
 }
 
 // A third value written after the interruption belongs to someone else, so
-// recovery stops and leaves the file alone.
+// recovery keeps it, names it and closes the interrupted restore.
 func TestKConfigRecoveryLeavesAThirdValueAlone(t *testing.T) {
 	session := kconfigtest.New(t)
 	ctx := desktopsettings.WithBackend(context.Background(), kconfig.New(session.Host()))
@@ -156,8 +157,17 @@ func TestKConfigRecoveryLeavesAThirdValueAlone(t *testing.T) {
 	if err := guard.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if unexpected, err := BeginLive(ctx, state, "conflicting-recovery", nil); unexpected != nil || !errors.Is(err, ErrRecoveryRequired) || !errors.Is(err, desktopsettings.ErrConflict) {
-		t.Fatalf("a third value bypassed the recovery stop: %v %v", unexpected, err)
+	recovered, err := BeginLive(ctx, state, "recovery", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer recovered.Close()
+	target := kconfigTestTarget()
+	if kept := recovered.KeptInRecovery(); len(kept) != 1 || kept[0] != target.Identity() || len(recovered.SetAside()) != 0 {
+		t.Fatalf("kept = %q, set aside = %+v", kept, recovered.SetAside())
+	}
+	if _, err := readJournalMarkerFile(root, journalMarkerPath(filepath.Join(root, "journal"), JournalRolledBack, intent.Digest()), intent); err != nil {
+		t.Fatalf("recovery terminal state: %v", err)
 	}
 	if session.Content("kwinrc") != third || len(session.Execs) != 1 {
 		t.Fatalf("recovery touched another owner's value: %q, %d tool runs", session.Content("kwinrc"), len(session.Execs))

@@ -5,7 +5,6 @@ package configrestore
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +39,7 @@ func desktopTestTarget() desktopsettings.Target {
 }
 
 // A crash after mutation must use durable prior state, with no live desktop
-// needed for inspection. A missing boundary still blocks subsequent mutations.
+// needed for inspection. A desktop that refuses sets only this restore aside.
 func TestDesktopInterruptedMutationRecovery(t *testing.T) {
 	state := t.TempDir()
 	backend := &desktopTestBackend{scope: "fixture/user-db", value: desktopsettings.Value{Type: "boolean"}, unrelated: true}
@@ -100,27 +99,31 @@ func TestDesktopInterruptedMutationRecovery(t *testing.T) {
 	if err := guard.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if unexpected, err := BeginLive(context.Background(), state, "without-boundary", nil); unexpected != nil || !errors.Is(err, ErrRecoveryRequired) {
-		t.Fatalf("pending desktop bypassed recovery stop: %v %v", unexpected, err)
+	// Without a desktop, or in another scope, the restore is set aside and stays as it is.
+	for name, scope := range map[string]string{"no desktop": "fixture/user-db", "another scope": "fixture/another-user-db"} {
+		backend.scope = scope
+		beginCtx, writes := ctx, backend.writes
+		if name == "no desktop" {
+			beginCtx = context.Background()
+		}
+		guard, err := BeginLive(beginCtx, state, "refused-recovery", nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if aside := guard.SetAside(); len(aside) != 1 || !aside[0].Interrupted || aside[0].Targets[0] != target.Identity() {
+			t.Fatalf("%s: set aside = %+v", name, aside)
+		}
+		if runs, err := guard.ActiveStoreRuns(beginCtx); err != nil || len(runs) != 0 {
+			t.Fatalf("%s: active runs = %+v, %v", name, runs, err)
+		}
+		if err := guard.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if backend.writes != writes || !backend.value.Equal(desired) {
+			t.Fatalf("%s: recovery changed the value", name)
+		}
 	}
-	for _, conflict := range []string{"third-value", "scope"} {
-		beforeWrites := backend.writes
-		if conflict == "scope" {
-			backend.scope = "fixture/another-user-db"
-		} else {
-			other := true
-			backend.value = desktopsettings.Value{Type: "boolean", Present: true, Value: &other}
-		}
-		before := backend.value.Clone()
-		if unexpected, err := BeginLive(ctx, state, "conflicting-recovery", nil); unexpected != nil || !errors.Is(err, ErrRecoveryRequired) || !errors.Is(err, desktopsettings.ErrConflict) {
-			t.Fatalf("pending %s conflict bypassed recovery stop: %v %v", conflict, unexpected, err)
-		}
-		if backend.writes != beforeWrites || !backend.value.Equal(before) {
-			t.Fatal("recovery overwrote another owner")
-		}
-		backend.scope = "fixture/user-db"
-		backend.value = desired.Clone()
-	}
+	backend.scope = "fixture/user-db"
 
 	recovered, err := BeginLive(ctx, state, "recover-clock", nil)
 	if err != nil {

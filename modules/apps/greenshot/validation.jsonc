@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.greenshot",
-  "moduleRevision": "82b0f63e3508b3836936715ec4651def15292e1a1a3b30a5bbbe1e76a312e05d",
+  "moduleRevision": "2ca8d2fca74974ee8adc047636c6128981a12cd1eb742c7ca8eaeea61c6c4dfb",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

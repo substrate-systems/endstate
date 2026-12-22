@@ -4,11 +4,15 @@
 package commands
 
 import (
+	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -48,11 +52,24 @@ func TestHostedAuthorityEnvironmentIsClearedForTests(t *testing.T) {
 type unavailableHostPackages struct{}
 
 func (unavailableHostPackages) Manager() (distro.Manager, error) { return "", distro.ErrUnavailable }
-func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]bool, error) {
+func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]string, error) {
 	return nil, distro.ErrUnavailable
 }
 func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return nil, distro.ErrUnavailable
+}
+
+// noDesktop is the hermetic default desktop: none runs.
+type noDesktop struct{}
+
+func (noDesktop) refusal() error {
+	return desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "tests have no desktop").NoSession(nil)
+}
+func (d noDesktop) Read(context.Context, desktopsettings.Target) (desktopsettings.Observation, error) {
+	return desktopsettings.Observation{}, d.refusal()
+}
+func (d noDesktop) Write(context.Context, desktopsettings.Target, string, desktopsettings.Value) error {
+	return d.refusal()
 }
 
 func TestMain(m *testing.M) {
@@ -102,6 +119,16 @@ func TestMain(m *testing.M) {
 	// these seams locally.
 	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, errNoFlatpakDriver }
 	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
+	// A snap or a system-wide Nix program of the test machine is not part of a test.
+	hostRoot = filepath.Join(os.Getenv("ENDSTATE_ROOT"), "no-host-root")
+
+	// No app runs unless a test says so. The real list would make an apply
+	// depend on the programs that are open on this machine.
+	settingProcesses = configrestore.ProcessObserverFunc(func(context.Context) ([]string, error) { return nil, nil })
+
+	// A test must never read or write the desktop of the person who runs it. Tests of
+	// the desktop lane set a fake backend, or an adapter with a closed environment.
+	desktopSettingsBackend = noDesktop{}
 
 	// Placing a manifest on the host OS is off by default: most fixtures give
 	// apps only a Windows ref and run the driver lanes on any host. Tests of

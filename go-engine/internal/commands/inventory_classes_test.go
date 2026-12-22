@@ -5,10 +5,12 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -175,6 +177,43 @@ func TestPlanAndApply_RefuseForeignAppsWithoutTheCatalogue(t *testing.T) {
 	})
 }
 
+// A failed package query is no answer about a native package: what the query did
+// list counts as installed, and for the rest each command names the failure.
+func TestNativePackageWithoutAnAnswerNamesTheFailedQuery(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", writeFixtureCatalogue(t))
+	placeOnHostOS(t, "linux")
+	origRelease, origResolve := hostReleaseFn, packagekitResolveFn
+	t.Cleanup(func() { hostReleaseFn, packagekitResolveFn = origRelease, origResolve })
+	hostReleaseFn = func() (distro.Release, error) {
+		return distro.Release{ID: "fixture-os", Version: "1", Manager: distro.DNF}, nil
+	}
+	packagekitResolveFn = func(context.Context, []packagekit.Request) ([]packagekit.Resolution, error) {
+		return nil, packagekit.ErrUnavailable
+	}
+	mf := writeTempManifest(t, `{"version":1,"name":"fixture","additiveOnly":true,"apps":[],"sourceInventory":{"apt":["fixture-viewer"]}}`)
+	choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"apt:fixture-viewer":{"alternative":"fixture-viewer-kit"}}}`)
+	for listed, wantStatus := range map[bool]string{true: "present", false: "skipped"} {
+		withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
+			fakeHostPackages{manager: distro.DNF, installed: map[string]bool{"fixture-viewer-kit-pkg": listed}, installedErr: errors.New("rpm: error: cannot open Packages database")})
+		withRealizerOnly(&fakeRealizer{}, func() {
+			raw, e := RunPlan(PlanFlags{Manifest: mf, Choices: choices})
+			if e != nil {
+				t.Fatal(e)
+			}
+			plan := raw.(*PlanResult)
+			if len(plan.Actions) != 1 || plan.Actions[0].CurrentStatus != wantStatus {
+				t.Errorf("listed %t: actions %+v", listed, plan.Actions)
+			}
+			said := slices.ContainsFunc(plan.Warnings, func(w CommandWarning) bool {
+				return w.Code == "host_check_unavailable" && strings.Contains(w.Message, "rpm: error: cannot open Packages database") && strings.Contains(w.Message, "installs none of the native packages")
+			})
+			if said == listed || len(plan.Warnings) > 1 {
+				t.Errorf("listed %t: warnings %+v", listed, plan.Warnings)
+			}
+		})
+	}
+}
+
 // A counterpart the person chooses for a captured package is an app row of its
 // own, and its mapping joins to that row by the row's ID on plan, apply and
 // verify alike. Losing the join drops the class, the source package and the note,
@@ -245,6 +284,21 @@ func TestChosenCounterpartKeepsItsMappingOnPlanApplyAndVerify(t *testing.T) {
 			if _, ok := wantMapping[v.ID]; ok {
 				check("verify", v.ID, v.Mapping)
 			}
+		}
+
+		// The distribution names this package differently from the catalogue, and
+		// the live item event still says what the counterpart loses.
+		stderr := captureStderr(t, func() {
+			if _, e := RunVerify(VerifyFlags{Manifest: mf, Choices: choices, Events: "jsonl"}); e != nil {
+				t.Fatalf("verify with events: %+v", e)
+			}
+		})
+		noted := false
+		for _, line := range strings.Split(stderr, "\n") {
+			noted = noted || strings.Contains(line, `"event":"item"`) && strings.Contains(line, "fixture-viewer-kit-pkg") && strings.Contains(line, "Opens the same files.")
+		}
+		if !noted {
+			t.Errorf("no item event for fixture-viewer-kit-pkg carries its note:\n%s", stderr)
 		}
 	})
 }

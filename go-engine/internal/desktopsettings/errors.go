@@ -3,6 +3,8 @@
 
 package desktopsettings
 
+import "errors"
+
 // Reason says why a desktop adapter refused. Each value appears in error text
 // so an operator can act on it; callers branch on the package sentinels.
 type Reason string
@@ -16,6 +18,15 @@ const (
 	ReasonValueUnsupported    Reason = "desktop_value_unsupported"
 )
 
+// ErrWrite says that a backend was asked to save a value and failed. It is no
+// refusal: the tool or the desktop answered with a failure of its own.
+var ErrWrite = errors.New("the write failed")
+
+// ErrNoSession is the cause of a refusal when the desktop that owns the target
+// does not run for this user. Such a host has no value to read, which is not a
+// failure of an ordinary capture.
+var ErrNoSession = errors.New("the desktop session is not running")
+
 // Error is a refusal that never mutated the desktop. It matches ErrUnsupported
 // for a stored value outside the contract and ErrUnavailable for every other
 // reason. Detail and Remediation name no home or runtime directory, which a result
@@ -24,13 +35,20 @@ type Error struct {
 	Reason      Reason
 	Detail      string
 	Remediation string
+	// Alternative is what a person can do instead of Remediation while nothing is
+	// restored yet. It ends no pending undo, so an undo leaves it out.
+	Alternative string
 	Err         error
 }
 
 func (e *Error) Error() string {
 	text := string(e.Reason) + ": " + e.Detail
 	if e.Remediation != "" {
-		text += " (" + e.Remediation + ")"
+		text += " (" + e.Remediation
+		if e.Alternative != "" {
+			text += ", or " + e.Alternative
+		}
+		text += ")"
 	}
 	return text
 }
@@ -42,14 +60,22 @@ func (e *Error) Is(target error) bool {
 	return target == ErrUnavailable
 }
 
-// Refuse starts a refusal; Because and Fix attach its underlying cause and the
-// operator's remedy.
+// Refuse starts a refusal; Because, Fix and Or attach its underlying cause, the
+// operator's remedy and the alternative to it.
 func Refuse(reason Reason, detail string) *Error { return &Error{Reason: reason, Detail: detail} }
 func (e *Error) Because(err error) *Error {
 	e.Err = err
 	return e
 }
+
+// NoSession marks a refusal whose cause is that the desktop does not run.
+func (e *Error) NoSession(err error) *Error { return e.Because(errors.Join(ErrNoSession, err)) }
 func (e *Error) Fix(remediation string) *Error {
 	e.Remediation = remediation
+	return e
+}
+
+func (e *Error) Or(alternative string) *Error {
+	e.Alternative = alternative
 	return e
 }

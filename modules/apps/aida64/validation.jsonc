@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.aida64",
-  "moduleRevision": "238aa100a9f874c96d215ce414d95650e3d95ebbd64a4fc426b2694f55dcddd8",
+  "moduleRevision": "94cfdee9a4663371f6941101ba52d462af3ecf9d081823ebc45189432f0732dc",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "asymmetric-install-layout",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures preferences from the AIDA64 installation directory, while restore intentionally targets the per-user VirtualStore mirror; that asymmetric install layout is not a complete roundtrip contract."
-        }
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

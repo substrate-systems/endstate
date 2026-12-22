@@ -47,11 +47,12 @@
     ],
     "registryValues": [
       { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "Password", "subkeys": true },
-      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "EncryptedPassword", "subkeys": true }
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "EncryptedPassword", "subkeys": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "ProxyPassword", "subkeys": true }
     ],
-    "warning": "RealVNC Viewer stores per-connection saved passwords as encrypted registry values (Password / EncryptedPassword). The encryption is machine-bound, so Endstate leaves these values out of the capture. Reconnect and re-save passwords after a rebuild.",
+    "warning": "RealVNC Viewer stores the saved password of a connection (Password, EncryptedPassword) and the password of a proxy (ProxyPassword) as registry values. Endstate leaves these values out of the capture at every connection key. Enter them again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connection book entries, UI/display options, protocol tweaks). Saved per-connection passwords are declared in secrets and filtered out of the capture at every connection key. HKCU-only capture; sensitivity medium because the connection book may reference internal hostnames. Confidence: medium — registry path confirmed from public RealVNC documentation and community reports."
+  "notes": "Captures the RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connections, display options, protocol settings). The saved passwords of a connection and of a proxy are left out at every connection key: enter them again on a new PC. A connection holds the name of the host. Confidence: medium - the registry path is confirmed by public RealVNC documentation and community reports."
 }

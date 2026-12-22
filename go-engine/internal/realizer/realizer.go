@@ -98,9 +98,10 @@ type HomePreparer interface {
 // Matches preserves portable identity without changing native removal keys.
 func Matches(element Element, desired Installable) bool {
 	if element.ID != "" {
-		// An unchanged bare request can keep its installed pin. A changed request
-		// must not use the portable ID to verify a different native target.
-		return element.ID == desired.ID && desired.Ref != "" &&
+		// The request decides, not the app ID: two profiles can name one package
+		// differently, and adding it again would collide with the installed files.
+		// An unchanged bare request can keep its installed pin.
+		return desired.Ref != "" &&
 			(element.RequestedRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
 	}
 	return false
@@ -180,6 +181,20 @@ type Result struct {
 	After          Set // installed set after the operation
 	// Err is non-nil on failure, carrying the already-classified engine code.
 	Err *Error
+	// Failed holds, by position in the requested list, the packages excluded
+	// because each one was shown to fail. An app ID is no key: two entries can
+	// share one. With a nil Err every other package was added.
+	Failed map[int]ItemFailure
+}
+
+// ItemFailure is why one package was left out of an otherwise working set.
+type ItemFailure struct {
+	Err *Error
+	// ConflictsWith is the Ref of the requested package that provides the same
+	// file. ConflictsWithInstalled is the store name of a package that was
+	// installed before. A conflict has at most one of them.
+	ConflictsWith          string
+	ConflictsWithInstalled string
 }
 
 // Error is a classified realizer failure. Raw carries the backend's raw text and
@@ -187,7 +202,7 @@ type Result struct {
 // message (the moat: the user never has to read Nix output).
 type Error struct {
 	Code    envelope.ErrorCode
-	Subcode string // eval | network | collision | store | permission | daemon | spawn
+	Subcode string // eval | network | build | collision | store | permission | daemon | spawn
 	Stage   string // eval | fetch | build | commit | activation | spawn (pipeline stage, informational)
 	Raw     string
 }
@@ -247,7 +262,7 @@ type Pruner interface {
 // from the switch and reports them failed, so one bad attribute does not sink
 // the whole set.
 type AvailabilityChecker interface {
-	// Unavailable checks toAdd in one evaluation and returns Installable.ID ->
+	// Unavailable checks toAdd in one evaluation and returns Installable.Ref ->
 	// reason for each installable that cannot be realized. An error means the
 	// check itself failed; the caller then realizes the whole set unfiltered.
 	Unavailable(toAdd []Installable) (map[string]string, error)

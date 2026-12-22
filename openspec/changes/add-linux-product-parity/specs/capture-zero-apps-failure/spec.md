@@ -19,6 +19,11 @@ The capture command SHALL treat a result with zero captured applications and zer
 - **THEN** the command SHALL produce a valid settings-only artifact
 - **AND** the empty apps list SHALL NOT by itself fail the command
 
+#### Scenario: A desktop setting alone is no setup
+- **WHEN** an ordinary capture on a running GNOME or Plasma session finds no application, no source inventory and no configuration set other than desktop settings
+- **THEN** the command SHALL fail as a capture that found nothing, whether the desktop value is present or absent
+- **AND** a capture that names the desktop module with `--only` SHALL succeed with that setting
+
 #### Scenario: Capture retries before failing
 - **WHEN** a source that defines transient-empty retry initially returns zero inventory
 - **THEN** the engine SHALL retry that source according to its bounded adapter policy before deciding the source result

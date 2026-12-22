@@ -16,6 +16,25 @@ The apply `outcome` SHALL stay `complete` when every skipped item is one the per
 - **THEN** the outcome is `partial`
 - **AND** so is the outcome when the warning is `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable` or `profile_path_conflict`
 
+#### Scenario: A config set that was not restored
+
+- **WHEN** a config set failed or was rolled back, or was skipped with a reason other than `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or an inline `restore` entry failed
+- **THEN** the outcome is `partial`, in a dry run too
+- **AND** a skipped config set whose module is used only by apps that the choices exclude does not lower the outcome
+- **AND** a captured setting of a desktop that the computer does not run lowers it, unless `--restore-filter` leaves its module out
+
+#### Scenario: A module restore with nothing left to do
+
+- **WHEN** a bundle whose optional file is missing is applied twice
+- **THEN** the second run reports its config set `skipped` without a reason
+- **AND** the outcome is `complete` both times
+
+#### Scenario: A dry run on a new computer
+
+- **WHEN** a dry run reports `target_not_detected` for the module of an app that the same run would install
+- **THEN** the outcome is `preview`
+- **AND** in a live run `target_not_detected` gives `partial`
+
 #### Scenario: An advisory PATH note
 
 - **WHEN** every app is installed or present, nothing failed and the warning `user_bin_not_on_path` is present

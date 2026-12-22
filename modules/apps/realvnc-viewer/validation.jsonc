@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.realvnc-viewer",
-  "moduleRevision": "5bb1809b6b7a037fe136c7d0bad8f8f7fc01cb76ad2e67f61decc6b832e5d105",
+  "moduleRevision": "78f72704f8c51aef9b5d18cede12a636db528b3b2c818bc2525b9495b74d8b92",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connection book entries, UI/display options, protocol tweaks). Saved per-connection passwords are documented in secrets and excluded from restore. HKCU-only capture; sensitivity medium because the connection book may reference internal hostnames. Confidence: medium — registry path confirmed from public RealVNC documentation and community reports. Authored secret warning: RealVNC Viewer stores per-connection saved passwords as encrypted registry values (Password / EncryptedPassword). The encryption is machine-bound; restoring these values on a different machine renders them unusable or, in some VNC implementations, silently insecure. Do not auto-restore saved credentials — reconnect and re-save passwords after a rebuild. Authored excluded secret or machine-bound paths: HKCU\\Software\\RealVNC\\vncviewer\\*\\Password, HKCU\\Software\\RealVNC\\vncviewer\\*\\EncryptedPassword"
+          "evidence": "Authored module notes: Captures the RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connections, display options, protocol settings). The saved passwords of a connection and of a proxy are left out at every connection key: enter them again on a new PC. A connection holds the name of the host. Confidence: medium - the registry path is confirmed by public RealVNC documentation and community reports. Authored secret warning: RealVNC Viewer stores the saved password of a connection (Password, EncryptedPassword) and the password of a proxy (ProxyPassword) as registry values. Endstate leaves these values out of the capture at every connection key. Enter them again after a rebuild."
         }
       }
     ]

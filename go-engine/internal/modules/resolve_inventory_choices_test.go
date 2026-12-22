@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 func inventoryModule(class string, unfree bool, apt ...string) map[string]*Module {
@@ -82,6 +84,34 @@ func TestInventoryPackageOffersItsCounterpartAsASuggestion(t *testing.T) {
 	}
 }
 
+// A person may have chosen a suggestion that the catalogue later turned into the
+// app's own module. The saved choice still installs that program, and never
+// lets the module replace a different one that the person chose.
+func TestChoiceOfASuggestionThatBecameAModuleUsesTheModule(t *testing.T) {
+	catalog := map[string]*Module{"apps.tool": {ID: "apps.tool", Matches: MatchCriteria{Winget: []string{"Example.Tool"}},
+		Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassExact, Install: &PlatformInstall{Ref: "tool"},
+			Equivalents: map[string][]string{"apt": {"tool"}}}}}}
+	app := manifest.App{ID: "captured", Refs: map[string]string{PlatformWindows: "Example.Tool"}}
+	inventory := map[string][]string{"apt": {"tool"}}
+
+	for _, tc := range []struct {
+		chosen    string
+		installed bool
+	}{{"tool", true}, {"other-tool", false}} {
+		choice := Choice{Alternative: tc.chosen}
+		for source, got := range map[string]HostApps{
+			"app":       ResolveWithPreferences(catalog, []manifest.App{app}, nil, PlatformLinux, Preferences{Choices: map[string]Choice{"winget:Example.Tool": choice}}),
+			"inventory": ResolveWithPreferences(catalog, nil, inventory, PlatformLinux, Preferences{Choices: map[string]Choice{"apt:tool": choice}}),
+		} {
+			installed := len(got.Apps) == 1 && got.Apps[0].Refs[PlatformLinux] == "tool" && len(got.Skipped) == 0
+			refused := len(got.Apps) == 0 && len(got.Skipped) == 1 && got.Skipped[0].Reason == ReasonUnknownChoice
+			if tc.installed && !installed || !tc.installed && !refused {
+				t.Errorf("%s, chosen %s: apps = %+v, skipped = %+v", source, tc.chosen, got.Apps, got.Skipped)
+			}
+		}
+	}
+}
+
 // The note on a skipped package must not say that nothing can install it when
 // a counterpart can: one that installs through the system package manager says
 // that it needs an administrator step, before the person chooses it.
@@ -102,6 +132,15 @@ func TestInventorySuggestionNoteSaysWhatChoosingACounterpartNeeds(t *testing.T) 
 	}
 	if got := note(nix, system); !strings.Contains(got, "Tool Kit") || !strings.Contains(got, "administrator step") || strings.Contains(got, "Tool Lite") {
 		t.Errorf("note with a system counterpart = %q, want it to name Tool Kit and its administrator step only", got)
+	}
+
+	// A module's own note keeps its words and still gains the administrator step.
+	catalog := map[string]*Module{"apps.tool": {ID: "apps.tool", DisplayName: "Tool", Matches: MatchCriteria{Winget: []string{"Example.Tool"}},
+		Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassUnsupported, Note: "No Linux build."}}}}
+	apps := []manifest.App{{ID: "tool", Refs: map[string]string{"windows": "Example.Tool"}}}
+	got := ResolveWithPreferences(catalog, apps, nil, PlatformLinux, Preferences{Alternatives: map[string][]Alternative{"winget:Example.Tool": {system}}})
+	if len(got.Skipped) != 1 || !strings.HasPrefix(got.Skipped[0].Note, "No Linux build.") || !strings.Contains(got.Skipped[0].Note, "administrator step") {
+		t.Errorf("skipped = %+v, want the module's note followed by the administrator step", got.Skipped)
 	}
 }
 

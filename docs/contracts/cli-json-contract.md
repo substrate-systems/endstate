@@ -133,7 +133,7 @@ descriptor identity was not established.
 
 ### Command Warnings
 
-`capture`, `plan`, `apply`, and `verify` MAY include an additive `data.warnings` array. Each warning has this stable shape:
+`capture`, `plan`, `apply`, `restore`, and `verify` MAY include an additive `data.warnings` array. Each warning has this stable shape:
 
 ```json
 {
@@ -165,7 +165,18 @@ The defined warning codes are:
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
 - `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
+- `backend_setup_required` (`plan`, `apply --dry-run`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
+- `backend_setup_manual` (`plan`, `apply`, `verify`; Linux): the same, on a host where this process cannot run the setup. The message ends with the command for a terminal. Additive in schema `1.0`.
+- `backend_setup_cancelled` (`apply`; Linux): the person closed the authorization window. Additive in schema `1.0`.
+- `backend_setup_not_authorized` (`apply`; Linux): authorization was refused, or nothing on the host could ask for it. KDE reports a closed window this way too. The message ends with the command for a terminal. Additive in schema `1.0`.
+- `backend_setup_blocked` (`apply`; Linux): a staged or downloaded system update comes first; the message says how to finish it. The engine asked for no authorization. Additive in schema `1.0`.
+- `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
+- `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
+- `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
+- `setting_write_failed` (`rollback`): app preferences could not be written back. One warning per app, file and cause; `moduleId` names the app, and the message holds the preferences, the file or registry key, the cause and the next step. When the value changed in the meantime, the code is `setting_conflict`. Additive in schema `1.0`.
+- `interrupted_restore_undone` (`apply`, `restore`, `rollback`; for `rebuild` in `data.apply.warnings`): the command first undid what it could of an interrupted restore, and its own results do not list what that changed back. One warning names every file, registry value and desktop setting that has its earlier state again. In a dry run it names the ones that a live run would change back, and says that the preview shows them as they are now. A command that is refused or fails after this recovery says it in `error.message` too, also when the recovery itself stopped part way. It is advisory. Additive in schema `1.0`.
+- `recovery_required` (`apply`, `restore`, `rollback`): an interrupted restore that cannot be undone yet holds a target of the command. For an inline `restore` entry (Linux), which was not restored, the message holds the target, the cause and the next step. For an app's preferences, which were not written or not undone, there is one warning per app and interrupted restore: `moduleId` names the app, and the message holds the preferences, the cause and the next step. When the record of an interrupted restore does not say what the restore wrote, every preference waits, and the message names the folder of the record. In a rollback the message also names the packages that stay with the app. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
 
@@ -296,6 +307,13 @@ endstate capabilities --json
 > **`platform` is host-dependent.** `platform.os` reflects the host operating system (`windows`, `linux`, `darwin`) and `platform.drivers` lists the supported package backends in deterministic registry order. Windows reports `{ "os": "windows", "drivers": ["winget", "chocolatey"] }`; Winget remains its default. Linux reports the Nix realizer, and macOS reports Nix plus the additive Brew driver. On a host with no implemented backend, `drivers` is an empty array (`[]`). Consumers MUST NOT infer that every advertised optional driver is currently installed.
 
 `features.profileInspection` is an additive boolean. When true, `profile inspect <manifest-path> --json` is supported. Consumers MUST use this feature flag rather than probing a generic subcommand shape.
+
+`features.desktopSettings` is an additive object. `supported` is true on Linux, and
+`backends` lists the backends of this build, `gsettings` for GNOME and `kconfig` for KDE
+Plasma. On other platforms `supported` is false and `backends` is `[]`. The object
+describes the build, not the session: a session that is missing or of an unsupported
+release is reported by the command that needs it. Consumers MUST treat an absent object
+as unsupported.
 
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
@@ -628,7 +646,13 @@ jargon-free `message` a consumer can present verbatim. This is **additive**: the
 `failed` status vocabulary and its summary/counting are unchanged — only the
 reason code is new. It is derived from a documented allowlist of Windows/MSI and
 winget exit codes (see `event-contract.md` for the full table); exit codes
-outside the allowlist keep their prior `install_failed` classification. A
+outside the allowlist keep their prior `install_failed` classification.
+
+The Nix packages of a run are added in one generation. When one of them cannot be
+built (`build_failed`) or ships a file that another package already provides
+(`file_conflict`), apply leaves out that package and adds the others in that one
+generation, so the run ends `partial` instead of installing nothing. When no
+single package is the cause, every package of the set reports `install_failed`. A
 consumer that does not recognize the reason still handles the action as a normal
 `failed` item.
 
@@ -670,6 +694,24 @@ Package items returned by plan, apply, and verify include the resolved lowercase
 | `--no-bootstrap` | Never bootstrap; visibly skip unavailable lanes and continue independent lanes. |
 | neither | Emit the existing combined consent event, skip unavailable lanes, and continue independent lanes. |
 | `--dry-run` | Report unavailable prerequisites without installing a backend or requesting mutating consent. |
+
+#### One-Time Backend Setup on Linux
+
+On Linux the `nix` backend counts as present only when the store that the engine uses answers, through the daemon or directly on a single-user installation. An installed Nix with a stopped daemon counts as absent.
+
+When programs need the backend and it is absent, `plan`, `apply --dry-run` and `verify` succeed. They list each of those programs as skipped with the reason `backend_unavailable` (`plan` has it in the additive `actions[].reason`) and add one `backend_setup_required` or `backend_setup_manual` warning. The warning has `driver: "nix"`. Its message gives the number of programs, says that the setup happens once and needs the administrator password, and names no backend product outside a command. When no selected program needs the backend, the result has no such warning.
+
+With `--bootstrap-backends`, `apply` runs one of these setups:
+
+| Host | Setup |
+|------|-------|
+| Fedora that installs packages | Installs `nix` and `nix-daemon` from the `fedora` and `updates` repositories and enables `nix-daemon.service`. A repeated setup finishes one that stopped half-way. |
+| Another Linux system without Nix | Runs the official Determinate installer. |
+| A Linux system where Nix did not come from Fedora's packages and its daemon is silent | Enables and starts `nix-daemon.service`. |
+
+The engine runs the setup directly as root, and through `sudo` when its standard input is a terminal. On Fedora without a terminal it makes one call through `pkexec`, which shows the system's authorization window. Any other host needs root or a terminal: the engine starts nothing and reports `backend_setup_manual`.
+
+A setup that does not end with a working backend adds one warning that names the outcome. The run skips the programs that need the backend, continues the other lanes and reports the outcome `partial`. Raw tool output appears only in the `error` event.
 
 Winget is operating-system provided and is never bootstrapped. A Chocolatey reboot-success remains a successful action with `rebootRequired: true`; the field is omitted when false and is not mirrored into `warnings`.
 
@@ -741,7 +783,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 
 `sourceInstance` and every `targetCandidates[]` member carry portable, non-secret identity and version evidence. Host-local target roots and locators are internal engine data and never appear in command results. `targetCandidates[]`, `migrationPath[]`, `resolvedTargets[]`, and `restoreItems[]` are non-null arrays. The engine authors each row's distilled `label`, `message`, nullable `remediation`, and technical details. GUIs render those values verbatim and do not reconstruct them from versions, candidates, modules, or bundle data.
 
-`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `desktop_change_refused`, and `already_up_to_date`.
+`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `desktop_change_refused`, `setting_conflict`, and `already_up_to_date`.
 
 `status` is independent from `resolution` and is terminal in the envelope. It is exactly:
 
@@ -810,15 +852,53 @@ format, never the value. Inherited defaults remain outside the portable payload.
 
 Desktop source evidence uses `type: "desktop"`, `backend: "gsettings"` or
 `backend: "kconfig"` to match the target, and `platform: "linux"`, without
-package identity or private runtime scope. A KDE instance reports the Plasma
-major version, `5` or `6`, as its instance version evidence.
+package identity or private runtime scope. The instance version evidence is the full
+release of the running desktop: the version that GNOME Shell states, such as `51.2`, or
+the version that KWin states, such as `6.8.4`. A module's generation version ranges
+decide on that evidence.
 Standalone content verification compares the captured user override or absence.
 Desktop-bearing private journal intents use version 2 and bind prior and desired
 state to the resolved runtime scope. An intent that holds a non-boolean desktop
 target or value, or a target with `subgroups`, uses version 3, so an engine that
 knows neither refuses it by its header; boolean intents stay version 2 and byte-identical. Existing intents
 retain version 1 unchanged.
-Desktop production detection remains unavailable until its native acceptance gates pass.
+
+The catalog ships two desktop modules in the `desktop` tier, for Linux only:
+
+| Module | Setting |
+|--------|---------|
+| `desktop.gnome-clock-show-date` | `gsettings:/org/gnome/desktop/interface/clock-show-date` |
+| `desktop.kde-electric-border-maximize` | `kconfig:kwinrc[Windows]ElectricBorderMaximize` |
+
+The `versionRange` in each `module.jsonc` is the one statement of the releases that a
+module supports. It starts at the oldest release with a live acceptance run and stays
+open towards later ones, so a desktop upgrade keeps a captured setting. Once the engine
+knows the release, the range decides before any other check, any command and any write:
+outside the range the set is `skipped` with reason `unknown_generation`, whatever else
+that desktop lacks. A pre-release, such as GNOME `51.rc`, counts as its major. An ordinary
+capture passes over an unsupported release without a diagnostic. The diagnostic `detail`
+of a capture that names the module, and the resolution `message` and `remediation` of
+apply and verify, name the desktop, its release, the supported releases and what the
+person can do. A value captured on a supported release and applied on an
+older, unsupported one is skipped that way, and nothing is written. No integer, string
+or nested KDE module ships yet.
+
+A capture on Linux includes the settings of the desktop that runs, as it includes the
+other settings of the catalog, and `--sanitize` and `--portable` leave them out. Restore
+still needs `--enable-restore`. The engine proves the desktop by its running shell: GNOME
+Shell for GNOME, and the program that reads the file, such as KWin, for Plasma. A session
+bus alone, as a remote login has, is not enough. Neither is another desktop that owns the
+bus name of GNOME Shell or of KWin without stating the release: it counts as a desktop
+that does not run. No session bus, or a socket on which nothing listens, counts as no
+session; a bus that exists but denies access or does not answer is an error with its
+cause. An ordinary capture reports no
+failure for a desktop that does not run. When neither desktop runs, one is installed and
+the capture has no graphical session at all, it adds the warning
+`desktop_settings_not_read`. A
+capture that names a desktop module with `--only` reports `instance_discovery_failed`
+with the cause, and when the capture would hold nothing else, `CAPTURE_FAILED` names the
+cause. A desktop setting that was only found along the way, often an unchanged default,
+does not make a setup: an ordinary capture that found nothing else fails as before.
 
 The GNOME backend reads, writes, and resets values through the `dconf` command and
 checks the schema with `gsettings`. A desktop refusal reports one stable reason per
@@ -849,7 +929,12 @@ absence. The resolved runtime scope is private
 journal data and never appears in results or events.
 
 The KDE backend reads and classifies the user KConfig file itself and writes
-through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Its
+through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Any other major
+is refused by name. Before a capture and an apply of a `kwinrc` target it checks the
+group, the key and the type in `config.kcfg/kwin.kcfg`, the description that KWin installs
+in a system data directory. A key that is not there, or that has another type, is
+`desktop_schema_unavailable`, and so is a missing description, with the file to install. A target in a file for which
+the engine knows no description is refused with the same reason. Its
 refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
 directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
@@ -887,7 +972,9 @@ state only while no lower layer defines the key. A restored KDE row in apply car
 `restoreItems[].warnings` that says KDE applies the value when the program that reads
 the file next reloads its configuration or the user logs in again, and names that
 program: KWin for `kwinrc`, `kscreenlockerrc`, and `kdeglobals`, and PowerDevil for
-`powerdevilrc`. Revert results carry no such note.
+`powerdevilrc`. Revert results carry no such note. When the capture holds no value for a setting
+and the user has one, the item, in a preview too, carries the warning
+`Your own choice for this setting is removed, and the desktop's default applies.`
 
 Generation resolution data and `config-resolution` events add optional `sourcePlatform`, `targetPlatform`, `mappingId`, and `targetConfigSetId`.
 `configSetId` retains source identity; `targetConfigSetId` identifies a mapped target set and otherwise defaults to the source set.
@@ -918,7 +1005,7 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 
 A dry run decides each outcome before any backup write, so it writes no file under the backup root, and each dry-run item reports `backupCreated: false` and no `backupPath`. The streamed `restore-item` events carry the same statuses with an engine-authored plain-language `message`. In a dry run, that message says what would happen and never claims a restore; `event-contract.md` lists the messages.
 
-If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation.
+If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation. An intent that holds a desktop value prevents only the config sets that share a target with it; see "Desktop settings in a revert".
 
 ### Explicit Target Mapping
 
@@ -955,7 +1042,7 @@ Clients may render this list as a per-module selection. An entry that would rest
 | `Vendor.Tool` | a detected app | the captured app `id` |
 | `apps.vscode`, `windows-settings.explorer` | a config module | the catalog module `id` |
 
-A token selects a config module when the text before its first dot names a catalog tier, which is a directory under `modules/` such as `apps` or `windows-settings`. Every other token is an app id, including a dotted id from an existing manifest or another package manager. A bare token is **always** an app id. Bare module ids are not accepted, because a value like `vscode` would otherwise be ambiguous between an app and a module. This is a deliberate asymmetry with `--restore-filter`, which does accept short module ids.
+A token selects a config module when the text before its first dot names a catalog tier, which is a directory under `modules/` such as `apps`, `desktop` or `windows-settings`. Every other token is an app id, including a dotted id from an existing manifest or another package manager. A bare token is **always** an app id. Bare module ids are not accepted, because a value like `vscode` would otherwise be ambiguous between an app and a module. This is a deliberate asymmetry with `--restore-filter`, which does accept short module ids.
 
 Under an active selection, a config module attaches only when **(a)** a selected app matches it by package reference (`matches.winget` / `matches.chocolatey`), or **(b)** the module is named outright. A module matched solely by `matches.pathExists` is never pulled in by a selection: that matcher tests the filesystem without consulting the app list, so including it would attach configs for apps the user did not select.
 
@@ -1125,25 +1212,50 @@ The following example excludes an application and selects a listed alternative f
 ```
 
 A choice may instead specify `{"allowLossy":true}`. If `mapping.requiresUnfree` is true, the choice also needs `allowUnfree: true` to install the approved Nix attribute.
-This permission covers only that package, except that consent on any captured package that one module claims covers the module's other captured packages. A skip or alternative excludes both permissions.
+This permission covers only that package, except that consent on any captured package that one module claims covers the module's other captured packages.
+`mapping.requiresUnfree` is absent, and no `allowUnfree` is needed, when the distribution package of that app is already installed.
+A skip or alternative excludes both permissions.
+A saved alternative that the catalogue has since replaced with a module of the same name uses that module. Any other alternative that the catalogue does not list gives `alternative_not_available`.
 Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
 The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
 An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
 The engine reports unresolved items under driver `catalog`.
-The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager.
+An unresolved app whose capture recorded no `displayName` takes the display name of its module, else its captured package reference. `displayName` is absent only when neither is known.
+The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager. The item's driver is then the source that provides the app: `flatpak`, or the package manager (`apt`, `dnf`, `pacman`, `zypper`).
 A `sourceInventory` package that no module claims can still resolve through a package catalogue entry (`catalog/packages/*.jsonc`) whose `aliases` name it. The plan then shows an exact Nix install with an empty `moduleId`.
 A `sourceInventory` package that a lossy or unfree module claims is `skipped` with reason `consent_required` or `unfree_consent_required`, once per module, until the choices give any package of that module `allowLossy` or `allowUnfree`. Consent on one package of the module then installs the module once.
-A package or app with only a counterpart is `skipped` with reason `unsupported_on_<os>` and lists the counterparts in `mapping.suggestions[]`. Selecting one in the choices (`alternative`, using the package's `mapping.sourceId`) installs it as a `lossy` mapping. When neither a module nor the `leftBehind` list explains the skip, the engine supplies a generic note that says the person can name a suggestion in the choices or leave it out, and that a suggestion that installs through PackageKit needs an administrator step.
+A package or app with only a counterpart is `skipped` with reason `unsupported_on_<os>` and lists the counterparts in `mapping.suggestions[]`. Selecting one in the choices (`alternative`, using the package's `mapping.sourceId`) installs it as a `lossy` mapping. When neither a module nor the `leftBehind` list explains the skip, the engine supplies a generic note that says the person can name a suggestion in the choices or leave it out. Whatever the note's source, the engine appends which suggestions install through PackageKit and need an administrator step.
 A package that the capture filed under a library, font or debug section (`sourceInventorySections`: `libs`, `oldlibs`, `libdevel`, `fonts`, `debug`, with any archive-area prefix such as `universe/` ignored) and that nothing else maps is a dependency: the plan lists it in one `source_inventory_dependencies` warning and does not list it in `source_inventory_unmapped`. The section decides, never the package name, and any mapping, module claim, suggestion or `leftBehind` note for the package wins over it.
 The Endstate desktop app (`apps.endstate`) has no install on Linux or macOS, because it does not install through a package source there yet. A plan reports it `skipped` with reason `unsupported_on_<os>` and a note that the engine already runs the plan. It never reports the app `present`.
 The `leftBehind` list in `catalog/alternatives.json` gives a note for a source package that the catalogue leaves on its source OS and that no module explains, such as a background service or a driver. A module's own unsupported note wins over the list. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the note as `mapping.note`. A distribution package from `sourceInventory` is then not listed in `source_inventory_unmapped`. Each note says what happens to the app, then why, then what the person does.
 Endstate never enables a service or adds a repository for a suggestion. A suggestion that runs a service says so in its note and names the line the person runs to start it. A suggestion that installs through PackageKit needs an administrator step that the person approves separately, and the skipped row's note says so before the person chooses it.
 A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
 When the module catalog cannot be reached or loaded and the manifest holds an app with a reference for another system only, or a `sourceInventory` and no app with a reference for this system, `plan`, `apply` and `verify` fail with `MODULE_CATALOG_UNAVAILABLE` instead of skipping every app. A manifest whose apps all have a reference for this system keeps working without a catalog, and its `sourceInventory` is reported unmapped.
-Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed` and `capture_source_unavailable`.
+Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed`, `other_copy_installed`, `two_copies_installed` and `capture_source_unavailable`.
 Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.
 
 Plan and apply return `settings[]` with `appId`, `moduleId`, `id`, `class`, `status` and optional `reason`.
+A module gives each preference a type: `integer` with bounds, `boolean`, `choice` (one word from the `values` that the module lists), `default-handler` or `direct-playback`. The manifest carries a `choice` as a JSON string. An INI file holds the word without quotes, and a byte order mark at the start of an INI file stays.
+A settings file with a value outside the type, such as an unlisted word or an object where a word belongs, reports `setting_unreadable` for that preference: capture warns and apply fails the item without a write. A manifest value outside the local module's type reports `invalid_setting` and is not written. An integer with a fraction of zeros, such as `16.0`, is read as that integer. A setting ID that the local catalogue does not declare reports `skipped` with `setting_unavailable`; the rest of the transfer goes on.
+`capture --update` keeps the earlier value of a preference only when it read nothing for it: no installed copy of the app is one whose file it can place, the installed version is too old for the file, the app has yet to move its older settings file, there is no settings file (`settings_file_missing`), the file could not be opened or parsed, or the settings catalogue could not be loaded. A missing key, a value outside the type and a file that holds no settings (no bytes, comments only, `null` or `[]`) drop the earlier value. So does a preference that the module no longer places on this system, which capture reports as `setting_unavailable`. One warning per module and cause names the app, says whether the transfer keeps the earlier values and says what to do.
+Apply puts a key that it adds on its own line in the file's indentation and leaves a file written on one line that way. Undo of an otherwise unchanged file gives back its earlier bytes, and removes a file that apply created. In an INI file that changed after apply, undo removes a section header only when apply added it and the section is empty.
+The `vscode`, `vscodium`, `cursor`, `zed`, `flameshot`, `keepassxc` and `obs-studio` modules list their preferences under `portableSettings`, with their types and words. These modules declare no macOS platform, so a transfer carries none of these preferences to or from macOS.
+A module names under `portableSettingsOlderFiles` the older file that its app still moves into a settings file, as `{ "file", "section", "key", "below" }`. With `section`, `key` and `below`, the app moves the file only while that number in it is above zero and below `below`; without them it always does. `obs-studio` names `global.ini` for `user.ini` with the version that OBS Studio writes there, and `keepassxc` names the file in `AppData/Local` for the one in `AppData/Roaming`.
+A module names under `portableSettingsSince` the first version of its app that reads the settings file; `obs-studio` names 31. When the installed version is older, capture, `plan` and `apply` leave the app's preferences alone with reason `app_version_unsupported` and one warning with that code and the `moduleId`. It names the installed version, the version that the preferences need and, for a distribution package, the Flatpak. The version comes from winget, the distribution's package manager or Flatpak; one without a number counts as new enough.
+While the older file waits for that move and the settings file is not there, the engine creates nothing and reads nothing from it. `apply`, `plan` and `verify` report each preference as `skipped` with reason `app_migration_pending`, capture keeps any earlier value, and `apply`, `plan` and `capture` add one `app_migration_pending` warning with the `moduleId`, which says to start the current version of the app once, close it and run again; it names the version of `portableSettingsSince` when the module has one. An app that has neither file gets its preferences at once.
+
+On Linux a module names the settings file of the app's Flatpak, and the engine finds the file of another copy from it: the same path below `$XDG_CONFIG_HOME` or `~/.config`. The Flatpak's file is used when the Flatpak is installed, also beside another copy, or when the run installs it. The other file is used when only a distribution package that the module's `equivalents` name is installed, or the module's Nix package. The names in the module on the destination count, whatever system the capture comes from.
+Preferences follow the outcome of the install step: an app that is still missing, because Flatpak is missing or the install failed, gets none. Whole-file restore entries of a capture without a source OS do the same for an app that its module installs as a Flatpak. They go to the copy that is there; without one, their configuration resolution is `skipped` with reason `target_not_detected`. This also holds for an app that is not in the run, for example because the bundle does not list it: the host check then looks for its copies too. When the choices skip the app or `--only` leaves it out, its files stay out with reason `restore_filtered`, whatever copy is there.
+One `two_copies_installed` warning with the `moduleId` names an app that is there from two sources. `apply` gives it when it installed the Flatpak beside another copy or wrote preferences to the Flatpak, and says that Endstate writes preferences only there when the run writes any. `plan` and `apply --dry-run` say what will happen and give the key for `"skip": true` in the choices, which leaves the app and its preferences out. Capture gives it when the Flatpak and a distribution or Nix package both have a settings file, because the transfer carries the Flatpak's values only.
+Endstate does not manage a snap, a program in a Nix profile or a vendor's folder. It neither reads nor writes their preferences, and they hold nothing back: `apply` installs the Flatpak beside such a copy, writes the preferences there and leaves the other copy alone. The module names these copies under `platforms.linux.otherCopies` as `{ "snap", "nix", "folder" }`, which only gives `two_copies_installed` the name of the copy.
+A transfer can carry a package name that the module does not list, such as `code` on Arch, which can be another program. When the host has that package and not the Flatpak, `plan`, `apply` and `verify` report the app `host_provided` and its preferences `setting_owner_unavailable`, and `apply` writes neither preferences nor whole files. `plan` and `apply` add one `other_copy_installed` warning with the `moduleId`, which names the package and gives the command that installs the Flatpak.
+`host_check_unavailable` also reports a package query or a Flatpak query that failed instead of saying that an app is absent. The warning gives the tool's message and says that a copy could not be ruled out. `apply` still installs each app that it could not find, and an unfree app that it could not find still needs consent. Capture reads no preferences of an app whose copy it cannot tell for that reason, and says so in a `setting_owner_unavailable` warning. When the package query fails and the Flatpak is there, capture reads the Flatpak's preferences and gives `host_check_unavailable`.
+Capture warns `setting_owner_unavailable` once per module when an app is installed and its copy is not one that the module names, or when the Flatpak apps could not be listed. With `--update` it also warns when the app was not found or was outside `--only` or `--drivers` and the transfer keeps its earlier values. When both the Flatpak and a distribution package are installed, capture reads the one that has a settings file, and the Flatpak when both or neither have one. A default URL handler belongs to no copy, so capture reads it for any of them.
+On Windows an app can be in the list of installed software without a package that winget knows. When its name there matches a module and no package does, capture reads nothing and warns `app_identity_unavailable` once per module, because a name is no proof of the app. A capture with `--only` does not warn.
+The `equivalents` of `vscode`, `vscodium`, `cursor`, `zed`, `keepassxc`, `flameshot` and `obs-studio` name their distribution packages where one exists, so apply installs no second copy beside such a package. An AppImage or an app that was unpacked from a vendor download leaves no sign that Endstate can look for, so apply installs its own copy beside it without a warning.
+When undo cannot open or parse a settings file, it leaves that app's preferences alone: they report `skipped` with reason `setting_unreadable`, and one warning with that code names the app and the preference. The other preferences and the run's packages are undone, the undo returns `ROLLBACK_FAILED` and the run stays open, so the same undo finishes once the file can be read. When `XDG_CONFIG_HOME` is another directory than it was for that run, undo does the same with reason `settings_file_moved`. When the catalogue no longer places the preference where the run wrote it, no later undo could succeed: the preference reports `kept` with reason `setting_target_changed`, one warning with that code says that the value stays, the run's apps stay and the run closes. An undo record of v2.36.0 or earlier does not name the configuration directory, so for it both cases close the run in this way. An undo that runs again on an open run leaves alone what an earlier undo gave back, and `settings[]` does not list it. A file that parses and holds another value was changed by the person: that value stays, and the run closes.
+A module sets `portableSettingsRequireAppClosed` when its app holds its settings in memory and writes the whole file, so that a value written while it runs is lost; `obs-studio` sets it. While that app runs, apply writes none of its preferences: each one that differs reports `skipped` with reason `app_running`, the outcome is `partial`, and one `app_running` warning with the `moduleId` says to close the app and apply again. `plan` and `apply --dry-run` report the same. Undo reports the app's preferences in the same way, reverts the preferences of other apps, removes no apps of the run and says so in the warning, returns `ROLLBACK_FAILED` and keeps the run open, so the same undo finishes after the app is closed. The check reads the module's `matches.exe` for Windows and `platforms.linux.matches.exe` for Linux, where the host's process list also holds a Flatpak's processes. When the process list cannot be read, `plan`, `apply` and undo do the same with reason and warning code `process_observation_failed`, and the warning gives a next step. `verify` reads the file as it is at that moment, so it does not show that an app which was running will not write over it when it exits. Flameshot and KeePassXC have no check, because Qt merges the keys that an app did not change into the file.
+A preference whose file or registry value an interrupted restore holds is not written and not undone until that restore is undone: it reports `skipped` with reason `recovery_required`. No other interrupted restore and no other restore record holds it back. "Desktop settings in a revert" gives the rule.
 Portable web defaults carry only a boolean ownership claim for each URL scheme.
 On Linux, Endstate checks the desktop entry, writes the selected XDG association and verifies the effective handler.
 The previous local handler list stays in the undo record.
@@ -1158,16 +1270,17 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
-A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable` and `profile_path_conflict` give `partial`. The warning `source_inventory_dependencies` is advisory and leaves the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies`, `setting_conflict` and `interrupted_restore_undone` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
+This undoes the run's app preferences and packages only. Whole files, registry values of a config set and desktop settings are undone by `revert`, which needs no run ID: it undoes the newest restore. After a run that did both, use both commands. Undo the newest run first, and within one run use `rollback` before `revert`, because a preference can be in a file that the run also restored.
 Undo keeps a preference that changed after apply, and reports it as `kept` with reason `setting_conflict`.
 A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
 It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
 On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
-Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty, or a preference cannot be read; it names the preference, and the same undo works once the cause is fixed.
+Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty; the same undo works once the catalogue loads. A preference that cannot be read, or that an interrupted restore holds, does not refuse it: that preference waits, as described above, and the run stays open.
 Driver rollback may leave dependencies installed.
 
 ### Convergence (`--prune`)
@@ -1260,7 +1373,10 @@ its stricter symlink policy.
 
 An explicit flake activates independently. Captured sets require a separate
 generated import module and report `status: "skipped"` with
-`reason: "home_manager_import_required"`. Their `direct` or `migrate`
+`reason: "home_manager_import_required"`, until the live files hold the captured
+content. Then the import is done, and the set reports `skipped` with
+`already_up_to_date`. Apply compares the files after the activation of the explicit
+flake, and a preview compares them as they are now. Their `direct` or `migrate`
 compatibility remains unchanged. Existing per-set remediation carries the stable
 module reference. It is neither a target path nor the explicit flake's external
 ownership action. Independent activation does not complete those captured sets.
@@ -1271,7 +1387,8 @@ or content-success claim. A captured row reports restored only after its own
 activation and content checks complete.
 
 An external Home Manager owner found by the check just before activation also
-makes captured sets report `home_manager_import_required`. An unreadable Home
+makes captured sets report `home_manager_import_required`, with the same check of the
+live files. An unreadable Home
 Manager ownership state or settings registry fails the captured set with
 `status: "failed"` and `reason: "target_detection_failed"`; independent direct
 and package results still complete. When a run stops with a top-level error
@@ -1438,6 +1555,8 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 - `restore` reflects the configured posture (`"enabled"` unless `--no-restore`), not whether restore executed — a `--dry-run` reports `"enabled"` while executing nothing.
 
 **Note:** Verify failures are **data**, not a command error. A rebuild whose post-install verification reports drift (a missing app, a failed assertion, or version drift) still returns `success: true` and **exit 0**; the failures live in `data.verify.summary.fail`. Only infrastructure or input errors (e.g. `MANIFEST_PARSE_ERROR`, `CONFIRMATION_REQUIRED`) flip `success` to `false`.
+
+A rebuild whose apply step fails, or whose verify step cannot run, returns that error, and its `data` keeps what the apply step did: `apply`, and the configuration arrays of the input. `verify` is then omitted, and `apply` is `null` when the apply step gave no result. The warnings of the apply step are in `data.apply.warnings`.
 
 ---
 
@@ -1782,7 +1901,7 @@ A backend that cannot roll back or uninstall returns `ROLLBACK_UNSUPPORTED`.
 Without a selector, Endstate chooses the newest outstanding apply run.
 Rollback retires each completed package removal, including removals by generation.
 After a partial rollback, retry checks the recorded native profile and retries only outstanding work.
-The separate `revert` command handles the file restore journal.
+The separate `revert` command undoes what a restore wrote: whole files, registry values and desktop settings. A rollback does not undo those. The exception is a restore that was interrupted: a rollback that undoes app preferences or reactivates a Home Manager generation first undoes it, like every command that restores, and the warning `interrupted_restore_undone` names what that changed back.
 
 ### Request
 
@@ -1790,7 +1909,7 @@ The separate `revert` command handles the file restore journal.
 |------|---------|
 | `--to <n>` | Return to this engine generation. Undo newer portable preferences by run first. |
 | `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. |
-| `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration. |
+| `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration, unless it writes over an interrupted restore; see "Desktop settings in a revert". |
 | `--confirm` | Required to execute (rollback changes the installed set). Without it the command refuses. |
 | `--dry-run` | Resolve and report the target without changing state; does not require `--confirm`. |
 
@@ -1840,9 +1959,11 @@ The separate `revert` command handles the file restore journal.
 }
 ```
 
-For the best-effort path, `removedRefs` lists the refs uninstalled (on `--dry-run`, the refs that *would* be uninstalled — an already-absent package counts as removed). Rollback generations also record additive `removedPackages` `{ref,source}` entries. Source-aware history is preferred; legacy WinGet `addedRefs` infer Store-format IDs as `msstore` and other refs as `winget`. `failedRefs` lists refs whose uninstall failed; `partial` is `true` when any failed. `newGeneration` is omitted on dry-run and when nothing was removed. `warning` is the untracked-dependency caveat. When **every** targeted uninstall fails the command returns `ROLLBACK_FAILED`; a missing winget binary returns `WINGET_NOT_AVAILABLE`; an unknown `--to` returns `GENERATION_NOT_FOUND`. No new error codes are introduced.
+For the best-effort path, `removedRefs` lists the refs uninstalled (on `--dry-run`, the refs that *would* be uninstalled — an already-absent package counts as removed). Rollback generations also record additive `removedPackages` `{ref,source}` entries. Source-aware history is preferred; legacy WinGet `addedRefs` infer Store-format IDs as `msstore` and other refs as `winget`. `failedRefs` lists refs whose uninstall failed; `partial` is `true` when any failed. `newGeneration` is omitted on dry-run and when nothing was removed. `warning` is the untracked-dependency caveat. When **every** targeted uninstall fails the command returns `ROLLBACK_FAILED` with `partial` and `failedRefs`; a missing winget binary returns `WINGET_NOT_AVAILABLE`, but when it goes missing after a first removal the result is `partial`, with the packages that are left in `failedRefs`; an unknown `--to` returns `GENERATION_NOT_FOUND`. No new error codes are introduced.
 
 The native path names what the undo removes, on `--dry-run` and after a live rollback alike. `removedRefs` lists each package ref that the selected generations installed, followed by the refs of any side lane (Brew, Flatpak) that the undo removed. `removedPackages` pairs every listed ref with the app that installed it: `[{ "id": "search", "ref": "nixpkgs#ripgrep" }]`. `id` is omitted for a ref that an older generation record recorded without its app. A package that the run found already present stays installed and is not listed. A side-lane ref that fails to uninstall appears in `failedRefs`, not in `removedRefs`. `toNative` names the native generation that the undo switches to. After a live rollback, `warnings` carries the state of the managed command links; it does not carry the apply's `user_bin_not_on_path` note, because the undo may have removed the commands that the note advises about.
+
+A live rollback that fails or stops part way lists only what it did. `removedRefs`, and `removedPackages` where the path has it, hold the packages that are gone, `failedRefs` the ones whose removal failed, and `settings[]` has status `reverted` only for a preference that has its earlier value again. `toNative` is there only when the package profile went back. A rollback that is refused before its first change has no `data`. One whose Home Manager step fails after the package step lists the packages that it removed, and `error.message` says that it switched the package profile when Endstate could read the profile before and after. When a package cannot be removed, `error.message` or `error.remediation` gives the next step. A preference that cannot be written back has status `failed` with reason `setting_write_failed`, or `setting_conflict` when its value changed in the meantime; a warning with that code names the preference, its app, its file or registry key and the next step. The rollback goes on with the other preferences, then removes no package and returns `ROLLBACK_FAILED`. The run stays open, so the same undo finishes later.
 
 With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. Chocolatey rollback never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
 
@@ -1850,10 +1971,10 @@ With no `--to`, rollback finds the newest non-rollback generation and selects ev
 
 ## Command: `revert`
 
-Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages; `rollback` does that.
+Reverts the newest active configuration restore run from its journal, in reverse order. It never touches installed packages or the app preferences of a run; `rollback` does that.
 
 ```powershell
-endstate revert [--dry-run] [--json] [--events jsonl]
+endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]
 ```
 
 ### Response
@@ -1864,10 +1985,13 @@ endstate revert [--dry-run] [--json] [--events jsonl]
   "success": true,
   "data": {
     "dryRun": false,
+    "outcome": "complete",
     "revertedRestoreRunId": "restore-20260101-120000",
     "revertCount": 1,
     "skipCount": 1,
     "failCount": 0,
+    "pendingCount": 0,
+    "keptCount": 0,
     "backupLocation": "C:\\Users\\me\\endstate\\state\\backups\\revert-20260102-090000",
     "results": [
       {
@@ -1896,31 +2020,77 @@ endstate revert [--dry-run] [--json] [--events jsonl]
 | Field | Meaning |
 |-------|---------|
 | `dryRun` | `true` when the caller passed `--dry-run`. |
-| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when there is nothing to revert. |
+| `outcome` | `complete`, `partial` when at least one item is pending, or `preview` for a dry run. |
+| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid no restore run: there is nothing to revert, all that is left is pending, or the revert only recovered an interrupted restore. It means nothing to undo only when `revertCount`, `pendingCount` and `keptCount` are all `0`. |
 | `revertCount`, `skipCount`, `failCount` | Count of `results` whose `status` is `reverted` or `dry-run`, `skip`, and failed. A failed entry fails the command with `RESTORE_FAILED`, so a success response carries `failCount` `0`. |
-| `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
+| `pendingCount`, `keptCount` | Count of `results` whose `status` is `pending`, and `kept`. See "Desktop settings in a revert". |
+| `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, or only recovered an interrupted restore, which keeps no copy, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
 | `results[].id` | The target path, which identifies the item. |
 | `results[].type` | Always `revert`. |
 | `results[].targetPath` | The file or registry target that the restore changed. |
-| `results[].status` | `reverted`, `dry-run` (would be reverted) or `skip`. |
+| `results[].status` | `reverted`, `dry-run` (would be reverted), `skip`, `kept` (a desktop setting that changed after the restore and stays as it is) or `pending` (stays as the restore wrote it; a later revert finishes it). Pending items come last. |
 | `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. When the restore created a folder that now holds files the restore did not write, the reason ends with `; kept <folder> because it holds other files` (`; would keep ...` in a dry run). |
 | `results[].action` | `reverted` (prior content restored), `deleted` (a target that the restore created was removed) or `skipped`. A dry run reports the action that a live run would take. |
 | `results[].backupUsed` | The backup that the revert reads to restore the prior content. Omitted when there is none. |
+| `results[].remediation` | Pending items only: what the person does to finish the item, as one or more sentences. |
+| `results[].restoreRunId`, `results[].moduleId`, `results[].configSetId` | Pending items only: the restore run, module and config set that the item belongs to. |
 | `journalUsed` | The absolute path of the legacy journal. A generation-aware run reports no journal path, so it can be empty while `results` lists the targets. |
 
 ### Backup before revert
 
 A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder.
 
-For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. A client explains from the message and the reason that the person changed the setting after the restore. The remediation is one self-contained instruction that names the setting: `Change the setting you edited after the restore back to the value the restore wrote or to its earlier value, then revert again.`
+For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. `error.detail.target` names the edited target. The remediation is one self-contained instruction that names it too: `Change <target> back to the state the restore wrote or to its earlier state, then revert again.` A desktop setting is not such a target: it is `kept`, as "Desktop settings in a revert" describes. When a file or registry value cannot be written back, `error.message` names it with the cause, `error.detail.target` holds it, and the remediation is the next step.
 
 A revert removes only what the restore wrote. When the restore created a folder for a target, the revert removes that folder only if the revert leaves it empty. A folder that now holds a file the restore did not write stays with its files, the revert still succeeds for that target, and the result's `reason` names the kept folder. A dry run and a live run name the same folders. A retry after a partial revert reaches the same result.
 
+### Desktop settings in a revert
+
+A revert undoes a desktop setting whether or not its desktop runs. The journal holds the state before the restore and the settings store that it belongs to. The engine requires that this process resolves the same store. For GNOME, the settings writer must resolve it too, and GNOME Shell is not asked. For Plasma, a running session must prove that it uses the same store. The release range of the module does not apply to an undo.
+
+**Kept.** A desktop setting that holds neither the state the restore wrote nor the one before it, or a value that Endstate does not know, was changed after the restore. The revert leaves it, reports it with status `kept` and action `skipped`, undoes the rest and closes the restore run.
+
+**Pending.** The engine cannot undo a setting while an administrator lock or an unreadable store refuses it, a tool or, for GNOME, a session bus is missing, the settings store is another than the restored one, a running Plasma does not prove its store, or the settings writer fails or changes nothing. No failure of a desktop setting stops the undo of another config set of the same run. The config set that holds the setting stays as the restore wrote it, each of its items is `pending`, and every other config set of the run is undone. The command succeeds with `outcome` `partial`; `reason` names the desktop and the cause, and `remediation` the next step. When Endstate knows no step, `remediation` says so and names `--skip-pending`. A refusal that only the write can show leaves only that item of the set pending, and a dry run lists it as `dry-run`.
+
+The next revert starts with a pending config set again. While everything that is left of a restore run is pending, that run stays the newest one: the revert changes nothing, returns `revertedRestoreRunId` `null`, adds no backup and leaves the older runs alone, however often it runs. `--skip-pending` goes on to the restore before it and reports the items of both. A client checks that `commands.revert.flags` lists the flag before it sends it. An older change of a target that a newer pending change also holds is `pending` too, because undoing the older one first would write over the newer one.
+
+**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, or a file of the same config set was edited, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. Except for the Home Manager writes named below, no part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
+
+- A config set, and the module restore of an older bundle, is `skipped` with reason `recovery_required`, the cause in `message` and the next step in `remediation`.
+- An inline `restore` entry is `failed`, its error starts with `recovery_required`, and the warning `recovery_required` names its target.
+- A Home Manager activation does not run, and the command fails with `RESTORE_FAILED`, the cause and the next step.
+- An app preference that `apply` would write is `skipped` with reason `recovery_required`, and the warning `recovery_required` names it. The same holds for one that `rollback --run-id <id> --enable-restore` would undo. The rollback undoes the other preferences and removes the packages of the other apps. The package of the app with the held preference stays, because an uninstaller can delete the file. A package that two apps name stays when either of them has a held preference, and so does a package whose app the history does not name. The package profile of the Nix backend goes back as a whole, so all of it stays when it holds such a package. The warning names the packages that stay. The rollback returns `ROLLBACK_FAILED` with `partial` and the text of every such warning, also when the removal of a package fails too. The run stays open, so the same undo finishes once the interrupted restore is undone.
+- When nothing in the command shares a target with it, an `error` event names it. A command that has no configuration but app preferences sends no such event.
+
+A target is held under every path that leads to it, also when the link above HOME through which a path goes was not there at the time of the restore.
+
+The engine does not see every write of a Home Manager activation, so these can still change a held target: an activation block, a module that writes KDE settings from one, `dconf.settings` of a flake that exposes only its activation package, a key that Home Manager resets because a later generation no longer manages it, and a `dconf.databases` entry named `user`.
+
+An interrupted restore of files alone that cannot be undone, because a file was edited since or cannot be written, stops every live command that restores or reverts with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`. `error.message` names the target that stopped the recovery, with the cause, and what the recovery had changed back before it. A restore record that is damaged or cannot be read, also the journal of a finished restore, stops these commands in the same way, and so does any other file or folder in the folder of the restore records; `error.message` names the record or the file. App preferences are no such restore: an `apply` whose only configuration is app preferences, and a rollback that undoes them, go on and leave out only a preference whose file or registry value the interrupted restore holds. Two more commands write nothing but a Home Manager generation, so they go on when their build writes none of its files: the rollback below, and an `apply` whose only configuration is Home Manager. When it is refused, an `apply` with a Home Manager generation adds that it has finished its package step but did not activate Home Manager.
+
+For app preferences and for these two commands a record that cannot be used counts for what it can hold. The record of a restore that finished holds nothing, whatever else is damaged in it, and neither does a file that is no record. The damaged record of an interrupted restore holds the targets that it still names. When it names none, or the restore history cannot be opened at all, every preference waits with `recovery_required`; nothing else of the command does, except the packages named above. A Home Manager generation is then not activated, and the command fails with `RESTORE_FAILED` and the same reason. The message names the folder and gives two ways out: put the folder back from a backup, or move it to another place. After a move Endstate can no longer undo that restore. No message about a held preference names `--skip-pending`, because a revert with that flag leaves the interrupted restore as it is.
+
+`rollback --to <n> --enable-restore` follows the same rule when it reactivates a Home Manager generation: it first undoes the interrupted restores that it can, then refuses with `RESTORE_FAILED` and `error.detail.reason` `recovery_required` when the recorded build writes a held target. It refuses before it changes the packages. An interrupted restore that shares no target with the build does not stop it, and neither does the record of a finished restore. The record of an interrupted restore that names no target always does. Two builds count as writing a held target because the record cannot say: one that is no longer available, for every held target, and one whose activation script calls dconf, for a held GNOME setting. A rollback without `--enable-restore` is not affected.
+
+A dry run of `apply`, `restore` or a rollback that restores reports the same for an interrupted restore that holds a desktop setting, without recovering anything. An interrupted restore of files alone is reported only by a dry run of such a rollback, by one of an `apply` whose only configuration is Home Manager, and by one with app preferences to restore or undo. A dry run cannot see a refusal that only the write shows, such as a missing writer tool, a read-only settings file or a read-only folder; that one appears first in the live run. A dry run that restores also reads the restore history: it waits while another command restores or reverts, and, except for app preferences, it fails with `RESTORE_FAILED` when it cannot read that history.
+
+A `revert` lists each target that this recovery changed back in `results[]` with status `reverted` and counts it in `revertCount`. A target that the interrupted restore had not changed yet is not listed. `apply`, `restore` and `rollback` name these targets in the warning `interrupted_restore_undone`. When the recovery is all that the revert did, `revertedRestoreRunId` stays `null`, because no finished restore was undone. A `revert` that fails has no `results[]`, so its `error.message` names what it had changed back before the failure, whether by the recovery or by itself. It does not name a target that an earlier try had already changed back. An `apply` or `restore` that fails after its configuration step keeps in `data` what that step restored. The exception is an `apply` whose only configuration is inline `restore` entries: its `data` has no configuration arrays, so only the item events name the files that it restored.
+
+A desktop setting that this recovery keeps, because it changed after the interrupted restore, is named by an item event with reason `setting_conflict`: by `revert` as a `kept` result, by `apply` and `restore` as a `setting_conflict` warning. When the recovery ran for app preferences only, or in a rollback, the warning alone names it.
+
+An `apply`, `rebuild`, `restore` or `rollback` whose recovery kept a setting does not write that setting. What would write it is left out as for a held target above, with the same exceptions in a Home Manager activation, but with `setting_conflict` in place of `recovery_required`:
+
+- A config set, and the module restore of an older bundle, is `skipped` with that reason, and an `apply` has the outcome `partial`.
+- An inline `restore` entry is `failed`, its error starts with `setting_conflict`, and a warning with that code names its target.
+- A Home Manager activation does not run. The `apply`, or the `rollback --to <n> --enable-restore` before it changes the packages, fails with `RESTORE_FAILED` and `error.detail.reason` `setting_conflict`.
+
+A dry run reports the same. The recovery has closed the interrupted restore, so the next command writes the setting as usual.
+
 ### Dry run
 
-`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two.
+`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two, a target or the desktop session changes, or only the write can show that a desktop refuses a setting. An item that would stay pending has status `pending` in a dry run too.
 
-A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When such a recovery is pending, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
+A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When a live command could finish such a recovery, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
 
 Older engines ran the real revert when they were sent `--dry-run`. A client checks that `commands.revert.flags` in the capabilities response lists `--dry-run` before it sends the flag, and offers no preview when the flag is absent.
 
@@ -1928,7 +2098,7 @@ The `results[]` shape was not documented before this section. Its entries named 
 
 ### Nothing to revert
 
-When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all three counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo.
+When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo only when `revertCount`, `pendingCount` and `keptCount` are all `0`.
 
 A journal that exists but cannot be read, or a logs directory that cannot be listed, stays an error: `RESTORE_FAILED`, for a dry run too. Success then would hide files that the user still needs to recover.
 

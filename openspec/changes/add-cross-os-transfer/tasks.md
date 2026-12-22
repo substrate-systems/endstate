@@ -37,3 +37,11 @@
 - [x] 8.4 Prove native package selection, simulation, authorization and undo across distribution families.
 - [x] 8.5 Verify device and desktop preference ownership, including missing targets.
 - [x] 8.6 Prove both transfer directions with installed clients and verify the desktop workflow.
+
+## 9. Editor preferences
+- [x] 9.1 Add the `choice` value type and the editor preferences of VS Code, VSCodium, Cursor and Zed, with unit and command tests.
+- [x] 9.2 Allow a `choice` on INI targets, keep an INI byte order mark, and add the preferences of Flameshot, KeePassXC and OBS Studio, with their Linux package mappings and unit tests.
+- [x] 9.3 Leave a running app that writes its settings file from memory unchanged in apply, plan and undo, with unit and command tests.
+- [x] 9.4 Give INI files back byte for byte on undo, create no settings file beside an older one that the app still moves, and read a Flatpak settings file only from an installed Flatpak, with unit and command tests.
+- [x] 9.5 Decide every state of a preference in one table (design D4). Read and write the settings file of the installed copy, name the distribution packages of the editors, follow each app's own condition for moving an older file, keep an undo open over a file that does not parse, and give each unread preference one notice with a next step, with unit and command tests.
+- [x] 9.6 Ask the destination for the packages that its own module names and for their versions. Install the Flatpak beside a copy that Endstate does not manage and name both in one warning, let preferences and whole files follow the outcome of the install step, tell a failed package query from an absent package, never repeat an undone change, name an app that Windows lists without a package, read the copy that has a settings file, keep an earlier value when there is no settings file, and let a file that cannot be read hold back only its own app in an undo, with unit and command tests named in the table of design D4.

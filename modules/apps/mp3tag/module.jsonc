@@ -1,8 +1,7 @@
 {
   // Config Module: Mp3tag
-  // Provides verify/capture/restore configuration for Mp3tag (audio tag editor)
-  // All settings live in %APPDATA%\Mp3tag (config, custom actions, export scripts, web sources)
-  // Excludes the Library metadata database/cache
+  // Captures the columns, tag panel fields, actions and export configurations of Mp3tag (audio
+  // tag editor). The main settings and the web sources can hold logins and are not captured.
 
   "id": "apps.mp3tag",
   "displayName": "Mp3tag",
@@ -15,40 +14,58 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Mp3tag\\mp3tag.cfg" }
+    { "type": "file-exists", "path": "%APPDATA%\\Mp3tag" }
   ],
 
   "restore": [
     {
-      // Entire config tree: mp3tag.cfg, data\actions (*.mta/*.src), export (*.mte), column/web-source configs
       "type": "copy",
-      "source": "./payload/apps/mp3tag",
-      "target": "%APPDATA%\\Mp3tag",
+      "source": "./payload/apps/mp3tag/columns.ini",
+      "target": "%APPDATA%\\Mp3tag\\data\\columns.ini",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.db",
-        "**\\*.db-*",
-        "**\\*.sqlite*",
-        "**\\*.log",
-        "**\\*.tmp"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/mp3tag/usrfields.ini",
+      "target": "%APPDATA%\\Mp3tag\\data\\usrfields.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/mp3tag/actions",
+      "target": "%APPDATA%\\Mp3tag\\data\\actions",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/mp3tag/export",
+      "target": "%APPDATA%\\Mp3tag\\export",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Mp3tag", "dest": "apps/mp3tag", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Library metadata database is a rebuildable cache, not portable config
-      "**\\*.db",
-      "**\\*.db-*",
-      "**\\*.sqlite*",
-      "**\\*.log",
-      "**\\*.tmp"
+      { "source": "%APPDATA%\\Mp3tag\\data\\columns.ini", "dest": "apps/mp3tag/columns.ini", "optional": true },
+      { "source": "%APPDATA%\\Mp3tag\\data\\usrfields.ini", "dest": "apps/mp3tag/usrfields.ini", "optional": true },
+      { "source": "%APPDATA%\\Mp3tag\\data\\actions", "dest": "apps/mp3tag/actions", "optional": true },
+      { "source": "%APPDATA%\\Mp3tag\\export", "dest": "apps/mp3tag/export", "optional": true }
     ]
   },
 
-  "notes": "Captures the full Mp3tag config folder %APPDATA%\\Mp3tag: mp3tag.cfg, custom actions (data\\actions\\*.mta), export scripts (export\\*.mte), web sources (*.src), and column/filter layouts. The Library metadata database is a rebuildable cache and is excluded. Confidence: medium - %APPDATA%\\Mp3tag config root and data/export subfolders confirmed by Mp3tag docs and community; exact database filename varies so excluded by *.db/*.sqlite glob."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Mp3tag\\mp3tag.cfg",
+      "%APPDATA%\\Mp3tag\\data\\sources",
+      "%APPDATA%\\Mp3tag\\data\\settings"
+    ],
+    "warning": "mp3tag.cfg can hold the sign-in token of a web source and the login of a proxy, and a web source script can hold a key. None of this is captured or restored. Set the options and sign in to the web sources again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the columns of the file list (data\\columns.ini), the fields of the tag panel (data\\usrfields.ini), the actions (data\\actions) and the export configurations (export) of Mp3tag from %APPDATA%\\Mp3tag. mp3tag.cfg can hold sign-in tokens and a proxy login, so it is not captured, and neither are the web sources: set the options and add the web sources again on a new PC. The library database is not captured."
 }

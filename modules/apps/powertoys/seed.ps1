@@ -15,7 +15,7 @@
 
     DOES NOT configure:
     - Keyboard Manager remappings (machine-specific)
-    - Run plugin API keys
+    - PowerToys Run, which the module does not capture
 
 .EXAMPLE
     .\seed.ps1
@@ -191,117 +191,25 @@ if (-not (Test-Path $powerRenameDir)) {
 }
 
 $powerRenameSettings = @{
-    properties = @{
-        "powerrename_use_boost_lib" = @{ value = $false }
-        "powerrename_mru_enabled" = @{ value = $true }
-        "powerrename_mru_max_size" = @{ value = 10 }
-        "powerrename_show_icon_on_menu" = @{ value = $true }
-        "powerrename_extended_menu_only" = @{ value = $true }
-        "powerrename_persistent_input_enabled" = @{ value = $true }
-    }
-    name = "PowerRename"
-    version = "1.0"
+    "ShowIcon" = $true
+    "ExtendedContextMenuOnly" = $true
+    "PersistState" = $true
+    "MRUEnabled" = $true
+    "MaxMRUSize" = 10
+    "UseBoostLib" = $false
 }
 
-$powerRenamePath = Join-Path $powerRenameDir "settings.json"
+$powerRenamePath = Join-Path $powerRenameDir "power-rename-settings.json"
 $powerRenameSettings | ConvertTo-Json -Depth 10 | Set-Content -Path $powerRenamePath -Encoding UTF8
 
 Write-Pass "PowerRename settings written to: $powerRenamePath"
-
-# ============================================================================
-# IMAGE RESIZER SETTINGS
-# ============================================================================
-Write-Step "Writing Image Resizer settings..."
-
-$imageResizerDir = Join-Path $powerToysDir "ImageResizer"
-if (-not (Test-Path $imageResizerDir)) {
-    New-Item -ItemType Directory -Path $imageResizerDir -Force | Out-Null
-}
-
-$imageResizerSettings = @{
-    properties = @{
-        "imageresizer_selectedSizeIndex" = @{ value = 1 }
-        "imageresizer_shrinkOnly" = @{ value = $false }
-        "imageresizer_replace" = @{ value = $false }
-        "imageresizer_ignoreOrientation" = @{ value = $true }
-        "imageresizer_jpegQualityLevel" = @{ value = 90 }
-        "imageresizer_pngInterlaceOption" = @{ value = 0 }
-        "imageresizer_tiffCompressOption" = @{ value = 0 }
-        "imageresizer_fileName" = @{ value = "%1 (%2)" }
-        "imageresizer_keepDateModified" = @{ value = $false }
-        "imageresizer_fallbackEncoder" = @{ value = "19e4a5aa-5662-4fc5-a0c0-1758028e1057" }
-        "imageresizer_customSize" = @{ 
-            value = @{
-                fit = 2
-                width = 1024
-                height = 768
-                unit = 0
-            }
-        }
-        "imageresizer_sizes" = @{
-            value = @(
-                @{ name = "Small"; fit = 2; width = 854; height = 480; unit = 0 }
-                @{ name = "Medium"; fit = 2; width = 1366; height = 768; unit = 0 }
-                @{ name = "Large"; fit = 2; width = 1920; height = 1080; unit = 0 }
-                @{ name = "Phone"; fit = 2; width = 320; height = 568; unit = 0 }
-            )
-        }
-    }
-    name = "Image Resizer"
-    version = "1.0"
-}
-
-$imageResizerPath = Join-Path $imageResizerDir "settings.json"
-$imageResizerSettings | ConvertTo-Json -Depth 10 | Set-Content -Path $imageResizerPath -Encoding UTF8
-
-Write-Pass "Image Resizer settings written to: $imageResizerPath"
-
-# ============================================================================
-# POWERTOYS RUN SETTINGS
-# ============================================================================
-Write-Step "Writing PowerToys Run settings..."
-
-$ptRunDir = Join-Path $powerToysDir "PowerToys Run"
-if (-not (Test-Path $ptRunDir)) {
-    New-Item -ItemType Directory -Path $ptRunDir -Force | Out-Null
-}
-
-$ptRunSettings = @{
-    properties = @{
-        "open_powerlauncher" = @{ value = @{ win = $true; ctrl = $false; alt = $true; shift = $false; code = 32; key = "Space" } }
-        "search_result_preference" = @{ value = "most_recently_used" }
-        "search_type_preference" = @{ value = "application_name" }
-        "maximum_number_of_results" = @{ value = 8 }
-        "open_file_location" = @{ value = @{ win = $false; ctrl = $true; alt = $false; shift = $true; code = 69; key = "E" } }
-        "copy_path_location" = @{ value = @{ win = $false; ctrl = $true; alt = $false; shift = $false; code = 67; key = "C" } }
-        "clear_input_on_launch" = @{ value = $true }
-        "theme" = @{ value = 0 }
-        "position" = @{ value = 0 }
-        "use_centralized_keyboard_hook" = @{ value = $false }
-        "search_query_results_with_delay" = @{ value = $false }
-        "search_input_delay" = @{ value = 150 }
-        "plugin_search_delay" = @{ value = 100 }
-        "search_click_on_keyboard_focus" = @{ value = $false }
-        "search_query_tuning_enabled" = @{ value = $false }
-        "search_wait_for_slow_results" = @{ value = $false }
-        "generate_thumbnails_from_files" = @{ value = $true }
-        "generate_thumbnails_from_shell" = @{ value = $true }
-    }
-    name = "PowerToys Run"
-    version = "1.0"
-}
-
-$ptRunPath = Join-Path $ptRunDir "settings.json"
-$ptRunSettings | ConvertTo-Json -Depth 10 | Set-Content -Path $ptRunPath -Encoding UTF8
-
-Write-Pass "PowerToys Run settings written to: $ptRunPath"
 
 # ============================================================================
 # POST-SEED DIAGNOSTIC
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($settingsPath, $fancyZonesPath, $powerRenamePath, $imageResizerPath, $ptRunPath)
+$seededFiles = @($settingsPath, $fancyZonesPath, $powerRenamePath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

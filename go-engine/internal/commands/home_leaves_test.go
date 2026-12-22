@@ -92,6 +92,7 @@ func applyHomeBesideDirectRestores(t *testing.T, root string, backend *expectati
 	backend.realizeResult = realizer.Result{Advanced: true, ToGeneration: 2}
 	flags := ApplyFlags{Manifest: filepath.Join(root, "manifest.json"), EnableRestore: true, DryRun: dryRun,
 		configRestoreRepoRoot: root, configRestoreRuntime: newConfigRestoreRuntimeFromInputs(inputs, emptyConfigCatalogSnapshot())}
+	flags.configRestoreRuntime.notes = &commandNotes{}
 	mf := nixManifest(nixApp("tool", "nixpkgs#tool"))
 	mf.HomeManager = &manifest.HomeManagerConfig{Flake: "path:/fixture#profile"}
 	raw, err := runApplyRealizer(flags, mf, backend, noopEmitter(), "leaves", nil, nil, nil, nil, nil)

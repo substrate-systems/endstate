@@ -8,11 +8,11 @@
     to generate representative config files for module validation.
 
     Configures:
-    - OpenRGB.json (main configuration)
     - profiles/ (lighting profiles)
 
     DOES NOT configure:
     - Device-specific hardware addresses
+    - OpenRGB.json, which the module does not capture
 
 .EXAMPLE
     .\seed.ps1
@@ -50,36 +50,6 @@ foreach ($dir in @($openrgbDir, $profilesDir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
 }
-
-# ============================================================================
-# OpenRGB.json
-# ============================================================================
-Write-Step "Writing OpenRGB.json..."
-
-$configPath = Join-Path $openrgbDir "OpenRGB.json"
-$config = @{
-    "AutoStart" = $false
-    "MinimizeOnClose" = $true
-    "StartMinimized" = $false
-    "Theme" = "dark"
-    "UserInterface" = @{
-        "ShowDeviceView" = $true
-        "ShowSDKServer" = $false
-        "ShowProfileControls" = $true
-    }
-    "SDKServer" = @{
-        "Enabled" = $false
-        "Port" = 6742
-        "Host" = "0.0.0.0"
-    }
-    "Plugins" = @{
-        "Enabled" = $true
-        "PluginDirectory" = "plugins"
-    }
-}
-$configJson = $config | ConvertTo-Json -Depth 5
-$configJson | Set-Content -Path $configPath -Encoding UTF8
-Write-Pass "OpenRGB.json written"
 
 # ============================================================================
 # PROFILES
@@ -129,7 +99,7 @@ Write-Pass "Ambient profile written"
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($configPath, $profile1Path, $profile2Path)
+$seededFiles = @($profile1Path, $profile2Path)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

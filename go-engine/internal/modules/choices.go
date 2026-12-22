@@ -52,6 +52,9 @@ type Preferences struct {
 	// distribution filed a sourceInventory package under. It comes from the
 	// manifest, not from the person's choices or the catalogue.
 	Sections map[string]map[string]string
+	// Installed reports that this computer already has the app, so nothing is
+	// installed and the person has nothing to consent to.
+	Installed func(manifest.App) bool
 	// packages maps distribution package names that no module claims to the
 	// Nix attribute that installs the same program. Nil maps nothing.
 	packages *packagecatalog.Catalog
@@ -189,16 +192,19 @@ func (p Preferences) explain(moduleNote string, identities []string) string {
 	return p.leftBehindNote(identities)
 }
 
-// suggestionNote is the note for a program that has no install here but has
-// counterparts to offer, when neither its module nor the leftBehind list says
-// more. Every skipped row then still says what happens, why, and what to do.
-// A counterpart that installs through the system package manager needs an
-// administrator step, and the note says so before the person chooses it.
+// suggestionNote is the note for a program that has no install here. When it
+// has counterparts to offer and neither its module nor the leftBehind list
+// says more, a generic note says what happens, why, and what to do. Whatever
+// the note's source, a counterpart that installs through the system package
+// manager needs an administrator step, and the note says so before the person
+// chooses it.
 func suggestionNote(note string, options []Alternative) string {
-	if note != "" || len(options) == 0 {
+	if len(options) == 0 {
 		return note
 	}
-	note = "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+	if note == "" {
+		note = "Not installed. Endstate does not install this program on this system, but you can choose a counterpart instead: name one of the suggestions in your choices file, or leave it out."
+	}
 	var system []string
 	for _, option := range options {
 		if option.Install != nil && option.Install.Driver == NativeDriver {

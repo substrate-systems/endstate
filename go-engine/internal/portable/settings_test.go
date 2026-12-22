@@ -5,7 +5,10 @@ package portable
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -132,6 +135,9 @@ func TestZedReturnTransferKeepsFalseAndPreservesUnrelatedWindowsEdits(t *testing
 }
 
 func TestExclusiveHandlersRespectMissingAppsCompetingClaimsAndScopedUpdates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
 	home := t.TempDir()
 	data := filepath.Join(home, "data")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
@@ -162,8 +168,10 @@ func TestExclusiveHandlersRespectMissingAppsCompetingClaimsAndScopedUpdates(t *t
 			t.Fatalf("input order picked a winner: %+v", o)
 		}
 	}
+	// The desktop's file is there and names no default for the first app.
+	putSettings(t, home, "config/mimeapps.list", "[Default Applications]\n")
 	updated, issues := catalog.Capture(home, "linux", apps[:1], settings)
-	if len(issues) != 0 || len(updated) != 1 || updated[0].AppID != "second" {
+	if len(issues) != 1 || issues[0].Reason != ReasonNoCopy || len(updated) != 1 || updated[0].AppID != "second" {
 		t.Fatalf("update retained a cleared default or lost an unselected app: %+v %+v", updated, issues)
 	}
 }
@@ -202,11 +210,42 @@ func TestTransferOmitsHardwareNamesAndKeepsLaterRouteEdits(t *testing.T) {
 	if err != nil || string(after) != "[Audio]\nother=keep\n" {
 		t.Fatalf("undo affected another key: %s (%v)", after, err)
 	}
+
+	// A section that apply added leaves with its two keys.
+	saved := soundRoot
+	t.Cleanup(func() { soundRoot = saved })
+	soundRoot = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(soundRoot, "card0", "pcm0p"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(soundRoot, "card0", "id"), []byte("Original\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const other = "[Other]\nx=1"
+	if err := os.WriteFile(path, []byte(other), 0600); err != nil {
+		t.Fatal(err)
+	}
+	apps[0].PlaybackDevice = "hw:Original,0"
+	r, added := catalog.Inspect(home, "linux", apps, settings[0])
+	if added == nil {
+		t.Fatalf("no change: %+v", r)
+	}
+	for _, undo := range []bool{false, true} {
+		if err := catalog.Execute(home, "linux", *added, undo, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != other {
+		t.Fatalf("undo left %q (%v)", after, err)
+	}
 }
 
 // XDG allows a config root outside HOME; a default handler there must still be
 // read for planning instead of reporting the setting as unreadable.
 func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
 	home, config, data := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("XDG_DATA_HOME", data)
@@ -224,6 +263,143 @@ func TestDefaultHandlerFollowsAnXDGConfigRootOutsideHome(t *testing.T) {
 	r, change := catalog.Inspect(home, "linux", apps, setting)
 	if change == nil || r.Reason != "" {
 		t.Fatalf("handler outside HOME was not planned: %+v", r)
+	}
+	if at, err := catalog.Destination(home, "linux", *change); err != nil || at.File != filepath.Join(config, "mimeapps.list") {
+		t.Errorf("the change goes to %+v, %v", at, err)
+	}
+}
+
+// A guard asks for the one place that a change writes, and has to get the file that
+// Execute then writes, in the directory of the copy that the change is for.
+func TestDestinationIsWhatExecuteWrites(t *testing.T) {
+	catalog := shippedCatalog(t)
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("3")}
+	for copied, want := range map[string]string{
+		"":         ".var/app/com.visualstudio.code/config/Code/User/settings.json",
+		"dnf:code": ".config/Code/User/settings.json",
+	} {
+		home := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", "")
+		apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}, Copy: manifest.InstalledCopy{Package: copied}}}
+		_, change := catalog.Inspect(home, "linux", apps, setting)
+		if change == nil {
+			t.Fatalf("%q: nothing to change", copied)
+		}
+		at, err := catalog.Destination(home, "linux", *change)
+		if err != nil || at != (Destination{File: filepath.Join(home, filepath.FromSlash(want))}) {
+			t.Fatalf("%q: the change goes to %+v, %v", copied, at, err)
+		}
+		if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(at.File); err != nil {
+			t.Errorf("%q: Execute wrote another file: %v", copied, err)
+		}
+		change.Binding = "another place"
+		if at, err := catalog.Destination(home, "linux", *change); err == nil {
+			t.Errorf("%q: a change without a place goes to %+v", copied, at)
+		}
+	}
+	target := modules.SettingTarget{Format: "registry-dword", RegistryKey: `HKCU\Software\Editor`, Key: "Wrap"}
+	registry := Catalog{"editor": {ID: "editor", PortableSettings: map[string]modules.PortableSettingDef{"wrap": {Type: "integer", Targets: map[string]modules.SettingTarget{"windows": target}}}}}
+	change := Change{Setting: manifest.PortableSetting{ModuleID: "editor", ID: "wrap"}, Binding: binding(target)}
+	if at, err := registry.Destination(t.TempDir(), "windows", change); err != nil || at != (Destination{RegistryKey: target.RegistryKey, RegistryValue: target.Key}) {
+		t.Errorf("the registry change goes to %+v, %v", at, err)
+	}
+}
+
+// An undo record of v2.36.0 names its file by a hash of the target as that
+// version wrote it. The same file must still be found, or the run can no longer
+// be undone.
+func TestUndoRecordsOfTheReleasedVersionStillMatch(t *testing.T) {
+	catalog := shippedCatalog(t)
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", "")
+	mimeapps, err := json.Marshal(filepath.Join(home, ".config", "mimeapps.list"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const strawberry = ".var/app/org.strawberrymusicplayer.strawberry/config/strawberry/strawberry.conf"
+	for _, record := range []struct{ module, id, target, file, applied, value, previous, undone string }{
+		{"apps.zed", "tab_size", `{"format":"jsonc","file":".var/app/dev.zed.Zed/config/zed/settings.json","key":"tab_size"}`,
+			".var/app/dev.zed.Zed/config/zed/settings.json", `{"tab_size": 2}`, "2", "8", `{"tab_size": 8}`},
+		{"apps.vscodium", "editor.fontSize", `{"format":"jsonc","file":".var/app/com.vscodium.codium/config/VSCodium/User/settings.json","key":"editor.fontSize"}`,
+			".var/app/com.vscodium.codium/config/VSCodium/User/settings.json", `{"editor.fontSize": 18}`, "18", "14", `{"editor.fontSize": 14}`},
+		{"apps.strawberry", "audio.fadeout", `{"format":"ini","file":"` + strawberry + `","section":"Backend","key":"fadeout_enabled"}`,
+			strawberry, "[Backend]\nfadeout_enabled=true\n", "true", "false", "[Backend]\nfadeout_enabled=false\n"},
+		{"apps.firefox", "default.http", `{"format":"xdg-default","file":` + string(mimeapps) + `,"key":"x-scheme-handler/http","handler":"org.mozilla.firefox.desktop"}`,
+			".config/mimeapps.list", "[Default Applications]\nx-scheme-handler/http=org.mozilla.firefox.desktop;\n", "true", `"other.desktop"`, "[Default Applications]\nx-scheme-handler/http=other.desktop\n"},
+	} {
+		putSettings(t, home, record.file, record.applied)
+		change := Change{
+			Setting:  manifest.PortableSetting{AppID: "app", ModuleID: record.module, ID: record.id, SourceOS: "linux", Value: json.RawMessage(record.value)},
+			Previous: json.RawMessage(record.previous),
+			Binding:  fmt.Sprintf("%x", sha256.Sum256([]byte(record.target))),
+		}
+		if err := catalog.Execute(home, "linux", change, true, false); err != nil {
+			t.Errorf("%s %s: %v", record.module, record.id, err)
+			continue
+		}
+		if data, _ := os.ReadFile(filepath.Join(home, record.file)); string(data) != record.undone {
+			t.Errorf("%s %s: undo left %q", record.module, record.id, data)
+		}
+	}
+}
+
+// Under another XDG_CONFIG_HOME an undo waits for the directory of the run. A
+// record of v2.36.0 does not say that the directory is the reason, so its undo
+// closes, as that version closed it.
+func TestUndoUnderAnotherConfigurationDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows path is not a Linux configuration directory")
+	}
+	catalog, home := shippedCatalog(t), t.TempDir()
+	apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}, Copy: manifest.InstalledCopy{Package: "dnf:code"}}}
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("3")}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	_, change := catalog.Inspect(home, "linux", apps, setting)
+	if change == nil {
+		t.Fatal("nothing to change")
+	}
+	if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if err := catalog.Execute(home, "linux", *change, true, true); !errors.Is(err, ErrElsewhere) {
+		t.Errorf("a record with its place: %v", err)
+	}
+	change.Place = ""
+	if err := catalog.Execute(home, "linux", *change, true, true); !errors.Is(err, ErrRetired) {
+		t.Errorf("a record of v2.36.0: %v", err)
+	}
+}
+
+// A file that does not parse says nothing about the value in it. Undo reports an
+// error that keeps the run open, not a change by the person that closes it.
+func TestUndoOfAFileThatDoesNotParseIsNotAConflict(t *testing.T) {
+	catalog := shippedCatalog(t)
+	for _, app := range []struct {
+		module, ref, id, value, file string
+		broken                       []string
+	}{
+		{"apps.vscode", "com.visualstudio.code", "editor.tabSize", "2", ".var/app/com.visualstudio.code/config/Code/User/settings.json", []string{`{"editor.tabSize":`, `["editor.tabSize"]`}},
+		{"apps.keepassxc", "org.keepassxc.KeePassXC", "appearance.compact", "true", ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", []string{"[GUI\nCompactMode=true\n"}},
+	} {
+		home := t.TempDir()
+		apps := []manifest.App{{ID: "app", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": app.ref}}}
+		_, change := catalog.Inspect(home, "linux", apps, manifest.PortableSetting{AppID: "app", ModuleID: app.module, ID: app.id, SourceOS: "windows", Value: json.RawMessage(app.value)})
+		if change == nil {
+			t.Fatalf("%s: nothing to apply", app.module)
+		}
+		if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, broken := range app.broken {
+			putSettings(t, home, app.file, broken)
+			if err := catalog.Execute(home, "linux", *change, true, true); err == nil || IsConflict(err) {
+				t.Errorf("%s with %q: %v", app.module, broken, err)
+			}
+		}
 	}
 }
 
@@ -247,6 +423,7 @@ func TestSettingsWorkThroughLinkedHomeAncestryButNotLinksBelowIt(t *testing.T) {
 	}
 	home := filepath.Join(link, "home")
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "") // of the shell
 
 	const mod = "apps.editor"
 	def := modules.PortableSettingDef{Type: "boolean", Targets: map[string]modules.SettingTarget{

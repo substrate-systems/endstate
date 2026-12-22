@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -16,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -303,7 +305,9 @@ type ApplyManifestRef struct {
 // person chose (restore left off, an app excluded in the choices) is the
 // requested state, not a gap, so it keeps the run complete. A warning that only
 // advises, such as a PATH note after the packages installed, never lowers it.
-func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
+// leftOut holds the modules of the apps that the choices excluded, and arriving those
+// of the apps that a dry run would install.
+func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, dryRun, failed bool) string {
 	outcome := "complete"
 	if dryRun {
 		outcome = "preview"
@@ -318,9 +322,16 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 			outcome = "partial"
 		}
 	}
+	if v.ConfigResultFields != nil {
+		for _, set := range v.ConfigResolutions {
+			if !configSetAsRequested(set, leftOut, arriving) {
+				outcome = "partial"
+			}
+		}
+	}
 	for _, w := range v.Warnings {
 		switch w.Code {
-		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, "profile_path_unavailable", "profile_path_conflict":
+		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, planner.ReasonRecoveryRequired.String(), "profile_path_unavailable", "profile_path_conflict":
 			outcome = "partial"
 		}
 	}
@@ -328,6 +339,50 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 		outcome = "partial"
 	}
 	return outcome
+}
+
+// configSetAsRequested says whether a config set holds what the person asked for: the
+// run restored it, a preview would, it already matched, or the person left it out. A
+// module restore gives no reason when its files match, except optional ones that the
+// bundle does not hold. A preview cannot find an app yet that the same run installs.
+func configSetAsRequested(set planner.ConfigResolution, leftOut, arriving map[string]bool) bool {
+	switch set.Status {
+	case planner.StatusPlanned, planner.StatusRestored:
+		return true
+	case planner.StatusSkipped:
+		if leftOut[set.ModuleID] || set.Reason == nil {
+			return true
+		}
+		switch *set.Reason {
+		case planner.ReasonAlreadyUpToDate, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled:
+			return true
+		case planner.ReasonTargetNotDetected:
+			return arriving[set.ModuleID]
+		}
+	}
+	return false
+}
+
+// arrivingModules returns the modules that own an app which the plan would install. It
+// matches them as the package evidence of the live run does. A manual app does not count,
+// because the person installs it.
+func arrivingModules(actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) map[string]bool {
+	installs := map[string]bool{}
+	for _, action := range actions {
+		installs[action.ID] = installs[action.ID] || action.Status == "to_install" && action.Reason != "manual_required"
+	}
+	arriving := map[string]bool{}
+	for _, app := range apps {
+		if !installs[app.ID] {
+			continue
+		}
+		for id, module := range catalog {
+			if _, _, matched := matchedPackageRef(module, app); matched {
+				arriving[id] = true
+			}
+		}
+	}
+	return arriving
 }
 
 // ApplySummary aggregates outcome counts for the apply run.
@@ -356,8 +411,16 @@ type ApplyAction struct {
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// WasPresent distinguishes a version convergence of an existing package from
 	// a newly added package. It is internal generation/rollback provenance only.
-	WasPresent bool                      `json:"-"`
+	WasPresent bool `json:"-"`
+	// Copy is manifest.App.Copy of the app that provides this one.
+	Copy       manifest.InstalledCopy    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
+}
+
+// isThere reports that the app is on the computer after the install step, or with
+// ahead that it will be.
+func (a ApplyAction) isThere(ahead bool) bool {
+	return a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent || a.AddedOnFailure || ahead && a.Status == "to_install"
 }
 
 // RunApply executes the apply command with the provided flags.
@@ -381,7 +444,11 @@ type ApplyAction struct {
 //
 // EnableRestore opts into configuration restore after package installation and
 // immediately before verification.
-func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
+func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runApply(notes, flags) })
+}
+
+func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	runID := buildRunID("apply")
 	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
@@ -438,6 +505,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 	if configInputErr != nil {
 		return nil, configInputErr
 	}
+	configRuntime.notes = notes
 	flags.configRestoreRuntime = configRuntime
 	flags.configRestoreRepoRoot = repoRoot
 
@@ -496,7 +564,13 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Outcome = applyOutcome(v, flags.DryRun, envErr != nil)
+		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields), flags.DryRun)...)
+		var arriving map[string]bool
+		if flags.DryRun {
+			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
+		}
+		failed := envErr != nil || configRuntime.itemFailed || slices.ContainsFunc(notes.warnings, func(w CommandWarning) bool { return w.Code == settingHeld })
+		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.DryRun, failed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
@@ -580,7 +654,12 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		// a brew/`cask:` ref.
 		// Linux side lanes split first: Flatpak apps, and apps the host already
 		// provides (read-only check), never reach the Nix or Brew lanes.
-		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps)
+		var skipped []manifest.App
+		if placement != nil {
+			skipped = placement.excluded
+		}
+		outside := filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, skipped, placementCatalog)
+		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, outside, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 
@@ -602,7 +681,16 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if brewNeeded {
 			needed = append(needed, bootstrap.BackendBrew)
 		}
-		avail, berr := bootstrapBackendsFn(needed, !flags.DryRun, bootstrapConsent(flags), emitter)
+		consent := bootstrapConsent(flags)
+		consent.NixPrograms = nixProgramCount(restApps)
+		consent.Warn = func(w CommandWarning) { hostWarnings = append(hostWarnings, w) }
+		// Manual apps ride the realizer lane when Nix works, but they need no
+		// package, so on Linux they never start a setup by themselves.
+		mutating := !flags.DryRun
+		if hostOSFn() == "linux" && consent.NixPrograms == 0 && !configStageApplies(flags, mf) {
+			mutating = false
+		}
+		avail, berr := bootstrapBackendsFn(needed, mutating, consent, emitter)
 		if berr != nil {
 			return nil, berr
 		}

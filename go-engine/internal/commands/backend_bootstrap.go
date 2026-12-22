@@ -12,6 +12,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 // This file wires the engine-installed-backend bootstrap (internal/bootstrap)
@@ -26,6 +27,11 @@ type Consent struct {
 	Granted          bool
 	Denied           bool
 	StructuredEvents bool
+	// NixPrograms is the number of selected programs that Nix provides, for the
+	// setup warnings.
+	NixPrograms int
+	// Warn receives the setup warnings of a Linux host. Nil drops them.
+	Warn func(CommandWarning)
 }
 
 // bootstrapConsent derives the Consent from apply flags. An explicit --no-bootstrap
@@ -117,6 +123,36 @@ func resolveReadOnlyBrewDriver(needed bool, emitter *events.Emitter) driver.Driv
 	return drv
 }
 
+// nixProgramCount counts the apps that Nix provides on this host. Manual apps
+// need no backend.
+func nixProgramCount(apps []manifest.App) int {
+	count := 0
+	for _, app := range apps {
+		if app.Refs[hostOSFn()] != "" {
+			count++
+		}
+	}
+	return count
+}
+
+// readOnlyNixUnavailable probes Nix for plan and verify on Linux, where a system
+// without a working Nix is common. It never installs and never asks. It reports
+// true with the setup warning when programs need Nix and it does not work.
+func readOnlyNixUnavailable(apps []manifest.App, emitter *events.Emitter) (bool, []CommandWarning) {
+	programs := nixProgramCount(apps)
+	if hostOSFn() != "linux" || programs == 0 {
+		return false, nil
+	}
+	var warnings []CommandWarning
+	available, eerr := bootstrapBackendsFn(
+		[]bootstrap.Backend{bootstrap.BackendNix},
+		false,
+		Consent{NixPrograms: programs, Warn: func(w CommandWarning) { warnings = append(warnings, w) }},
+		emitter,
+	)
+	return eerr != nil || !available[bootstrap.BackendNix], warnings
+}
+
 // realEnsureBackends is the production pre-step. For each needed backend that is
 // bootstrappable on the host OS it runs detect → (consent → install → verify):
 //   - present → available (no prompt, no install);
@@ -161,6 +197,9 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 	if !mutating {
 		for _, b := range absent {
 			available[b] = false
+			if goos == "linux" && b == bootstrap.BackendNix && consent.NixPrograms > 0 {
+				consent.warn(setupRequiredWarning(consent.NixPrograms, bs.Setup(b)))
+			}
 		}
 		return available, nil
 	}
@@ -168,6 +207,12 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 	switch {
 	case consent.Granted:
 		for _, b := range absent {
+			setup := bs.Setup(b)
+			if setup.NeedsTerminal {
+				available[b] = false
+				consent.warn(setupRequiredWarning(consent.NixPrograms, setup))
+				continue
+			}
 			var diagnostic *installerDiagnosticBuffer
 			if consent.StructuredEvents {
 				diagnostic = &installerDiagnosticBuffer{}
@@ -175,7 +220,17 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 			}
 			o := bs.Provision([]bootstrap.Backend{b})[b] // each backend remains independent
 			available[b] = o.Available()
-			if diagnostic != nil && !o.Available() {
+			if o.Available() {
+				continue
+			}
+			failure := setupFailure(bs.ProvisionError(b))
+			if goos == "linux" && b == bootstrap.BackendNix {
+				consent.warn(setupFailedWarning(consent.NixPrograms, failure, setup))
+			}
+			// Only a setup that broke is a defect. A closed window, which KDE
+			// reports as a refusal, and a waiting update are answers.
+			broke := failure == bootstrap.SetupFailed || failure == bootstrap.SetupSourcesUnavailable
+			if diagnostic != nil && broke {
 				structuredDetail := &installerDiagnosticBuffer{}
 				if provisionErr := bs.ProvisionError(b); provisionErr != nil {
 					_, _ = structuredDetail.Write([]byte(provisionErr.Error()))
@@ -198,7 +253,7 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 		}
 	default:
 		// Not yet answered: emit ONE combined consent-request and default to skip.
-		emitter.EmitConsent(backendStrings(absent), bootstrap.ConsentMessage(absent), installerCommands(absent))
+		emitter.EmitConsent(backendStrings(absent), bootstrap.ConsentMessage(absent), installerCommands(bs, absent))
 		for _, b := range absent {
 			available[b] = false
 		}
@@ -234,10 +289,10 @@ func backendStrings(bs []bootstrap.Backend) []string {
 
 // installerCommands renders the exact, inspectable installer commands for the
 // consent event's details field (the "what will run" affordance).
-func installerCommands(bs []bootstrap.Backend) []string {
-	out := make([]string, 0, len(bs))
-	for _, b := range bs {
-		if cmd := bootstrap.InstallerCommand(b); cmd != "" {
+func installerCommands(bs *bootstrap.Bootstrapper, backends []bootstrap.Backend) []string {
+	out := make([]string, 0, len(backends))
+	for _, b := range backends {
+		if cmd := bs.Setup(b).Command; cmd != "" {
 			out = append(out, cmd)
 		}
 	}

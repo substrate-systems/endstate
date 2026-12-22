@@ -670,12 +670,14 @@ func matchesExcludeGlobs(path string, excludeGlobs []string) bool {
 }
 
 // ConfigPathMatchesExcludeGlob exposes the exact production capture matcher
-// with strict malformed-pattern reporting for validation fixture proof. The
+// with strict malformed-pattern reporting for validation fixture proof. Letter
+// case is ignored, as in the secrets matcher, because Windows file names keep
+// the case that a person typed: Id.PFX is the same kind of file as id.pfx. The
 // collector preserves authored compatibility by treating malformed patterns
 // as non-matches through matchesExcludeGlobs.
 func ConfigPathMatchesExcludeGlob(value, glob string) (bool, error) {
-	normalizedPath := catalogPath(value)
-	pattern := catalogPath(glob)
+	normalizedPath := strings.ToLower(catalogPath(value))
+	pattern := strings.ToLower(catalogPath(glob))
 	stripped := strings.TrimPrefix(pattern, "**/")
 	if strings.HasSuffix(stripped, "/**") {
 		directoryPattern := strings.Trim(strings.TrimSuffix(stripped, "/**"), "/")

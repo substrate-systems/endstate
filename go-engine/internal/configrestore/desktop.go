@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,7 +53,7 @@ func desktopState(s desktopSnapshot, backup string) StateRecord {
 func readDesktopSnapshot(ctx context.Context, target desktopsettings.Target) (desktopSnapshot, error) {
 	observation, err := desktopsettings.Read(ctx, desktopsettings.Backend(ctx), target)
 	if err != nil {
-		return desktopSnapshot{}, err
+		return desktopSnapshot{Scope: observation.Scope}, err
 	}
 	return desktopSnapshot{Target: target.Clone(), Scope: observation.Scope, Value: observation.User}, nil
 }
@@ -205,11 +206,13 @@ func classifyDesktopState(ctx context.Context, action JournalAction) (rollbackSt
 		return 0, err
 	}
 	actual, err := readDesktopSnapshot(ctx, prior.Target)
+	// The restore wrote a value of the contract, so a stored value outside it came later.
+	if errors.Is(err, desktopsettings.ErrUnsupported) && actual.Scope == prior.Scope {
+		return 0, fmt.Errorf("%w: %w", ErrTargetChangedSinceRestore, err)
+	}
 	if err != nil {
 		return 0, err
 	}
-	// Scope and third-value conflicts preserve another owner's state. They keep
-	// the existing pending mutation stop until recovery can prove ownership.
 	if actual.Scope != prior.Scope {
 		return 0, fmt.Errorf("%w: runtime scope changed", desktopsettings.ErrConflict)
 	}
@@ -219,6 +222,7 @@ func classifyDesktopState(ctx context.Context, action JournalAction) (rollbackSt
 	if actual.digest() == desired.digest() {
 		return rollbackStateDesired, nil
 	}
+	// A third value is the choice of a person or a program after the restore.
 	return 0, fmt.Errorf("%w: %w: value differs from prior and desired", ErrTargetChangedSinceRestore, desktopsettings.ErrConflict)
 }
 func writeDesktopState(ctx context.Context, action JournalAction, state JournalActionState) error {
@@ -235,14 +239,18 @@ func writeDesktopState(ctx context.Context, action JournalAction, state JournalA
 		return err
 	}
 	if err := backend.Write(ctx, snapshot.Target, snapshot.Scope, snapshot.Value.Clone()); err != nil {
-		return err
+		var refusal *desktopsettings.Error
+		if errors.As(err, &refusal) || errors.Is(err, desktopsettings.ErrConflict) {
+			return err
+		}
+		return fmt.Errorf("%w: %w", desktopsettings.ErrWrite, err)
 	}
 	actual, err := readDesktopSnapshot(ctx, snapshot.Target)
 	if err != nil {
 		return err
 	}
 	if actual.digest() != snapshot.digest() {
-		return fmt.Errorf("desktop mutation failed fresh-read verification")
+		return fmt.Errorf("%w: the desktop reported success, but the setting does not have the new value", desktopsettings.ErrWrite)
 	}
 	return nil
 }

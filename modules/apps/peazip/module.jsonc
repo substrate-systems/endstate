@@ -1,8 +1,7 @@
 {
   // Config Module: PeaZip
-  // Provides verify/capture/restore configuration for PeaZip (archive manager)
-  // Installed version stores config in %APPDATA%\PeaZip (conf.txt + custom presets/scripts/themes)
-  // NOTE: rationale guessed %LOCALAPPDATA%; verified location for the installed build is %APPDATA%\PeaZip
+  // Install-only: conf.txt of this archive manager can hold the password of a RAR archive, so
+  // nothing is captured or restored.
 
   "id": "apps.peazip",
   "displayName": "PeaZip",
@@ -21,32 +20,24 @@
     { "type": "file-exists", "path": "%APPDATA%\\PeaZip\\conf.txt" }
   ],
 
-  "restore": [
-    {
-      // Full config tree: conf.txt + conf-* files, custom compression presets/scripts, themes
-      "type": "copy",
-      "source": "./payload/apps/peazip",
-      "target": "%APPDATA%\\PeaZip",
-      "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.tmp",
-        "**\\Temp\\**"
-      ]
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\PeaZip", "dest": "apps/peazip", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\Temp\\**"
-    ]
+    "files": []
   },
 
-  "notes": "Captures the installed PeaZip config folder %APPDATA%\\PeaZip: conf.txt (main settings), custom compression/extraction presets and scripts, archive layouts, and themes. Logs/temp excluded. The portable build instead stores config under (peazip)\\res\\conf and is not covered. Confidence: medium - %APPDATA%\\PeaZip (Roaming) confirmed for the installed version by two independent sources, correcting the candidate's %LOCALAPPDATA% guess."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\PeaZip\\conf.txt",
+      "%APPDATA%\\PeaZip\\conf-lastgood.txt",
+      "%APPDATA%\\PeaZip\\pm",
+      "%APPDATA%\\PeaZip\\Profiles",
+      "%APPDATA%\\PeaZip\\Scripts",
+      "%APPDATA%\\PeaZip\\Scheduled scripts"
+    ],
+    "warning": "PeaZip creates RAR archives through a custom command line, which can include the archive password, and it writes that command line to conf.txt. The password manager file (pm) holds the saved archive passwords. A saved profile is a copy of the whole configuration, and a saved script can hold an archive password. None of them is captured or restored. Set the options, enter the passwords and save the scripts again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. PeaZip keeps its options in %APPDATA%\\PeaZip\\conf.txt. When a person creates a RAR archive with a password, PeaZip builds a custom command line. With the Console tab, a schedule or a changed interface option, that line includes the password, and PeaZip writes that command line to conf.txt with the other options. The module therefore neither captures nor restores this file or its copy conf-lastgood.txt. The password manager file (pm), saved profiles (they contain a copy of it) and saved scripts (the command line can hold an archive password) are not captured either. Set the options, enter the passwords and save the profiles and scripts again on a new PC. The portable build keeps its settings elsewhere and is not covered."
 }

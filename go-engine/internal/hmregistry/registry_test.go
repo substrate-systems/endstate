@@ -100,7 +100,6 @@ func TestReleaseRegistryIncludesReviewedLinuxBeyondWindowsAdapters(t *testing.T)
 	want := map[string]string{
 		"btop":       "${xdg.config}/btop/btop.conf",
 		"fastfetch":  "${xdg.config}/fastfetch/config.jsonc",
-		"keepassxc":  "${xdg.config}/keepassxc/keepassxc.ini",
 		"lazydocker": "${xdg.config}/lazydocker/config.yml",
 		"poetry":     "${xdg.config}/pypoetry/config.toml",
 	}
@@ -140,6 +139,25 @@ func TestReleaseRegistryExcludesGitSettings(t *testing.T) {
 		return
 	}
 	t.Fatal("release registry omitted Git adapter")
+}
+
+func TestReleaseRegistryExcludesKeePassXCSettings(t *testing.T) {
+	registry, err := Load(filepath.Join("..", "..", "..", "catalog", "home-manager", "registry.jsonc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range registry.Entries {
+		if entry.ID != "keepassxc" {
+			continue
+		}
+		// keepassxc.ini holds the private signing key of KeeShare. A codec that
+		// copies the whole file must not take it into a capture.
+		if entry.Disposition != Excluded || entry.Codec != "" || len(entry.Targets) != 0 {
+			t.Fatalf("KeePassXC adapter = %+v", entry)
+		}
+		return
+	}
+	t.Fatal("release registry omitted KeePassXC adapter")
 }
 
 func TestReleaseRegistryFreezesBroadHomeManagerProgramIndex(t *testing.T) {

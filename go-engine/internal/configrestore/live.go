@@ -39,6 +39,13 @@ type Guard struct {
 	registry         RegistryMutator
 	boundary         HostBoundary
 	closed           bool
+	// aside holds the interrupted transactions that recovery could not undo, and
+	// recovered the targets that it changed back, with the desktop values that it left
+	// because something changed them.
+	aside     []*PendingRevert
+	recovered []GenerationRevertAction
+	// holdsRecords sets aside every interrupted restore that stays; see WithHeldRecords.
+	holdsRecords bool
 	// preview marks a read-only guard from BeginPreviewWithBoundary. It holds
 	// a shared lock at most, so every mutating method refuses it.
 	preview bool
@@ -117,12 +124,16 @@ func BeginLiveWithBoundary(
 		return nil, fmt.Errorf("create restore run identity: %w", err)
 	}
 	guard := &Guard{
-		desktop: desktopsettings.Backend(ctx),
-		lock:    processLock, storeRoot: storeRoot, transactions: transactions,
+		desktop: desktopsettings.Backend(ctx), holdsRecords: holdsRecords(ctx),
+		lock: processLock, storeRoot: storeRoot, transactions: transactions,
 		legacyMembers: legacyMembers, legacyReverts: legacyReverts, legacyRevertWork: legacyRevertWork,
 		runID: runID, restoreRunID: restoreRunID, runStartedAt: time.Now().UTC(), registry: registry, boundary: boundary,
 	}
 	if err := guard.recoverPending(ctx); err != nil {
+		var stopped *RecoveryError
+		if errors.As(err, &stopped) {
+			stopped.Recovered = guard.recovered
+		}
 		return nil, err
 	}
 	releaseOnFailure = false

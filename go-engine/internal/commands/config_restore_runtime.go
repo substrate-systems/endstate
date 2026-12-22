@@ -57,6 +57,12 @@ type configCatalogSnapshot struct {
 type configRestoreRuntime struct {
 	inputs  configRestoreInputs
 	catalog configCatalogSnapshot
+	// notes are those of the command. The execution adds what no config set carries: what
+	// the recovery of an earlier restore did, and an inline entry that such a restore holds.
+	notes *commandNotes
+	// itemFailed says that a restore item failed. The execution sets it, because an
+	// inline entry has no config set, and without one the result lists no items.
+	itemFailed bool
 }
 
 // newConfigRestoreRuntime builds the immutable manifest snapshot first, then

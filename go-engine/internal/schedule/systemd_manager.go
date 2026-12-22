@@ -7,8 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 	"github.com/godbus/dbus/v5"
@@ -17,7 +20,10 @@ import (
 type sessionManager struct {
 	env                []string
 	address, systemctl string
-	initErr            error
+	// starting names a socket that exists while a systemd user manager runs. It
+	// appears before the manager joins the session bus.
+	starting string
+	initErr  error
 }
 
 func newSessionManager(env []string) *sessionManager {
@@ -32,7 +38,10 @@ func newSessionManager(env []string) *sessionManager {
 	// differ from the explicit bus used for typed reads. Force that same bus.
 	m.env = nil
 	for _, entry := range env {
-		key, _, _ := strings.Cut(entry, "=")
+		key, value, _ := strings.Cut(entry, "=")
+		if key == "XDG_RUNTIME_DIR" && value != "" {
+			m.starting = filepath.Join(value, "systemd", "private")
+		}
 		if key != "DBUS_SESSION_BUS_ADDRESS" && key != "SYSTEMCTL_FORCE_BUS" {
 			m.env = append(m.env, entry)
 		}
@@ -42,6 +51,25 @@ func newSessionManager(env []string) *sessionManager {
 	m.systemctl, m.initErr = exec.LookPath("systemctl")
 	return m
 }
+
+// managerJoinWait bounds the wait for systemd to join a new session bus.
+const managerJoinWait = 2 * time.Second
+
+// awaitManager asks until systemd owns its bus name. Right after a login the bus
+// answers before systemd has joined it. A host without a running user manager
+// gets its answer at once.
+func (m *sessionManager) awaitManager(ctx context.Context, owned func() (bool, error)) (bool, error) {
+	for deadline := time.Now().Add(managerJoinWait); ; time.Sleep(50 * time.Millisecond) {
+		ok, err := owned()
+		if ok || err != nil || ctx.Err() != nil || time.Now().After(deadline) {
+			return ok, err
+		}
+		if _, err := os.Lstat(m.starting); err != nil {
+			return false, nil
+		}
+	}
+}
+
 func (m *sessionManager) connect(ctx context.Context) (*dbus.Conn, error) {
 	if m.initErr != nil {
 		return nil, m.initErr
@@ -50,8 +78,10 @@ func (m *sessionManager) connect(ctx context.Context) (*dbus.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	var owned bool
-	err = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, "org.freedesktop.systemd1").Store(&owned)
+	owned, err := m.awaitManager(ctx, func() (owned bool, err error) {
+		err = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, "org.freedesktop.systemd1").Store(&owned)
+		return owned, err
+	})
 	if err != nil || !owned {
 		conn.Close()
 		if err == nil {

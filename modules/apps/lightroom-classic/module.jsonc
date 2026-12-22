@@ -1,7 +1,8 @@
 {
   // Config Module: Adobe Lightroom Classic
-  // Provides verify/restore/capture configuration for Lightroom Classic
-  // Curated module - captures presets and preferences, excludes catalog and cache
+  // Captures the develop, metadata, import and other presets and templates of Lightroom Classic.
+  // The preferences, export presets, web templates and FTP presets can hold logins and are not
+  // captured, and neither are the catalog and the caches.
   
   "id": "apps.lightroom-classic",
   "displayName": "Adobe Lightroom Classic",
@@ -18,29 +19,15 @@
     ]
   },
   
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Adobe\\Lightroom\\Preferences\\Lightroom Classic CC 7 Preferences.agprefs" }
-  ],
+  // No check: the install folder is free to choose, and the only folder that every restore
+  // creates (%APPDATA%\Adobe) belongs to all Adobe apps.
+  "verify": [],
   
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/lightroom-classic/Preferences",
-      "target": "%APPDATA%\\Adobe\\Lightroom\\Preferences",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/lightroom-classic/Develop Presets",
       "target": "%APPDATA%\\Adobe\\Lightroom\\Develop Presets",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/lightroom-classic/Export Presets",
-      "target": "%APPDATA%\\Adobe\\Lightroom\\Export Presets",
       "backup": true,
       "optional": true
     },
@@ -123,22 +110,8 @@
     },
     {
       "type": "copy",
-      "source": "./payload/apps/lightroom-classic/FTP Presets",
-      "target": "%APPDATA%\\Adobe\\Lightroom\\FTP Presets",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/lightroom-classic/Print Templates",
       "target": "%APPDATA%\\Adobe\\Lightroom\\Print Templates",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/lightroom-classic/Web Templates",
-      "target": "%APPDATA%\\Adobe\\Lightroom\\Web Templates",
       "backup": true,
       "optional": true
     },
@@ -153,13 +126,6 @@
       "type": "copy",
       "source": "./payload/apps/lightroom-classic/Book Templates",
       "target": "%APPDATA%\\Adobe\\Lightroom\\Book Templates",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/lightroom-classic/Export Actions",
-      "target": "%APPDATA%\\Adobe\\Lightroom\\Export Actions",
       "backup": true,
       "optional": true
     },
@@ -230,9 +196,7 @@
   
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Adobe\\Lightroom\\Preferences", "dest": "apps/lightroom-classic/Preferences", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Develop Presets", "dest": "apps/lightroom-classic/Develop Presets", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\Lightroom\\Export Presets", "dest": "apps/lightroom-classic/Export Presets", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Filename Templates", "dest": "apps/lightroom-classic/Filename Templates", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Metadata Presets", "dest": "apps/lightroom-classic/Metadata Presets", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Filter Presets", "dest": "apps/lightroom-classic/Filter Presets", "optional": true },
@@ -244,12 +208,9 @@
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Watermarks", "dest": "apps/lightroom-classic/Watermarks", "optional": true },
       { "source": "%APPDATA%\\Adobe\\CameraRaw\\Defaults", "dest": "apps/lightroom-classic/CameraRaw Defaults", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Color Profiles", "dest": "apps/lightroom-classic/Color Profiles", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\Lightroom\\FTP Presets", "dest": "apps/lightroom-classic/FTP Presets", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Print Templates", "dest": "apps/lightroom-classic/Print Templates", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\Lightroom\\Web Templates", "dest": "apps/lightroom-classic/Web Templates", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Slideshow Templates", "dest": "apps/lightroom-classic/Slideshow Templates", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Book Templates", "dest": "apps/lightroom-classic/Book Templates", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\Lightroom\\Export Actions", "dest": "apps/lightroom-classic/Export Actions", "optional": true },
       { "source": "%APPDATA%\\Adobe\\Lightroom\\Text Templates", "dest": "apps/lightroom-classic/Text Templates", "optional": true },
       { "source": "%APPDATA%\\Adobe\\CameraRaw\\CameraProfiles", "dest": "apps/lightroom-classic/CameraRaw CameraProfiles", "optional": true },
       { "source": "%APPDATA%\\Adobe\\CameraRaw\\Curves", "dest": "apps/lightroom-classic/CameraRaw Curves", "optional": true },
@@ -275,13 +236,17 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\Adobe\\Lightroom\\Preferences\\*.agprefs"
+      "%APPDATA%\\Adobe\\Lightroom\\Preferences",
+      "%APPDATA%\\Adobe\\Lightroom\\FTP Presets",
+      "%APPDATA%\\Adobe\\Lightroom\\Export Presets",
+      "%APPDATA%\\Adobe\\Lightroom\\Web Templates",
+      "%APPDATA%\\Adobe\\Lightroom\\Export Actions"
     ],
-    "warning": "Lightroom Classic preferences (.agprefs) can embed publish-service authentication tokens (e.g. Flickr/SmugMug connections) and Adobe-account-linked settings. Review before sharing a bundle, and reconnect publish services after a restore if their connections are missing.",
+    "warning": "The preferences (.agprefs) can hold the sign-in tokens of publish services, an export preset can hold the settings of a plugin with its login, a web template can hold the login of a web server, FTP presets can hold the server password, and an export action is a program. None of this is captured or restored. Connect the publish services and add the export presets, web templates and FTP servers again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Lightroom Classic user preferences (both main and startup .agprefs), develop/export/filter/local-adjustment presets, keyword/label sets, smart collection templates, external editor presets, filename templates, metadata presets, watermarks, metadata panel config, saved map locations, CameraRaw defaults, and CameraRaw Settings (.xmp develop presets — binary .dat index excluded via excludeGlobs). Excludes catalogs (.lrcat), ModelZoo (~750MB AI models), and GPU cache. Installed via Adobe Creative Cloud (no winget ID).",
+  "notes": "Captures the develop, filter, local adjustment, metadata, import and external editor presets of Lightroom Classic, plus keyword and label sets, filename and text templates, smart collection, print, slideshow and book templates, watermarks, colour profiles, saved map locations and the Camera Raw settings. The preferences, export presets, web templates and FTP presets can hold logins, so they are not captured: set them again on a new PC. The catalog, the AI models and the caches are not captured. Installed through Adobe Creative Cloud (no winget ID).",
   
   "curation": {
     "seed": {

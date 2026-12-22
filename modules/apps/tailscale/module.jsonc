@@ -1,0 +1,34 @@
+{
+  "id": "apps.tailscale",
+  "displayName": "Tailscale",
+  "sensitivity": "none",
+  "matches": {
+    "winget": [
+      "Tailscale.Tailscale"
+    ],
+    "exe": [
+      "tailscale-ipn.exe"
+    ]
+  },
+  "verify": [
+    {
+      "type": "command-exists",
+      "command": "tailscale"
+    }
+  ],
+  "restore": [],
+  "capture": {
+    "files": []
+  },
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": {
+        "ref": "tailscale",
+        "driver": "packagekit"
+      },
+      "equivalents": { "apt": ["tailscale"], "dnf": ["tailscale"] },
+      "note": "Where the distribution does not package Tailscale, add Tailscale's own repository first; Endstate does not add it. Endstate never starts the background service: run `sudo systemctl enable --now tailscaled` and `sudo tailscale up` yourself."
+    }
+  }
+}

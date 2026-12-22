@@ -95,6 +95,27 @@ func TestClassify_AnchorContract(t *testing.T) {
 			wantCode: envelope.ErrInstallFailed, wantSub: "collision",
 		},
 		{
+			// Captured from Nix 2.35.6 on 2026-12-22: the quoted build log holds
+			// text that other anchors match, and it must not decide the class.
+			name: "build-failed", exit: 1, advanced: false,
+			acts:     []int{actRealise, actBuilds, actBuild},
+			msgs:     []msg{{0, buildFailedMessage}},
+			wantCode: envelope.ErrInstallFailed, wantSub: "build",
+		},
+		{
+			// Captured from Nix 2.35.6 on 2026-12-22.
+			name: "collision-equal-priority", exit: 1, advanced: false,
+			acts:     []int{actRealise, actBuilds},
+			msgs:     []msg{{0, collisionMessage}},
+			wantCode: envelope.ErrInstallFailed, wantSub: "collision",
+		},
+		{
+			name: "unrecognised-after-build", exit: 1, advanced: false,
+			acts:     []int{actRealise, actBuilds},
+			msgs:     []msg{{0, "error: something the anchor table has never seen before"}},
+			wantCode: envelope.ErrInstallFailed, wantSub: "build",
+		},
+		{
 			name: "unrecognised", exit: 1, advanced: false,
 			msgs:     []msg{{0, "error: something the anchor table has never seen before"}},
 			wantCode: envelope.ErrInstallFailed, wantSub: "",

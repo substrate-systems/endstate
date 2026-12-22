@@ -2,6 +2,7 @@
   // Config Module: Moonlight
   // Provides verify/capture configuration for Moonlight Game Streaming client
   // All settings stored in the Windows Registry under HKCU\Software\Moonlight Game Streaming Project\Moonlight
+  // The client key and certificate in the same key are not captured
 
   "id": "apps.moonlight",
   "displayName": "Moonlight",
@@ -40,13 +41,19 @@
 
   "secrets": {
     "files": [
-      // Paired-host certificates and keys are machine-bound and must not be auto-restored
       "%LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.p12",
       "%LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.pem",
       "%LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.key"
     ],
+    "registryValues": [
+      // The client identity: a paired host accepts whoever holds this key
+      { "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "valueName": "key" },
+      { "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "valueName": "certificate" },
+      { "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "valueName": "uniqueid" }
+    ],
+    "warning": "Moonlight keeps its private client key and certificate in the registry key of its settings. A paired host accepts whoever holds them. They are not captured. Pair with the host again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Capture-only. Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, host list, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. Paired-host certificate/key material is blocked from auto-restore as it is machine-bound. Confidence: medium — registry path confirmed via community sources; exact value layout not individually verified."
+  "notes": "Capture-only. Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, host list, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. The client identity in the same key (values key, certificate and uniqueid) is not captured: pair with the host again on a new PC. Confidence: medium — registry path confirmed via community sources; exact value layout not individually verified."
 }

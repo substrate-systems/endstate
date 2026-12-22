@@ -4,14 +4,12 @@
 package commands
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
-	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
@@ -19,7 +17,7 @@ import (
 const terminalModuleID = "desktop.kde-terminal"
 
 func terminalRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-string-allowlist", "kde-terminal", terminalModuleID, "KDE opens the preferred terminal")
+	return allowlistRepo(t, "kde-string-allowlist", "kde-terminal", terminalModuleID)
 }
 
 // terminalFile is the user's kdeglobals with the two keys each in one state
@@ -165,7 +163,7 @@ func TestTerminalRefusedWhileALowerLayerDefinesTheKey(t *testing.T) {
 		}
 	})
 
-	t.Run("a lower layer that appears after apply stops the revert to absence", func(t *testing.T) {
+	t.Run("a lower layer that appears after apply leaves the revert to absence pending", func(t *testing.T) {
 		desktop := kconfigtest.New(t)
 		// Only the first key changes, so a refused revert has no other key to leave half done.
 		start := terminalFile([]string{"absent", "org.kde.konsole.desktop"})
@@ -180,9 +178,9 @@ func TestTerminalRefusedWhileALowerLayerDefinesTheKey(t *testing.T) {
 		if err := os.WriteFile(lower, []byte("[General]\nTerminalApplication=xterm\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := RunRevert(RevertFlags{})
-		if err == nil || err.Code != envelope.ErrRestoreFailed || !strings.Contains(fmt.Sprint(err.Detail), "kdeglobals") {
-			t.Fatalf("revert over a new lower layer: %+v", err)
+		data := revertData(t, RevertFlags{})
+		if data.Outcome != "partial" || data.PendingCount == 0 || data.RevertCount != 0 || !strings.Contains(data.Results[0].Reason, "kdeglobals") {
+			t.Fatalf("revert over a new lower layer: %+v", data)
 		}
 		if desktop.Content("kdeglobals") != applied || len(desktop.Execs) != runs {
 			t.Fatalf("a refused revert wrote: runs=%d file=%q", len(desktop.Execs)-runs, desktop.Content("kdeglobals"))

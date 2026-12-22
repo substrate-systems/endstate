@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,6 +52,7 @@ type fakeRealizer struct {
 	rollbackErr     error                  // scripted Rollback return
 	rollbackCalls   int
 	lastRollbackArg int
+	onRollback      func() // changes what Current returns, as a real switch does
 
 	// --- prune / convergence (Phase 5) ---
 	removeResult   realizer.Result // scripted Remove return
@@ -121,6 +123,9 @@ func (f *fakeRealizer) Capabilities() provision.Capabilities { return f.caps }
 func (f *fakeRealizer) Rollback(to int) error {
 	f.rollbackCalls++
 	f.lastRollbackArg = to
+	if f.rollbackErr == nil && f.onRollback != nil {
+		f.onRollback()
+	}
 	return f.rollbackErr
 }
 
@@ -412,6 +417,163 @@ func TestRunApplyRealizer_InstallError(t *testing.T) {
 		if strings.Contains(action.Message, rawNixText) {
 			t.Errorf("action %q: raw nix text leaked into Message: %q", action.ID, action.Message)
 		}
+	}
+}
+
+// One package that cannot be built, and one whose file another package provides,
+// are left out with their own reason; the rest of the set is installed.
+func TestRunApplyRealizer_ReportsOnlyTheExcludedPackagesAsFailed(t *testing.T) {
+	apps := []manifest.App{nixApp("ripgrep", "ripgrep"), nixApp("broken", "broken"), nixApp("node-new", "node-new")}
+	apps[0].DisplayName = "Ripgrep"
+	var toAdd []realizer.Installable
+	for _, app := range apps {
+		toAdd = append(toAdd, realizer.Installable{ID: app.ID, Ref: hostRef(app)})
+	}
+	const raw = "error: Cannot build '/nix/store/x-broken.drv'"
+	cause := func(subcode string) *realizer.Error {
+		return &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: subcode, Raw: raw}
+	}
+	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, realizeResult: realizer.Result{
+		Advanced: true, FromGeneration: 0, ToGeneration: 1,
+		Failed: map[int]realizer.ItemFailure{
+			1: {Err: cause("build")},
+			2: {Err: cause("collision"), ConflictsWith: "ripgrep"},
+		},
+	}}
+	data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), fr, noopEmitter(), "run-isolate", nil, nil, nil, nil, nil)
+	if envelopeErr != nil {
+		t.Fatal(envelopeErr)
+	}
+	result := data.(*ApplyResult)
+	if result.Summary.Success != 1 || result.Summary.Failed != 2 {
+		t.Fatalf("want one installed and two failed, got %+v", result.Summary)
+	}
+	want := map[string][2]string{
+		"ripgrep":  {"installed", ""},
+		"broken":   {"failed", "build_failed"},
+		"node-new": {"failed", "file_conflict"},
+	}
+	for _, action := range result.Actions {
+		if got := [2]string{action.Status, action.Reason}; got != want[action.ID] {
+			t.Errorf("%s: got %v, want %v", action.ID, got, want[action.ID])
+		}
+		if strings.Contains(action.Message, "/nix/store") {
+			t.Errorf("%s: raw backend text in %q", action.ID, action.Message)
+		}
+		if action.ID == "node-new" && !strings.Contains(action.Message, "Ripgrep") {
+			t.Errorf("the conflict does not name the other program: %q", action.Message)
+		}
+	}
+}
+
+// Two included profiles can use one app ID for different packages, or two IDs for
+// one package. The package reference keeps the rows and the history apart.
+func TestRunApplyRealizer_KeysPackagesByReference(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	apps := []manifest.App{nixApp("node", "nodejs_22"), nixApp("node", "nodejs_24"), nixApp("rg", "ripgrep"), nixApp("ripgrep", "ripgrep")}
+	var toAdd []realizer.Installable
+	for _, app := range apps {
+		toAdd = append(toAdd, realizer.Installable{ID: app.ID, Ref: hostRef(app)})
+	}
+	conflict := &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "collision"}
+	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, realizeResult: realizer.Result{
+		Advanced: true, FromGeneration: 0, ToGeneration: 1,
+		Failed: map[int]realizer.ItemFailure{1: {Err: conflict, ConflictsWith: "nodejs_22"}},
+	}}
+	data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), fr, noopEmitter(), "run-shared-id", nil, nil, nil, nil, nil)
+	if envelopeErr != nil {
+		t.Fatal(envelopeErr)
+	}
+	result := data.(*ApplyResult)
+	var got []string
+	for _, action := range result.Actions {
+		got = append(got, action.Status)
+	}
+	if want := []string{"installed", "failed", "installed", "installed"}; !slices.Equal(got, want) {
+		t.Fatalf("rows = %v, want %v", got, want)
+	}
+	if message := result.Actions[1].Message; !strings.Contains(message, "nodejs_22") {
+		t.Errorf("the conflict does not tell the two apart: %q", message)
+	}
+	gens, err := provision.List()
+	if err != nil || len(gens) != 1 || !slices.Equal(gens[0].AddedRefs, []string{"nodejs_22", "ripgrep"}) {
+		t.Errorf("history = %+v (%v), want each installed package once", gens, err)
+	}
+}
+
+// Each answer, in both orders, belongs to the entry that has the reference.
+func TestRunApplyRealizer_SharedIDKeepsEachAnswer(t *testing.T) {
+	good, bad := nixApp("node", "nodejs_22"), nixApp("node", "nosuchpkg")
+	good.DisplayName, bad.DisplayName = "Node 22", "Old Node"
+	twin := nixApp("node-too", "nodejs_22")
+	for _, apps := range [][]manifest.App{{good, bad, twin}, {bad, twin, good}} {
+		t.Setenv("ENDSTATE_ROOT", t.TempDir())
+		var all []realizer.Installable
+		var missing realizer.Installable
+		var present []realizer.Installable
+		for _, app := range apps {
+			ins := realizer.Installable{ID: app.ID, Ref: hostRef(app)}
+			all = append(all, ins)
+			if ins.Ref == "nosuchpkg" {
+				missing = ins
+			} else {
+				present = append(present, ins)
+			}
+		}
+		check := func(diff realizer.Diff, healthy string) *fakeRealizer {
+			t.Helper()
+			fake := &fakeRealizer{planDiff: diff, realizeResult: realizer.Result{Advanced: true, ToGeneration: 1}}
+			r := &availabilityRealizer{fakeRealizer: fake, reasons: map[string]string{"nosuchpkg": "not_found"}}
+			data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), r, noopEmitter(), "run-answers", nil, nil, nil, nil, nil)
+			if envelopeErr != nil {
+				t.Fatal(envelopeErr)
+			}
+			for i, action := range data.(*ApplyResult).Actions {
+				want := healthy
+				if hostRef(apps[i]) == "nosuchpkg" {
+					want = "failed"
+				}
+				if action.Status != want {
+					t.Errorf("%s %s = %s (%s), want %s", action.ID, *action.Ref, action.Status, action.Reason, want)
+				}
+			}
+			return fake
+		}
+		first := check(realizer.Diff{ToAdd: all}, "installed")
+		if len(first.lastRealizeArgs) != 1 || first.lastRealizeArgs[0].Ref != "nodejs_22" {
+			t.Errorf("Realize received %+v, want nodejs_22 once", first.lastRealizeArgs)
+		}
+		second := check(realizer.Diff{Present: present, ToAdd: []realizer.Installable{missing}}, "present")
+		if second.realizeCalls != 0 {
+			t.Errorf("the second apply installed %+v", second.lastRealizeArgs)
+		}
+
+		dry, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test", DryRun: true}, nixManifest(apps...), &fakeRealizer{planDiff: realizer.Diff{Present: present, ToAdd: []realizer.Installable{missing}}}, noopEmitter(), "run-dry", nil, nil, nil, nil, nil)
+		if envelopeErr != nil {
+			t.Fatal(envelopeErr)
+		}
+		for i, action := range dry.(*ApplyResult).Actions {
+			if isPresent := action.Status == "present"; isPresent == (hostRef(apps[i]) == "nosuchpkg") {
+				t.Errorf("dry run: %s %s = %s", action.ID, *action.Ref, action.Status)
+			}
+		}
+
+		data, envelopeErr := runPlanRealizer(PlanFlags{Manifest: "nix-test"}, nixManifest(apps...), &fakeRealizer{planDiff: realizer.Diff{ToAdd: all}}, noopEmitter(), nil, nil)
+		if envelopeErr != nil {
+			t.Fatal(envelopeErr)
+		}
+		for i, action := range data.(*PlanResult).Actions {
+			if action.DisplayName != apps[i].DisplayName {
+				t.Errorf("preview row %d is named %q, want %q", i, action.DisplayName, apps[i].DisplayName)
+			}
+		}
+	}
+}
+
+func TestItemFailureTextNamesTheConnection(t *testing.T) {
+	reason, message := itemFailureText(realizer.ItemFailure{Err: &realizer.Error{Subcode: "network"}}, "", nil)
+	if reason != "build_failed" || !strings.Contains(message, "internet connection") {
+		t.Errorf("got %s: %q", reason, message)
 	}
 }
 

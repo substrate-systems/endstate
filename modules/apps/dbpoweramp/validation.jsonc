@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.dbpoweramp",
-  "moduleRevision": "f0f17f0bcb62b8fe7d56d0d9b14607030076104b9a09a4d194b6f5412f1467e3",
+  "moduleRevision": "ec0b83c3a8bd8ec4e15ff4df88bbb671e52b160cd958863f1471699185cc9b5c",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures dBpoweramp encoder/decoder profiles, codec settings, CD ripping options, and UI preferences from HKCU\\Software\\Illustrate\\dBpoweramp (the sole canonical settings location; no %APPDATA% config folder). No winget package ID known — installed manually via the Illustrate website. The registry export may include activation or per-machine license values; restore is warn-only. Confidence: medium. Authored secret warning: The dBpoweramp registry export (HKCU\\Software\\Illustrate\\dBpoweramp) may contain AccurateRip/PerfectTUNES account tokens, CD-lookup credentials, or per-machine activation/license data. Captured for reference but MUST NOT be auto-restored."
+          "evidence": "Authored module notes: Captures the last output folder of each common encoder of dBpoweramp (value DMCUserFolderStr below HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec), for reference only: nothing is restored. The rest of the settings key can hold account and license data, so it is not captured: set the options, the profiles and the accounts again on a new PC. No winget package ID is known; install dBpoweramp from the Illustrate website. Authored secret warning: The settings key of dBpoweramp can hold the account of a metadata service and license data together with the options. The key is not captured or restored. Set the options, the profiles and the accounts again after a rebuild."
         }
       }
     ]

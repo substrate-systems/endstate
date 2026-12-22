@@ -94,6 +94,18 @@ func TestCompileRegistryDefinitionsRejectsUnsafeContracts(t *testing.T) {
 		{"secret below key", func(mod *modules.Module) {
 			mod.Secrets = &modules.SecretsDef{Files: []string{`HKCU\Software\Fixture\Token`}}
 		}, "capture.registryKeys[0].key"},
+		{"secret key below key", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Fixture\Tokens`}}
+		}, "capture.registryKeys[0].key"},
+		{"every value of a key below key is secret", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryValues: []modules.RegistrySecretValue{{Key: `HKCU\Software\Fixture\Tokens`}}}
+		}, "capture.registryKeys[0].key"},
+		{"secret value that the fixture seeds on the key", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryValues: []modules.RegistrySecretValue{{Key: `HKCU\Software\Fixture`, ValueName: "Mode"}}}
+		}, "capture.registryKeys[0].key"},
+		{"secret value that the fixture seeds below the key", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryValues: []modules.RegistrySecretValue{{Key: `HKCU\Software\Fixture`, ValueName: "binary", Subkeys: true}}}
+		}, "capture.registryKeys[0].key"},
 		{"wildcard identity", func(mod *modules.Module) { mod.Capture.RegistryKeys[0].Key = `HKCU\Software\Fixture*` }, "capture.registryKeys[0].key"},
 	}
 	for _, tt := range tests {
@@ -136,6 +148,18 @@ func TestCompileRegistryDefinitionsRejectsRegistryImportStrategyFields(t *testin
 func TestCompileRegistryDefinitionsAcceptsSiblingSecret(t *testing.T) {
 	mod := registryFixtureModule()
 	mod.Secrets = &modules.SecretsDef{Files: []string{`HKCU\Software\Sibling\Token`}}
+	if _, failure := compileRegistryDefinitions(mod, fixtureScenario()); failure != nil {
+		t.Fatal(failure)
+	}
+}
+
+// A module that leaves one named password out of a captured key still gets a
+// round trip of everything else, because the fixture seeds no such value.
+func TestCompileRegistryDefinitionsAcceptsNamedSecretValueThatTheFixtureDoesNotSeed(t *testing.T) {
+	mod := registryFixtureModule()
+	mod.Secrets = &modules.SecretsDef{RegistryValues: []modules.RegistrySecretValue{
+		{Key: `HKCU\Software\Fixture\Sessions`, ValueName: "ProxyPassword", Subkeys: true},
+	}}
 	if _, failure := compileRegistryDefinitions(mod, fixtureScenario()); failure != nil {
 		t.Fatal(failure)
 	}
@@ -189,8 +213,8 @@ func TestCompileRegistryDefinitionsClassifiesProductionCatalog(t *testing.T) {
 			t.Fatalf("registry module %q changed file fixture failure = %+v", id, fileFailure)
 		}
 	}
-	if acceptedModules != 26 || acceptedDefinitions != 34 || existingFileCaptures != 36 {
-		t.Fatalf("registry catalog = %d modules, %d definitions, %d file captures; want 26, 34, 36", acceptedModules, acceptedDefinitions, existingFileCaptures)
+	if acceptedModules != 25 || acceptedDefinitions != 50 || existingFileCaptures != 34 {
+		t.Fatalf("registry catalog = %d modules, %d definitions, %d file captures; want 25, 50, 34", acceptedModules, acceptedDefinitions, existingFileCaptures)
 	}
 	wantRejected := map[string]string{
 		"apps.ccleaner":         "capture.registryKeys[0].key",

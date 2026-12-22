@@ -150,6 +150,20 @@ func TestCompileInstallContractBindsExactProductionVerifierAuthority(t *testing.
 	}
 }
 
+func TestCompileInstallContractInstallsFirstOfSeveralWingetIDs(t *testing.T) {
+	_, mod, scenario := productionInstallAuthority(t, "apps.syncthing")
+	if len(mod.Matches.Winget) < 2 {
+		t.Fatalf("winget IDs = %v, the test needs a module with alternatives", mod.Matches.Winget)
+	}
+	plan, failure := compileInstallContract(mod, scenario)
+	if failure != nil {
+		t.Fatalf("compile install contract: %+v", failure)
+	}
+	if plan.Inventory.Driver != "winget" || plan.Inventory.Ref != mod.Matches.Winget[0] {
+		t.Fatalf("inventory = %+v, want the first of %v", plan.Inventory, mod.Matches.Winget)
+	}
+}
+
 func TestCompileInstallContractPinsAllProductionVerifierFamilies(t *testing.T) {
 	repo := filepath.Clean(filepath.Join("..", "..", ".."))
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
@@ -203,6 +217,9 @@ func TestCompileInstallContractRejectsUnsupportedAndDriftedAuthority(t *testing.
 		}, "matches"},
 		{"noncanonical package ref", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
 			value.Matches.Winget[0] = " Kubernetes.kubectl "
+		}, "matches"},
+		{"noncanonical alternative package ref", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
+			value.Matches.Winget = append(value.Matches.Winget, " Kubernetes.kubectl.Preview")
 		}, "matches"},
 		{"config restore", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
 			value.Restore = []modules.RestoreDef{{Type: "copy"}}

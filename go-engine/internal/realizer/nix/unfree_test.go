@@ -25,23 +25,23 @@ func TestAvailabilitySeparatesApprovedRequestsFromDefaultPolicy(t *testing.T) {
 		calls++
 		expr := args[len(args)-1]
 		if slices.Contains(args, "--impure") {
-			if strings.Contains(expr, `\"id\":\"approved\"`) {
+			if strings.Contains(expr, `\"ref\":\"fixture`) {
 				t.Fatal("approved package entered impure evaluation")
 			}
-			return []byte(`{"ordinary":"unfree"}`), nil, 0, nil
+			return []byte(`{"ordinaryFixture":"unfree"}`), nil, 0, nil
 		}
 		if !slices.Contains(args, "pure-eval") || !strings.Contains(expr, "narHash=") || strings.Contains(expr, "example.test") {
 			t.Fatalf("approval was evaluated outside the release scope: %q", args)
 		}
-		return []byte(`{"approved":null,"dependency":"eval_failed"}`), nil, 0, nil
+		return []byte(`{"fixture":null,"fixtureWithDependency":"eval_failed"}`), nil, 0, nil
 	}}
 	got, err := b.Unavailable([]realizer.Installable{
-		{ID: "ordinary", Ref: "fixture"},
+		{ID: "ordinary", Ref: "ordinaryFixture"},
 		{ID: "approved", Ref: "fixture", AllowUnfree: true},
 		{ID: "dependency", Ref: "fixtureWithDependency", AllowUnfree: true},
 		{ID: "explicit", Ref: "https://example.test/flake#fixture", AllowUnfree: true},
 	})
-	if err != nil || calls != 2 || len(got) != 3 || got["ordinary"] != "unfree" || got["dependency"] != "eval_failed" || got["explicit"] != "unfree_scope" {
+	if err != nil || calls != 2 || len(got) != 3 || got["ordinaryFixture"] != "unfree" || got["fixtureWithDependency"] != "eval_failed" || got["https://example.test/flake#fixture"] != "unfree_scope" {
 		t.Fatalf("Unavailable = %v, %v; eval calls = %d", got, err, calls)
 	}
 }

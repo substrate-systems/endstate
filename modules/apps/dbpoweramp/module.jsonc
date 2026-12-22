@@ -1,14 +1,8 @@
 {
   // Config Module: dBpoweramp
-  // Provides verify/capture configuration for dBpoweramp (audio converter / CD ripper)
-  // Capture-only — no shipped payload; restore array is empty pending a captured snapshot.
-  //
-  // Settings storage:
-  //   - All user preferences, codec profiles, encoder settings, and ripping configurations
-  //     live under HKCU\Software\Illustrate\dBpoweramp.
-  //   - dBpoweramp does not use a conventional %APPDATA% config folder for its core settings;
-  //     the registry hive is the canonical location.
-  // Only HKCU is captured (never HKLM/HKCR/HKU/HKCC) — user-writable without elevation.
+  // Captures the last output folder of each common encoder of dBpoweramp (audio converter / CD
+  // ripper). The settings key holds these folders next to account and license data, so the module
+  // names the values and never captures the key. Capture only: restore is empty.
 
   "id": "apps.dbpoweramp",
   "displayName": "dBpoweramp",
@@ -38,29 +32,23 @@
 
   "capture": {
     "files": [],
-    "registryKeys": [
-      // Encoder/decoder profiles, codec settings, ripping options, UI preferences.
-      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp", "dest": "apps/dbpoweramp/Illustrate.reg", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\*.lock"
+    "registryValues": [
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\AAC (Advanced Audio Compression)", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\Aiff", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\Apple Lossless", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\FLAC", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\mp3 (Lame)", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\ogg vorbis", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\Wave", "valueName": "DMCUserFolderStr", "optional": true },
+      { "key": "HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec\\Windows Media Audio 10", "valueName": "DMCUserFolderStr", "optional": true }
     ]
   },
 
   "secrets": {
-    // dBpoweramp may store AccurateRip / PerfectTUNES account tokens or CD lookup
-    // service credentials as registry values under this key. The entire reg export is
-    // treated as warn-only: it is captured for reference but MUST NOT be auto-restored
-    // because it may contain per-machine activation or license data that breaks on a
-    // different machine.
     "files": [],
-    "warning": "The dBpoweramp registry export (HKCU\\Software\\Illustrate\\dBpoweramp) may contain AccurateRip/PerfectTUNES account tokens, CD-lookup credentials, or per-machine activation/license data. Captured for reference but MUST NOT be auto-restored.",
+    "warning": "The settings key of dBpoweramp can hold the account of a metadata service and license data together with the options. The key is not captured or restored. Set the options, the profiles and the accounts again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures dBpoweramp encoder/decoder profiles, codec settings, CD ripping options, and UI preferences from HKCU\\Software\\Illustrate\\dBpoweramp (the sole canonical settings location; no %APPDATA% config folder). No winget package ID known — installed manually via the Illustrate website. The registry export may include activation or per-machine license values; restore is warn-only. Confidence: medium."
+  "notes": "Captures the last output folder of each common encoder of dBpoweramp (value DMCUserFolderStr below HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec), for reference only: nothing is restored. The rest of the settings key can hold account and license data, so it is not captured: set the options, the profiles and the accounts again on a new PC. No winget package ID is known; install dBpoweramp from the Illustrate website."
 }

@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -56,6 +58,11 @@ func RunCommand(ctx context.Context, timeout time.Duration, maxStdout int, argv,
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
+		// A result shows this error, and the tool's path may name the home directory.
+		var start *fs.PathError
+		if errors.As(err, &start) {
+			err = start.Err
+		}
 		return Output{}, err
 	}
 	if stdout.overflow {
@@ -66,4 +73,19 @@ func RunCommand(ctx context.Context, timeout time.Duration, maxStdout int, argv,
 		code = exit.ExitCode()
 	}
 	return Output{Stdout: stdout.data.Bytes(), Stderr: strings.TrimSpace(stderr.data.String()), ExitCode: code}, nil
+}
+
+// SystemToolDir is where a distribution installs its desktop's own tools. It is a
+// variable only for tests.
+var SystemToolDir = "/usr/bin"
+
+// LookTool resolves a desktop command to the distribution's build, and through
+// PATH only when the distribution installs none there. Another build that comes
+// first in PATH can read other system files than the desktop does, so it could
+// miss an administrator's lock.
+func LookTool(name string) (string, error) {
+	if tool, err := exec.LookPath(filepath.Join(SystemToolDir, name)); err == nil {
+		return tool, nil
+	}
+	return exec.LookPath(name)
 }

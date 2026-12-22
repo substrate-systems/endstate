@@ -1,6 +1,7 @@
 {
   // Config Module: FileZilla
-  // FTP/SFTP client - captures site manager and settings
+  // FTP/SFTP client - captures the window layout. The settings and the site manager hold
+  // saved passwords and are not captured.
 
   "id": "apps.filezilla",
   "displayName": "FileZilla",
@@ -13,24 +14,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\FileZilla\\filezilla.xml" }
+    { "type": "file-exists", "path": "%APPDATA%\\FileZilla\\layout.xml" }
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/filezilla/filezilla.xml",
-      "target": "%APPDATA%\\FileZilla\\filezilla.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/filezilla/sitemanager.xml",
-      "target": "%APPDATA%\\FileZilla\\sitemanager.xml",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/filezilla/layout.xml",
@@ -42,8 +29,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\FileZilla\\filezilla.xml", "dest": "apps/filezilla/filezilla.xml", "optional": true },
-      { "source": "%APPDATA%\\FileZilla\\sitemanager.xml", "dest": "apps/filezilla/sitemanager.xml", "optional": true },
       { "source": "%APPDATA%\\FileZilla\\layout.xml", "dest": "apps/filezilla/layout.xml", "optional": true }
     ],
     "excludeGlobs": [
@@ -55,11 +40,13 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\FileZilla\\recentservers.xml"
+      "%APPDATA%\\FileZilla\\recentservers.xml",
+      "%APPDATA%\\FileZilla\\filezilla.xml",
+      "%APPDATA%\\FileZilla\\sitemanager.xml"
     ],
-    "warning": "recentservers.xml may contain saved passwords. NOT captured.",
+    "warning": "sitemanager.xml and recentservers.xml hold the saved site passwords, and filezilla.xml holds the proxy password. FileZilla only encodes them unless a master password is set. None of them is captured or restored. Enter the sites again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures FileZilla settings, site manager, and layout. recentservers.xml excluded (may contain passwords). Queue database excluded. Config at %APPDATA%\\FileZilla\\."
+  "notes": "Captures only the FileZilla window layout (layout.xml). The general settings (filezilla.xml), the site manager (sitemanager.xml) and recentservers.xml can hold saved passwords and are not captured. Enter the sites and the settings again on a new PC, or move them with the FileZilla export and keep that file private. The queue database is excluded. Config at %APPDATA%\\FileZilla\\."
 }

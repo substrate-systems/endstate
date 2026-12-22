@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.virtualbox",
-  "moduleRevision": "1ceade2a404eb1a0c6708d0fab091a04c5228e609fb1cd66498b7e19fee9161f",
+  "moduleRevision": "b889d3f2cd9e0246e0b456bcb80426737d0e068cf606ccacec1052dc95170deb",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

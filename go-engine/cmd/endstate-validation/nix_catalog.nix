@@ -19,7 +19,13 @@
         identity = { inherit (entry) id; attribute = entry.nix.attribute; };
       in
       if pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg then
-        identity // { status = "available"; drvPath = pkg.drvPath; }
+        identity // {
+          status = "available";
+          drvPath = pkg.drvPath;
+          # The outputs a profile installs. The public cache holds free packages only.
+          outPaths = map (name: pkg.${name}.outPath) (pkg.meta.outputsToInstall or [ pkg.outputName or "out" ]);
+          free = !(pkg.meta.unfree or false);
+        }
       else
         identity // { status = "unavailable"; reason = "declared-platform"; };
   in
