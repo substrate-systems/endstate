@@ -8,12 +8,10 @@
     to generate representative config files for module validation.
 
     Configures:
-    - userdata/guisettings.xml (GUI settings)
-    - userdata/sources.xml (media sources)
     - userdata/keymaps/endstate.xml (custom keymaps)
-    - userdata/advancedsettings.xml (advanced settings)
 
     DOES NOT configure:
+    - guisettings.xml, sources.xml and advancedsettings.xml, which the module does not capture
     - Database files
     - Addon binaries
     - Thumbnails
@@ -57,84 +55,6 @@ foreach ($dir in @($userdataDir, $keymapsDir)) {
 }
 
 # ============================================================================
-# GUISETTINGS.XML
-# ============================================================================
-Write-Step "Writing userdata/guisettings.xml..."
-
-$guiPath = Join-Path $userdataDir "guisettings.xml"
-$gui = @'
-<settings version="2">
-  <setting id="locale.language">resource.language.en_gb</setting>
-  <setting id="locale.country">225</setting>
-  <setting id="locale.timezonecountry">41</setting>
-  <setting id="locale.timezone">15</setting>
-  <setting id="locale.use24hourclock">true</setting>
-  <setting id="locale.temperatureunit">celsius</setting>
-  <setting id="lookandfeel.skin">skin.estuary</setting>
-  <setting id="lookandfeel.skincolors">SKINDEFAULT</setting>
-  <setting id="lookandfeel.font">Default</setting>
-  <setting id="lookandfeel.enablerssfeeds">false</setting>
-  <setting id="videoplayer.adjustrefreshrate">0</setting>
-  <setting id="videoplayer.usedisplayasclock">false</setting>
-  <setting id="videoplayer.rendermethod">0</setting>
-  <setting id="audioplayer.crossfade">3</setting>
-  <setting id="audioplayer.replaygaintype">1</setting>
-  <setting id="services.webserver">true</setting>
-  <setting id="services.webserverport">8080</setting>
-  <setting id="services.upnp">true</setting>
-  <setting id="services.zeroconf">true</setting>
-  <setting id="filelists.showextensions">true</setting>
-  <setting id="filelists.showparentdiritems">true</setting>
-  <setting id="screensaver.mode">screensaver.xbmc.builtin.dim</setting>
-  <setting id="screensaver.time">5</setting>
-</settings>
-'@
-$gui | Set-Content -Path $guiPath -Encoding UTF8
-Write-Pass "guisettings.xml written"
-
-# ============================================================================
-# SOURCES.XML
-# ============================================================================
-Write-Step "Writing userdata/sources.xml..."
-
-$sourcesPath = Join-Path $userdataDir "sources.xml"
-$sources = @'
-<sources>
-  <video>
-    <default pathversion="1"></default>
-    <source>
-      <name>Movies</name>
-      <path pathversion="1">D:\Media\Movies\</path>
-      <allowsharing>true</allowsharing>
-    </source>
-    <source>
-      <name>TV Shows</name>
-      <path pathversion="1">D:\Media\TV\</path>
-      <allowsharing>true</allowsharing>
-    </source>
-  </video>
-  <music>
-    <default pathversion="1"></default>
-    <source>
-      <name>Music Library</name>
-      <path pathversion="1">D:\Media\Music\</path>
-      <allowsharing>true</allowsharing>
-    </source>
-  </music>
-  <pictures>
-    <default pathversion="1"></default>
-    <source>
-      <name>Photos</name>
-      <path pathversion="1">D:\Media\Photos\</path>
-      <allowsharing>true</allowsharing>
-    </source>
-  </pictures>
-</sources>
-'@
-$sources | Set-Content -Path $sourcesPath -Encoding UTF8
-Write-Pass "sources.xml written"
-
-# ============================================================================
 # KEYMAPS
 # ============================================================================
 Write-Step "Writing userdata/keymaps/endstate.xml..."
@@ -170,38 +90,11 @@ $keymap | Set-Content -Path $keymapPath -Encoding UTF8
 Write-Pass "Keymap written"
 
 # ============================================================================
-# ADVANCEDSETTINGS.XML
-# ============================================================================
-Write-Step "Writing userdata/advancedsettings.xml..."
-
-$advPath = Join-Path $userdataDir "advancedsettings.xml"
-$adv = @'
-<advancedsettings>
-  <cache>
-    <buffermode>1</buffermode>
-    <memorysize>104857600</memorysize>
-    <readfactor>4</readfactor>
-  </cache>
-  <network>
-    <curlclienttimeout>30</curlclienttimeout>
-    <curllowspeedtime>30</curllowspeedtime>
-    <curlretries>3</curlretries>
-  </network>
-  <gui>
-    <algorithmdirtyregions>3</algorithmdirtyregions>
-    <nofliptimeout>0</nofliptimeout>
-  </gui>
-</advancedsettings>
-'@
-$adv | Set-Content -Path $advPath -Encoding UTF8
-Write-Pass "advancedsettings.xml written"
-
-# ============================================================================
 # POST-SEED DIAGNOSTIC
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($guiPath, $sourcesPath, $keymapPath, $advPath)
+$seededFiles = @($keymapPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

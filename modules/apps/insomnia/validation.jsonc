@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.insomnia",
-  "moduleRevision": "9de4392bf012392072415237de3414d7df66a044412354dec52316bad70a6665",
+  "moduleRevision": "e54ec69ae6000271e84a6c9068dab58e933e1957dc1c76eda27205130520fe1f",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

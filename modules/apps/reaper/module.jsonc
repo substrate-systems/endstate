@@ -1,7 +1,7 @@
 {
   // Config Module: REAPER
-  // Provides verify/restore/capture configuration for REAPER (digital audio workstation)
-  // Curated module - captures main config, keybindings, and user scripts/effects
+  // Captures the key bindings and actions of REAPER (digital audio workstation). The main settings
+  // can hold passwords and scripts can hold keys, so they are not captured.
 
   "id": "apps.reaper",
   "displayName": "REAPER",
@@ -14,35 +14,14 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\REAPER\\reaper.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\REAPER\\reaper-kb.ini" }
   ],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/reaper/reaper.ini",
-      "target": "%APPDATA%\\REAPER\\reaper.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/reaper/reaper-kb.ini",
       "target": "%APPDATA%\\REAPER\\reaper-kb.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/reaper/Effects",
-      "target": "%APPDATA%\\REAPER\\Effects",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/reaper/Scripts",
-      "target": "%APPDATA%\\REAPER\\Scripts",
       "backup": true,
       "optional": true
     }
@@ -50,32 +29,24 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\REAPER\\reaper.ini", "dest": "apps/reaper/reaper.ini", "optional": true },
-      { "source": "%APPDATA%\\REAPER\\reaper-kb.ini", "dest": "apps/reaper/reaper-kb.ini", "optional": true },
-      { "source": "%APPDATA%\\REAPER\\Effects", "dest": "apps/reaper/Effects", "optional": true },
-      { "source": "%APPDATA%\\REAPER\\Scripts", "dest": "apps/reaper/Scripts", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Logs\\**",
-      "**\\Caches\\**",
-      "**\\Crashes\\**",
-      "**\\*.log",
-      "**\\*.ReaperAutoSave-*",
-      "**\\reaper-reginfo2.ini",
-      "**\\reaper-license.rk"
+      { "source": "%APPDATA%\\REAPER\\reaper-kb.ini", "dest": "apps/reaper/reaper-kb.ini", "optional": true }
     ]
   },
 
   "secrets": {
     "files": [
+      "%APPDATA%\\REAPER\\reaper.ini",
+      "%APPDATA%\\REAPER\\reaper-extstate.ini",
+      "%APPDATA%\\REAPER\\Scripts",
+      "%APPDATA%\\REAPER\\Effects",
       "%APPDATA%\\REAPER\\reaper-reginfo2.ini",
       "%APPDATA%\\REAPER\\reaper-license.rk"
     ],
-    "warning": "REAPER license/registration files contain license keys. These MUST NOT be captured or restored.",
+    "warning": "reaper.ini can hold the passwords of the web interface and of a streaming server, reaper-extstate.ini and the Scripts and Effects folders can hold the keys of scripts and extensions, and the registration files hold the license. None of this is captured or restored. Set the options and add the scripts and effects again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures REAPER main config (reaper.ini), keybindings (reaper-kb.ini), user Effects (JSFX), and Scripts (ReaScript). License/registration files are explicitly excluded. Auto-save files excluded as volatile. Config at %APPDATA%\\REAPER\\.",
+  "notes": "Captures the key bindings and custom actions of REAPER (reaper-kb.ini) from %APPDATA%\\REAPER. reaper.ini can hold passwords, and scripts and effects can hold keys, so they are not captured: set the options and add the scripts and effects again on a new PC. The license files are not captured.",
 
   "curation": {
     "seed": {

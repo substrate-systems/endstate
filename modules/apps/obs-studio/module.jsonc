@@ -1,7 +1,7 @@
 {
   // Config Module: OBS Studio
-  // Provides verify/restore/capture configuration for OBS Studio (streaming/recording)
-  // Curated module - captures global config, profiles, and scene collections
+  // Install-only: the profiles and scene collections of OBS Studio (streaming/recording) can
+  // hold stream keys, sign-in tokens and passwords, so nothing is captured or restored.
 
   "id": "apps.obs-studio",
   "displayName": "OBS Studio",
@@ -17,54 +17,6 @@
     { "type": "file-exists", "path": "%APPDATA%\\obs-studio\\global.ini" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/obs-studio/global.ini",
-      "target": "%APPDATA%\\obs-studio\\global.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/obs-studio/basic/profiles",
-      "target": "%APPDATA%\\obs-studio\\basic\\profiles",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/obs-studio/basic/scenes",
-      "target": "%APPDATA%\\obs-studio\\basic\\scenes",
-      "backup": true,
-      "optional": true
-    }
-  ],
-
-  "capture": {
-    "files": [
-      { "source": "%APPDATA%\\obs-studio\\global.ini", "dest": "apps/obs-studio/global.ini", "optional": true },
-      { "source": "%APPDATA%\\obs-studio\\basic\\profiles", "dest": "apps/obs-studio/basic/profiles", "optional": true },
-      { "source": "%APPDATA%\\obs-studio\\basic\\scenes", "dest": "apps/obs-studio/basic/scenes", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\logs\\**",
-      "**\\crashes\\**",
-      "**\\profiler_data\\**",
-      "**\\plugin_config\\**",
-      "**\\*.log",
-      "**\\*.bak"
-    ]
-  },
-
-  "secrets": {
-    "files": [
-      "%APPDATA%\\obs-studio\\basic\\profiles\\*\\service.json"
-    ],
-    "warning": "OBS profile service.json files may contain stream keys for Twitch, YouTube, etc. These MUST NOT be auto-restored without review.",
-    "restorer": "warn-only"
-  },
-
   "platforms": {
     "linux": {
       "class": "exact",
@@ -73,23 +25,23 @@
     }
   },
 
-  "notes": "Captures OBS Studio global settings, profiles (encoding/output/video settings), and scene collections. Stream keys in service.json are marked sensitive. Plugin configs are excluded (plugin-specific, may contain tokens). Logs and crash data excluded. Config at %APPDATA%\\obs-studio\\.",
+  "restore": [],
 
-  "curation": {
-    "seed": {
-      "type": "script",
-      "script": "seed.ps1"
-    },
-    "snapshotRoots": [
-      "%APPDATA%"
+  "capture": {
+    "files": []
+  },
+
+  "secrets": {
+    "files": [
+      "%APPDATA%\\obs-studio\\user.ini",
+      "%APPDATA%\\obs-studio\\basic\\profiles",
+      "%APPDATA%\\obs-studio\\basic\\scenes",
+      "%APPDATA%\\obs-studio\\plugin_config",
+      "%APPDATA%\\obs-studio\\global.ini"
     ],
-    "excludePatterns": [
-      "**/*.log",
-      "**/*.bak",
-      "**/logs/**",
-      "**/crashes/**",
-      "**/profiler_data/**",
-      "**/plugin_config/**"
-    ]
-  }
+    "warning": "The service.json file of an OBS profile holds the stream key, and its basic.ini holds the sign-in tokens of a connected account. A scene collection holds the addresses of its browser and media sources, which can include a key or a password. global.ini and plugin_config can hold the password of the WebSocket server. None of this is captured or restored. Connect the accounts or enter the stream key again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. A profile of OBS Studio holds the stream key (service.json) and the account sign-in tokens (basic.ini). A scene collection holds the addresses of browser and media sources, which can include a key or a password. The encoder files of a profile work only together with its basic.ini. The module therefore captures nothing from %APPDATA%\\obs-studio. Create the profile again on a new PC. To move the scenes, export the scene collection from OBS, import it there and keep the export private."
 }

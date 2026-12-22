@@ -8,11 +8,10 @@
     to generate representative config files for module validation.
 
     Configures:
-    - ConfigFiles/preferences.oxc (app preferences)
-    - ConfigFiles/toolbar_endstate.dop (sample toolbar)
     - ConfigFiles/hotkeys.oxc (keyboard shortcuts)
 
     DOES NOT configure:
+    - The main preferences and the buttons of a toolbar, which the module does not capture
     - License certificate
     - MRU/state data
 
@@ -52,84 +51,6 @@ if (-not (Test-Path $configDir)) {
 }
 
 # ============================================================================
-# PREFERENCES
-# ============================================================================
-Write-Step "Writing preferences.oxc..."
-
-$prefsPath = Join-Path $configDir "preferences.oxc"
-$prefs = @'
-<?xml version="1.0" encoding="UTF-8"?>
-<oxc version="1" type="preferences">
-    <Display>
-        <Theme>dark</Theme>
-        <FontName>Segoe UI</FontName>
-        <FontSize>9</FontSize>
-        <ShowGridLines>true</ShowGridLines>
-        <ShowFolderSizes>true</ShowFolderSizes>
-        <ShowFileExtensions>true</ShowFileExtensions>
-        <ShowHiddenFiles>true</ShowHiddenFiles>
-        <ShowSystemFiles>false</ShowSystemFiles>
-        <SortFoldersFirst>true</SortFoldersFirst>
-    </Display>
-    <FileOperations>
-        <ConfirmDelete>true</ConfirmDelete>
-        <ConfirmOverwrite>true</ConfirmOverwrite>
-        <UseRecycleBin>true</UseRecycleBin>
-        <CopyBufferSize>1048576</CopyBufferSize>
-        <PreserveTimestamps>true</PreserveTimestamps>
-    </FileOperations>
-    <Layout>
-        <DualDisplay>true</DualDisplay>
-        <TreePanel>left</TreePanel>
-        <MetadataPanel>bottom</MetadataPanel>
-        <ViewerPane>right</ViewerPane>
-        <StatusBar>true</StatusBar>
-        <ToolbarLock>false</ToolbarLock>
-    </Layout>
-    <Tabs>
-        <OpenNewTabOnDoubleClick>true</OpenNewTabOnDoubleClick>
-        <CloseTabOnMiddleClick>true</CloseTabOnMiddleClick>
-        <ShowTabBar>always</ShowTabBar>
-    </Tabs>
-    <Misc>
-        <CheckForUpdates>true</CheckForUpdates>
-        <SingleClickOpen>false</SingleClickOpen>
-        <FlatView>off</FlatView>
-    </Misc>
-</oxc>
-'@
-$prefs | Set-Content -Path $prefsPath -Encoding UTF8
-Write-Pass "Preferences written to: $prefsPath"
-
-# ============================================================================
-# TOOLBAR
-# ============================================================================
-Write-Step "Writing sample toolbar..."
-
-$toolbarPath = Join-Path $configDir "toolbar_endstate.dop"
-$toolbar = @'
-<?xml version="1.0" encoding="UTF-8"?>
-<oxc version="1" type="toolbar" name="Endstate">
-    <Buttons>
-        <Button label="Back" icon="back" command="Go BACK" />
-        <Button label="Forward" icon="forward" command="Go FORWARD" />
-        <Button label="Up" icon="up" command="Go UP" />
-        <Separator />
-        <Button label="New Folder" icon="newfolder" command="CreateFolder" />
-        <Button label="New File" icon="newfile" command="FileType NEW=.txt" />
-        <Separator />
-        <Button label="Terminal" icon="terminal" command="CLI DOSPROMPT=powershell" />
-        <Button label="Properties" icon="properties" command="Properties" />
-        <Separator />
-        <Button label="Flat View" icon="flatview" command="Set FLATVIEW=Toggle" />
-        <Button label="Show Hidden" icon="hidden" command="Set SHOWFILTERATTR=~h" />
-    </Buttons>
-</oxc>
-'@
-$toolbar | Set-Content -Path $toolbarPath -Encoding UTF8
-Write-Pass "Toolbar written to: $toolbarPath"
-
-# ============================================================================
 # HOTKEYS
 # ============================================================================
 Write-Step "Writing hotkeys.oxc..."
@@ -160,7 +81,7 @@ Write-Pass "Hotkeys written to: $hotkeysPath"
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($prefsPath, $toolbarPath, $hotkeysPath)
+$seededFiles = @($hotkeysPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

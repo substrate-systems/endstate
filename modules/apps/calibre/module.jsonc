@@ -1,6 +1,7 @@
 {
   // Config Module: Calibre
-  // Ebook manager - captures preferences, custom columns, plugins, shortcuts
+  // Ebook manager - captures the interface settings and keyboard shortcuts. The global settings
+  // and the plugins can hold logins and are not captured.
 
   "id": "apps.calibre",
   "displayName": "Calibre",
@@ -19,29 +20,8 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/calibre/global.py",
-      "target": "%APPDATA%\\calibre\\global.py",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/calibre/gui.json",
       "target": "%APPDATA%\\calibre\\gui.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/calibre/dynamic.pickle",
-      "target": "%APPDATA%\\calibre\\dynamic.pickle",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/calibre/plugins",
-      "target": "%APPDATA%\\calibre\\plugins",
       "backup": true,
       "optional": true
     },
@@ -56,10 +36,7 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\calibre\\global.py", "dest": "apps/calibre/global.py", "optional": true },
       { "source": "%APPDATA%\\calibre\\gui.json", "dest": "apps/calibre/gui.json", "optional": true },
-      { "source": "%APPDATA%\\calibre\\dynamic.pickle", "dest": "apps/calibre/dynamic.pickle", "optional": true },
-      { "source": "%APPDATA%\\calibre\\plugins", "dest": "apps/calibre/plugins", "optional": true },
       { "source": "%APPDATA%\\calibre\\shortcuts", "dest": "apps/calibre/shortcuts", "optional": true }
     ],
     "excludeGlobs": [
@@ -69,5 +46,16 @@
     ]
   },
 
-  "notes": "Captures Calibre global preferences, GUI settings, plugins, and keyboard shortcuts. Library database excluded (managed separately, can be very large). Config at %APPDATA%\\calibre\\."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\calibre\\global.py",
+      "%APPDATA%\\calibre\\dynamic.pickle",
+      "%APPDATA%\\calibre\\smtp.py",
+      "%APPDATA%\\calibre\\plugins"
+    ],
+    "warning": "global.py can hold the login of the mail or content server, dynamic.pickle can hold saved logins, smtp.py holds the mail password, and a plugin keeps its settings and accounts in plugins. None of this is captured or restored. Set the options and the plugins again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the interface settings (gui.json) and the keyboard shortcuts of Calibre from %APPDATA%\\calibre. global.py, dynamic.pickle, smtp.py and the plugins can hold logins, so they are not captured: set the options and add the plugins again on a new PC. The library is managed separately and is not captured."
 }

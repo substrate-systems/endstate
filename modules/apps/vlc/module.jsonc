@@ -1,6 +1,7 @@
 {
   // Config Module: VLC Media Player
-  // Captures preferences and custom interface settings
+  // Install-only: the preferences of VLC can hold logins and the addresses of recent streams, so
+  // nothing is captured or restored.
 
   "id": "apps.vlc",
   "displayName": "VLC Media Player",
@@ -16,35 +17,6 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\VideoLAN\\VLC\\vlc.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/vlc/vlcrc",
-      "target": "%APPDATA%\\vlc\\vlcrc",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/vlc/vlc-qt-interface.ini",
-      "target": "%APPDATA%\\vlc\\vlc-qt-interface.ini",
-      "backup": true,
-      "optional": true
-    }
-  ],
-
-  "capture": {
-    "files": [
-      { "source": "%APPDATA%\\vlc\\vlcrc", "dest": "apps/vlc/vlcrc", "optional": true },
-      { "source": "%APPDATA%\\vlc\\vlc-qt-interface.ini", "dest": "apps/vlc/vlc-qt-interface.ini", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\art_cache\\**",
-      "**\\ml.xspf",
-      "**\\*.log"
-    ]
-  },
-
   "platforms": {
     "linux": {
       "class": "exact",
@@ -53,5 +25,21 @@
     }
   },
 
-  "notes": "Captures VLC preferences (vlcrc) and Qt interface layout (vlc-qt-interface.ini). Art cache and media library excluded. Config at %APPDATA%\\vlc\\."
+  "restore": [],
+
+  "capture": {
+    "files": []
+  },
+
+  "secrets": {
+    "files": [
+      "%APPDATA%\\vlc\\vlcrc",
+      "%APPDATA%\\vlc\\vlc-qt-interface.ini",
+      "%APPDATA%\\vlc\\ml.xspf"
+    ],
+    "warning": "vlcrc can hold the passwords of network shares, HTTP, proxies and the web interface. vlc-qt-interface.ini holds the addresses of recent media, which can include a login. None of this is captured or restored. Set the preferences again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. VLC keeps its preferences in %APPDATA%\\vlc\\vlcrc, together with the passwords of shares, proxies and the web interface. The interface file vlc-qt-interface.ini holds the addresses of recent media, which can include a login. The module captures neither. Set the preferences again on a new PC."
 }

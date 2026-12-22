@@ -1,8 +1,7 @@
 {
   // Config Module: Kodi
-  // Provides verify/restore/capture configuration for Kodi (media center)
-  // Curated module - captures userdata settings, sources, keymaps
-  // Excludes Thumbnails/ and addons/ binaries
+  // Captures the key maps of Kodi (media center). The settings, the sources and the advanced
+  // settings can hold passwords and are not captured.
 
   "id": "apps.kodi",
   "displayName": "Kodi",
@@ -15,35 +14,14 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Kodi\\userdata\\guisettings.xml" }
+    { "type": "file-exists", "path": "%APPDATA%\\Kodi\\userdata\\keymaps" }
   ],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/kodi/userdata/guisettings.xml",
-      "target": "%APPDATA%\\Kodi\\userdata\\guisettings.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/kodi/userdata/sources.xml",
-      "target": "%APPDATA%\\Kodi\\userdata\\sources.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/kodi/userdata/keymaps",
       "target": "%APPDATA%\\Kodi\\userdata\\keymaps",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/kodi/userdata/advancedsettings.xml",
-      "target": "%APPDATA%\\Kodi\\userdata\\advancedsettings.xml",
       "backup": true,
       "optional": true
     }
@@ -51,10 +29,7 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Kodi\\userdata\\guisettings.xml", "dest": "apps/kodi/userdata/guisettings.xml", "optional": true },
-      { "source": "%APPDATA%\\Kodi\\userdata\\sources.xml", "dest": "apps/kodi/userdata/sources.xml", "optional": true },
-      { "source": "%APPDATA%\\Kodi\\userdata\\keymaps", "dest": "apps/kodi/userdata/keymaps", "optional": true },
-      { "source": "%APPDATA%\\Kodi\\userdata\\advancedsettings.xml", "dest": "apps/kodi/userdata/advancedsettings.xml", "optional": true }
+      { "source": "%APPDATA%\\Kodi\\userdata\\keymaps", "dest": "apps/kodi/userdata/keymaps", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Thumbnails\\**",
@@ -67,7 +42,19 @@
     ]
   },
 
-  "notes": "Captures Kodi userdata settings (guisettings.xml, sources.xml, advancedsettings.xml) and keymaps. Thumbnails/, addons/ binaries, databases (.db), addon_data/, cache, and temp files are explicitly excluded. Config at %APPDATA%\\Kodi\\.",
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Kodi\\userdata\\guisettings.xml",
+      "%APPDATA%\\Kodi\\userdata\\sources.xml",
+      "%APPDATA%\\Kodi\\userdata\\advancedsettings.xml",
+      "%APPDATA%\\Kodi\\userdata\\passwords.xml",
+      "%APPDATA%\\Kodi\\userdata\\addon_data"
+    ],
+    "warning": "guisettings.xml can hold the passwords of the web server and of a proxy, sources.xml the login of a network source, and advancedsettings.xml the login of a shared database. passwords.xml holds saved network logins, and addon_data holds the sign-in state of add-ons. None of this is captured or restored. Set the options and add the sources again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the Kodi key maps (userdata\\keymaps). guisettings.xml, sources.xml and advancedsettings.xml can hold the passwords of the web server, a proxy, a network source or a shared database, so they are not captured: set the options and add the sources again on a new PC. Thumbnails, add-ons, their data and the databases are not captured. Config at %APPDATA%\\Kodi\\.",
 
   "curation": {
     "seed": {

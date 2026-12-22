@@ -52,12 +52,16 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 		return reject("operations", "install contract cannot claim configuration operations")
 	}
 
-	packageReferences := len(mod.Matches.Winget) + len(mod.Matches.Chocolatey)
-	if packageReferences != 1 {
-		return reject("matches", "install contract requires exactly one Winget or Chocolatey package reference")
+	// Several IDs of one package manager are alternatives for the same app, and
+	// validationInventory installs the first. IDs of two managers are ambiguous.
+	packageReferences := append(append([]string(nil), mod.Matches.Winget...), mod.Matches.Chocolatey...)
+	if len(packageReferences) == 0 || len(mod.Matches.Winget) != 0 && len(mod.Matches.Chocolatey) != 0 {
+		return reject("matches", "install contract requires package references of exactly one package manager")
 	}
-	if len(mod.Matches.Winget) == 1 && strings.TrimSpace(mod.Matches.Winget[0]) != mod.Matches.Winget[0] || len(mod.Matches.Chocolatey) == 1 && strings.TrimSpace(mod.Matches.Chocolatey[0]) != mod.Matches.Chocolatey[0] {
-		return reject("matches", "install package reference must be non-empty and canonical")
+	for _, reference := range packageReferences {
+		if reference == "" || strings.TrimSpace(reference) != reference {
+			return reject("matches", "install package reference must be non-empty and canonical")
+		}
 	}
 	inventory := validationInventory(mod)
 	if inventory.Driver != "winget" && inventory.Driver != "chocolatey" || inventory.Ref == "" || inventory.AppID == "" || inventory.InitialState != "present" {

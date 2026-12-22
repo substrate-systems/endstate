@@ -3,7 +3,7 @@
   "inventory": {
     "moduleCount": 400,
     "scenarioCount": 403,
-    "sha256": "9a6ca2861a5ef15dfa0b2170a24553c0f36eb366edf8d88666df68979c69d0bb",
+    "sha256": "42df6bf3f8495b0650276b38caba5520be7d6b25e4dfbd3383928b549ffaa624",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -37,8 +37,8 @@
       },
       {
         "moduleId": "apps.aida64",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.aimp",
@@ -62,8 +62,8 @@
       },
       {
         "moduleId": "apps.anki",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.anydesk",
@@ -82,8 +82,8 @@
       },
       {
         "moduleId": "apps.aria2",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.aseprite",
@@ -107,8 +107,8 @@
       },
       {
         "moduleId": "apps.aws-cli",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.azure-data-studio",
@@ -172,8 +172,8 @@
       },
       {
         "moduleId": "apps.bruno",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.btop",
@@ -217,13 +217,13 @@
       },
       {
         "moduleId": "apps.claude-code",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.claude-desktop",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.claws-mail",
@@ -267,8 +267,8 @@
       },
       {
         "moduleId": "apps.conda",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.conemu",
@@ -352,8 +352,8 @@
       },
       {
         "moduleId": "apps.digikam",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.directory-opus",
@@ -372,13 +372,13 @@
       },
       {
         "moduleId": "apps.ditto",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.docker-desktop",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.dolphin-emulator",
@@ -472,8 +472,8 @@
       },
       {
         "moduleId": "apps.ferdium",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.ffmpeg",
@@ -657,8 +657,8 @@
       },
       {
         "moduleId": "apps.greenshot",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.handbrake",
@@ -677,8 +677,8 @@
       },
       {
         "moduleId": "apps.helm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.hexchat",
@@ -717,8 +717,8 @@
       },
       {
         "moduleId": "apps.insomnia",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.intellij-idea",
@@ -777,13 +777,13 @@
       },
       {
         "moduleId": "apps.keepass",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.keepassxc",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.keypirinha",
@@ -812,8 +812,8 @@
       },
       {
         "moduleId": "apps.kopia",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.krita",
@@ -857,8 +857,8 @@
       },
       {
         "moduleId": "apps.libre-hardware-monitor",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.libreoffice",
@@ -892,8 +892,8 @@
       },
       {
         "moduleId": "apps.macrium-reflect",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.mailbird",
@@ -932,8 +932,8 @@
       },
       {
         "moduleId": "apps.maven",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.maya",
@@ -1012,8 +1012,8 @@
       },
       {
         "moduleId": "apps.motrix",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.mp3tag",
@@ -1127,8 +1127,8 @@
       },
       {
         "moduleId": "apps.obs-studio",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.obsidian",
@@ -1227,8 +1227,8 @@
       },
       {
         "moduleId": "apps.peazip",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.pgadmin",
@@ -1297,8 +1297,8 @@
       },
       {
         "moduleId": "apps.potplayer",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.powershell-profile",
@@ -1352,8 +1352,8 @@
       },
       {
         "moduleId": "apps.qbittorrent",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.qownnotes",
@@ -1372,13 +1372,13 @@
       },
       {
         "moduleId": "apps.rambox",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.rancher-desktop",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.rawtherapee",
@@ -1417,8 +1417,8 @@
       },
       {
         "moduleId": "apps.remote-desktop-manager",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.renoise",
@@ -1487,8 +1487,8 @@
       },
       {
         "moduleId": "apps.rustdesk",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.rustrover",
@@ -1512,8 +1512,8 @@
       },
       {
         "moduleId": "apps.screenpresso",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.screentogif",
@@ -1597,8 +1597,8 @@
       },
       {
         "moduleId": "apps.sqlitestudio",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.ssh-config",
@@ -1657,8 +1657,8 @@
       },
       {
         "moduleId": "apps.sumatra-pdf",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.sunshine",
@@ -1672,8 +1672,8 @@
       },
       {
         "moduleId": "apps.syncthing",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.tabby",
@@ -1702,8 +1702,8 @@
       },
       {
         "moduleId": "apps.terraform",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.tesseract",
@@ -1722,8 +1722,8 @@
       },
       {
         "moduleId": "apps.tixati",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.tmux",
@@ -1777,8 +1777,8 @@
       },
       {
         "moduleId": "apps.virtualbox",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.virtualdj",
@@ -1787,8 +1787,8 @@
       },
       {
         "moduleId": "apps.vlc",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.vmware-workstation",
@@ -1867,8 +1867,8 @@
       },
       {
         "moduleId": "apps.winscp",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.wireguard",
@@ -1932,8 +1932,8 @@
       },
       {
         "moduleId": "apps.yt-dlp",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.yubikey-manager",
@@ -2083,35 +2083,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.aida64",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.aida64",
-          "moduleRevision": "238aa100a9f874c96d215ce414d95650e3d95ebbd64a4fc426b2694f55dcddd8",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "ce65982d49cd0205d7dcc8c149df86b369289d9825f2438912929a2b796fba54",
-          "shard": 6,
-          "rowSha256": "7febf689ba0c7e3224d0f177269992a46dd6c55c7de6a873b4f0548d5457b16d"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "operations",
-        "sha256": "b665deee01231ac0881163c2c0669bad825fc791f83e539f757741055bc82e9e"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.android-studio",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -2136,64 +2107,6 @@
         "phase": "fixture",
         "coordinate": "restore[0].target",
         "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.anki",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.anki",
-          "moduleRevision": "8857ee98d356d18a356f4c93c10a02e0755da00af02480eccd4cf4256f625740",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 3,
-          "rowSha256": "38ec2700fc5d1ac15774a34548c790025a05b92c74277bad53bcc3717c55df16"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.excludeGlobs",
-        "sha256": "57e99dc2d3e15aa83de6e242a189f480baf415c566eb0459fb7f205dff95dece"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.aws-cli",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.aws-cli",
-          "moduleRevision": "50a7d14106b39ee28a4c399ce68c40d8052387390eb7aeb89c430670a536cf86",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 4,
-          "rowSha256": "a7c27333d1125962c5fcfce52603b7314c23adfbac8e2ad4543fbaed2c8056b4"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.excludeGlobs",
-        "sha256": "57e99dc2d3e15aa83de6e242a189f480baf415c566eb0459fb7f205dff95dece"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -2310,35 +2223,6 @@
         "phase": "fixture",
         "coordinate": "restore[0].target",
         "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.claude-code",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.claude-code",
-          "moduleRevision": "27c8c44d949a32ace35ef5c5c372a8e210b99890f057cbb70909661349f12dc6",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "5280925cfaf5ba408804deef6210c012b14964f80eb15c88d4887d3d3f0ca1f6",
-          "shard": 0,
-          "rowSha256": "b64cfe98ab01d9b5feafcb6ff0a8e24b22e672b2ef30a99e40551e015d9c0b00"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[3].source",
-        "sha256": "ac4807762d3e3d8ab4688e0da70365691b7c2ad43767b968ca1e0e7ac20a9590"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3127,35 +3011,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.maven",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.maven",
-          "moduleRevision": "93fcc1e27954480596cdf586fea737c282b24e93f1cd93a73c65ac95a084dc0a",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "89f76fb4b526cf45a1353e6ba0c74c9b4fb72443690f1b1d2b61be61d6f8d7ec",
-          "shard": 3,
-          "rowSha256": "842cce5e1cf085fb15c7dc57ff9f566254f99eef724f1763022e8fc7e79bcfc0"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[1].source",
-        "sha256": "4d73200d5ce54692b45cb52312a1d88d68e8d78e5c3edc4c14eedf947fd2a89b"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.mediamonkey",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -3325,35 +3180,6 @@
         "phase": "fixture",
         "coordinate": "operations",
         "sha256": "b665deee01231ac0881163c2c0669bad825fc791f83e539f757741055bc82e9e"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.mp3tag",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.mp3tag",
-          "moduleRevision": "d29b77f83a4b7ba0f776e31b1591464993ca4621304a50888a1e6785598d7e7b",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 3,
-          "rowSha256": "c303c2c7f2af7cec2fb71f566aed520d46f375ff1f51f98f435693a5834093fd"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "isolation_failure",
-        "phase": "fixture",
-        "coordinate": "capture.files[0]",
-        "sha256": "b7e3d2e4cf3e9c06026fc080eb47751003b9a00926877c998989cf066c5dac05"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3765,35 +3591,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.reaper",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.reaper",
-          "moduleRevision": "65fb3c6c1acf69d4ca3c282a598657d4ff1cebd9dc12a3be81f19fe2b72c5956",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 0,
-          "rowSha256": "a9e97fb170e0d6a6d659259a4f51729131f5f92c5c8ed63e70f236587e8284ab"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "isolation_failure",
-        "phase": "fixture",
-        "coordinate": "capture.files[2]",
-        "sha256": "aa3e69822195db7e39ef371d9bbb15a52dc418fe3bb592ac180cc394a7c6dc09"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.redisinsight",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -4084,35 +3881,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.rustup-cargo",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.rustup-cargo",
-          "moduleRevision": "342010d581fd63ee6cac384daa250139b9c25e9ed78a09646357ee194f4fe7f7",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "1c744c66641914b12868229aecd853131f4e8beac5ad9966175c5b237f7c8bfc",
-          "shard": 4,
-          "rowSha256": "201163101cd1deaa94ba7a19cd83f07ad79b3fc97b51aebbdc1228ac3e7cb694"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.excludeGlobs",
-        "sha256": "57e99dc2d3e15aa83de6e242a189f480baf415c566eb0459fb7f205dff95dece"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.scoop",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4282,35 +4050,6 @@
         "phase": "fixture",
         "coordinate": "capture.files[0].source",
         "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.sqlitestudio",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.sqlitestudio",
-          "moduleRevision": "b0bcb0bc155a3f9231d11279089924d6ad30ef864bd339f9c28585da197409ed",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "36898d7203e8c87b28ee5c4d67e34189630d81cabca7e1c1758330ac760851a0",
-          "shard": 5,
-          "rowSha256": "a35e24e3046487d8e67fd33f16455b464da6ca36679f92ade06c2cb1f63b45b0"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -4722,35 +4461,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.weechat",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.weechat",
-          "moduleRevision": "67f7c1e6b3cf7b497e4d7aafc3e4e12a7187b4f266b61badc9c323883e67bcd4",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 7,
-          "rowSha256": "1287f18354725f1c2340c71f82c8e31c9ab80caa06359e4e6bbe9d860dfe3fde"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[10].dest",
-        "sha256": "8c1ecf8c353ea3675600d9b4a9326a27cc7474ec7015d9a5f45fa3913e753daa"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.windsurf",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -4896,326 +4606,5 @@
     }
   ],
   "failureTransitions": [],
-  "inventoryRemovals": [
-    {
-      "identity": {
-        "moduleId": "apps.aida64",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.aida64 becomes install-only: aida64.ini can hold mail and database passwords. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.anki",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.anki becomes install-only: the folder of an add-on can hold an API key or a login. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.aria2",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.aria2 becomes install-only: aria2.conf can hold the RPC secret and server passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.aws-cli",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.aws-cli becomes install-only: the config file can hold access keys and session tokens. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.bruno",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.bruno becomes install-only: preferences.json can hold a proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.claude-code",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.claude-code stops capturing settings.json, which can hold API keys. What it still captures is restored in full, so a config round trip replaces the reviewed one-way capture."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.claude-desktop",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.claude-desktop becomes install-only: claude_desktop_config.json can hold the API keys of MCP servers. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.conda",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.conda becomes install-only: .condarc can hold a channel token and a proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.digikam",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.digikam becomes install-only: digikamrc can hold database and export logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.ditto",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.ditto becomes install-only: Ditto.settings holds the network password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.docker-desktop",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.docker-desktop becomes install-only: the settings file can hold a proxy address with its login. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.ferdium",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.ferdium becomes install-only: the config folder holds the account token and proxy logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.greenshot",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.greenshot becomes install-only: Greenshot.ini holds the sign-in tokens of upload destinations. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.helm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.helm becomes install-only: repositories.yaml can hold repository passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.insomnia",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.insomnia becomes install-only: the settings store can hold a proxy address with its password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.keepass",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.keepass becomes install-only: KeePass.config.xml can hold the login of a database opened from a URL and the proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.keepassxc",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.keepassxc becomes install-only: keepassxc.ini holds the private signing key of KeeShare. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.kopia",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.kopia becomes install-only: repository.config can hold the access key of the storage provider. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.libre-hardware-monitor",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.libre-hardware-monitor becomes install-only: the config file holds the password hash of the web server. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.macrium-reflect",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.macrium-reflect becomes install-only: a backup definition can hold image and network passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.maven",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.maven becomes install-only: settings.xml can hold server and proxy passwords. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.motrix",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.motrix becomes install-only: the preference files can hold the RPC secret and a proxy password. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.obs-studio",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.obs-studio becomes install-only: a scene collection can hold source addresses with a key, and the encoder file has no effect without the profile that names it. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.peazip",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.peazip becomes install-only: conf.txt can hold the password of a RAR archive. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.potplayer",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.potplayer becomes install-only: the registry keys can hold server and proxy logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.qbittorrent",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.qbittorrent becomes install-only: qBittorrent.ini can hold the mail password and the password hash of the web interface. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rambox",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.rambox becomes install-only: config.json can hold service and proxy logins. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rancher-desktop",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.rancher-desktop becomes install-only: settings.json can hold a proxy password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.remote-desktop-manager",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.remote-desktop-manager becomes install-only: the application settings can hold data source and template logins. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rustdesk",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.rustdesk becomes install-only: RustDesk2.toml can hold a proxy password and the unlock PIN. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.screenpresso",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.screenpresso becomes install-only: settings.xml holds the licence key and the sharing accounts. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.sqlitestudio",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.sqlitestudio becomes install-only: the settings database holds the passwords of encrypted databases. With no capture entries the module has no capture to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.sumatra-pdf",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.sumatra-pdf becomes install-only: SumatraPDF-settings.txt holds the decryption keys of remembered documents. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.syncthing",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.syncthing becomes install-only: config.xml holds the API key and the folder encryption passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.terraform",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.terraform becomes install-only: terraform.rc can hold a registry token. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.tixati",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.tixati becomes install-only: the data files can hold the web interface login and private keys. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.virtualbox",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.virtualbox becomes install-only: VirtualBox.xml can hold a proxy address with its password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.vlc",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.vlc becomes install-only: vlcrc can hold network and web interface passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.winscp",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.winscp becomes install-only: WinSCP.ini holds the saved session passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.yt-dlp",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.yt-dlp becomes install-only: the config file can hold a user name and a password. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    }
-  ]
+  "inventoryRemovals": []
 }

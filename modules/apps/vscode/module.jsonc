@@ -73,7 +73,7 @@
       "%APPDATA%\\Code\\User\\globalStorage\\state.vscdb",
       "%APPDATA%\\Code\\User\\globalStorage\\state.vscdb.backup"
     ],
-    "warning": "VS Code state databases may contain extension tokens and session data. These MUST NOT be auto-restored.",
+    "warning": "VS Code state databases may contain extension tokens and session data. These MUST NOT be auto-restored. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
     "restorer": "warn-only"
   },
 
@@ -115,7 +115,7 @@
     }
   },
 
-  "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). Extension list is captured via extensions.json manifest; to reinstall on a fresh machine: code --install-extension <id> for each line from `code --list-extensions`. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\.",
+  "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). Extension list is captured via extensions.json manifest; to reinstall on a fresh machine: code --install-extension <id> for each line from `code --list-extensions`. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
 
   "curation": {
     "seed": {

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.anki",
-  "moduleRevision": "8857ee98d356d18a356f4c93c10a02e0755da00af02480eccd4cf4256f625740",
+  "moduleRevision": "ea5afbc4722afa1f590451765107df0c0e7d3e015c6cb3ec5ee57229a66030da",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

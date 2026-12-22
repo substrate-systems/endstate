@@ -24,14 +24,18 @@ func TestPrepareGuardsAndToolsMaterializesRegistryKeyExistsVerifier(t *testing.T
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
-		moduleID string
-		index    int
+		name, moduleID string
+		// A verifier in front of the shipped ones moves the registry verifier.
+		leading []modules.VerifyDef
 	}{
-		{moduleID: "apps.heidisql", index: 0},
-		{moduleID: "apps.macrium-reflect", index: 1},
-		{moduleID: "apps.mobaxterm", index: 0},
+		{name: "first verifier", moduleID: "apps.heidisql"},
+		{name: "second verifier", moduleID: "apps.heidisql", leading: []modules.VerifyDef{
+			{Type: "file-exists", Path: `%ProgramFiles%\HeidiSQL\heidisql.exe`},
+		}},
+		{name: "other module", moduleID: "apps.mobaxterm"},
 	} {
-		t.Run(test.moduleID, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
+			index := len(test.leading)
 			runtime := fixtureScenarioRuntime(t)
 			t.Cleanup(func() {
 				if runtime.RegistryFixture != nil {
@@ -40,10 +44,16 @@ func TestPrepareGuardsAndToolsMaterializesRegistryKeyExistsVerifier(t *testing.T
 					}
 				}
 			})
-			runtime.Module = catalog[test.moduleID]
+			shipped := catalog[test.moduleID]
+			if shipped == nil {
+				t.Fatalf("module %s is absent", test.moduleID)
+			}
+			module := *shipped
+			module.Verify = append(append([]modules.VerifyDef(nil), test.leading...), shipped.Verify...)
+			runtime.Module = &module
 			runtime.GuardRoot = t.TempDir()
-			if runtime.Module == nil || len(runtime.Module.Verify) <= test.index || runtime.Module.Verify[test.index].Type != "registry-key-exists" {
-				t.Fatalf("registry verifier = %+v, want verify[%d] registry-key-exists", runtime.Module, test.index)
+			if len(runtime.Module.Verify) <= index || runtime.Module.Verify[index].Type != "registry-key-exists" {
+				t.Fatalf("registry verifier = %+v, want verify[%d] registry-key-exists", runtime.Module, index)
 			}
 			fixture, err := validationmode.NewRegistryFixture(runtime.validationContext())
 			if err != nil {
@@ -56,15 +66,15 @@ func TestPrepareGuardsAndToolsMaterializesRegistryKeyExistsVerifier(t *testing.T
 
 			if err := runtime.prepareGuardsAndTools(); err != nil {
 				setup, ok := registryVerifierFixtureSetup(err)
-				if !ok || setup.verifierIndex != test.index || setup.verifierKind != "registry-key-exists" || setup.cause == nil {
-					t.Fatalf("registry fixture setup = %+v, classified=%v, want verify[%d] registry-key-exists", setup, ok, test.index)
+				if !ok || setup.verifierIndex != index || setup.verifierKind != "registry-key-exists" || setup.cause == nil {
+					t.Fatalf("registry fixture setup = %+v, classified=%v, want verify[%d] registry-key-exists", setup, ok, index)
 				}
 				t.Fatalf("registry fixture setup failed: %v", setup.cause)
 			}
 			if runtime.RegistryFixture == nil {
 				t.Fatal("registry verifier fixture was not created")
 			}
-			mapped, err := runtime.validationContext().MapHKCU(runtime.Module.Verify[test.index].Path)
+			mapped, err := runtime.validationContext().MapHKCU(runtime.Module.Verify[index].Path)
 			if err != nil {
 				t.Fatal(err)
 			}

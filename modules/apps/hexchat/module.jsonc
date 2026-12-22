@@ -1,8 +1,7 @@
 {
   // Config Module: HexChat
-  // Provides verify/restore/capture configuration for HexChat (IRC client)
-  // Curated module - captures user preferences/customizations, excludes the server list
-  // (servlist.conf) because it stores NickServ/SASL/server/channel passwords in PLAINTEXT.
+  // Captures the colours, text events, menus, buttons and command lists of HexChat (IRC client).
+  // The preferences, the server list and the addons can hold passwords and are not captured.
 
   "id": "apps.hexchat",
   "displayName": "HexChat",
@@ -18,18 +17,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\HexChat\\hexchat.conf" }
+    { "type": "file-exists", "path": "%APPDATA%\\HexChat" }
   ],
 
   "restore": [
-    {
-      // Main preferences (general settings, fonts, behavior)
-      "type": "copy",
-      "source": "./payload/apps/hexchat/hexchat.conf",
-      "target": "%APPDATA%\\HexChat\\hexchat.conf",
-      "backup": true,
-      "optional": true
-    },
     {
       // Color palette (mIRC colors 0-31 + UI colors) - theming
       "type": "copy",
@@ -111,14 +102,6 @@
       "optional": true
     },
     {
-      // Addons / plugins / scripts auto-loaded at startup
-      "type": "copy",
-      "source": "./payload/apps/hexchat/addons",
-      "target": "%APPDATA%\\HexChat\\addons",
-      "backup": true,
-      "optional": true
-    },
-    {
       // Custom event/notification sounds
       "type": "copy",
       "source": "./payload/apps/hexchat/sounds",
@@ -130,7 +113,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\HexChat\\hexchat.conf", "dest": "apps/hexchat/hexchat.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\colors.conf", "dest": "apps/hexchat/colors.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\pevents.conf", "dest": "apps/hexchat/pevents.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\commands.conf", "dest": "apps/hexchat/commands.conf", "optional": true },
@@ -141,7 +123,6 @@
       { "source": "%APPDATA%\\HexChat\\dlbutton.conf", "dest": "apps/hexchat/dlbutton.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\buttons.conf", "dest": "apps/hexchat/buttons.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\ignore.conf", "dest": "apps/hexchat/ignore.conf", "optional": true },
-      { "source": "%APPDATA%\\HexChat\\addons", "dest": "apps/hexchat/addons", "optional": true },
       { "source": "%APPDATA%\\HexChat\\sounds", "dest": "apps/hexchat/sounds", "optional": true }
     ],
     "excludeGlobs": [
@@ -160,12 +141,14 @@
 
   "secrets": {
     "files": [
+      "%APPDATA%\\HexChat\\hexchat.conf",
       "%APPDATA%\\HexChat\\servlist.conf",
-      "%APPDATA%\\HexChat\\certs"
+      "%APPDATA%\\HexChat\\certs",
+      "%APPDATA%\\HexChat\\addons"
     ],
-    "warning": "servlist.conf stores IRC server, NickServ, SASL and channel passwords in PLAINTEXT, and certs holds private TLS client certificates. These MUST NOT be captured or auto-restored; re-enter network passwords and re-import certificates after restore.",
+    "warning": "hexchat.conf can hold the password of a proxy, servlist.conf holds the server, NickServ, SASL and channel passwords, certs holds private client certificates, and an addon can hold a key. None of this is captured or restored. Set the options, the networks and the addons up again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures HexChat user preferences and customizations from %APPDATA%\\HexChat (hexchat.conf, colors.conf + pevents.conf for theming, commands/aliases, popups, auto-replace, usermenu, CTCP replies, ignore list, toolbar/DCC buttons, addons, custom sounds). Excludes servlist.conf (contains plaintext NickServ/SASL/server/channel passwords), the certs directory (private TLS keys), and logs/scrollback/downloads/cache. Confidence: high - config directory %APPDATA%\\HexChat and plaintext password storage in servlist.conf confirmed by official HexChat docs and HexChat GitHub issues #75/#518/#519."
+  "notes": "Captures the colours (colors.conf), text events (pevents.conf), commands, popups, auto-replace, usermenu, CTCP replies, ignore list, buttons and custom sounds of HexChat from %APPDATA%\\HexChat. hexchat.conf can hold a proxy password, servlist.conf holds server passwords and certs holds private keys, so none of them is captured, and neither are the addons: set the options, the networks and the addons up again on a new PC. The command lists are text that a person writes. Logs, scrollback and downloads are not captured."
 }

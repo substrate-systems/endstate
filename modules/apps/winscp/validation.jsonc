@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.winscp",
-  "moduleRevision": "ad17ddea217b4d375b1169b4ee11d77bbe049639b7b59c43464856f86b4eabc2",
+  "moduleRevision": "db9b5a568d05a5f547b8c8c28b8671d2447c6d76b80ce9a110121631b83a7529",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

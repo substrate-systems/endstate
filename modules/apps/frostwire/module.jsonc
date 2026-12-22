@@ -1,9 +1,8 @@
 {
   // Config Module: FrostWire
-  // Provides verify/restore/capture configuration for FrostWire (BitTorrent client + media library)
-  // FrostWire stores all settings in a plain file directory under the user home: %USERPROFILE%\.frostwire5
-  // Confirmed via FrostWire desktop source: CommonUtils.FROSTWIRE_500_PREFS_DIR_NAME = ".frostwire5",
-  // main settings file is "frostwire.props" (LimeProps/LimeWireSettings).
+  // Captures the first-run answers of FrostWire (BitTorrent client + media library). The main
+  // settings can hold the password of a proxy and are not captured.
+  // FrostWire keeps its files in %USERPROFILE%\.frostwire5.
 
   "id": "apps.frostwire",
   "displayName": "FrostWire",
@@ -19,18 +18,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%USERPROFILE%\\.frostwire5\\frostwire.props" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\.frostwire5" }
   ],
 
   "restore": [
-    {
-      // Main settings file: UI prefs, download/torrent options, save paths, table columns, filters
-      "type": "copy",
-      "source": "./payload/apps/frostwire/frostwire.props",
-      "target": "%USERPROFILE%\\.frostwire5\\frostwire.props",
-      "backup": true,
-      "optional": true
-    },
     {
       // First-run intent/legal acceptance + minor UI intent state
       "type": "copy",
@@ -43,32 +34,17 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\.frostwire5\\frostwire.props", "dest": "apps/frostwire/frostwire.props", "optional": true },
       { "source": "%USERPROFILE%\\.frostwire5\\intent.props", "dest": "apps/frostwire/intent.props", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Logs
-      "**\\bugs.log",
-      "**\\*.log",
-      // libtorrent session state: resume data, DHT state, fastresume, .torrent working files
-      "**\\libtorrent\\**",
-      // Downloaded updates / installers
-      "**\\updates\\**",
-      // Library / app state databases (indexed local media, not portable settings)
-      "**\\library_db\\**",
-      "**\\library_db",
-      "**\\dbs\\**",
-      "**\\crawldb\\**",
-      // Image thumbnail cache
-      "**\\image_cache\\**",
-      // IP filter blocklist DB + temp blocklist downloads
-      "**\\ip_filter.db",
-      "**\\*blocklist*.temp",
-      "**\\*.temp",
-      // Misc transient state
-      "**\\seenMessages.dat"
     ]
   },
 
-  "notes": "Captures FrostWire user preferences (frostwire.props: UI layout, download/torrent options, save paths, table columns, search filters) plus first-run intent.props, all under %USERPROFILE%\\.frostwire5. Excludes the libtorrent session/resume/DHT state, downloaded update installers, the library and app databases (library_db, dbs, crawldb), image thumbnail cache, IP-filter blocklist DB, and logs. FrostWire is account-less P2P software with no stored credentials or tokens, so sensitivity is low. Confidence: high - .frostwire5 directory and frostwire.props filename confirmed against the official FrostWire blog and the FrostWire desktop source (CommonUtils, LimeProps, GUILoader)."
+  "secrets": {
+    "files": [
+      "%USERPROFILE%\\.frostwire5\\frostwire.props"
+    ],
+    "warning": "frostwire.props can hold the password of a proxy. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the first-run answers (intent.props) of FrostWire from %USERPROFILE%\\.frostwire5. frostwire.props can hold the password of a proxy, so it is not captured: set the options again on a new PC. Torrents, the library databases, caches, updates and logs are not captured."
 }

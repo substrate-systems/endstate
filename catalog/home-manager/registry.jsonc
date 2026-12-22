@@ -982,20 +982,8 @@
       "displayName": "KeePassXC",
       "packageId": "keepassxc",
       "moduleId": "apps.keepassxc",
-      "disposition": "file-roundtrip",
-      "codec": "bounded-regular-file-v1",
-      "probe": {
-        "values": {
-          "programs.keepassxc.settings": {
-            "GUI": {
-              "ApplicationTheme": "dark"
-            }
-          }
-        },
-        "targets": [
-          "${xdg.config}/keepassxc/keepassxc.ini"
-        ]
-      },
+      "disposition": "excluded",
+      "exclusionReason": "keepassxc.ini holds the private signing key of KeeShare; it requires a codec that keeps only named preferences",
       "options": [
         {
           "name": "programs.keepassxc.settings",
@@ -1005,16 +993,11 @@
           ]
         }
       ],
-      "targets": [
-        {
-          "coordinate": "${xdg.config}/keepassxc/keepassxc.ini",
-          "optional": true
-        }
-      ],
+      "targets": [],
       "sourceHashes": {
         "modules/programs/keepassxc.nix": "b7219f7ce49108d49b027251971c6a9346d273d9aa3fa8b6421e02e29e801633"
       },
-      "reviewFingerprint": "314b9abc90cc868759da91500c72569b98c58d881d3047bd5a3241ca2033de2b"
+      "reviewFingerprint": "be6b4b2183639ca4cbd35d3f5fd3c4454e484351e39c724eb297ae192ca92960"
     },
     {
       "id": "kitty",

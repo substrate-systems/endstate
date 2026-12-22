@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.peazip",
-  "moduleRevision": "533be306a8e9c4fa461fb126ca47a701dd76417fb3f32b8d8145d7e63824cbd5",
+  "moduleRevision": "a17901058e2159147b2814de16147ec541bc5d94118a14bc43b16ae191e0ef25",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

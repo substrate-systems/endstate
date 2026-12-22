@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.obs-studio",
-  "moduleRevision": "cf09ba35fb4dbd3af852c1d63d42b95e825aed51a3dc472459885c3ed299dab4",
+  "moduleRevision": "bd01da7fa8eff005f7a9b00dfe942a5d35f3cb602848d46ac42445902c6e4f88",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

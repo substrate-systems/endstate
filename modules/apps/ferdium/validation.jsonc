@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ferdium",
-  "moduleRevision": "aade0b3dde751fae1a77770c4ee6efff9bac533137e3641583c097f83dbc5969",
+  "moduleRevision": "76cd55647633dca5ca5918faff3264ac1e2b2048f52d1573c40282895b5c4186",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

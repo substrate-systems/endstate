@@ -1,6 +1,7 @@
 {
   // Config Module: MusicBee
-  // Music player/manager - captures settings, skins, equalizer, layout
+  // Music player/manager - captures skins and equalizer presets. The main settings file and the
+  // plugins can hold passwords and are not captured.
 
   "id": "apps.musicbee",
   "displayName": "MusicBee",
@@ -13,17 +14,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\MusicBee\\MusicBeeSettings.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\MusicBee" }
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/musicbee/MusicBeeSettings.ini",
-      "target": "%APPDATA%\\MusicBee\\MusicBeeSettings.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/musicbee/MusicBeeEqualiserSettings.ini",
@@ -37,22 +31,13 @@
       "target": "%APPDATA%\\MusicBee\\Skins",
       "backup": true,
       "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/musicbee/Plugins",
-      "target": "%APPDATA%\\MusicBee\\Plugins",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\MusicBee\\MusicBeeSettings.ini", "dest": "apps/musicbee/MusicBeeSettings.ini", "optional": true },
       { "source": "%APPDATA%\\MusicBee\\MusicBeeEqualiserSettings.ini", "dest": "apps/musicbee/MusicBeeEqualiserSettings.ini", "optional": true },
-      { "source": "%APPDATA%\\MusicBee\\Skins", "dest": "apps/musicbee/Skins", "optional": true },
-      { "source": "%APPDATA%\\MusicBee\\Plugins", "dest": "apps/musicbee/Plugins", "optional": true }
+      { "source": "%APPDATA%\\MusicBee\\Skins", "dest": "apps/musicbee/Skins", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -62,5 +47,14 @@
     ]
   },
 
-  "notes": "Captures MusicBee settings, equalizer presets, custom skins, and plugins. Library database and thumbnail cache excluded (rebuilt on scan). Config at %APPDATA%\\MusicBee\\."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\MusicBee\\MusicBeeSettings.ini",
+      "%APPDATA%\\MusicBee\\Plugins"
+    ],
+    "warning": "The main settings file of MusicBee can hold the network password and the login of a connected service, and a plugin can keep a login or a key in Plugins. None of this is captured or restored. Set the options, add the plugins and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the equalizer presets and custom skins of MusicBee from %APPDATA%\\MusicBee. The main settings file can hold the network password and the login of a connected service, and plugins can hold logins, so they are not captured: set the options, add the plugins and sign in again on a new PC. The library and the thumbnails are built again on a scan."
 }

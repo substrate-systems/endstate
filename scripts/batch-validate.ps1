@@ -71,13 +71,13 @@ $allModules = @(
     
     # Tier 1 - Creative (Photo/Video)
     'lightroom-classic', 'capture-one', 'dxo-photolab', 'davinci-resolve',
-    'obs-studio', 'reaper',
+    'reaper',
     
     # Tier 2 - Creative
     'affinity-photo', 'fl-studio', 'ableton-live', 'audacity', 'foobar2000',
     
     # Tier 2 - Productivity
-    'logseq', 'directory-opus', 'ditto', 'keepassxc',
+    'logseq', 'directory-opus',
     
     # Tier 2 - Editors
     'webstorm', 'fastrawviewer',

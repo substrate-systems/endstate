@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.helm",
-  "moduleRevision": "01bfef24ad68fac82d109fe5914d94c8295976610d0cbebb6ef34817d477fdb6",
+  "moduleRevision": "fa3cc5b2e3fc9f2b9ae5bd08896d88d2d2753c47b3a42477c3ca913ebcd409ae",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

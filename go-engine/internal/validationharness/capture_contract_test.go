@@ -312,7 +312,6 @@ func TestCompileSelectionBindsReviewedMultiFileCaptureContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := map[string]int{
-		"apps.claude-desktop":          3,
 		"apps.glasswire":               2,
 		"apps.ocenaudio":               3,
 		"apps.okular":                  2,

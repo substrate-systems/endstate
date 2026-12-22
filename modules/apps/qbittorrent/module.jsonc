@@ -1,6 +1,7 @@
 {
   // Config Module: qBittorrent
-  // BitTorrent client - captures settings and RSS feeds
+  // Install-only: the settings file of the qBittorrent client can hold the mail password and the
+  // web interface login, so nothing is captured or restored.
 
   "id": "apps.qbittorrent",
   "displayName": "qBittorrent",
@@ -16,35 +17,22 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\qBittorrent\\qbittorrent.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/qbittorrent/qBittorrent.ini",
-      "target": "%LOCALAPPDATA%\\qBittorrent\\qBittorrent.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/qbittorrent/rss_feeds.json",
-      "target": "%LOCALAPPDATA%\\qBittorrent\\rss\\feeds.json",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%LOCALAPPDATA%\\qBittorrent\\qBittorrent.ini", "dest": "apps/qbittorrent/qBittorrent.ini", "optional": true },
-      { "source": "%LOCALAPPDATA%\\qBittorrent\\rss\\feeds.json", "dest": "apps/qbittorrent/rss_feeds.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\logs\\**",
-      "**\\BT_backup\\**",
-      "**\\*.log",
-      "**\\*.torrent"
-    ]
+    "files": []
   },
 
-  "notes": "Captures qBittorrent settings and RSS feed configuration. Torrent backup data (BT_backup) and logs excluded. Config at %LOCALAPPDATA%\\qBittorrent\\."
+  "secrets": {
+    "files": [
+      "%LOCALAPPDATA%\\qBittorrent\\qBittorrent.ini",
+      "%APPDATA%\\qBittorrent\\qBittorrent.ini",
+      "%LOCALAPPDATA%\\qBittorrent\\rss\\feeds.json",
+      "%APPDATA%\\qBittorrent\\rss\\feeds.json"
+    ],
+    "warning": "qBittorrent.ini can hold the password of the mail server, the password hash of the web interface and a proxy password. An RSS feed address can include the passkey of a tracker. None of this is captured or restored. Set the options and add the feeds again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. qBittorrent keeps its settings in qBittorrent.ini, together with the mail password, the password hash of the web interface and a proxy password, and its RSS feed list can hold tracker passkeys, so the module captures neither. Set the options and add the feeds again on a new PC."
 }

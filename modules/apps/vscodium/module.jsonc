@@ -78,7 +78,7 @@
       "%APPDATA%\\VSCodium\\User\\globalStorage\\state.vscdb",
       "%APPDATA%\\VSCodium\\User\\globalStorage\\state.vscdb.backup"
     ],
-    "warning": "VSCodium state databases may contain extension tokens and session data. These MUST NOT be auto-restored.",
+    "warning": "VSCodium state databases may contain extension tokens and session data. These MUST NOT be auto-restored. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
     "restorer": "warn-only"
   },
   
@@ -133,7 +133,7 @@
     }
   },
 
-  "notes": "Captures VSCodium user configuration (settings, keybindings, snippets, tasks). VSCodium has NO built-in settings sync (unlike VS Code), making config restoration especially valuable. Extension list is captured via extensions.json manifest; to reinstall extensions on a fresh machine: codium --install-extension <id> for each line from `codium --list-extensions`. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\VSCodium\\User\\, extensions at %USERPROFILE%\\.vscode-oss\\extensions\\.",
+  "notes": "Captures VSCodium user configuration (settings, keybindings, snippets, tasks). VSCodium has NO built-in settings sync (unlike VS Code), making config restoration especially valuable. Extension list is captured via extensions.json manifest; to reinstall extensions on a fresh machine: codium --install-extension <id> for each line from `codium --list-extensions`. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\VSCodium\\User\\, extensions at %USERPROFILE%\\.vscode-oss\\extensions\\. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
   
   "curation": {
     "seed": {

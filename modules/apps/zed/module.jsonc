@@ -1,8 +1,8 @@
 {
   // Config Module: Zed
-  // Provides verify/restore/capture configuration for the Zed editor
-  // File-based config under %APPDATA%\Zed; user data (db/extensions/logs) lives
-  // under %LOCALAPPDATA%\Zed and is intentionally NOT captured.
+  // Captures the key bindings, themes and snippets of the Zed editor from %APPDATA%\Zed.
+  // The settings and the tasks can hold API keys and are not captured. User data (db,
+  // extensions, logs) lives under %LOCALAPPDATA%\Zed and is not captured.
 
   "id": "apps.zed",
   "displayName": "Zed",
@@ -15,28 +15,14 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Zed\\settings.json" }
+    { "type": "file-exists", "path": "%APPDATA%\\Zed" }
   ],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/zed/settings.json",
-      "target": "%APPDATA%\\Zed\\settings.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/zed/keymap.json",
       "target": "%APPDATA%\\Zed\\keymap.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/zed/tasks.json",
-      "target": "%APPDATA%\\Zed\\tasks.json",
       "backup": true,
       "optional": true
     },
@@ -58,12 +44,8 @@
 
   "capture": {
     "files": [
-      // User settings (JSON with // comments) - %APPDATA%\Zed\settings.json
-      { "source": "%APPDATA%\\Zed\\settings.json", "dest": "apps/zed/settings.json", "optional": true },
       // Keybindings - %APPDATA%\Zed\keymap.json
       { "source": "%APPDATA%\\Zed\\keymap.json", "dest": "apps/zed/keymap.json", "optional": true },
-      // Global task definitions
-      { "source": "%APPDATA%\\Zed\\tasks.json", "dest": "apps/zed/tasks.json", "optional": true },
       // User-installed custom themes (*.json)
       { "source": "%APPDATA%\\Zed\\themes", "dest": "apps/zed/themes", "optional": true },
       // User snippets
@@ -83,6 +65,15 @@
       "**\\*-wal",
       "**\\*-shm"
     ]
+  },
+
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Zed\\settings.json",
+      "%APPDATA%\\Zed\\tasks.json"
+    ],
+    "warning": "settings.json can hold API keys and tokens of MCP servers, and a task in tasks.json can hold them in its environment. None of this is captured or restored. Set the options, the MCP servers and the tasks again after a rebuild.",
+    "restorer": "warn-only"
   },
 
   "portableSettings": {
@@ -117,9 +108,11 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths or shells need editing on Linux; a vendor-installed Zed is not detected, so the Flatpak copy installs beside it",
+      "note": "a vendor-installed Zed is not detected, so the Flatpak copy installs beside it",
       "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
       "restore": [
+        // settings.json and tasks.json are not captured any more. These entries
+        // restore them from an earlier capture, whose entries this list replaces.
         {
           "type": "copy",
           "source": "./payload/apps/zed/settings.json",
@@ -159,5 +152,5 @@
     }
   },
 
-  "notes": "Captures Zed user configuration from %APPDATA%\\Zed: settings.json, keymap.json, tasks.json, and the custom themes and snippets directories. Runtime/user data under %LOCALAPPDATA%\\Zed (local DB, downloaded extensions, logs, crash reports, AI conversations/prompts) is excluded - it is regenerable and may contain session/AI history. Zed account sign-in uses a separate token not stored in these config files, so no credentials are captured. Confidence: high - settings.json, keymap.json, and themes paths confirmed by official Zed docs; tasks.json and snippets reside in the same %APPDATA%\\Zed config directory."
+  "notes": "Captures the key bindings (keymap.json), the custom themes and the snippets of Zed from %APPDATA%\\Zed. settings.json and tasks.json can hold API keys and tokens, so they are not captured: set the options, the MCP servers and the tasks again on a new PC. Named editor preferences still move between systems on their own. User data under %LOCALAPPDATA%\\Zed (databases, extensions, logs) is not captured."
 }

@@ -1,6 +1,7 @@
 {
   // Config Module: Everything
-  // Desktop search utility by voidtools
+  // Desktop search utility by voidtools - captures the custom filters and bookmarks. The
+  // settings file can hold server passwords and is not captured.
 
   "id": "apps.everything",
   "displayName": "Everything",
@@ -19,13 +20,6 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/everything/Everything.ini",
-      "target": "%APPDATA%\\Everything\\Everything.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/everything/Filters.csv",
       "target": "%APPDATA%\\Everything\\Filters.csv",
       "backup": true,
@@ -42,16 +36,18 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Everything\\Everything.ini", "dest": "apps/everything/Everything.ini", "optional": true },
       { "source": "%APPDATA%\\Everything\\Filters.csv", "dest": "apps/everything/Filters.csv", "optional": true },
       { "source": "%APPDATA%\\Everything\\Bookmarks.csv", "dest": "apps/everything/Bookmarks.csv", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Everything.db",
-      "**\\*.log",
-      "**\\Run History.csv"
     ]
   },
 
-  "notes": "Captures Everything search settings, custom filters, and bookmarks. Database file (Everything.db) excluded - rebuilt on startup. Run history excluded. Config at %APPDATA%\\Everything\\."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Everything\\Everything.ini"
+    ],
+    "warning": "Everything.ini can hold the passwords of the HTTP server, the ETP/FTP server and an ETP connection. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the custom filters (Filters.csv) and bookmarks (Bookmarks.csv) of Everything from %APPDATA%\\Everything. Everything.ini can hold the passwords of the HTTP and ETP/FTP servers, so it is not captured: set the options again on a new PC. The database (Everything.db) is built again at startup, and the run history is not captured."
 }

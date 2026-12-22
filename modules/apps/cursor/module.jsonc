@@ -1,7 +1,8 @@
 {
   // Config Module: Cursor
   // Provides verify/restore/capture configuration for Cursor (AI-powered VS Code fork)
-  // Curated module - captures user configuration, excludes extension state databases
+  // Curated module - captures user configuration, excludes extension state databases and
+  // the MCP server file
 
   "id": "apps.cursor",
   "displayName": "Cursor",
@@ -46,13 +47,6 @@
       "target": "%USERPROFILE%\\.cursor\\rules",
       "backup": true,
       "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/cursor/mcp.json",
-      "target": "%USERPROFILE%\\.cursor\\mcp.json",
-      "backup": true,
-      "optional": true
     }
   ],
 
@@ -63,7 +57,6 @@
       { "source": "%APPDATA%\\Cursor\\User\\snippets", "dest": "apps/cursor/snippets", "optional": true },
       // Cursor AI configuration
       { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true },
-      { "source": "%USERPROFILE%\\.cursor\\mcp.json", "dest": "apps/cursor/mcp.json", "optional": true },
       // Extension manifest
       { "source": "%USERPROFILE%\\.cursor\\extensions\\extensions.json", "dest": "apps/cursor/extensions.json", "optional": true }
     ],
@@ -81,9 +74,10 @@
   "secrets": {
     "files": [
       "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb",
-      "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb.backup"
+      "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb.backup",
+      "%USERPROFILE%\\.cursor\\mcp.json"
     ],
-    "warning": "Cursor state databases may contain extension tokens, AI session data, and API keys. These MUST NOT be auto-restored.",
+    "warning": "The MCP server file (mcp.json) can hold API keys and tokens in plain text. Cursor state databases may hold extension tokens, AI session data and API keys. None of them is captured or restored. Add the MCP servers and sign in again after a rebuild. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along.",
     "restorer": "warn-only"
   },
 
@@ -95,7 +89,7 @@
     }
   },
 
-  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus AI-specific config: global rules (%USERPROFILE%\\.cursor\\rules\\) and MCP server config (mcp.json). Cursor stores AI conversation history in databases (not portable). Extension list is captured via extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\.",
+  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus global AI rules (%USERPROFILE%\\.cursor\\rules\\). The MCP server file (%USERPROFILE%\\.cursor\\mcp.json) can hold API keys and is not captured: add the MCP servers again on a new PC. Cursor stores AI conversation history in databases (not portable). The extension list is captured via the extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along.",
 
   "curation": {
     "seed": {

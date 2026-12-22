@@ -1,11 +1,7 @@
 {
   // Config Module: Claude Code
-  // Provides verify/restore/capture configuration for Claude Code (Anthropic CLI)
-  // Primary value: settings, global instructions (CLAUDE.md), custom commands, MCP config
-  //
-  // WARNING: %USERPROFILE%\.claude.json contains MCP server config BUT ALSO OAuth session data.
-  // The capture includes it for MCP portability, but restore requires manual credential cleanup.
-  // Credentials file (.credentials.json) is always excluded.
+  // Captures the global instructions (CLAUDE.md) and custom slash commands of Claude Code (Anthropic
+  // CLI). The settings and the MCP servers can hold API keys and are not captured.
 
   "id": "apps.claude-code",
   "displayName": "Claude Code",
@@ -27,13 +23,6 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/claude-code/settings.json",
-      "target": "%USERPROFILE%\\.claude\\settings.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/claude-code/CLAUDE.md",
       "target": "%USERPROFILE%\\.claude\\CLAUDE.md",
       "backup": true,
@@ -50,10 +39,8 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\.claude\\settings.json", "dest": "apps/claude-code/settings.json", "optional": true },
       { "source": "%USERPROFILE%\\.claude\\CLAUDE.md", "dest": "apps/claude-code/CLAUDE.md", "optional": true },
-      { "source": "%USERPROFILE%\\.claude\\commands", "dest": "apps/claude-code/commands", "optional": true },
-      { "source": "%USERPROFILE%\\.claude.json", "dest": "apps/claude-code/claude-root.json", "optional": true }
+      { "source": "%USERPROFILE%\\.claude\\commands", "dest": "apps/claude-code/commands", "optional": true }
     ],
     "excludeGlobs": [
       "**\\.credentials.json",
@@ -65,14 +52,16 @@
 
   "secrets": {
     "files": [
+      "%USERPROFILE%\\.claude\\settings.json",
+      "%USERPROFILE%\\.claude\\settings.local.json",
       "%USERPROFILE%\\.claude\\.credentials.json",
       "%USERPROFILE%\\.claude.json"
     ],
-    "warning": "Claude Code credentials (.credentials.json) contain API keys and MUST NOT be restored. The root .claude.json contains MCP server config mixed with OAuth session data — review before restoring. Re-authenticate on target machine instead.",
+    "warning": "settings.json can hold API keys in its env block, .credentials.json holds the sign-in token, and .claude.json holds the account state together with the MCP servers and their keys. None of this is captured or restored. Sign in, set the options and add the MCP servers again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Claude Code user configuration: settings.json (permissions, env vars, preferences), CLAUDE.md (global instructions), and custom slash commands. The root .claude.json is captured for MCP server reference but NOT auto-restored due to mixed OAuth data — extract mcpServers manually. Credentials are always excluded. Config at %USERPROFILE%\\.claude\\.",
+  "notes": "Captures the global instructions (CLAUDE.md) and the custom slash commands of Claude Code from %USERPROFILE%\\.claude. settings.json can hold API keys, and .claude.json holds the account state together with the MCP servers, so neither is captured: set the options, add the MCP servers and sign in again on a new PC. CLAUDE.md and the commands are text that a person writes.",
 
   "curation": {
     "seed": null,

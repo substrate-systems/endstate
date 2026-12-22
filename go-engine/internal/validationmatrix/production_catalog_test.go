@@ -49,33 +49,31 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		aida64 claude-code claude-desktop cobian-reflector cursor dbgate dbpoweramp
-		glasswire gpu-tweak-iii marmoset-toolbag maven meshlab mgba minikube modo
-		moonlight motrix mullvad-browser netbeans nomachine ocenaudio okular openscad
-		openshot parsec podman-desktop poetry portmaster proton-vpn qownnotes rambox
-		realvnc-viewer redisinsight rekordbox ripgrep screenpresso serato-dj snipaste spyder
-		sqlitestudio staxrip tigervnc treesize-free vorta vscode vscodium waveform
-		windsurf wireguard xtreme-download-manager yubikey-manager zettlr
+		cobian-reflector cursor dbgate dbpoweramp glasswire gpu-tweak-iii
+		marmoset-toolbag meshlab mgba minikube modo moonlight mullvad-browser netbeans
+		nomachine ocenaudio okular openscad openshot parsec podman-desktop poetry
+		portmaster proton-vpn qownnotes realvnc-viewer redisinsight rekordbox ripgrep
+		serato-dj snipaste spyder staxrip tigervnc treesize-free vorta vscode vscodium
+		waveform windsurf wireguard xtreme-download-manager yubikey-manager zettlr
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
-		bitwarden bitwarden-cli bizhawk brave btop clementine cloudflared
-		deno devin-desktop discord duplicati electronic-id endstate fancontrol ffmpeg firefox
-		flycast free-download-manager gimp-3 git go google-antigravity google-chrome internet-download-manager itunes
-		ksnip kubectl mailbird makemkv malwarebytes mariadb-server microsoft-edge mremoteng
-		netbird nodejs nordvpn ollama onlyoffice-desktop opencode-desktop openvpn-connect
-		picgo postgresql-18 python-3-14 rclone remmina resilio-sync rpcs3
-		shutter-encoder signal slack smartmontools spotify steam strawberry
-		tailscale telegram temurin-8-jre tesseract ultimate-vocal-remover warp-terminal winbox xnconvert
-		yubikey-manager-cli zoom
+		aida64 anki aria2 aws-cli bitwarden bitwarden-cli bizhawk brave bruno btop claude-desktop clementine
+		cloudflared conda deno devin-desktop digikam discord ditto docker-desktop duplicati electronic-id
+		endstate fancontrol ferdium ffmpeg firefox flycast free-download-manager gimp-3 git go
+		google-antigravity google-chrome greenshot helm insomnia internet-download-manager itunes keepass
+		keepassxc kopia ksnip kubectl libre-hardware-monitor macrium-reflect mailbird makemkv malwarebytes
+		mariadb-server maven microsoft-edge motrix mremoteng netbird nodejs nordvpn obs-studio ollama
+		onlyoffice-desktop opencode-desktop openvpn-connect peazip picgo postgresql-18 potplayer python-3-14
+		qbittorrent rambox rancher-desktop rclone remmina remote-desktop-manager resilio-sync rpcs3 rustdesk screenpresso
+		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry sumatra-pdf syncthing
+		tailscale telegram temurin-8-jre terraform tesseract tixati ultimate-vocal-remover virtualbox vlc
+		warp-terminal winbox winscp xnconvert yt-dlp yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
-		"apps.aida64":         "asymmetric-install-layout",
-		"apps.claude-code":    "mixed-oauth-state",
-		"apps.claude-desktop": "non-restorable-inventory",
-		"apps.cursor":         "non-restorable-inventory",
-		"apps.vscode":         "non-restorable-inventory",
-		"apps.vscodium":       "non-restorable-inventory",
-		"apps.windsurf":       "non-restorable-inventory",
+		"apps.cursor":   "non-restorable-inventory",
+		"apps.vscode":   "non-restorable-inventory",
+		"apps.vscodium": "non-restorable-inventory",
+		"apps.windsurf": "non-restorable-inventory",
 	}
 
 	scenarioKinds := map[ScenarioKind]int{}
@@ -120,8 +118,8 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  281,
-		ScenarioCaptureContract:    52,
+		ScenarioConfigRoundtripV1:  250,
+		ScenarioCaptureContract:    44,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 5,
 		ScenarioConfigMigrationV2:  1,
@@ -171,7 +169,7 @@ func TestProductionCatalogKeepsExplicitVerificationOverrides(t *testing.T) {
 			}
 		}
 	}
-	want := prefixedModuleIDs([]string{"houdini", "macrium-reflect", "maya", "rawtherapee", "rustup-cargo", "ssms"})
+	want := prefixedModuleIDs([]string{"houdini", "maya", "rawtherapee", "rustup-cargo", "ssms"})
 	assertModuleIDSet(t, "explicit verify: 2 overrides", got, want)
 }
 
