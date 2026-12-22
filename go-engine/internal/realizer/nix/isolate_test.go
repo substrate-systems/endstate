@@ -242,7 +242,7 @@ func TestRealizeEndsWhenConflictingPackagesShareAnID(t *testing.T) {
 }
 
 // Every pair collides, and Nix names the last pair first. Each round learns one
-// pair, so the number of adds stays below the number of pairs.
+// pair, so there is at most one add per pair and a final one.
 func TestRealizeEndsSoonWhenEveryPackageConflicts(t *testing.T) {
 	ids := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
 	b, items, calls := isolateBackend(t, ids, nil, func(args []string) (string, int) {
@@ -308,5 +308,24 @@ func TestRealizeSeparatesTheConnectionFromABuildFailure(t *testing.T) {
 		if tc.blamed && res.Failed[1].Err.Subcode != "network" || !tc.blamed && res.Err.Subcode != "network" {
 			t.Errorf("%s: the connection is not named: %+v", tc.name, res)
 		}
+	}
+}
+
+// The connection can be lost between the add and the search for its cause.
+func TestRealizeBlamesNoPackageWhenTheSearchLosesTheConnection(t *testing.T) {
+	b, items, _ := isolateBackend(t, []string{"one", "two"}, nil, nil)
+	b.Run = func(args ...string) ([]byte, []byte, int, error) {
+		if args[0] == "profile" && args[1] == "list" {
+			return []byte(`{"version":3,"elements":{}}`), nil, 0, nil
+		}
+		log := []logMsg{{0, buildFailedMessage}}
+		if args[0] == "build" {
+			log = append(log, logMsg{1, "warning: you don't have Internet access; disabling some network-dependent features"})
+		}
+		return nil, mkStderr(log, nil), 1, nil
+	}
+	res, err := b.Realize(items)
+	if err != nil || res.Err == nil || res.Advanced || len(res.Failed) != 0 {
+		t.Fatalf("want the set to fail without blame, got %+v %v", res, err)
 	}
 }

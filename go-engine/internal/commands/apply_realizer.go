@@ -33,6 +33,23 @@ type realizerEntry struct {
 	isNix    bool
 	isManual bool
 	name     string
+	row      int // position of the entry's action
+}
+
+// uniqueRefs keeps one item per package reference: two profiles can name the
+// same package, and adding it twice would install it twice.
+func uniqueRefs(items []realizer.Installable) []realizer.Installable {
+	at := map[string]int{}
+	var unique []realizer.Installable
+	for _, item := range items {
+		if i, seen := at[item.Ref]; seen {
+			unique[i].AllowUnfree = unique[i].AllowUnfree || item.AllowUnfree
+			continue
+		}
+		at[item.Ref] = len(unique)
+		unique = append(unique, item)
+	}
+	return unique
 }
 
 // realizerItemName returns a stable display name for a realizer item.
@@ -66,10 +83,11 @@ func realizerEnvelopeError(rerr *realizer.Error) *envelope.Error {
 
 // itemFailureText gives the reason and the plain message for one package that
 // the backend left out. It never carries raw backend text.
-func itemFailureText(failure realizer.ItemFailure, names map[string]string) (reason, message string) {
+// names holds the display name of each requested package by reference.
+func itemFailureText(failure realizer.ItemFailure, own string, names map[string]string) (reason, message string) {
 	if failure.Err != nil && failure.Err.Subcode == "collision" {
 		other := names[failure.ConflictsWith]
-		if other == "" {
+		if other == "" || other == own { // two entries can share one name
 			other = failure.ConflictsWith + failure.ConflictsWithInstalled
 		}
 		return "file_conflict", fmt.Sprintf("Not installed: %s already provides one of its files. Keep only one of the two.", other)
@@ -365,13 +383,15 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	var entries []realizerEntry
 	var desired []realizer.Installable
+	// The package reference identifies a package. An app ID does not: two included
+	// profiles can use one ID for different packages, or two IDs for one package.
 	names := map[string]string{}
 	for _, app := range mf.Apps {
 		ref := app.Refs[hostOSFn()] // STRICT: no fallback to a non-host (e.g. winget) ref
 		name := realizerItemName(app)
-		names[app.ID] = name
 		switch {
 		case ref != "":
+			names[ref] = name
 			ins := realizer.Installable{ID: app.ID, Ref: ref, AllowUnfree: app.AllowUnfree}
 			entries = append(entries, realizerEntry{app: app, ins: ins, isNix: true, name: name})
 			desired = append(desired, ins)
@@ -406,15 +426,16 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}()
 	}
 
-	present := map[string]bool{} // app.ID -> already present
+	present := map[string]bool{} // package reference -> already present
 	for _, ins := range diff.Present {
-		present[ins.ID] = true
+		present[ins.Ref] = true
 	}
 
 	actions := make([]ApplyAction, 0, len(entries))
-	idx := map[string]int{}
+	rows := map[string][]int{} // package reference -> its actions
 	presentCount, toInstallCount := 0, 0
-	for _, e := range entries {
+	for position, e := range entries {
+		entries[position].row = len(actions)
 		switch {
 		case e.isManual:
 			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
@@ -432,12 +453,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
 				toInstallCount++
 			}
-			idx[e.app.ID] = len(actions)
 			actions = append(actions, a)
 		case e.isNix:
 			ref := e.ins.Ref
 			a := ApplyAction{ID: e.app.ID, Ref: stringPtr(ref), Driver: driverName, Name: e.name, Resolution: e.ins.Resolution}
-			if present[e.app.ID] {
+			if present[ref] {
 				a.Status, a.Reason = "present", "already_installed"
 				// Best-effort: parse the installed version from the current set.
 				if el, ok := installedElement(curSet, e.ins); ok {
@@ -451,7 +471,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				emitter.EmitItem(ref, driverName, "to_install", "missing", "Will be installed", e.name)
 				toInstallCount++
 			}
-			idx[e.app.ID] = len(actions)
+			rows[ref] = append(rows[ref], len(actions))
 			actions = append(actions, a)
 		}
 	}
@@ -560,12 +580,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		if !e.isManual {
 			continue
 		}
-		if actions[idx[e.app.ID]].Status == "present" {
+		if actions[e.row].Status == "present" {
 			successCount++
 		} else {
-			actions[idx[e.app.ID]].Status = "skipped"
-			actions[idx[e.app.ID]].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[idx[e.app.ID]].Message, e.name)
+			actions[e.row].Status = "skipped"
+			actions[e.row].Reason = "manual_required"
+			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[e.row].Message, e.name)
 			skippedCount++
 		}
 	}
@@ -630,15 +650,15 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			resultErr = provenanceWriteError(persistErr)
 		}
 	}()
-	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, diff.ToAdd)
+	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, uniqueRefs(diff.ToAdd))
 	for _, ins := range unavailable {
 		reason := ins.reason
 		msg := fmt.Sprintf("Not installable from Nix on this host (%s)", reason)
-		emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, names[ins.ID])
-		if i, ok := idx[ins.ID]; ok {
+		for _, i := range rows[ins.Ref] {
+			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 			actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
+			failedCount++
 		}
-		failedCount++
 	}
 	if len(toAdd) > 0 {
 		// Resolve only the installable subset. Missing attributes must not
@@ -650,23 +670,27 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				return nil, inputResolutionError(err)
 			}
 			for _, ins := range toAdd {
-				actions[idx[ins.ID]].Resolution = ins.Resolution
+				for _, i := range rows[ins.Ref] {
+					actions[i].Resolution = ins.Resolution
+				}
 			}
 		}
 		for _, ins := range toAdd {
-			emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), names[ins.ID])
+			for _, i := range rows[ins.Ref] {
+				emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
+			}
 		}
 		res, realizeErr := r.Realize(toAdd)
 		if realizeErr != nil {
 			return nil, inputResolutionError(realizeErr)
 		}
 		failItem := func(ins realizer.Installable, failure realizer.ItemFailure) {
-			reason, msg := itemFailureText(failure, names)
-			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, names[ins.ID])
-			if i, ok := idx[ins.ID]; ok {
+			reason, msg := itemFailureText(failure, names[ins.Ref], names)
+			for _, i := range rows[ins.Ref] {
+				emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 				actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
+				failedCount++
 			}
-			failedCount++
 		}
 		if res.Advanced {
 			preparationCommitted = true
@@ -678,7 +702,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				if _, own := res.Failed[position]; own {
 					continue
 				}
-				if i, ok := idx[ins.ID]; ok {
+				for _, i := range rows[ins.Ref] {
 					actions[i].Status = "installed"
 				}
 			}
@@ -700,11 +724,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					failItem(ins, failure)
 					continue
 				}
-				emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, names[ins.ID])
-				if i, ok := idx[ins.ID]; ok {
+				for _, i := range rows[ins.Ref] {
+					emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, actions[i].Name)
 					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
+					failedCount++
 				}
-				failedCount++
 			}
 		} else {
 			for position, ins := range toAdd {
@@ -712,16 +736,16 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					failItem(ins, failure)
 					continue
 				}
-				emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", names[ins.ID])
-				if i, ok := idx[ins.ID]; ok {
+				for _, i := range rows[ins.Ref] {
+					emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", actions[i].Name)
 					actions[i].Status, actions[i].Reason = "installed", ""
 					// Best-effort: parse the installed version from the post-realize set.
 					if el, ok := installedElement(res.After, ins); ok {
 						actions[i].Resolution = el.Resolution
 						actions[i].Version = nix.StorePathVersion(el.Name, el.StorePaths)
 					}
+					successCount++
 				}
-				successCount++
 			}
 		}
 	}

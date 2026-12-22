@@ -416,7 +416,7 @@ next:
 		}
 		for _, earlier := range in {
 			if err := k.conflicts[[2]int{earlier, i}]; err != nil {
-				out[i] = realizer.ItemFailure{Err: err, ConflictsWith: items[earlier].ID}
+				out[i] = realizer.ItemFailure{Err: err, ConflictsWith: items[earlier].Ref}
 				continue next
 			}
 		}
@@ -473,13 +473,14 @@ func mutationRef(ins realizer.Installable) (string, error) {
 // permission, network or store failure would meet every package, so nothing is
 // blamed and the set fails.
 func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
-	if p.offline() {
+	if failure.Subcode == "collision" { // needs no connection
+		return known.learnConflict(items, set, p, failure)
+	}
+	if p.offline() && failure.Code == envelope.ErrInstallFailed && failure.Subcode != "store" {
 		failure.Subcode = "network"
 		return false
 	}
 	switch failure.Subcode {
-	case "collision":
-		return known.learnConflict(items, set, p, failure)
 	case "build", "eval", "":
 	default:
 		return false

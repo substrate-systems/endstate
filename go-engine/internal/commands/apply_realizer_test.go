@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -458,6 +459,48 @@ func TestRunApplyRealizer_ReportsOnlyTheExcludedPackagesAsFailed(t *testing.T) {
 		if action.ID == "node-new" && !strings.Contains(action.Message, "Ripgrep") {
 			t.Errorf("the conflict does not name the other program: %q", action.Message)
 		}
+	}
+}
+
+// Two included profiles can use one app ID for different packages, or two IDs for
+// one package. The package reference keeps the rows and the history apart.
+func TestRunApplyRealizer_KeysPackagesByReference(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	apps := []manifest.App{nixApp("node", "nodejs_22"), nixApp("node", "nodejs_24"), nixApp("rg", "ripgrep"), nixApp("ripgrep", "ripgrep")}
+	var toAdd []realizer.Installable
+	for _, app := range apps {
+		toAdd = append(toAdd, realizer.Installable{ID: app.ID, Ref: hostRef(app)})
+	}
+	conflict := &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "collision"}
+	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, realizeResult: realizer.Result{
+		Advanced: true, FromGeneration: 0, ToGeneration: 1,
+		Failed: map[int]realizer.ItemFailure{1: {Err: conflict, ConflictsWith: "nodejs_22"}},
+	}}
+	data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), fr, noopEmitter(), "run-shared-id", nil, nil, nil, nil, nil)
+	if envelopeErr != nil {
+		t.Fatal(envelopeErr)
+	}
+	result := data.(*ApplyResult)
+	var got []string
+	for _, action := range result.Actions {
+		got = append(got, action.Status)
+	}
+	if want := []string{"installed", "failed", "installed", "installed"}; !slices.Equal(got, want) {
+		t.Fatalf("rows = %v, want %v", got, want)
+	}
+	if message := result.Actions[1].Message; !strings.Contains(message, "nodejs_22") {
+		t.Errorf("the conflict does not tell the two apart: %q", message)
+	}
+	gens, err := provision.List()
+	if err != nil || len(gens) != 1 || !slices.Equal(gens[0].AddedRefs, []string{"nodejs_22", "ripgrep"}) {
+		t.Errorf("history = %+v (%v), want each installed package once", gens, err)
+	}
+}
+
+func TestItemFailureTextNamesTheConnection(t *testing.T) {
+	reason, message := itemFailureText(realizer.ItemFailure{Err: &realizer.Error{Subcode: "network"}}, "", nil)
+	if reason != "build_failed" || !strings.Contains(message, "internet connection") {
+		t.Errorf("got %s: %q", reason, message)
 	}
 }
 
