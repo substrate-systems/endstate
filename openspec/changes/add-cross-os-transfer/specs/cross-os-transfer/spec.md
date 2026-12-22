@@ -306,7 +306,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** apply or undo reaches a preference whose file or registry value an interrupted restore of desktop settings and files still holds
 - **THEN** it SHALL leave that preference alone, report `recovery_required` and name the app, the preference, the cause and the next step
 - **AND** apply SHALL write the other preferences, and its outcome SHALL be `partial`
-- **AND** undo SHALL undo the other preferences, keep the run's packages and keep the run open, so that the same undo finishes after the interrupted restore is undone
+- **AND** undo SHALL undo the other preferences, keep the package of that app and keep the run open, so that the same undo finishes after the interrupted restore is undone
 - **AND** a preview SHALL report the same
 
 #### Scenario: Undo runs again after it left a run open

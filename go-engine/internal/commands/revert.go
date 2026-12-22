@@ -173,6 +173,9 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	var pendingItems []RevertItem
 	dryRun := flags.DryRun
 	defer func() {
+		if !dryRun {
+			nameWarnings(envErr, revertedBefore(results))
+		}
 		emitConfigRevertResults(emitter, results, pendingItems, envErr != nil, dryRun)
 	}()
 
@@ -232,18 +235,11 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 		)
 	}
 	if beginErr != nil {
-		detail := map[string]string{"reason": "recovery_failed", "diagnostic": beginErr.Error()}
-		if errors.Is(beginErr, configrestore.ErrRecoveryRequired) {
-			detail["reason"] = "recovery_required"
-		}
-		remediation := "Resolve the pending configuration recovery failure, then retry."
-		if target, step := changedTargetStep(beginErr); target != "" {
-			detail["target"], remediation = target, step+", then retry."
-		}
-		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Configuration revert recovery failed.").
-			WithDetail(detail).WithRemediation(remediation)
+		results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: recoveredBefore(beginErr)})
+		return nil, configRestoreRecoveryError(beginErr)
 	}
 	defer guard.Close()
+	results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: guard.Recovered()})
 
 	// Journal selection belongs under the same live restore lease as store
 	// history inspection. A concurrent restore may publish history while a
@@ -304,7 +300,6 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	// targets wait for them, but they do not count as the newest run.
 	pending := guard.SetAside()
 	pendingItems = pendingRevertItems(pending, false)
-	results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: guard.Recovered()})
 	for index, run := range runs {
 		if standalone {
 			newer, chronologyErr := newerStandaloneLegacyJournal(run, latestJournal)
@@ -506,7 +501,12 @@ func generationRevertFailure(message string, err error) *envelope.Error {
 			WithDetail(map[string]string{"reason": "target_changed_since_restore", "target": target, "diagnostic": err.Error()}).
 			WithRemediation(step + ", then revert again.")
 	}
-	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(map[string]string{"reason": err.Error()})
+	detail := map[string]string{"reason": err.Error()}
+	if target, cause, step := stoppedUndo(err); target != "" {
+		detail["target"] = target
+		return envelope.NewError(envelope.ErrRestoreFailed, message+" "+cause).WithDetail(detail).WithRemediation(step + ". Then revert again.")
+	}
+	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(detail)
 }
 
 // revertBackupLocation names the folder that holds the revert's copies. Under
@@ -636,6 +636,25 @@ func newerStandaloneLegacyJournal(run *configrestore.StoreRun, journal *restore.
 		return false, fmt.Errorf("latest standalone journal and active store run share an unorderable UTC second")
 	}
 	return timestamp.After(startedSecond), nil
+}
+
+// revertedBefore says what a revert changed before it failed. Its error has no list of
+// results, and no later revert names a target that has its earlier state.
+func revertedBefore(results []restore.RevertResult) []CommandWarning {
+	var targets []string
+	var said []CommandWarning
+	for _, result := range results {
+		switch result.Action {
+		case "reverted", "deleted":
+			targets = append(targets, result.Target)
+		case "kept":
+			said = append(said, keptSettingWarning(result.Target))
+		}
+	}
+	if len(targets) > 0 {
+		said = append(said, CommandWarning{Message: "Before that, this command changed back: " + strings.Join(targets, ", ") + "."})
+	}
+	return said
 }
 
 func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertResult, pending []RevertItem, commandFailed, dryRun bool) {

@@ -120,8 +120,10 @@ func TestRollbackActivatesNoHomeThatWritesDconfOverAHeldGnomeSetting(t *testing.
 }
 
 // An interrupted restore of files alone holds its files and no others. One that cannot be
-// undone stops the rollback only when the build writes a file of it. A restore
-// history that cannot be read always stops it, because nothing says which files are held.
+// undone stops the rollback only when the build writes a file of it. A damaged record holds
+// the files that it still names, and the record of a finished restore or a file that is no
+// record holds nothing. Only an interrupted restore whose record names no file always
+// stops the rollback, because nothing says which files are held.
 func TestRollbackPassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
 	const same, other = "held/settings.json", ".bashrc"
 	for name, test := range map[string]struct {
@@ -133,9 +135,11 @@ func TestRollbackPassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
 		"edited, same file":            {hold: "edited", leaf: same, refused: []string{"settings.json changed after the restore.", "settings.json back to the state the restore wrote", "without --enable-restore"}},
 		"read-only folder, other file": {hold: "read-only folder", leaf: other},
 		"read-only folder, same file":  {hold: "read-only folder", leaf: same, refused: []string{"Check that Endstate can read and write ", "without --enable-restore"}, liveOnly: true},
-		"damaged record":               {hold: "damaged record", leaf: other, refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
-		"damaged finished record":      {hold: "damaged finished record", leaf: other, refused: []string{"Endstate cannot use its restore records in "}},
-		"stray file":                   {hold: "stray file", leaf: other, refused: []string{"/transactions/.DS_Store is not one of them.", "Move ", "/.DS_Store to another folder."}},
+		"damaged record, other file":   {hold: "damaged record", leaf: other},
+		"damaged record, same file":    {hold: "damaged record", leaf: same, refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
+		"record without its files":     {hold: "record without its files", leaf: other, refused: []string{"so it does not know what an interrupted restore wrote.", "put it back from a backup", "move that folder to another place"}},
+		"damaged finished record":      {hold: "damaged finished record", leaf: same},
+		"stray file":                   {hold: "stray file", leaf: other},
 	} {
 		for _, dryRun := range []bool{true, false} {
 			f := newPendingRevertFixture(t)
@@ -151,6 +155,9 @@ func TestRollbackPassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
 				}
 			} else if envErr != nil || !dryRun && fr.homeRollbackCalls != 1 {
 				t.Fatalf("%s, dry run %v: %+v after %d activations", name, dryRun, envErr, fr.homeRollbackCalls)
+			}
+			if test.hold == "stray file" && !dryRun {
+				content = "before" // nothing stopped the recovery
 			}
 			f.wantFile(t, target, content)
 		}

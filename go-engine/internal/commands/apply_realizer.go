@@ -631,17 +631,18 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					homeRef.ActivationFailed = true
 				}
 			}
-			if current, ok := result.(*ApplyResult); ok {
-				current.ConfigResultFields = configFields
-			} else if resultErr != nil && configSession.lastExecution != nil {
-				// The summary counts brew and unsupported apps, so the list names them too.
-				lateActions := append(append(append([]ApplyAction{}, actions...), brew.laneActions()...), unsupportedActions...)
-				result = &ApplyResult{
-					Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Actions: lateActions,
-					Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
-					ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
-					ConfigResultFields: configFields,
-				}
+		}
+		if current, ok := result.(*ApplyResult); ok {
+			current.ConfigResultFields = configFields
+		} else if resultErr != nil && configSession != nil && configSession.lastExecution != nil {
+			// The config step ran, so the result names what it restored. The summary counts
+			// brew and unsupported apps, so the list names them too.
+			lateActions := append(append(append([]ApplyAction{}, actions...), brew.laneActions()...), unsupportedActions...)
+			result = &ApplyResult{
+				Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Actions: lateActions,
+				Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
+				ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
+				Pruned: removed, ConfigResultFields: configFields,
 			}
 		}
 		var persistErr error
@@ -958,6 +959,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	actions = append(actions, brewActions...)
 	actions = append(actions, unsupportedActions...)
 
+	blockErr := homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
+	if homeBlocked.held != nil {
+		blockErr.Message += " " + packagesOnlyNote
+	}
 	return &ApplyResult{
 		DryRun:                  false,
 		Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
@@ -970,7 +975,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		HomeManager:             homeResult,
 		ConfigResultFields:      configFields,
 		Warnings:                availabilityWarnings,
-	}, homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
+	}, blockErr
 }
 
 // homeManagerBlockMessage and homeManagerBlockError report why the selected Home

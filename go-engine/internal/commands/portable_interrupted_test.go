@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -403,7 +402,7 @@ func TestNoRestoreWritesAHeldFileUnderAnotherPath(t *testing.T) {
 		withInterruptedPreferences(t, func(h interruptedPreferences) {
 			h.hold(t, h.wrap, wrapHeld)
 			h.unlistable(t)
-			aside, _, _, err := recoverInterruptedRestores(desktopSettingsContext(context.Background()), true, "")
+			aside, _, _, err := recoverInterruptedRestores(true, "")
 			if err != nil || len(aside) != 1 {
 				t.Fatalf("held = %+v, %v", aside, err)
 			}
@@ -422,7 +421,7 @@ func TestNoRestoreWritesAHeldFileUnderAnotherPath(t *testing.T) {
 			h.hold(t, h.wrap, wrapHeld)
 			linked := h.linkedHome(t)
 			t.Setenv("HOME", linked)
-			aside, _, _, err := recoverInterruptedRestores(desktopSettingsContext(context.Background()), true, "")
+			aside, _, _, err := recoverInterruptedRestores(true, "")
 			if err != nil || len(aside) != 1 {
 				t.Fatalf("held = %+v, %v", aside, err)
 			}

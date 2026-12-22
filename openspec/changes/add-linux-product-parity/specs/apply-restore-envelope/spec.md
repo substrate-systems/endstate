@@ -69,6 +69,8 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **THEN** that preference is `skipped` with reason `recovery_required`, a warning names the app, the preference, the cause and the next step, and the other preferences are written or undone
 - **AND** the apply reports `partial`, also when the run has no other configuration
 - **AND** the rollback removes the packages of the other apps, names the ones that stay, fails with `ROLLBACK_FAILED` and keeps the run open, so that the same undo finishes once the interrupted restore is undone
+- **AND** a package that two apps name stays when either has a held preference
+- **AND** a rollback that fails in another way too, such as at an uninstall, still names every held preference, what stays and the next step
 - **AND** the next step, followed literally, lets the same command finish
 - **AND** the dry run of each gives the same answer, except a refusal that only the write can show
 
@@ -84,18 +86,26 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 
 #### Scenario: The recovery changes targets back
 - **WHEN** an apply, a restore or a rollback first undoes an interrupted restore
-- **THEN** an `interrupted_restore_undone` warning names each target that it changed back, or `error.message` does when a rollback fails without a result
+- **THEN** an `interrupted_restore_undone` warning names each target that it changed back, also when the recovery could not finish
+- **AND** a command that fails after it, also a `revert`, names these targets in `error.message`
 - **AND** a dry run names the targets that a live run would change back, and says that the preview shows them as they are now
 
 #### Scenario: Home Manager alone beside an interrupted restore of files
 - **WHEN** an interrupted restore of files alone cannot be undone, and the command is that rollback or an apply whose only configuration is Home Manager
-- **THEN** the command goes on when its build writes none of those files, and fails with `recovery_required` when it writes one or when a restore record cannot be read
+- **THEN** the command goes on when its build writes none of those files, and fails with `recovery_required` when it writes one
+- **AND** the record of a finished restore, damaged or not, and a file that is no record do not stop it, while the record of an interrupted restore that names no target does
 - **AND** its dry run gives the same answer, except a refusal that only the write can show, and except an apply whose dry run warns `home_manager_collision_check_incomplete`
 
 #### Scenario: Recovery keeps a value that changed since
 - **WHEN** the recovery in an apply, a restore, a rollback or a revert keeps a desktop setting that changed after the interrupted restore
 - **THEN** that command names the setting and says that it changed after the restore, so it stays as it is
-- **AND** a rollback that fails names it in `error.message`, also when its result carries the warning
+- **AND** a command that fails names it in `error.message`, also when its result carries the warning
+
+#### Scenario: A rollback of a run fails part way
+- **WHEN** a live rollback cannot write a preference back, cannot record what it undid or cannot remove a package
+- **THEN** it gives back the other preferences, and removes no package when a preference or its record failed
+- **AND** its result lists as removed or `reverted` only what it removed or gave back, and in `failedRefs` the packages whose removal failed
+- **AND** the error names what failed with its file, registry key or package, and the same undo finishes once the cause is gone
 
 #### Scenario: Revert that only finishes an interrupted restore
 - **WHEN** `revert` recovers an interrupted restore and no finished restore is left to undo

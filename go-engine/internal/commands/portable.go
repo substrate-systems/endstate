@@ -571,7 +571,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 		var release func()
 		interrupted, release = guardPreferences(flags.DryRun, run)
 		defer release()
-		for _, warning := range interrupted.done.all() {
+		for _, warning := range interrupted.done {
 			// The preview of this run's config sets can have said the same.
 			if !slices.Contains(result.Warnings, warning) {
 				result.Warnings = append(result.Warnings, warning)
@@ -603,14 +603,16 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	if flags.EnableRestore {
 		defer func() {
 			result.Warnings = append(result.Warnings, available.writeWarnings(catalog, running, result.Settings, "apply again")...)
-			result.Warnings = append(result.Warnings, interrupted.warnings(catalog, "not written", nil)...)
+			result.Warnings = append(result.Warnings, interrupted.warnings(catalog, "not written", nil, nil)...)
 		}()
 	}
 	if len(changes) == 0 {
 		return nil
 	}
 	if err := recordSettings(run, changes); err != nil {
-		return envelope.NewError(envelope.ErrRestoreFailed, "Cannot record previous settings. No portable settings were written.")
+		envErr := envelope.NewError(envelope.ErrRestoreFailed, "Cannot record previous settings. No portable settings were written.")
+		nameWarnings(envErr, interrupted.done)
+		return envErr
 	}
 	for index, c := range changes {
 		item := &result.Settings[indices[index]]
@@ -624,14 +626,47 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	return nil
 }
 
+// writeFailures is what an undo could not write back, once per app, file and cause.
+type writeFailures []writeFailure
+
+type writeFailure struct {
+	reason, module, place, cause string
+	ids                          []string
+}
+
+func (failures *writeFailures) add(catalog portable.Catalog, home, reason string, c portable.Change, err error) {
+	failure := writeFailure{reason: reason, module: c.Setting.ModuleID, cause: err.Error()}
+	if at, err := catalog.Destination(home, hostOSFn(), c); err == nil {
+		if failure.place = at.File; at.RegistryKey != "" {
+			failure.place = at.RegistryKey
+		}
+	}
+	index := slices.IndexFunc(*failures, func(other writeFailure) bool {
+		return other.reason == reason && other.module == failure.module && other.place == failure.place && other.cause == failure.cause
+	})
+	if index < 0 {
+		index = len(*failures)
+		*failures = append(*failures, failure)
+	}
+	ids := &(*failures)[index].ids
+	*ids = append(*ids, c.Setting.ID)
+}
+
+func (failures writeFailures) warnings(catalog portable.Catalog) []CommandWarning {
+	var out []CommandWarning
+	for _, failure := range failures {
+		out = append(out, CommandWarning{Code: failure.reason, ModuleID: failure.module, Message: fmt.Sprintf(
+			"Cannot undo %s of %s in %s: %s. Check that Endstate can read and write %[3]s and the folder it is in, then undo again.",
+			strings.Join(failure.ids, ", "), catalog[failure.module].DisplayName, failure.place, failure.cause)})
+	}
+	return out
+}
+
 func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result interface{}, resultErr *envelope.Error) {
 	var header *provision.Generation
-	packages := false
 	for _, g := range selected {
 		if g.Backend == settingsBackend {
 			header = g
-		} else if g.Native != "" || len(g.AddedRefs) > 0 || len(g.AddedPackages) > 0 {
-			packages = true
 		}
 	}
 	if header == nil {
@@ -678,7 +713,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 		var release func()
 		interrupted, release = guardPreferences(flags.DryRun, buildRunID("rollback"))
 		defer release()
-		defer func() { interrupted.done.name(result, resultErr) }()
+		defer func() { nameRecovered(interrupted.done, result, resultErr) }()
 	}
 	res := &RollbackResult{Backend: settingsBackend, DryRun: flags.DryRun}
 	flags.EnableRestore = false
@@ -736,27 +771,29 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 	// A file that cannot be read holds back no app.
 	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."),
 		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container.")...)
+	packages := slices.ContainsFunc(selected, hasPackages)
 	removePackages := packages && !kept && len(held) == 0
-	var stays func(module string) []string
+	var waiting []*provision.Generation // whose packages only a held preference keeps
 	if removePackages && len(interrupted.held) > 0 {
+		waiting = selected
 		left, _ := packagesWithout(selected, interrupted.owners(changes, ""))
 		flags.selection = &rollbackSelection{pending: left, checkpoint: flags.selection.checkpoint}
-		removePackages = len(left) > 1 // more than the settings
-		stays = func(module string) []string {
-			_, refs := packagesWithout(selected, interrupted.owners(changes, module))
-			return refs
-		}
+		removePackages = slices.ContainsFunc(left, hasPackages)
 	}
-	held = append(held, interrupted.warnings(catalog, "not undone", stays)...)
+	held = append(held, interrupted.warnings(catalog, "not undone", changes, waiting)...)
 	held = append(held, unread...)
 	if removePackages {
+		// The packages are checked before anything changes. A live run lists only what it did.
 		preview := flags
 		preview.DryRun = true
 		raw, e := rollbackPackages(preview)
 		if e != nil {
-			return raw, e
+			nameWarnings(e, held)
+			return nil, e
 		}
-		res = raw.(*RollbackResult)
+		if flags.DryRun {
+			res = raw.(*RollbackResult)
+		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(retired)) {
 		name := id
@@ -774,47 +811,60 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (result
 	if flags.DryRun {
 		return res, nil
 	}
-	res.DryRun = false
+	// fail ends an undo that leaves something. The error says everything that waits.
+	fail := func(envErr *envelope.Error) (interface{}, *envelope.Error) {
+		res.Partial = true
+		nameWarnings(envErr, held)
+		return res, envErr
+	}
+	var failed writeFailures
+	var recordErr error
 	for i := len(changes) - 1; i >= 0; i-- {
 		at, ok := revertible[i]
 		if !ok {
 			continue
 		}
 		if err := catalog.Execute(home, hostOSFn(), changes[i], true, false); err != nil {
-			res.Settings[at].Status = "failed"
-			res.Settings[at].Reason = "setting_conflict"
-			res.Partial = true
-			return res, envelope.NewError(envelope.ErrRollbackFailed, "Cannot restore a previous preference. Package removal did not start.")
+			res.Settings[at].Status, res.Settings[at].Reason = "failed", "setting_write_failed"
+			if portable.IsConflict(err) {
+				res.Settings[at].Reason = "setting_conflict"
+			}
+			failed.add(catalog, home, res.Settings[at].Reason, changes[i], err)
+			continue
 		}
 		res.Settings[at].Status = "reverted"
 		undone[i] = true
-		if err := writeUndone(path, undone); err != nil {
-			res.Partial = true
-			return res, envelope.NewError(envelope.ErrRollbackFailed, "Cannot record which preferences were undone. Package removal did not start.")
-		}
+		recordErr = writeUndone(path, undone)
+	}
+	if said := failed.warnings(catalog); len(said) > 0 {
+		res.Warnings = append(res.Warnings, said...)
+		held = append(said, held...)
+	}
+	if recordErr != nil {
+		return fail(envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Cannot record in %s which preferences were undone: %v. No package was removed. Check that Endstate can write that file, then undo again.", undonePath(path), recordErr)))
+	}
+	if len(failed) > 0 {
+		return fail(envelope.NewError(envelope.ErrRollbackFailed, held[0].Message+" No package was removed."))
 	}
 	if removePackages {
 		raw, e := rollbackPackages(flags)
-		if actual, ok := raw.(*RollbackResult); ok {
-			actual.Settings, actual.Warnings = res.Settings, append(actual.Warnings, held...)
+		if actual, ok := raw.(*RollbackResult); ok && actual != nil {
+			actual.Settings, actual.Warnings = res.Settings, append(actual.Warnings, res.Warnings...)
 			res = actual
 		}
 		if e != nil {
-			res.Partial = true
-			return res, e
+			return fail(e)
 		}
 		if res.Partial {
-			return res, envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed.")
+			return fail(envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed: "+strings.Join(res.FailedRefs, ", ")+"."))
 		}
 	}
 	if len(held) > 0 {
-		res.Partial = true
-		return res, envelope.NewError(envelope.ErrRollbackFailed, held[0].Message)
+		return fail(envelope.NewError(envelope.ErrRollbackFailed, held[0].Message))
 	}
 	g := &provision.Generation{Backend: settingsBackend, RunID: buildRunID("rollback"), Rollback: true, RevertsRunID: header.RunID, Timestamp: time.Now().UTC().Format(time.RFC3339Nano)}
 	if err := provision.Write(g); err != nil {
-		res.Partial = true
-		return res, envelope.NewError(envelope.ErrRollbackFailed, "Cannot record the completed rollback.")
+		return fail(envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Endstate undid this run, but cannot record that in %s: %v. Check that Endstate can write that folder, then undo again.", provision.Dir(), err)))
 	}
 	res.NewGeneration = g.Number
 	return res, nil

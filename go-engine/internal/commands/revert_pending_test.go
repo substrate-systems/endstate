@@ -165,7 +165,10 @@ func (f pendingRevertFixture) holdFile(t *testing.T, how string) (target, conten
 	copied, target := f.copyAction(t, filepath.Join("held", "settings.json"))
 	f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
 	transactions := filepath.Join(f.stateDir, "config-restore", "v1", "transactions")
-	if how == "damaged finished record" {
+	if how == "record without its files" {
+		f.interrupt(t)
+	}
+	if how == "damaged finished record" || how == "record without its files" {
 		journals, err := filepath.Glob(filepath.Join(transactions, "*", "journal", "intent.json"))
 		if err != nil || len(journals) != 1 || os.WriteFile(journals[0], []byte("{"), 0o600) != nil {
 			t.Fatalf("journals = %q, %v", journals, err)

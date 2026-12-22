@@ -60,7 +60,9 @@ type RecoveryError struct {
 	Record string
 	// Foreign says that Record is no restore record, but something else in the folder.
 	Foreign bool
-	Err     error
+	// Recovered is what the recovery had changed back, or kept, before it stopped.
+	Recovered []GenerationRevertAction
+	Err       error
 }
 
 func (e *RecoveryError) Error() string {
@@ -747,19 +749,19 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	// An interrupted restore may have stopped before it reached every target.
 	untouched := plan.targetsAtPrior(ctx, g.registry)
 	undone := g.undoActions(ctx, plan, nil)
+	for _, action := range undone.actions {
+		if !untouched[action.Target] {
+			g.recovered = append(g.recovered, action)
+		}
+	}
 	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
-		if plan.holdsDesktopValue() || g.holdsFiles {
-			return g.newInterruptedRevert(transactionID, plan, err), nil
+		if plan.holdsDesktopValue() || g.holdsRecords {
+			return g.newInterruptedRevert(transactionID, plan, undone.refused, err), nil
 		}
 		return nil, err
 	}
 	if _, err := PersistRolledBackMarker(ctx, transaction.intent, ValidationNotRun); err != nil {
 		return nil, fmt.Errorf("persist recovered terminal record: %w", err)
-	}
-	for _, action := range undone.actions {
-		if !untouched[action.Target] {
-			g.recovered = append(g.recovered, action)
-		}
 	}
 	return nil, nil
 }
@@ -769,12 +771,12 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 // was edited in the meantime counts too: it must not stop other restores. A transaction of
 // files alone gives nil unless the guard holds those as well.
 func (g *Guard) interruptedAside(ctx context.Context, transactionID string, plan *generationRevertPlan) *PendingRevert {
-	if !plan.holdsDesktopValue() && !g.holdsFiles {
+	if !plan.holdsDesktopValue() && !g.holdsRecords {
 		return nil
 	}
 	refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{}))
 	if err = errors.Join(err, refusal); err != nil {
-		return g.newInterruptedRevert(transactionID, plan, err)
+		return g.newInterruptedRevert(transactionID, plan, nil, err)
 	}
 	return nil
 }

@@ -300,7 +300,7 @@ func TestAnUnusableRecordHoldsOnlyWhatItCanHold(t *testing.T) {
 			if err := f.guard.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if guard, err := BeginLive(WithHeldFiles(ctx), f.stateDir, "home", nil); guard != nil || !errors.Is(err, ErrRecoveryRequired) {
+			if guard, err := BeginLive(ctx, f.stateDir, "home", nil); guard != nil || !errors.Is(err, ErrRecoveryRequired) {
 				t.Fatalf("a command without WithHeldRecords began: %v", err)
 			}
 			preview, err := BeginPreviewWithBoundary(WithHeldRecords(ctx), f.stateDir, nil, nil)
@@ -389,7 +389,7 @@ func TestARecoveryThatCannotBeRecordedHoldsItsTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(journal, 0o700) })
-	if guard, err := BeginLive(WithHeldFiles(ctx), f.stateDir, "home", nil); guard != nil || !errors.Is(err, ErrRecoveryRequired) {
+	if guard, err := BeginLive(ctx, f.stateDir, "home", nil); guard != nil || !errors.Is(err, ErrRecoveryRequired) {
 		t.Fatalf("a command without WithHeldRecords began: %v", err)
 	}
 	for _, held := range []int{1, 0} {

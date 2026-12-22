@@ -548,6 +548,8 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		return nil, choiceErr
 	}
 	defer func() {
+		// The recovery can have changed files before the step that failed.
+		nameWarnings(envErr, configRuntime.warnings)
 		v, ok := result.(*ApplyResult)
 		if !ok || v == nil {
 			return

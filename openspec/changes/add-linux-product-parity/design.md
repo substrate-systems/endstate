@@ -785,10 +785,14 @@ the check compares claims and cannot see those writes. A rollback that activates
 recorded Home Manager generation follows the same rule and refuses before it changes the
 packages, as it does for every other refusal of its configuration part. A rollback of a
 run leaves a held app preference and the package of its app alone, undoes the rest and
-stays open. App preferences are written one by one, so an interrupted restore or a
-damaged record holds only the ones on its targets. A record of a finished restore holds
-none. Only an unfinished record that names no targets holds them all, and its message
-says that moving the record away gives up its undo. The Home
+stays open. A command that writes only app preferences or a Home Manager generation can
+compare each write with what is held, so an interrupted restore or a damaged record
+stops only a write to its targets. A record of a finished restore holds nothing. Only an
+unfinished record that names no targets holds everything, and its message says that
+moving the record away gives up its undo. A recovery can change some targets back and
+then stop; no later run would name those, so the command that ran it does, in its result
+and in its error. A failed command is often read by its error alone, so that error also
+holds what still waits. The Home
 Manager rollback reads the claims from the recorded build. History does not record dconf
 keys, so a build that calls dconf meets every held GNOME setting, and a build that is
 gone meets everything. A preview reads the same set-aside restores and reports the same

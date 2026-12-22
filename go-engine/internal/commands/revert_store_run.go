@@ -270,6 +270,20 @@ func describeUndoError(err error) (reason, step string, skip bool) {
 	return subject + err.Error() + ".", step, true
 }
 
+// stoppedUndo names the file or registry value that stops an undo, with the cause and the
+// step of the person. All are empty when err names no target.
+func stoppedUndo(err error) (target, cause, step string) {
+	if target, step = changedTargetStep(err); target != "" {
+		return target, target + " changed after the restore.", step
+	}
+	var undo *configrestore.UndoError
+	if !errors.As(err, &undo) || undo.Desktop != "" {
+		return "", "", ""
+	}
+	cause, step, _ = describeUndoError(undo)
+	return undo.Target, sanitizeConfigRestoreRefusal(cause), capitalized(step)
+}
+
 func capitalized(text string) string { return strings.ToUpper(text[:1]) + text[1:] }
 
 // changedTargetStep names the target that something edited after the restore, and the

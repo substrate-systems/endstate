@@ -428,7 +428,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	if flags.DryRun {
 		if homeRef != nil {
 			_, done, heldErr := guardHomeRollback(homeRef, true, "")
-			defer func() { done.name(result, resultErr) }()
+			defer func() { nameRecovered(done, result, resultErr) }()
 			if heldErr != nil {
 				return nil, heldErr
 			}
@@ -472,7 +472,7 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		// Checked before the packages change, like every other refusal of the config part.
 		release, done, heldErr := guardHomeRollback(homeRef, false, rollbackRunID)
 		defer release()
-		defer func() { done.name(result, resultErr) }()
+		defer func() { nameRecovered(done, result, resultErr) }()
 		if heldErr != nil {
 			return nil, heldErr
 		}
@@ -487,6 +487,11 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		native := ""
 		if nativeCommitted && readErr == nil {
 			native = strconv.Itoa(cur.Generation)
+		}
+		if nativeCommitted && resultErr != nil && result == nil {
+			// The packages went back before the configuration failed.
+			result = &RollbackResult{Backend: r.Name(), TargetGeneration: targetGen, FromNative: fromNative, ToNative: native,
+				RemovedRefs: nativeRefs, RemovedPackages: namedRollbackPackages(nativeRefs, flags.selection.pending), Partial: true}
 		}
 		partial := resultErr != nil
 		if payload, ok := result.(*RollbackResult); ok && payload != nil {
@@ -671,15 +676,12 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 				res.NewGeneration = laneGen
 			}
 		}
-		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
-			return nil, envelope.NewError(envelope.ErrRollbackFailed,
-				"Rollback failed: no packages could be uninstalled.").
-				WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
-				WithRemediation("Another installed package may depend on them; inspect the failed packages.")
-		}
 		res.RemovedRefs = append(res.RemovedRefs, removed...)
 		res.FailedRefs = failed
 		res.Partial = len(failed) > 0
+		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
+			return res, noPackageUninstalled(failed)
+		}
 		res.Warning = untrackedDepsWarning
 	}
 	if len(res.RemovedRefs) > 0 {
@@ -1046,7 +1048,8 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 				res, uerr = groupUninstaller.Uninstall(pkg.Ref)
 			}
 			if uerr != nil {
-				if len(groups) == 1 && group.backend == "winget" {
+				// What went before winget did is still recorded and listed below.
+				if len(groups) == 1 && group.backend == "winget" && len(groupRemoved) == 0 {
 					return nil, wingetRollbackUnavailable(uerr)
 				}
 				groupFailed = append(groupFailed, pkg.Ref)
@@ -1077,13 +1080,10 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	}
 
 	// Every targeted uninstall failed → a top-level failure.
+	var envErr *envelope.Error
 	if len(removed) == 0 {
-		return nil, envelope.NewError(envelope.ErrRollbackFailed,
-			"Rollback failed: no packages could be uninstalled.").
-			WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
-			WithRemediation("Another installed package may depend on them; inspect the failed packages.")
+		envErr = noPackageUninstalled(failed)
 	}
-
 	return &RollbackResult{
 		DryRun:           false,
 		Backend:          backend,
@@ -1093,7 +1093,13 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		Partial:          len(failed) > 0,
 		NewGeneration:    newGen,
 		Warning:          untrackedDepsWarning,
-	}, nil
+	}, envErr
+}
+
+func noPackageUninstalled(failed []string) *envelope.Error {
+	return envelope.NewError(envelope.ErrRollbackFailed, "Rollback failed: no packages could be uninstalled.").
+		WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
+		WithRemediation("Another installed package may depend on them; inspect the failed packages.")
 }
 
 // groupRollbackGenerations groups selected generations by their authoritative

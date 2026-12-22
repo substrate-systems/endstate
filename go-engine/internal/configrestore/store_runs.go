@@ -486,8 +486,8 @@ func (p *generationRevertPlan) named(step string, index int, err error) error {
 	return fmt.Errorf("%s action[%d]: %w", step, index, err)
 }
 
-// undoneActions is what undoActions came to. refused holds the indexes of the desktop
-// values that stay; actions lists the others that did not fail.
+// undoneActions is what undoActions came to. refused holds the indexes of the actions
+// that stay; actions lists the others.
 type undoneActions struct {
 	actions            []GenerationRevertAction
 	refused            map[int]bool
@@ -502,8 +502,8 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 	undone := undoneActions{actions: make([]GenerationRevertAction, 0, len(plan.actions)), refused: make(map[int]bool)}
 	failed := func(index int, step string, err error) {
 		err = plan.named(step, index, err)
+		undone.refused[index] = true
 		if plan.actions[index].Kind == ActionDesktopValue {
-			undone.refused[index] = true
 			undone.refusals = append(undone.refusals, err)
 			return
 		}

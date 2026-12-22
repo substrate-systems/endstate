@@ -198,8 +198,12 @@ func TestApplyOfHomeManagerAlonePassesAnInterruptedRestoreOfOtherFiles(t *testin
 		"other file, read-only folder":     {hold: "read-only folder", leaf: ".bashrc"},
 		"same file, read-only folder":      {hold: "read-only folder", leaf: "held/settings.json", live: []string{"Check that Endstate can read and write ", "/held/settings.json and its folder ", "/held, and that the disk is not full."}},
 		"other file beside inline restore": {hold: "edited", leaf: ".bashrc", direct: []string{"direct"}, live: []string{packagesOnlyNote}},
-		"other file, damaged record": {hold: "damaged record", leaf: ".bashrc", live: []string{packagesOnlyNote},
-			refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
+		"other file, damaged record":       {hold: "damaged record", leaf: ".bashrc"},
+		"same file, damaged record":        {hold: "damaged record", leaf: "held/settings.json", refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
+		"record without its files": {hold: "record without its files", leaf: ".bashrc", live: []string{packagesOnlyNote},
+			refused: []string{"so it does not know what an interrupted restore wrote.", "put it back from a backup", "move that folder to another place"}},
+		"damaged finished record": {hold: "damaged finished record", leaf: "held/settings.json"},
+		"stray file":              {hold: "stray file", leaf: ".bashrc"},
 	} {
 		for _, dryRun := range []bool{true, false} {
 			f := newPendingRevertFixture(t)
@@ -230,6 +234,9 @@ func TestApplyOfHomeManagerAlonePassesAnInterruptedRestoreOfOtherFiles(t *testin
 			}
 			if active := backend.homeObservation.Generation != 0; active != (!dryRun && !refused) {
 				t.Fatalf("%s, dry run %v: the activation ran: %v", name, dryRun, active)
+			}
+			if test.hold == "stray file" && !dryRun {
+				content = "before" // nothing stopped the recovery
 			}
 			f.wantFile(t, target, content)
 		}

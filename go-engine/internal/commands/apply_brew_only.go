@@ -158,7 +158,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	if configErr != nil {
 		brewActions := brew.laneActions()
 		if err := brew.writeGeneration(runID); err != nil {
-			return nil, provenanceWriteError(err)
+			configErr = provenanceWriteError(err)
 		}
 		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
 		resultActions = append(resultActions, unsupportedActions...)
@@ -202,7 +202,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// no brew installs records no generation at all.
 	brewActions := brew.laneActions()
 	if err := brew.writeGeneration(runID); err != nil {
-		return nil, provenanceWriteError(err)
+		configErr = provenanceWriteError(err)
 	}
 	actions = append(actions, brewActions...)
 	actions = append(actions, unsupportedActions...)
@@ -216,5 +216,5 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		PackageModuleMap:        packageModuleMap,
 		RestoreModulesAvailable: restoreScope.modules(),
 		ConfigResultFields:      configFields,
-	}, nil
+	}, configErr
 }

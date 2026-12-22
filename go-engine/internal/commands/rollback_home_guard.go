@@ -6,6 +6,7 @@ package commands
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,8 +23,9 @@ import (
 // undone yet, because recovery would lose the state to put back. A live command undoes
 // the interrupted restores that it can and holds the restore lock until release, which
 // runs after its writes. A preview only looks. aside is what stays, and done names what
-// the recovery changed back, or would change back.
-func recoverInterruptedRestores(ctx context.Context, dryRun bool, runID string) (aside []*configrestore.PendingRevert, done recoveryWarnings, release func(), err error) {
+// the recovery changed back, or would change back, also when it ends in an error.
+func recoverInterruptedRestores(dryRun bool, runID string) (aside []*configrestore.PendingRevert, done []CommandWarning, release func(), err error) {
+	ctx := configrestore.WithHeldRecords(desktopSettingsContext(context.Background()))
 	stateDir, _ := restoreDirectories(resolveRepoRootFn())
 	options := configRestoreExecutionOptions{StateDir: stateDir, RunID: runID, HostBoundary: newConfigRestoreHostBoundary(currentValidationMode)}
 	options.Registry, _ = newConfigRestorePlatformAdapters(currentValidationMode)
@@ -33,59 +35,67 @@ func recoverInterruptedRestores(ctx context.Context, dryRun bool, runID string) 
 	}
 	guard, err := beginLiveConfigRestoreFn(ctx, stateDir, runID, options.Registry, options.HostBoundary)
 	if err != nil {
-		return nil, recoveryWarnings{}, func() {}, err
+		return nil, warnRecovered(recoveredBefore(err), false), func() {}, err
 	}
 	return guard.SetAside(), warnRecovered(guard.Recovered(), false), func() { _ = guard.Close() }, nil
 }
 
-// recoveryWarnings says what the recovery did before the command itself. undone names
-// what it changed back, and kept the settings that it left because something changed them.
-type recoveryWarnings struct{ undone, kept []CommandWarning }
+// recoveredBefore gives what a recovery had done when it stopped with an error.
+func recoveredBefore(err error) []configrestore.GenerationRevertAction {
+	var stopped *configrestore.RecoveryError
+	if errors.As(err, &stopped) {
+		return stopped.Recovered
+	}
+	return nil
+}
 
-func warnRecovered(actions []configrestore.GenerationRevertAction, dryRun bool) (done recoveryWarnings) {
+// warnRecovered says what the recovery did before the command itself: what it changed
+// back, and the settings that it left because something changed them.
+func warnRecovered(actions []configrestore.GenerationRevertAction, dryRun bool) []CommandWarning {
 	var targets []string
+	var kept []CommandWarning
 	for _, action := range actions {
 		if action.Kept {
-			done.kept = append(done.kept, keptSettingWarning(action.Target))
+			kept = append(kept, keptSettingWarning(action.Target))
 		} else {
 			targets = append(targets, action.Target)
 		}
 	}
 	if len(targets) == 0 {
-		return done
+		return kept
 	}
-	message := "An earlier restore was interrupted, so this command undid it first. It changed back: " + strings.Join(targets, ", ") + "."
+	message := "An earlier restore was interrupted, so this command first undid what it could. It changed back: " + strings.Join(targets, ", ") + "."
 	if dryRun {
-		message = "An earlier restore was interrupted, so this command would undo it first. It would change back: " + strings.Join(targets, ", ") + ". The preview shows them as they are now."
+		message = "An earlier restore was interrupted, so this command would first undo what it can. It would change back: " + strings.Join(targets, ", ") + ". The preview shows them as they are now."
 	}
-	done.undone = []CommandWarning{{Code: "interrupted_restore_undone", Message: message}}
-	return done
+	return append([]CommandWarning{{Code: "interrupted_restore_undone", Message: message}}, kept...)
 }
 
-func (done recoveryWarnings) all() []CommandWarning {
-	return append(slices.Clone(done.undone), done.kept...)
-}
-
-// name puts the warnings in a rollback's result. An error names the kept settings too,
-// because it is what a person reads, and what was changed back when it has no result.
-func (done recoveryWarnings) name(result interface{}, resultErr *envelope.Error) {
-	said := done.kept
-	if payload, ok := result.(*RollbackResult); ok && payload != nil {
-		payload.Warnings = append(payload.Warnings, done.all()...)
-	} else {
-		said = done.all()
+// nameWarnings adds what warnings say to an error, which is often all that a person
+// reads. What the error says already is not repeated.
+func nameWarnings(envErr *envelope.Error, warnings []CommandWarning) {
+	if envErr == nil {
+		return
 	}
-	if resultErr != nil {
-		for _, warning := range said {
-			resultErr.Message += " " + warning.Message
+	for _, warning := range warnings {
+		if !strings.Contains(envErr.Message, warning.Message) {
+			envErr.Message += " " + warning.Message
 		}
 	}
 }
 
+// nameRecovered puts what the recovery did in a rollback's result and in its error.
+func nameRecovered(done []CommandWarning, result interface{}, resultErr *envelope.Error) {
+	if payload, ok := result.(*RollbackResult); ok && payload != nil {
+		payload.Warnings = append(payload.Warnings, done...)
+	}
+	nameWarnings(resultErr, done)
+}
+
 // guardHomeRollback applies the rule of every apply lane to a recorded Home Manager
 // generation: its activation runs between the recovery and release.
-func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), done recoveryWarnings, envErr *envelope.Error) {
-	aside, done, release, err := recoverInterruptedRestores(configrestore.WithHeldFiles(desktopSettingsContext(context.Background())), dryRun, runID)
+func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), done []CommandWarning, envErr *envelope.Error) {
+	aside, done, release, err := recoverInterruptedRestores(dryRun, runID)
 	if err != nil {
 		return release, done, configRestoreRecoveryError(err)
 	}
@@ -93,7 +103,9 @@ func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string)
 		return release, done, nil
 	}
 	writes := homeGenerationWrites(homeRef.ActivationOutput)
-	index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool { return slices.ContainsFunc(held.Actions(), writes) })
+	index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool {
+		return held.Unknown || slices.ContainsFunc(held.Actions(), writes)
+	})
 	if index < 0 {
 		return release, done, nil
 	}

@@ -152,6 +152,8 @@ func (session *configRestoreExecutionSession) Execute(
 	if session == nil || session.runtime == nil || session.coordinator == nil {
 		return result, configRestoreInternalError("configuration restore session is not initialized")
 	}
+	// An error keeps what the run restored before it.
+	defer func() { result.Results = append(result.Results, result.RestoreItems...) }()
 	if options.Emitter != nil && shouldFrameConfigRestoreEvents(session.runtime.inputs, options.RestoreEnabled) {
 		options.Emitter.EmitPhase("restore")
 		defer func() {
@@ -187,7 +189,7 @@ func (session *configRestoreExecutionSession) Execute(
 	needsGuard := needsGeneration || needsNonGeneration || needsHomeManager
 	if needsHomeManager && !needsGeneration && !needsNonGeneration {
 		// The collision check compares every file of the activation with what is held.
-		ctx = configrestore.WithHeldFiles(ctx)
+		ctx = configrestore.WithHeldRecords(ctx)
 	}
 	if options.DryRun {
 		var aside []*configrestore.PendingRevert
@@ -198,7 +200,7 @@ func (session *configRestoreExecutionSession) Execute(
 				emitGenerationConfigResolutions(options.Emitter, result.Plan)
 				return result, configRestoreRecoveryError(asideErr)
 			}
-			session.runtime.warnings = append(session.runtime.warnings, warnRecovered(recovered, true).all()...)
+			session.runtime.warnings = append(session.runtime.warnings, warnRecovered(recovered, true)...)
 		}
 		prepared := session.stageAndMaterialize(ctx, &result.Plan, options)
 		defer closePreparedConfigRestoreExecutions(prepared)
@@ -247,7 +249,6 @@ func (session *configRestoreExecutionSession) Execute(
 		result.RestoreItems = append(result.RestoreItems, legacy.RestoreItems...)
 		result.RestoreItems = append(result.RestoreItems, ordinary...)
 		result.EventResults = append(result.EventResults, eventResults...)
-		result.Results = append(result.Results, result.RestoreItems...)
 		recomputeConfigPlanSummary(&result.Plan)
 		return result, nil
 	}
@@ -264,6 +265,7 @@ func (session *configRestoreExecutionSession) Execute(
 	guard, err := beginLiveConfigRestoreFn(ctx, options.StateDir, options.RunID, options.Registry, options.HostBoundary)
 	if err != nil {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
+		session.runtime.warnings = append(session.runtime.warnings, warnRecovered(recoveredBefore(err), false)...)
 		recoveryErr := configRestoreRecoveryError(err)
 		if needsHomeManager {
 			recoveryErr.Message += " " + packagesOnlyNote
@@ -274,7 +276,7 @@ func (session *configRestoreExecutionSession) Execute(
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
 		return result, configRestoreInternalError("live configuration restore coordinator returned a nil guard")
 	}
-	session.runtime.warnings = append(session.runtime.warnings, warnRecovered(guard.Recovered(), false).all()...)
+	session.runtime.warnings = append(session.runtime.warnings, warnRecovered(guard.Recovered(), false)...)
 	if options.Emitter != nil {
 		for _, target := range guard.KeptInRecovery() {
 			emitKeptSetting(options.Emitter, target)
@@ -469,7 +471,6 @@ func (session *configRestoreExecutionSession) Execute(
 			}
 		}
 	}
-	result.Results = append(result.Results, result.RestoreItems...)
 	recomputeConfigPlanSummary(&result.Plan)
 	return result, nil
 }
@@ -481,8 +482,12 @@ const packagesOnlyNote = "This apply has finished its package step, but it did n
 func configRestoreRecoveryError(err error) *envelope.Error {
 	message, reason := "Configuration restore recovery failed.", "recovery_failed"
 	remediation := "Resolve the pending configuration recovery failure, then retry."
+	detail := map[string]string{"diagnostic": err.Error()}
 	if errors.Is(err, configrestore.ErrRecoveryRequired) {
 		message, reason = "Configuration restore recovery is required.", planner.ReasonRecoveryRequired.String()
+	}
+	if target, cause, step := stoppedUndo(err); target != "" {
+		message, remediation, detail["target"] = message+" "+cause, step+". Then run the command again.", target
 	}
 	var recovery *configrestore.RecoveryError
 	if errors.As(err, &recovery) && recovery.Record != "" {
@@ -493,9 +498,8 @@ func configRestoreRecoveryError(err error) *envelope.Error {
 			message, remediation = "Endstate cannot use its restore records in "+recovery.Record+".", unusableRecordStep(recovery)
 		}
 	}
-	return envelope.NewError(envelope.ErrRestoreFailed, message).
-		WithDetail(map[string]string{"reason": reason, "diagnostic": err.Error()}).
-		WithRemediation(remediation)
+	detail["reason"] = reason
+	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(detail).WithRemediation(remediation)
 }
 
 // previewSetAside reads which interrupted restores the live run would leave as they
@@ -1199,6 +1203,12 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		}
 		if state.homeManagerBlock.reason == "" && holds.meets(homeClaims) {
 			state.homeManagerBlock, state.named[block.held] = block, true
+		}
+	}
+	// Any file can be one that a record without names holds.
+	for _, held := range aside {
+		if held.Unknown && state.homeManagerBlock.reason == "" {
+			state.homeManagerBlock, state.named[held] = configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: held}, true
 		}
 	}
 	for index, block := range blockedGeneration {

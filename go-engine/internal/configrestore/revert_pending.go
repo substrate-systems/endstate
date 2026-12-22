@@ -30,7 +30,7 @@ type PendingRevert struct {
 	// Interrupted says that the restore did not finish, so recovery owns the undo.
 	Interrupted bool
 	// FilesAlone says that an interrupted restore holds no desktop value, so every command
-	// without WithHeldFiles stops at it, also a revert that skips what is pending.
+	// without WithHeldRecords stops at it, also a revert that skips what is pending.
 	FilesAlone bool
 	// Unknown says that nothing names what the restore wrote, so every target counts as
 	// held. Only WithHeldRecords gives such a restore.
@@ -83,33 +83,23 @@ func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause er
 	return pending
 }
 
-func (g *Guard) newInterruptedRevert(transactionID string, plan *generationRevertPlan, cause error) *PendingRevert {
-	pending := newPendingRevert(plan, nil, cause)
+func (g *Guard) newInterruptedRevert(transactionID string, plan *generationRevertPlan, refused map[int]bool, cause error) *PendingRevert {
+	pending := newPendingRevert(plan, refused, cause)
 	pending.Interrupted, pending.transactionID = true, transactionID
 	pending.Record = filepath.Join(g.transactions, transactionID)
 	pending.FilesAlone = !plan.holdsDesktopValue()
 	return pending
 }
 
-type heldFilesKey struct{}
-
-// WithHeldFiles makes the recovery that a guard begins with set aside every interrupted
-// restore that it cannot undo, also one of files alone, which stops any other command. It
-// is for a command that writes none of those files.
-func WithHeldFiles(ctx context.Context) context.Context {
-	return context.WithValue(ctx, heldFilesKey{}, true)
-}
-
-func holdsFiles(ctx context.Context) bool { return ctx.Value(heldFilesKey{}) != nil }
-
 type heldRecordsKey struct{}
 
-// WithHeldRecords is WithHeldFiles for a command that also goes on beside a restore
-// record that cannot be used, because it can leave out each of its writes alone. The
-// record of a finished restore holds nothing. One of an interrupted restore is set aside
-// with the targets that it names, or as Unknown when it names none.
+// WithHeldRecords makes the recovery that a guard begins with set aside every interrupted
+// restore that it cannot undo, also one of files alone and one whose record cannot be
+// used, which stop any other command. It is for a command that compares each of its writes
+// with what they hold. The record of a finished restore holds nothing. A damaged one of an
+// interrupted restore holds the targets that it names, or is Unknown when it names none.
 func WithHeldRecords(ctx context.Context) context.Context {
-	return context.WithValue(WithHeldFiles(ctx), heldRecordsKey{}, true)
+	return context.WithValue(ctx, heldRecordsKey{}, true)
 }
 
 func holdsRecords(ctx context.Context) bool { return ctx.Value(heldRecordsKey{}) != nil }
@@ -132,7 +122,7 @@ func (g *Guard) setUnusableAside(ctx context.Context, name string, cause error) 
 	aside := &PendingRevert{Interrupted: true, FilesAlone: true, Unknown: true, Record: root, Cause: cause, transactionID: name}
 	if intent, err := readJournalIntentMetadataFileWithBoundary(ctx, root, intentPath, g.boundary); err == nil {
 		if plan, err := g.newGenerationRevertPlan(intent); err == nil {
-			aside = g.newInterruptedRevert(name, plan, cause)
+			aside = g.newInterruptedRevert(name, plan, nil, cause)
 		}
 	}
 	g.aside = append(g.aside, aside)
@@ -239,7 +229,7 @@ func (g *Guard) previewRecovery(ctx context.Context, intent *JournalIntent) erro
 }
 
 // SetAside returns the interrupted restores that stay as they are, because they cannot be
-// undone now: the ones with a desktop value, and with WithHeldFiles all. On a preview it
+// undone now: the ones with a desktop value, and with WithHeldRecords all. On a preview it
 // is known after ActiveStoreRuns or PreviewSetAside.
 func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
 

@@ -149,6 +149,7 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 		Warnings:           configRuntime.warnings,
 		ConfigResultFields: configFields,
 	}
+	nameWarnings(executeErr, configRuntime.warnings)
 	return data, executeErr
 }
 

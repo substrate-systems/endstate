@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -25,7 +24,7 @@ var settingHeld = planner.ReasonRecoveryRequired.String()
 // restores that cannot be undone yet, as the collision check does for the config sets.
 type interruptedRestores struct {
 	aside []*configrestore.PendingRevert
-	done  recoveryWarnings
+	done  []CommandWarning // what the recovery changed back or kept
 	held  []heldPreferences
 }
 
@@ -40,7 +39,7 @@ type heldPreferences struct {
 // lock until release. Only what the others hold is left out. A restore history that
 // cannot be used at all counts as one restore that can hold every preference.
 func guardPreferences(dryRun bool, runID string) (*interruptedRestores, func()) {
-	aside, done, release, err := recoverInterruptedRestores(configrestore.WithHeldRecords(desktopSettingsContext(context.Background())), dryRun, runID)
+	aside, done, release, err := recoverInterruptedRestores(dryRun, runID)
 	if err != nil {
 		var unusable *configrestore.RecoveryError
 		if !errors.As(err, &unusable) || unusable.Record == "" {
@@ -92,9 +91,9 @@ func destinationClaims(at portable.Destination) []string {
 }
 
 // warnings says once per app and interrupted restore which preferences were left alone,
-// why, and what to do. left is what did not happen to them, and stays names the packages
-// that wait with an app, or is nil.
-func (restores *interruptedRestores) warnings(catalog portable.Catalog, left string, stays func(module string) []string) []CommandWarning {
+// why, and what to do. left is what did not happen to them. In a rollback, selected holds
+// the generations whose packages would go, and changes the preferences of the run.
+func (restores *interruptedRestores) warnings(catalog portable.Catalog, left string, changes []portable.Change, selected []*provision.Generation) []CommandWarning {
 	var out []CommandWarning
 	for _, held := range restores.held {
 		cause, step, unsure := describeHeldUndo(held.by)
@@ -104,10 +103,8 @@ func (restores *interruptedRestores) warnings(catalog portable.Catalog, left str
 		}
 		message := fmt.Sprintf("%s of %s %s %s. %s %s",
 			strings.Join(held.ids, ", "), catalog[held.module].DisplayName, plural(len(held.ids), "is", "are"), left, cause, step)
-		if stays != nil {
-			if refs := stays(held.module); len(refs) > 0 {
-				message += fmt.Sprintf(" Until then, %s %s installed.", strings.Join(refs, ", "), plural(len(refs), "stays", "stay"))
-			}
+		if _, stays := packagesWithout(selected, restores.owners(changes, held.module)); len(stays) > 0 {
+			message += fmt.Sprintf(" Until then, %s %s installed.", strings.Join(stays, ", "), plural(len(stays), "stays", "stay"))
 		}
 		out = append(out, CommandWarning{Code: settingHeld, ModuleID: held.module, Message: message})
 	}
@@ -128,15 +125,32 @@ func (restores *interruptedRestores) owners(changes []portable.Change, module st
 	return owners
 }
 
+// hasPackages says that a rollback of the generation can take packages away. One that
+// records only preferences or a Home Manager activation has none.
+func hasPackages(g *provision.Generation) bool {
+	return g.Native != "" || len(g.AddedRefs) > 0 || len(g.AddedPackages) > 0
+}
+
 // packagesWithout takes the packages of the owners out of the generations that a rollback
-// undoes, so that no uninstaller deletes a file that still waits. stays names them. A
-// package whose app the history does not name stays too. The package profile goes back as
-// a whole, so all of its generations stay when one of them holds such a package.
+// undoes, so that no uninstaller deletes a file that still waits. stays names them. Two
+// apps can name one package, which stays when either is an owner. A package whose app the
+// history does not name stays too. The package profile goes back as a whole, so all of its
+// generations stay when one of them holds such a package.
 func packagesWithout(selected []*provision.Generation, owners map[string]bool) (left []*provision.Generation, stays []string) {
 	keeps := func(g *provision.Generation) func(ref string) bool {
 		return func(ref string) bool {
-			app := slices.IndexFunc(g.Items, func(item provision.ProvItem) bool { return item.Status == "installed" && item.Ref == ref })
-			return app < 0 || owners[g.Items[app].ID]
+			named := false
+			for _, other := range selected {
+				for _, item := range other.Items {
+					if item.Ref == ref && other.Backend == g.Backend {
+						if owners[item.ID] {
+							return true
+						}
+						named = true
+					}
+				}
+			}
+			return !named
 		}
 	}
 	profileStays := slices.ContainsFunc(selected, func(g *provision.Generation) bool {
