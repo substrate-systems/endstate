@@ -78,7 +78,7 @@ func parseInternalJSON(stderr []byte) parsedLog {
 				txt = stripANSI(strings.TrimSpace(txt))
 				if txt != "" {
 					p.errorMsgs = append(p.errorMsgs, txt)
-					sb.WriteString(strings.ToLower(txt))
+					sb.WriteString(strings.ToLower(withoutBuildLog(txt)))
 					sb.WriteByte('\n')
 				}
 			}
@@ -88,6 +88,19 @@ func parseInternalJSON(stderr []byte) parsedLog {
 	}
 	p.blob = sb.String()
 	return p
+}
+
+// withoutBuildLog drops the builder's own output, which Nix quotes below its
+// message with a leading ">". That text belongs to the package: a test log that
+// says "permission denied" must not classify as a backend permission failure.
+func withoutBuildLog(msg string) string {
+	var kept []string
+	for _, line := range strings.Split(msg, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "> ") && strings.TrimSpace(line) != ">" {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
 }
 
 // stageOf names the pipeline stage from structural signals (informational; feeds

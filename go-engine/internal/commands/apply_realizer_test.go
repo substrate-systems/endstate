@@ -415,6 +415,52 @@ func TestRunApplyRealizer_InstallError(t *testing.T) {
 	}
 }
 
+// One package that cannot be built, and one whose file another package provides,
+// are left out with their own reason; the rest of the set is installed.
+func TestRunApplyRealizer_ReportsOnlyTheExcludedPackagesAsFailed(t *testing.T) {
+	apps := []manifest.App{nixApp("ripgrep", "ripgrep"), nixApp("broken", "broken"), nixApp("node-new", "node-new")}
+	apps[0].DisplayName = "Ripgrep"
+	var toAdd []realizer.Installable
+	for _, app := range apps {
+		toAdd = append(toAdd, realizer.Installable{ID: app.ID, Ref: hostRef(app)})
+	}
+	const raw = "error: Cannot build '/nix/store/x-broken.drv'"
+	cause := func(subcode string) *realizer.Error {
+		return &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: subcode, Raw: raw}
+	}
+	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, realizeResult: realizer.Result{
+		Advanced: true, FromGeneration: 0, ToGeneration: 1,
+		Failed: map[string]realizer.ItemFailure{
+			"broken":   {Err: cause("build")},
+			"node-new": {Err: cause("collision"), ConflictsWith: "ripgrep"},
+		},
+	}}
+	data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), fr, noopEmitter(), "run-isolate", nil, nil, nil, nil, nil)
+	if envelopeErr != nil {
+		t.Fatal(envelopeErr)
+	}
+	result := data.(*ApplyResult)
+	if result.Summary.Success != 1 || result.Summary.Failed != 2 {
+		t.Fatalf("want one installed and two failed, got %+v", result.Summary)
+	}
+	want := map[string][2]string{
+		"ripgrep":  {"installed", ""},
+		"broken":   {"failed", "build_failed"},
+		"node-new": {"failed", "file_conflict"},
+	}
+	for _, action := range result.Actions {
+		if got := [2]string{action.Status, action.Reason}; got != want[action.ID] {
+			t.Errorf("%s: got %v, want %v", action.ID, got, want[action.ID])
+		}
+		if strings.Contains(action.Message, "/nix/store") {
+			t.Errorf("%s: raw backend text in %q", action.ID, action.Message)
+		}
+		if action.ID == "node-new" && !strings.Contains(action.Message, "Ripgrep") {
+			t.Errorf("the conflict does not name the other program: %q", action.Message)
+		}
+	}
+}
+
 // TestRunApplyRealizer_AllPresent_NoRealize: Plan returns all packages as
 // Present (already installed).
 // Expected: Summary.Skipped==2, Realize is never called.

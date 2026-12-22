@@ -64,6 +64,19 @@ func realizerEnvelopeError(rerr *realizer.Error) *envelope.Error {
 		WithRemediation(rem)
 }
 
+// itemFailureText gives the reason and the plain message for one package that
+// the backend left out. It never carries raw backend text.
+func itemFailureText(failure realizer.ItemFailure, names map[string]string) (reason, message string) {
+	if failure.Err != nil && failure.Err.Subcode == "collision" {
+		other := names[failure.ConflictsWith]
+		if other == "" {
+			other = failure.ConflictsWith
+		}
+		return "file_conflict", fmt.Sprintf("Not installed: %s already provides one of its files.", other)
+	}
+	return "build_failed", "Not installed: its package could not be built on this system."
+}
+
 // leafAttr returns the trailing attribute of an installable ref (after the last
 // '#', then the last '.'), for matching against installed element names.
 func leafAttr(s string) string {
@@ -644,6 +657,14 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		if realizeErr != nil {
 			return nil, inputResolutionError(realizeErr)
 		}
+		failItem := func(ins realizer.Installable, failure realizer.ItemFailure) {
+			reason, msg := itemFailureText(failure, names)
+			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, names[ins.ID])
+			if i, ok := idx[ins.ID]; ok {
+				actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
+			}
+			failedCount++
+		}
 		if res.Advanced {
 			preparationCommitted = true
 			installAdvanced = true
@@ -651,6 +672,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		if res.Err != nil && res.Advanced {
 			for _, ins := range toAdd {
+				if _, own := res.Failed[ins.ID]; own {
+					continue
+				}
 				if i, ok := idx[ins.ID]; ok {
 					actions[i].Status = "installed"
 				}
@@ -662,12 +686,17 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				// Whole-run infra failure: top-level error, stream truncates here.
 				return nil, realizerEnvelopeError(res.Err)
 			}
-			// Atomic install failure: nothing was installed; every to-add fails.
+			// Nothing was installed. A package shown to be a cause keeps its own
+			// reason; the others failed with the set.
 			msg := "Install failed"
 			if res.Err.Subcode != "" {
 				msg = fmt.Sprintf("Install failed (%s)", res.Err.Subcode)
 			}
 			for _, ins := range toAdd {
+				if failure, own := res.Failed[ins.ID]; own {
+					failItem(ins, failure)
+					continue
+				}
 				emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, names[ins.ID])
 				if i, ok := idx[ins.ID]; ok {
 					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
@@ -676,6 +705,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			}
 		} else {
 			for _, ins := range toAdd {
+				if failure, own := res.Failed[ins.ID]; own {
+					failItem(ins, failure)
+					continue
+				}
 				emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", names[ins.ID])
 				if i, ok := idx[ins.ID]; ok {
 					actions[i].Status, actions[i].Reason = "installed", ""

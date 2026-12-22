@@ -180,6 +180,8 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"sensitive_excluded"`
   - `"detected"`
   - `"install_failed"`
+  - `"build_failed"` - The Nix package could not be built on this system. It is left out and the other packages are installed
+  - `"file_conflict"` - Another package already provides one of its files. It is left out and the other packages are installed; `message` names the other package
   - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)

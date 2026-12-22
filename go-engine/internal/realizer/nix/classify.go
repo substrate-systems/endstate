@@ -37,6 +37,7 @@ var anchorTable = []anchor{
 	{"couldn't resolve host", envelope.ErrInstallFailed, "network"},
 	{"an existing package already provides the following file", envelope.ErrInstallFailed, "collision"},
 	{"the conflicting packages have a priority of", envelope.ErrInstallFailed, "collision"},
+	{"cannot build '", envelope.ErrInstallFailed, "build"},
 	{"no space left", envelope.ErrInstallFailed, "store"},
 }
 
@@ -68,7 +69,7 @@ func classify(exitCode int, p parsedLog, generationAdvanced bool) *realizer.Erro
 	subcode := ""
 	switch {
 	case p.sawBuild() && !generationAdvanced:
-		subcode = "collision"
+		subcode = "build"
 	case p.sawDownload() && !p.sawBuild():
 		subcode = "network"
 	}

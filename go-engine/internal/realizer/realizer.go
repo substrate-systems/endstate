@@ -180,6 +180,17 @@ type Result struct {
 	After          Set // installed set after the operation
 	// Err is non-nil on failure, carrying the already-classified engine code.
 	Err *Error
+	// Failed holds, by Installable.ID, the packages excluded because each one
+	// was shown to fail. With a nil Err every other package was added.
+	Failed map[string]ItemFailure
+}
+
+// ItemFailure is why one package was left out of an otherwise working set.
+type ItemFailure struct {
+	Err *Error
+	// ConflictsWith is the ID of the requested package that already provides the
+	// same file, or the installed element's store name. Empty for other causes.
+	ConflictsWith string
 }
 
 // Error is a classified realizer failure. Raw carries the backend's raw text and
@@ -187,7 +198,7 @@ type Result struct {
 // message (the moat: the user never has to read Nix output).
 type Error struct {
 	Code    envelope.ErrorCode
-	Subcode string // eval | network | collision | store | permission | daemon | spawn
+	Subcode string // eval | network | build | collision | store | permission | daemon | spawn
 	Stage   string // eval | fetch | build | commit | activation | spawn (pipeline stage, informational)
 	Raw     string
 }

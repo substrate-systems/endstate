@@ -628,7 +628,13 @@ jargon-free `message` a consumer can present verbatim. This is **additive**: the
 `failed` status vocabulary and its summary/counting are unchanged — only the
 reason code is new. It is derived from a documented allowlist of Windows/MSI and
 winget exit codes (see `event-contract.md` for the full table); exit codes
-outside the allowlist keep their prior `install_failed` classification. A
+outside the allowlist keep their prior `install_failed` classification.
+
+The Nix packages of a run are added in one generation. When one of them cannot be
+built (`build_failed`) or ships a file that another package already provides
+(`file_conflict`), apply leaves out that package and adds the others in that one
+generation, so the run ends `partial` instead of installing nothing. When no
+single package is the cause, every package of the set reports `install_failed`. A
 consumer that does not recognize the reason still handles the action as a normal
 `failed` item.
 
