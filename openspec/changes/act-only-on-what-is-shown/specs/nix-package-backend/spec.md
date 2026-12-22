@@ -36,6 +36,11 @@ The engine SHALL check Nix packages in a pure evaluation of the reference itself
 - **WHEN** a source answers and the evaluation of one of its packages fails
 - **THEN** that app answers `eval_failed` and the other apps of the source are installed
 
+#### Scenario: Nix itself does not work
+
+- **WHEN** Nix cannot open its store, or its output is not an answer to the check
+- **THEN** no app is called unavailable, a warning says that the check failed, and the install reports the cause
+
 #### Scenario: Plan offline
 
 - **WHEN** `plan` cannot look up a package

@@ -658,8 +658,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	}()
 	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, uniqueRefs(diff.ToAdd))
 	for _, ins := range unavailable {
-		reason := ins.reason
+		reason := ins.why.Reason
 		msg := fmt.Sprintf("Not installable from Nix on this host (%s)", reason)
+		if reason == realizer.ReasonSourceUnreadable {
+			msg = fmt.Sprintf("The package source %s could not be read, so this app was not installed.", ins.why.Source)
+		}
 		for _, i := range rows[ins.Ref] {
 			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 			actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
@@ -1122,13 +1125,17 @@ func homeGenerationReference(flags ApplyFlags, mf *manifest.Manifest, home *prep
 	return result
 }
 
-// WarningAvailabilityCheckFailed reports that the pre-switch availability
-// evaluation itself failed, so the whole set went to the switch unfiltered.
+// WarningAvailabilityCheckFailed reports that the backend could not run the
+// pre-switch availability check, so the whole set went to the switch unfiltered.
 const WarningAvailabilityCheckFailed = "availability_check_failed"
+
+// WarningSourceUnreadable names a package source that the backend could not read
+// and holds the cause. The apps of that source carry the reason of the same name.
+const WarningSourceUnreadable = realizer.ReasonSourceUnreadable
 
 type unavailableInstallable struct {
 	realizer.Installable
-	reason string
+	why realizer.Unavailability
 }
 
 // filterUnavailable removes the installables the realizer reports it cannot
@@ -1139,19 +1146,27 @@ func filterUnavailable(r realizer.Realizer, toAdd []realizer.Installable) ([]rea
 	if !ok || len(toAdd) == 0 {
 		return toAdd, nil, nil
 	}
-	reasons, err := checker.Unavailable(toAdd)
+	answers, err := checker.Unavailable(toAdd)
 	if err != nil {
 		return toAdd, nil, []CommandWarning{{Code: WarningAvailabilityCheckFailed, Driver: r.Name(),
 			Message: "The pre-install availability check failed, so every package was sent to the install: " + err.Error()}}
 	}
 	var keep []realizer.Installable
 	var dropped []unavailableInstallable
+	var warnings []CommandWarning
+	warned := map[string]bool{}
 	for _, ins := range toAdd {
-		if reason, bad := reasons[ins.Ref]; bad {
-			dropped = append(dropped, unavailableInstallable{Installable: ins, reason: reason})
-		} else {
+		why, bad := answers[ins.Ref]
+		if !bad {
 			keep = append(keep, ins)
+			continue
+		}
+		dropped = append(dropped, unavailableInstallable{Installable: ins, why: why})
+		if why.Reason == realizer.ReasonSourceUnreadable && !warned[why.Source] {
+			warned[why.Source] = true
+			warnings = append(warnings, CommandWarning{Code: WarningSourceUnreadable, Driver: r.Name(), Source: why.Source,
+				Message: fmt.Sprintf("The package source %s could not be read, so its apps were not installed. It did not answer, or it holds no usable flake: %s", why.Source, why.Cause)})
 		}
 	}
-	return keep, dropped, nil
+	return keep, dropped, warnings
 }

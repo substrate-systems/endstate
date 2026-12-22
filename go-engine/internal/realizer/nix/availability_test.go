@@ -63,8 +63,8 @@ func TestUnavailable_OneEvaluationForEachSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Unavailable: %v", err)
 	}
-	if len(got) != 2 || got["vscode"] != "unfree" || got["nixpkgs#nosuchpkg^bin"] != "not_found" {
-		t.Errorf("unavailable = %v, want vscode=unfree and nosuchpkg=not_found", got)
+	if want := map[string]string{"vscode": "unfree", "nixpkgs#nosuchpkg^bin": "not_found"}; !reflect.DeepEqual(reasonsOf(got), want) {
+		t.Errorf("unavailable = %v, want %v", got, want)
 	}
 	want := map[string][]availabilityRequest{
 		"github:NixOS/nixpkgs/abc#.": {{Ref: "ripgrep", Attr: "ripgrep"}, {Ref: "vscode", Attr: "vscode"}},
@@ -75,46 +75,174 @@ func TestUnavailable_OneEvaluationForEachSource(t *testing.T) {
 	}
 }
 
-// A source that cannot be evaluated costs only its own apps, but a failure of
-// the engine's pin is left to the install, which can say why.
-func TestUnavailable_OneSourceFails(t *testing.T) {
-	refs := []realizer.Installable{{ID: "rg", Ref: "ripgrep"}, {ID: "demo", Ref: "github:example/tools#demo"}, {ID: "more", Ref: "github:example/tools#more"}}
-	for failing, want := range map[string]map[string]string{
-		"github:example/tools#.": {"github:example/tools#demo": "eval_failed", "github:example/tools#more": "eval_failed"},
-		"nixpkgs#.":              nil,
-	} {
-		b := &Backend{Pin: "nixpkgs", Run: func(args ...string) ([]byte, []byte, int, error) {
-			source, reqs := checkedSource(t, args)
-			if source == failing {
-				return nil, []byte("error: cannot fetch"), 1, nil
+// fakeNix answers the commands of the check for sources and packages that fail.
+type fakeNix struct {
+	unreadable []string // sources that Nix cannot read
+	failing    []string // attributes whose evaluation ends the command
+	stopped    bool     // Nix cannot open its store
+	calls      [][]string
+}
+
+func (f *fakeNix) run(t *testing.T) Runner {
+	fail := func(text string) ([]byte, []byte, int, error) { return nil, []byte("error: " + text), 1, nil }
+	return func(args ...string) ([]byte, []byte, int, error) {
+		f.calls = append(f.calls, args)
+		ref := args[len(args)-1]
+		source, attr, _ := strings.Cut(strings.TrimSuffix(ref, "^bin"), "#")
+		switch {
+		case f.stopped:
+			return fail("cannot open the store")
+		case args[0] == "store":
+			return nil, nil, 0, nil
+		case slices.Contains(f.unreadable, source):
+			return fail("unable to download '" + source + "'")
+		case args[0] == "flake":
+			return []byte("{}"), nil, 0, nil
+		case attr == "gone":
+			return fail("flake '" + source + "' does not provide attribute 'gone'")
+		case slices.Contains(f.failing, attr):
+			return fail("evaluation aborted")
+		}
+		_, reqs := checkedSource(t, args)
+		answers := map[string]*string{}
+		for _, req := range reqs {
+			answers[req.Ref] = nil
+			if attr == "." && slices.Contains(f.failing, req.Attr) {
+				return fail("evaluation aborted")
 			}
-			answers := map[string]*string{}
-			for _, req := range reqs {
-				answers[req.Ref] = nil
+		}
+		out, err := json.Marshal(answers)
+		return out, nil, 0, err
+	}
+}
+
+// count tells how often the check ran a command, such as "flake metadata".
+func (f *fakeNix) count(command string) int {
+	n := 0
+	for _, args := range f.calls {
+		if strings.HasPrefix(strings.Join(args, " "), command) {
+			n++
+		}
+	}
+	return n
+}
+
+func installables(refs ...string) []realizer.Installable {
+	var list []realizer.Installable
+	for _, ref := range refs {
+		list = append(list, realizer.Installable{ID: ref, Ref: ref})
+	}
+	return list
+}
+
+func reasonsOf(answers map[string]realizer.Unavailability) map[string]string {
+	reasons := map[string]string{}
+	for ref, answer := range answers {
+		reasons[ref] = answer.Reason
+	}
+	return reasons
+}
+
+// A source that cannot be read costs only its own apps, the engine's pin
+// included, and each answer names the source and holds what Nix said.
+func TestUnavailable_SourceCannotBeRead(t *testing.T) {
+	const pin, tools, single = "github:NixOS/nixpkgs/abc", "github:example/tools", "github:example/single"
+	refsOf := map[string][]string{
+		pin:    {"ripgrep"},
+		tools:  {tools + "#demo", tools + "#more"},
+		single: {single + "^bin"}, // the default package of the source
+	}
+	for _, unreadable := range [][]string{{tools}, {pin}, {single}, {pin, tools, single}} {
+		nix := &fakeNix{unreadable: unreadable}
+		b := &Backend{Pin: pin, Run: nix.run(t)}
+		got, err := b.Unavailable(installables(slices.Concat(refsOf[pin], refsOf[tools], refsOf[single])...))
+		if err != nil {
+			t.Fatalf("Unavailable with %q unreadable: %v", unreadable, err)
+		}
+		want := 0
+		for _, source := range unreadable {
+			for _, ref := range refsOf[source] {
+				want++
+				answer := got[ref]
+				if answer.Reason != "source_unreadable" || answer.Source != source || !strings.Contains(answer.Cause, "unable to download '"+source+"'") {
+					t.Errorf("answer for %q = %+v, want source_unreadable with its source and cause", ref, answer)
+				}
 			}
-			out, err := json.Marshal(answers)
-			return out, nil, 0, err
-		}}
-		got, err := b.Unavailable(refs)
-		if (err != nil) != (want == nil) || !reflect.DeepEqual(got, want) {
-			t.Errorf("Unavailable with %q failing = %v, %v; want %v", failing, got, err, want)
+		}
+		if len(got) != want {
+			t.Errorf("Unavailable with %q unreadable = %+v, want only the apps of these sources", unreadable, got)
 		}
 	}
 }
 
-// When no source answers, the check says nothing about the packages.
-func TestUnavailable_OnlySourceFails(t *testing.T) {
-	b := &Backend{Pin: "nixpkgs", Run: func(args ...string) ([]byte, []byte, int, error) {
-		return nil, []byte("error: cannot fetch"), 1, nil
-	}}
-	got, err := b.Unavailable([]realizer.Installable{{ID: "demo", Ref: "github:example/tools#demo"}})
-	if err == nil || got != nil {
-		t.Fatalf("Unavailable = %v, %v; want an error and no answers", got, err)
+// When a source answers, a package that ends the shared evaluation costs no
+// other app: each is then checked by the reference that the install uses.
+func TestUnavailable_PackageCannotBeEvaluated(t *testing.T) {
+	const pin, tools = "github:NixOS/nixpkgs/abc", "github:example/tools"
+	nix := &fakeNix{failing: []string{"stuck"}}
+	b := &Backend{Pin: pin, Run: nix.run(t)}
+	got, err := b.Unavailable(installables("ripgrep", "stuck", tools+"#demo^bin", tools+"#stuck", tools+"#gone"))
+	if err != nil {
+		t.Fatalf("Unavailable: %v", err)
+	}
+	want := map[string]string{"stuck": "eval_failed", tools + "#stuck": "eval_failed", tools + "#gone": "not_found"}
+	if !reflect.DeepEqual(reasonsOf(got), want) {
+		t.Errorf("unavailable = %v, want %v", reasonsOf(got), want)
+	}
+	var alone []string
+	for _, args := range nix.calls {
+		if ref := args[len(args)-1]; args[0] == "eval" && !strings.HasSuffix(ref, "#.") {
+			checkedSource(t, args)
+			alone = append(alone, ref)
+		}
+	}
+	if wantAlone := []string{pin + "#ripgrep", pin + "#stuck", tools + "#demo^bin", tools + "#stuck", tools + "#gone"}; !slices.Equal(alone, wantAlone) {
+		t.Errorf("checked alone = %q, want %q", alone, wantAlone)
+	}
+	if n := nix.count("flake metadata"); n != 2 {
+		t.Errorf("asked %d times whether a source answers, want once for each source", n)
+	}
+}
+
+// A check that succeeds asks nothing more, and a default package, which has no
+// attribute to look up, is checked by its own reference.
+func TestUnavailable_DefaultPackage(t *testing.T) {
+	nix := &fakeNix{}
+	b := &Backend{Pin: "nixpkgs", Run: nix.run(t)}
+	if got, err := b.Unavailable(installables("ripgrep", "/nix/store/abc-foo")); err != nil || len(got) != 0 || len(nix.calls) != 1 {
+		t.Fatalf("Unavailable = %v, %v after %q; want one evaluation and no answers", got, err, nix.calls)
+	}
+	for _, ref := range []string{"github:example/single", "github:example/single#", "github:example/single^bin"} {
+		nix.calls = nil
+		if got, err := b.Unavailable(installables(ref)); err != nil || len(got) != 0 {
+			t.Errorf("Unavailable(%q) = %v, %v; want no answers", ref, got, err)
+		}
+		if last := nix.calls[len(nix.calls)-1]; last[0] != "eval" || last[len(last)-1] != ref {
+			t.Errorf("last call for %q = %q, want its own evaluation", ref, last)
+		}
+	}
+}
+
+// When Nix itself does not work, or its output is no answer, the check says nothing
+// about the packages. Apply then realizes the set unfiltered, and the install
+// reports the cause.
+func TestUnavailable_NixDoesNotWork(t *testing.T) {
+	for name, run := range map[string]Runner{
+		"store":  (&fakeNix{stopped: true}).run(t),
+		"binary": func(...string) ([]byte, []byte, int, error) { return nil, nil, -1, exec.ErrNotFound },
+		"output": func(...string) ([]byte, []byte, int, error) { return []byte(`{"priority":5}`), nil, 0, nil },
+		"answer": func(...string) ([]byte, []byte, int, error) { return []byte(`{}`), nil, 0, nil },
+	} {
+		b := &Backend{Pin: "nixpkgs", Run: run}
+		if got, err := b.Unavailable(installables("ripgrep", "github:example/tools#demo")); err == nil || got != nil {
+			t.Errorf("%s: Unavailable = %v, %v; want an error and no answers", name, got, err)
+		}
 	}
 }
 
 // The native evaluator answers each reason purely, also for a local flake with
-// edits that are not committed, and leaves no lock file behind.
+// edits that are not committed, and leaves no lock file behind. It tells a source
+// that it cannot read from one whose package ends the evaluation.
 func TestUnavailable_NativeNix(t *testing.T) {
 	for _, tool := range []string{"nix", "git"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -151,6 +279,23 @@ in { packages.` + nixSystem() + ` = {
 			t.Fatalf("git %q: %v\n%s", args, err, out)
 		}
 	}
+	mixed, unusable := filepath.Join(work, "mixed"), filepath.Join(work, "unusable")
+	for dir, text := range map[string]string{
+		mixed: `{ outputs = _: { packages.` + nixSystem() + ` = rec {
+  good = derivation { name = "good"; system = "` + nixSystem() + `"; builder = "/bin/sh"; };
+  default = good;
+  aborting = builtins.abort "no value";
+}; }; }`,
+		unusable: `{`,
+	} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "flake.nix"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mixed, unusable = "path:"+mixed, "path:"+unusable
 	b := &Backend{Pin: "git+file://" + flake, Run: func(args ...string) ([]byte, []byte, int, error) {
 		cmd := exec.Command("nix", append([]string{"--store", filepath.Join(work, "store")}, args...)...)
 		cmd.Env = append(os.Environ(), "HOME="+work, "XDG_CACHE_HOME="+filepath.Join(work, "cache"), "NIX_REMOTE=",
@@ -164,34 +309,20 @@ in { packages.` + nixSystem() + ` = {
 		return stdout.Bytes(), stderr.Bytes(), cmd.ProcessState.ExitCode(), err
 	}}
 	missing := "path:" + filepath.Join(work, "missing") + "#demo"
-	var refs []realizer.Installable
-	for _, ref := range []string{"demo", "paid", "old", "failing", "here", "nosuchpkg", flake + "#demo", flake + "#paid", missing} {
-		refs = append(refs, realizer.Installable{ID: ref, Ref: ref})
-	}
-	got, err := b.Unavailable(refs)
+	got, err := b.Unavailable(installables("demo", "paid", "old", "failing", "here", "nosuchpkg", flake+"#demo", flake+"#paid",
+		mixed, mixed+"#good", mixed+"#aborting", mixed+"#nosuchpkg", missing, unusable+"#demo"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{
 		"paid": "unfree", "old": "broken", "failing": "eval_failed", "nosuchpkg": "not_found",
-		flake + "#paid": "unfree", missing: "eval_failed",
+		flake + "#paid": "unfree", mixed + "#aborting": "eval_failed", mixed + "#nosuchpkg": "not_found",
+		missing: "source_unreadable", unusable + "#demo": "source_unreadable",
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("unavailable = %v, want %v", got, want)
+	if !reflect.DeepEqual(reasonsOf(got), want) {
+		t.Errorf("unavailable = %+v, want %v", got, want)
 	}
 	if _, err := os.Stat(filepath.Join(flake, "flake.lock")); !os.IsNotExist(err) {
 		t.Errorf("the check wrote a lock file: %v", err)
-	}
-}
-
-// A failing evaluation is an error, so apply realizes the set unfiltered
-// instead of reporting every app as unavailable.
-func TestUnavailable_EvalFailureIsAnError(t *testing.T) {
-	b := &Backend{Pin: "nixpkgs", Run: func(args ...string) ([]byte, []byte, int, error) {
-		return nil, []byte("error: cannot fetch"), 1, nil
-	}}
-	got, err := b.Unavailable([]realizer.Installable{{ID: "rg", Ref: "ripgrep"}})
-	if err == nil || got != nil {
-		t.Fatalf("Unavailable = %v, %v; want an error and no answers", got, err)
 	}
 }

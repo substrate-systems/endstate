@@ -184,6 +184,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"detected"`
   - `"install_failed"`
   - `"build_failed"` - The Nix package could not be built on this system. It is left out and the other packages are installed
+  - `"source_unreadable"` - Nix could not read the package source of the app. Only the apps of that source fail; `message` names the source
   - `"file_conflict"` - Another package already provides one of its files. It is left out and the other packages are installed; `message` names the other package
   - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)

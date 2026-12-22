@@ -224,12 +224,12 @@ func TestRunVerify_Linux_HostProvidedPasses(t *testing.T) {
 // availabilityRealizer adds the pre-switch check to the fake realizer.
 type availabilityRealizer struct {
 	*fakeRealizer
-	reasons map[string]string
+	answers map[string]realizer.Unavailability
 	err     error
 }
 
-func (a *availabilityRealizer) Unavailable([]realizer.Installable) (map[string]string, error) {
-	return a.reasons, a.err
+func (a *availabilityRealizer) Unavailable([]realizer.Installable) (map[string]realizer.Unavailability, error) {
+	return a.answers, a.err
 }
 
 const availabilityManifest = `{
@@ -253,7 +253,7 @@ func TestRunApply_UnavailableAttributeDoesNotSinkTheSet(t *testing.T) {
 	mfPath := writeTempManifest(t, replaceGOOS(availabilityManifest))
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	fr := availabilityFake()
-	ar := &availabilityRealizer{fakeRealizer: fr, reasons: map[string]string{"nixpkgs#vscode": "unfree"}}
+	ar := &availabilityRealizer{fakeRealizer: fr, answers: map[string]realizer.Unavailability{"nixpkgs#vscode": {Reason: "unfree"}}}
 
 	var result interface{}
 	withRealizerOnly(ar, func() {
@@ -275,6 +275,54 @@ func TestRunApply_UnavailableAttributeDoesNotSinkTheSet(t *testing.T) {
 		if a.ID == "vscode" && (a.Status != "failed" || a.Reason != "unfree") {
 			t.Errorf("vscode action = %+v, want failed/unfree", a)
 		}
+	}
+}
+
+// A package source that cannot be read fails only its own apps. Their rows name
+// the source and one warning holds the cause, also when no app is left to install.
+func TestRunApply_UnreadableSourceFailsOnlyItsApps(t *testing.T) {
+	unread := realizer.Unavailability{Reason: "source_unreadable", Source: "example-source", Cause: "no route to the source"}
+	for name, answers := range map[string]map[string]realizer.Unavailability{
+		"one": {"nixpkgs#vscode": unread},
+		"all": {"nixpkgs#jq": unread, "nixpkgs#vscode": unread},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mfPath := writeTempManifest(t, replaceGOOS(availabilityManifest))
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			fr := availabilityFake()
+			if name == "all" {
+				fr.currentSet = realizer.Set{Elements: map[string]realizer.Element{}}
+			}
+			var res *ApplyResult
+			withRealizerOnly(&availabilityRealizer{fakeRealizer: fr, answers: answers}, func() {
+				r, e := RunApply(ApplyFlags{Manifest: mfPath})
+				if e != nil {
+					t.Fatalf("RunApply error: %v", e)
+				}
+				res = r.(*ApplyResult)
+			})
+			if len(fr.lastRealizeArgs) != 2-len(answers) || res.Summary.Failed != len(answers) {
+				t.Errorf("Realize args = %+v, summary = %+v; want %d failed and the rest installed", fr.lastRealizeArgs, res.Summary, len(answers))
+			}
+			for _, a := range res.Actions {
+				if _, failed := answers[derefRef(a.Ref)]; !failed {
+					if a.Status != "installed" {
+						t.Errorf("%s action = %+v, want installed", a.ID, a)
+					}
+				} else if a.Status != "failed" || a.Reason != "source_unreadable" || !strings.Contains(a.Message, "example-source") {
+					t.Errorf("%s action = %+v, want failed/source_unreadable with the source", a.ID, a)
+				}
+			}
+			var warnings []CommandWarning
+			for _, w := range res.Warnings {
+				if w.Code == WarningSourceUnreadable {
+					warnings = append(warnings, w)
+				}
+			}
+			if len(warnings) != 1 || warnings[0].Source != "example-source" || !strings.Contains(warnings[0].Message, "no route to the source") {
+				t.Errorf("warnings = %+v, want one that names the source and its cause", warnings)
+			}
+		})
 	}
 }
 

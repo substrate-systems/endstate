@@ -72,15 +72,21 @@ accepts a local flake with uncommitted edits, which `getFlake` refuses. Only the
 own pin gets the release's `narHash`, never an `ENDSTATE_NIXPKGS_PIN`. It writes no lock
 file.
 
-When the check of a source fails, `nix flake metadata` tells whether the source answers.
+When the check of a source fails, `nix flake metadata` tells whether the source answers. By
+the source of Nix 2.35 it fetches the source, reads `flake.nix` and completes the locks, but
+evaluates no output. So its success proves that the source answers, whatever its packages do.
+Its failure can also mean a faulty `flake.nix`, or an input without a lock that does not
+answer; the warning therefore names both causes and quotes Nix. A locked input that does not
+answer shows only when a package needs it, as `eval_failed`.
 
 - It does not: its apps fail with the reason `source_unreadable`, and the message names the
   source. A warning holds the cause. The other apps install.
 - It does: each of its apps is checked by itself, with the reference that the install uses.
   A package that cannot be evaluated answers `eval_failed` and costs no other app.
 
-The engine's pin is no exception. Only when Nix itself does not work is the check an error, and
-the install reports it, as now.
+A default package (`github:owner/repo` without an attribute) is always checked by itself.
+The engine's pin is no exception. Only when Nix itself does not work, by `nix store info`, or
+gives no usable answer is the check an error, and the install reports it, as now.
 
 A pure evaluation still fetches what a flake declares. So `plan` and a preview may look up
 a package only when its row has no `otherSource`, with import-from-derivation off, and
