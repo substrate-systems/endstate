@@ -4,6 +4,7 @@
 package modules
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -144,6 +145,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			continue
 		}
 
+		choice = dropPromotedAlternative(choice, options, byIdentity, ids, goos)
 		if choice.Alternative != "" {
 			selected := false
 			for _, option := range options {
@@ -237,6 +239,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				continue
 			}
 			options := prefs.Alternatives[identity]
+			choice = dropPromotedAlternative(choice, options, byIdentity, []string{identity}, goos)
 			if choice.Alternative != "" {
 				selected := false
 				for _, option := range options {
@@ -450,6 +453,18 @@ func hostPlatform(mod *Module, goos string) *PlatformVariant {
 	}
 	fallback.Install = &PlatformInstall{Ref: mod.windowsMatches().Winget[0], Driver: "winget"}
 	return &fallback
+}
+
+// dropPromotedAlternative clears a saved choice of a suggestion that has since
+// become the app's own module, so the module's mapping answers it.
+func dropPromotedAlternative(choice Choice, options []Alternative, byIdentity map[string][]*Module, identities []string, goos string) Choice {
+	if choice.Alternative == "" || slices.ContainsFunc(options, func(o Alternative) bool { return o.ID == choice.Alternative }) {
+		return choice
+	}
+	if mod, _ := pickInstaller(byIdentity, identities, goos); mod != nil && mod.ID == "apps."+choice.Alternative {
+		choice.Alternative = ""
+	}
+	return choice
 }
 
 // pickInstaller returns the one module that installs an app on goos, or the

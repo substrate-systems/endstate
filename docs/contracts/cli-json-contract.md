@@ -1156,6 +1156,7 @@ The following example excludes an application and selects a listed alternative f
 
 A choice may instead specify `{"allowLossy":true}`. If `mapping.requiresUnfree` is true, the choice also needs `allowUnfree: true` to install the approved Nix attribute.
 This permission covers only that package, except that consent on any captured package that one module claims covers the module's other captured packages. A skip or alternative excludes both permissions.
+A saved alternative that the catalogue has since replaced with a module of the same name uses that module. Any other alternative that the catalogue does not list gives `alternative_not_available`.
 Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
 The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
 An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.

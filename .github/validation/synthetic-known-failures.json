@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 399,
-    "scenarioCount": 402,
-    "sha256": "4f165ebcb3899d9dc044d95e0795452bed3907aebefad2970d684c2aaec10bce",
+    "moduleCount": 400,
+    "scenarioCount": 403,
+    "sha256": "9a6ca2861a5ef15dfa0b2170a24553c0f36eb366edf8d88666df68979c69d0bb",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -1684,6 +1684,11 @@
         "moduleId": "apps.tableplus",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.tailscale",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.telegram",

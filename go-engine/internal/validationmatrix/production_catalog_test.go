@@ -65,7 +65,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		netbird nodejs nordvpn ollama onlyoffice-desktop opencode-desktop openvpn-connect
 		picgo postgresql-18 python-3-14 rclone remmina resilio-sync rpcs3
 		shutter-encoder signal slack smartmontools spotify steam strawberry
-		telegram temurin-8-jre tesseract ultimate-vocal-remover warp-terminal winbox xnconvert
+		tailscale telegram temurin-8-jre tesseract ultimate-vocal-remover warp-terminal winbox xnconvert
 		yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
