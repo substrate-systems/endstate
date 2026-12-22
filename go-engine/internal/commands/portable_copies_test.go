@@ -663,6 +663,9 @@ func TestPreferencesReachTheInstalledCopy(t *testing.T) {
 					t.Setenv("ENDSTATE_ROOT", t.TempDir())
 					personal := filepath.Join(home, ".config")
 					if copies == "own copy in another directory" {
+						if runtime.GOOS == "windows" {
+							t.Skip("a Windows path is not a Linux configuration directory")
+						}
 						config = t.TempDir()
 						personal = config
 					}
