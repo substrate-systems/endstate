@@ -207,7 +207,7 @@ func (session *configRestoreExecutionSession) Execute(
 		}
 		consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
-		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside)
+		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
 		result.HomeManagerBlock = collisions.homeManagerBlock
 		if collisions.homeManagerBlock.reason != "" {
 			// Preview reports the row outcome that apply would, before it emits the resolutions.
@@ -295,7 +295,7 @@ func (session *configRestoreExecutionSession) Execute(
 	consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
 	prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 	aside := guard.SetAside()
-	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside)
+	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
 	result.HomeManagerBlock = collisions.homeManagerBlock
 	applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
 	session.runtime.notes.add(collisions.heldItemWarnings...)
@@ -981,34 +981,48 @@ func configRestoreResultsForSet(
 
 // configRestoreBlock is why an owner must not write. With recovery_required, held is the
 // interrupted restore that still owns one of its targets: writing there would lose the
-// state that recovery has to put back.
+// state that recovery has to put back. With setting_conflict, kept names a desktop value
+// that this command's own recovery left, because something changed it after the restore.
 type configRestoreBlock struct {
 	reason planner.ResolutionReason
 	held   *configrestore.PendingRevert
+	kept   string
+}
+
+// leaves says what of an earlier restore this block leaves alone, and what the person does
+// next. cause is "" for a block of another kind.
+func (b configRestoreBlock) leaves() (cause, remediation string) {
+	switch {
+	case b.held != nil:
+		return describePendingRevert(b.held)
+	case b.kept != "":
+		return b.kept + " " + keptSettingReason + ".", keptSettingStep
+	}
+	return "", ""
 }
 
 // mark records the block on the config set of its owner.
 func (b configRestoreBlock) mark(set *planner.PlanSet) {
 	outcome := configRestoreSetOutcome{Status: planner.StatusFailed, Reason: &b.reason, CanContinue: true}
-	if b.held != nil {
+	if cause, remediation := b.leaves(); cause != "" {
 		outcome.Status = planner.StatusSkipped
-		outcome.Refusal, set.ExecutionRemediation = describePendingRevert(b.held)
+		outcome.Refusal, set.ExecutionRemediation = cause, remediation
 	}
 	applyConfigRestoreSetOutcome(set, outcome)
 }
 
 // text is the block for an owner that has no config set to carry it.
 func (b configRestoreBlock) text() string {
-	if b.held == nil {
+	cause, remediation := b.leaves()
+	if cause == "" {
 		return b.reason.String()
 	}
-	cause, remediation := describePendingRevert(b.held)
 	return b.reason.String() + ": " + cause + " " + remediation
 }
 
 // homeManagerBlock is empty unless the selected Home Manager activation must not run.
 // named holds the interrupted restores that a block names, and heldItems the inline
-// restore entries that one of them stopped.
+// restore entries that one of them, or a kept desktop value, stopped.
 type configRestoreCollisionState struct {
 	legacyCaptures   map[string]configRestoreBlock
 	ordinaryActions  map[int]configRestoreBlock
@@ -1024,8 +1038,8 @@ type ownedConfigRestoreClaim struct {
 	setIndex    int
 	captureID   string
 	actionIndex int
-	held        *configrestore.PendingRevert
-	backing     bool // of a held claim, see heldClaim
+	block       configRestoreBlock // of a held claim: what it does to a writer
+	backing     bool               // of a held claim, see heldClaim
 }
 
 func (claim ownedConfigRestoreClaim) ownerKey() string {
@@ -1040,13 +1054,15 @@ func (claim ownedConfigRestoreClaim) ownerKey() string {
 }
 
 // applyUnifiedConcreteConfigRestoreCollisions blocks every owner whose targets meet
-// those of another owner or of an interrupted restore that recovery set aside.
+// those of another owner, of an interrupted restore that recovery set aside, or of a
+// desktop value that recovery kept.
 func applyUnifiedConcreteConfigRestoreCollisions(
 	plan *planner.ConfigPlan,
 	prepared []preparedConfigRestoreExecution,
 	inputs configRestoreInputs,
 	options configRestoreExecutionOptions,
 	aside []*configrestore.PendingRevert,
+	kept []configrestore.Action,
 ) configRestoreCollisionState {
 	state := configRestoreCollisionState{
 		legacyCaptures: make(map[string]configRestoreBlock), ordinaryActions: make(map[int]configRestoreBlock),
@@ -1101,12 +1117,18 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		}
 	}
 	heldClaims := []ownedConfigRestoreClaim{}
+	hold := func(action configrestore.Action, block configRestoreBlock) {
+		for _, holds := range heldActionClaims(action) {
+			heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: holds.claim, kind: "held", block: block, backing: holds.backing})
+		}
+	}
 	for _, held := range aside {
 		for _, action := range held.Actions() {
-			for _, holds := range heldActionClaims(action) {
-				heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: holds.claim, kind: "held", held: held, backing: holds.backing})
-			}
+			hold(action, configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: held})
 		}
+	}
+	for _, action := range kept {
+		hold(action, configRestoreBlock{reason: planner.ReasonSettingConflict, kept: action.Target})
 	}
 	homeClaims, homeErr := homeManagerConfigRestoreClaims(append(slices.Clone(claims), heldClaims...), options)
 	if homeErr != nil {
@@ -1159,7 +1181,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	// An owner that is blocked already writes nothing, so it keeps its first reason.
 	for _, held := range heldClaims {
-		block, holds := configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: held.held}, heldClaim{held.claim, held.backing}
+		block, holds := held.block, heldClaim{held.claim, held.backing}
 		for index, owner := range writers {
 			if !holds.meets(spellings[index]) {
 				continue
@@ -1178,7 +1200,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 					state.ordinaryActions[owner.actionIndex], state.named[block.held] = block, true
 					action := ordinary[owner.actionIndex]
 					state.heldItems[action.ID] = true
-					cause, remediation := describePendingRevert(block.held)
+					cause, remediation := block.leaves()
 					state.heldItemWarnings = append(state.heldItemWarnings, CommandWarning{
 						Code: block.reason.String(), Message: action.Target + " is not restored. " + cause + " " + remediation,
 					})

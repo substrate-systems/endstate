@@ -574,7 +574,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** the engine reads or writes a desktop value for anything but an undo
 - **THEN** it SHALL require the running desktop on the session bus, GNOME Shell for a GNOME value and the reader of the file for a KDE value, before it starts the dconf writer or any command
 - **AND** a session bus without that desktop SHALL report unavailable and change nothing
-- **AND** only a session bus that does not exist SHALL count as no session, while a failed connection to an existing bus is an error with its cause
+- **AND** no session bus, or a socket on which nothing listens, SHALL count as no session, while a bus that exists but denies access or does not answer is an error with its cause
 - **AND** the version evidence SHALL be the full release that GNOME Shell or KWin states
 
 #### Scenario: Another desktop owns the bus name of GNOME Shell or KWin

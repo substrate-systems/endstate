@@ -960,7 +960,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	actions = append(actions, unsupportedActions...)
 
 	blockErr := homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
-	if homeBlocked.held != nil {
+	if cause, _ := homeBlocked.leaves(); cause != "" {
 		blockErr.Message += " " + packagesOnlyNote
 	}
 	return &ApplyResult{
@@ -982,8 +982,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 // Manager activation did not run: a known overlap, or a built tree that could not
 // be checked. Both name the stable reason; the raw read error stays in error.detail.
 func homeManagerBlockMessage(block configRestoreBlock) string {
-	if block.held != nil {
-		cause, remediation := describePendingRevert(block.held)
+	if cause, remediation := block.leaves(); cause != "" {
 		return cause + " " + remediation
 	}
 	if block.reason == planner.ReasonTargetDetectionFailed {
@@ -998,8 +997,7 @@ func homeManagerBlockError(block configRestoreBlock, diagnostic string) *envelop
 	}
 	message := "Selected settings writers have overlapping targets."
 	detail := map[string]string{"reason": block.reason.String()}
-	if block.held != nil {
-		cause, remediation := describePendingRevert(block.held)
+	if cause, remediation := block.leaves(); cause != "" {
 		return envelope.NewError(envelope.ErrRestoreFailed, cause).WithDetail(detail).WithRemediation(remediation)
 	}
 	if block.reason == planner.ReasonTargetDetectionFailed {

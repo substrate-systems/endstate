@@ -749,8 +749,9 @@ capture inside any graphical session, where the engine sees which desktop runs, 
 silent. Outside one it cannot tell, and the warning says only that it did not read them.
 The check for the shell is the lookup of its program, which the backends already have
 for their tools. After `loginctl terminate-session` KWin keeps running as a user
-service, so the engine still finds Plasma; a log-out through Plasma ends it. Only a bus
-that does not exist is no session. A bus that refuses is an error.
+service, so the engine still finds Plasma; a log-out through Plasma ends it. No bus, or a
+socket on which nothing listens, is no session. A bus that exists but does not work, such
+as one that denies access or does not answer, is an error.
 
 Version ranges: the `versionRange` in the module file is the only statement of the
 supported releases. It starts at the oldest release with a live run. For GNOME it has no
@@ -787,19 +788,25 @@ packages, as it does for every other refusal of its configuration part. A rollba
 run leaves a held app preference and the package of its app alone, undoes the rest and
 stays open. A command that writes only app preferences or a Home Manager generation can
 compare each write with what is held, so an interrupted restore or a damaged record
-stops only a write to its targets. A record of a finished restore holds nothing. Only an
-unfinished record that names no targets holds everything, and its message says that
-moving the record away gives up its undo. A recovery can change some targets back and
-then stop; no later run would name those, so the command that ran it does, in its result
-and in its error. A failed command is often read by its error alone, so that error also
+stops only a write to its targets. Every other command that restores or reverts stops
+completely at an interrupted restore of files alone that cannot be undone, and at any
+damaged record, also of a finished restore. For the commands that compare each write: a
+record of a finished restore holds nothing. Only an unfinished record that names no
+targets, or a restore history that cannot be opened, holds everything, and its message
+says that moving the record away gives up its undo. A recovery can change some targets
+back and then stop; no later run would name those, so the command that ran it does, in
+its result and in its error. A failed command is often read by its error alone, so that error also
 holds what still waits. The Home
 Manager rollback reads the claims from the recorded build. History does not record dconf
 keys, so a build that calls dconf meets every held GNOME setting, and a build that is
-gone meets everything. A preview reads the same set-aside restores and reports the same
-refusals, except one that only the write can show, such as a missing writer tool or a
-read-only file. The next recovery would take the new value for the person's choice,
-close the run and lose the state from before it. A value that recovery itself kept is
-named by the command that ran it, with the words that revert uses.
+gone meets everything. A preview reports the same refusals for an interrupted restore
+that holds a desktop value. One of files alone that cannot be undone shows only in the
+preview of a command that writes only app preferences or a Home Manager generation; any
+other apply or restore first refuses it live. No preview shows a refusal that only the
+write can show, such as a missing writer tool or a read-only file. The next recovery
+would take the new value for the person's choice, close the run and lose the state from
+before it. The command that ran the recovery names a value that recovery kept, and does
+not write that target itself.
 
 A desktop value that is neither the restored nor the earlier one is the person's later
 choice, and so is a value outside the contract. Revert keeps it, says so with the word
@@ -808,14 +815,17 @@ because a file holds more than the restored setting; the refusal names it.
 
 Pending is what is left: every failure of a desktop setting, known or not. A list of known
 refusals would let one failing writer stop the undo of everything else. Each one names its
-cause and a step; without a known step it says so and names `--skip-pending`. The
-config set is the unit, as for apply. A pending set gets no record, so the journal stays
+cause and a step; without a known step it says so and names `--skip-pending`. The config
+set is the unit when the check before the write refuses it. When only the write fails,
+the other targets of the set stay undone and that setting alone is pending. A pending set
+gets no record, so the journal stays
 the authority and the next revert starts with it again. A run with nothing but pending
 sets stays the newest one, and only `--skip-pending` goes past it, because the person
 asked for that change to be undone and not an older one. An older change of a pending
 target waits for the newer one. An interrupted restore follows the same rule: recovery
-sets one aside when it holds a desktop value that cannot be undone, goes on with the
-others, and holds back only a later change of the same targets.
+sets one aside when it holds a desktop value and any of its targets, also an edited file,
+cannot be undone. It goes on with the others and holds back only other changes of the
+same targets, older or later.
 
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,
@@ -1441,9 +1451,9 @@ needs more and unused fields stay unbuilt.
   exists; the KConfig backend binds `kscreenlockerrc` and `kdeglobals` to it, and the apply result names
   the reader of each written file in its applies-later warning. `powerdevilrc` is bound
   to a PowerDevil reader proof, the process that owns `org.kde.Solid.PowerManagement`
-  on the session bus. The packaged `plasma-powerdevil.service` declares that bus name,
-  but the name is still not proved on a live session: it stays unverified until task
-  10.14, and a wrong name makes `powerdevilrc` report unavailable and never write.
+  on the session bus. The packaged `plasma-powerdevil.service` declares that bus name.
+  Task 10.14 confirmed that name on Plasma 6.8.4; without an owner, `powerdevilrc`
+  reports unavailable and is never written.
   A shipped screen-off module must review `TurnOffDisplayWhenIdle` together with
   `TurnOffDisplayIdleTimeoutSec`, for each power profile, in one generation, so that a
   restore or a revert never leaves one beside a stale value of the other.

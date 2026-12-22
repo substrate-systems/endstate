@@ -616,7 +616,7 @@ func liveResolutionReason(value *planner.ResolutionReason) bool {
 		planner.ReasonTargetDetectionFailed, planner.ReasonStagingValidationFailed, planner.ReasonBackupFailed,
 		planner.ReasonJournalIntentFailed, planner.ReasonCommitFailed, planner.ReasonTargetValidationFailed,
 		planner.ReasonJournalCompletionFailed, planner.ReasonSettingsStrategyUnavailable, planner.ReasonHomeManagerImportRequired,
-		planner.ReasonDesktopChangeRefused, planner.ReasonAlreadyUpToDate:
+		planner.ReasonDesktopChangeRefused, planner.ReasonSettingConflict, planner.ReasonAlreadyUpToDate:
 		return true
 	default:
 		return false

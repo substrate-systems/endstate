@@ -59,6 +59,13 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **AND** a dry run waits for a running restore and reports the same, except a refusal that only the write can show
 - **AND** everything that shares no target is applied, and the outcome is `partial`
 
+#### Scenario: Setting changed after an interrupted restore
+- **WHEN** an apply, a restore or a rollback first undoes an interrupted restore and keeps a desktop setting, because it changed after that restore
+- **THEN** the command names the setting and no part of it writes that setting: a config set, a module restore, an inline `restore` entry and a Home Manager activation that would write it is left out with `setting_conflict`, the cause and the next step
+- **AND** a Home Manager write that the collision check does not claim is the exception here too
+- **AND** a dry run reports the same
+- **AND** the next command writes the setting as usual
+
 #### Scenario: Rollback to a Home Manager generation over a held target
 - **WHEN** `rollback --to <n> --enable-restore` would reactivate a build that writes a held target, that calls dconf while a GNOME setting is held, or that is no longer available
 - **THEN** it fails with `recovery_required`, the cause and the next step before it changes packages, and its dry run fails the same way

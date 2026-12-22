@@ -75,6 +75,7 @@ const (
 	ReasonSettingsStrategyUnavailable       ResolutionReason = "settings_strategy_unavailable"
 	ReasonHomeManagerImportRequired         ResolutionReason = "home_manager_import_required"
 	ReasonDesktopChangeRefused              ResolutionReason = "desktop_change_refused"
+	ReasonSettingConflict                   ResolutionReason = "setting_conflict"
 	ReasonAlreadyUpToDate                   ResolutionReason = "already_up_to_date"
 )
 

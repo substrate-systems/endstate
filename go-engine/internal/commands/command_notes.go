@@ -20,6 +20,9 @@ import (
 // is added later.
 type commandNotes struct {
 	warnings []CommandWarning
+	// kept holds the desktop values that the recovery left, because something changed them
+	// after the restore. No lane of the same command writes over one.
+	kept []configrestore.Action
 }
 
 // answer runs a command and puts its notes in the result and in the error that it ends
@@ -42,6 +45,14 @@ func (notes *commandNotes) add(warnings ...CommandWarning) {
 	if len(warnings) > 0 { // a restore session outside a command has no notes
 		notes.warnings = append(notes.warnings, warnings...)
 	}
+}
+
+// keptSettings returns the desktop values that no lane of this command may write.
+func (notes *commandNotes) keptSettings() []configrestore.Action {
+	if notes == nil {
+		return nil
+	}
+	return notes.kept
 }
 
 // begin undoes the interrupted restores that it can and holds the restore lock until the
@@ -78,6 +89,7 @@ func (notes *commandNotes) recovered(actions []configrestore.GenerationRevertAct
 	for _, action := range actions {
 		if action.Kept {
 			kept = append(kept, keptSettingWarning(action.Target))
+			notes.kept = append(notes.kept, configrestore.Action{Kind: action.Kind, Target: action.Target, DesktopTarget: action.DesktopTarget})
 		} else if !slices.Contains(targets, action.Target) {
 			// Two interrupted restores can have written one target.
 			targets = append(targets, action.Target)

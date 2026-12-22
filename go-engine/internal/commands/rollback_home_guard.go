@@ -44,18 +44,24 @@ func guardHomeRollback(notes *commandNotes, homeRef *provision.HomeGenRef, dryRu
 	if err != nil {
 		return release, configRestoreRecoveryError(err)
 	}
-	if len(aside) == 0 {
+	kept := notes.keptSettings()
+	if len(aside)+len(kept) == 0 {
 		return release, nil
 	}
 	writes := homeGenerationWrites(homeRef.ActivationOutput)
-	index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool {
+	var block configRestoreBlock
+	var over string
+	if index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool {
 		return held.Unknown || slices.ContainsFunc(held.Actions(), writes)
-	})
-	if index < 0 {
+	}); index >= 0 {
+		block, over = configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: aside[index]}, "an interrupted restore"
+	} else if index := slices.IndexFunc(kept, writes); index >= 0 {
+		block, over = configRestoreBlock{reason: planner.ReasonSettingConflict, kept: kept[index].Target}, "a setting that changed after a restore"
+	} else {
 		return release, nil
 	}
-	envErr = homeManagerBlockError(configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: aside[index]}, "")
-	envErr.Message = "The rollback changed no packages, because its Home Manager generation can write over an interrupted restore. " + envErr.Message
+	envErr = homeManagerBlockError(block, "")
+	envErr.Message = "The rollback changed no packages, because its Home Manager generation can write over " + over + ". " + envErr.Message
 	return release, envErr.WithRemediation(envErr.Remediation + " A rollback without --enable-restore changes packages only.")
 }
 

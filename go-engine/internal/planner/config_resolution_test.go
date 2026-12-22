@@ -70,6 +70,7 @@ func TestConfigResolutionEnums_UseLockedValues(t *testing.T) {
 		ReasonTargetValidationFailed,
 		ReasonJournalCompletionFailed,
 		ReasonDesktopChangeRefused,
+		ReasonSettingConflict,
 		ReasonAlreadyUpToDate,
 	}
 	wantReasons := []string{
@@ -100,6 +101,7 @@ func TestConfigResolutionEnums_UseLockedValues(t *testing.T) {
 		"target_validation_failed",
 		"journal_completion_failed",
 		"desktop_change_refused",
+		"setting_conflict",
 		"already_up_to_date",
 	}
 	if got := stringifyValues(reasons); !reflect.DeepEqual(got, wantReasons) {

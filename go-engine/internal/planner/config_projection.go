@@ -60,7 +60,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		switch *projected.Reason {
 		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused:
 			projected.Message += " Cause: " + set.CauseDetail
-		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired:
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict:
 			projected.Message = set.CauseDetail
 		}
 	}
@@ -195,6 +195,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonDesktopChangeRefused:
 		message = "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
 		remediation = "Follow the remedy in the cause, or leave this setting out of the restore, then retry."
+	case ReasonSettingConflict:
+		message = "A desktop setting of this config set changed after an interrupted restore, so this command leaves it as it is."
+		remediation = "To write over the setting, run the command again after this one."
 	case ReasonStagingValidationFailed:
 		message = "The staged settings failed validation before target changes began."
 		remediation = "Review the staging validation failure, resolve its cause, and retry."

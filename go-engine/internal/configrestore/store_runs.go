@@ -121,6 +121,8 @@ type GenerationRevertAction struct {
 	KeptParent string
 	// Kept says that the desktop value changed after the restore, so it stays.
 	Kept bool
+	// DesktopTarget is the setting of a desktop value, else nil.
+	DesktopTarget *desktopsettings.Target
 	// Unchanged says that the target had its earlier state before this revert, for
 	// example because an earlier try changed it back.
 	Unchanged bool
@@ -557,6 +559,7 @@ func (p *generationRevertPlan) undoneAction(index int, keptParent string, kept b
 	return GenerationRevertAction{
 		Index: action.Index, Kind: action.Kind, Target: generationActionTarget(p.semanticActions[index]),
 		BackupUsed: action.Prior.Kind != StateAbsent, KeptParent: keptParent, Kept: kept,
+		DesktopTarget: action.DesktopTarget,
 	}
 }
 

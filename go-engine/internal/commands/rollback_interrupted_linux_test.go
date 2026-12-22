@@ -180,7 +180,11 @@ func TestStoppedRollbackNamesTheSettingThatItsRecoveryKept(t *testing.T) {
 		f.file(t, "settings.json", "edited by the person")
 		shown := true
 		f.desktop.values[f.desktopTarget.Identity()] = desktopsettings.Value{Type: "boolean", Present: true, Value: &shown}
-		seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7, ActivationOutput: builtActivation(t, useFakeHomeStore(t), leaf)})
+		output := builtActivation(t, useFakeHomeStore(t), leaf)
+		if err := os.WriteFile(filepath.Join(output, "activate"), []byte("run ln -s a b\n"), 0o700); err != nil { // writes no GNOME setting
+			t.Fatal(err)
+		}
+		seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7, ActivationOutput: output})
 		_, envErr, _ := rollbackHome(t, RollbackFlags{EnableRestore: true}, errors.New("package rollback failed"))
 		if envErr == nil || f.shown() != "true" {
 			t.Fatalf("%s: rollback = %+v, setting %s", leaf, envErr, f.shown())

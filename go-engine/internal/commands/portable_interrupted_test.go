@@ -409,7 +409,7 @@ func TestNoRestoreWritesAHeldFileUnderAnotherPath(t *testing.T) {
 			for target, held := range map[string]bool{h.wrap: true, filepath.Dir(h.wrap): true, h.ruler: false} {
 				plan := planner.ConfigPlan{Sets: make([]planner.PlanSet, 1)}
 				prepared := []preparedConfigRestoreExecution{{materialized: &configrestore.MaterializedSet{Actions: []configrestore.Action{{Kind: configrestore.ActionCopy, Target: target}}}}}
-				applyUnifiedConcreteConfigRestoreCollisions(&plan, prepared, configRestoreInputs{}, configRestoreExecutionOptions{}, aside)
+				applyUnifiedConcreteConfigRestoreCollisions(&plan, prepared, configRestoreInputs{}, configRestoreExecutionOptions{}, aside, nil)
 				if reason := plan.Sets[0].Resolution.Reason; held != (reason != nil && *reason == planner.ReasonRecoveryRequired) {
 					t.Errorf("config set of %s: held %t, reason %v", target, held, reason)
 				}
@@ -434,12 +434,12 @@ func TestNoRestoreWritesAHeldFileUnderAnotherPath(t *testing.T) {
 			for target, held := range targets {
 				plan := planner.ConfigPlan{Sets: make([]planner.PlanSet, 1)}
 				prepared := []preparedConfigRestoreExecution{{materialized: &configrestore.MaterializedSet{Actions: []configrestore.Action{{Kind: configrestore.ActionCopy, Target: target}}}}}
-				applyUnifiedConcreteConfigRestoreCollisions(&plan, prepared, configRestoreInputs{}, configRestoreExecutionOptions{}, aside)
+				applyUnifiedConcreteConfigRestoreCollisions(&plan, prepared, configRestoreInputs{}, configRestoreExecutionOptions{}, aside, nil)
 				if reason := plan.Sets[0].Resolution.Reason; held != (reason != nil && *reason == planner.ReasonRecoveryRequired) {
 					t.Errorf("config set of %s: held %t, reason %v", target, held, reason)
 				}
 				older := configRestoreInputs{legacyLanes: []configRestoreLegacyLane{{captureID: "older", selected: true, restoreEntries: []manifest.RestoreEntry{{Type: "copy", Source: "source", Target: target}}}}}
-				state := applyUnifiedConcreteConfigRestoreCollisions(&planner.ConfigPlan{}, nil, older, configRestoreExecutionOptions{}, aside)
+				state := applyUnifiedConcreteConfigRestoreCollisions(&planner.ConfigPlan{}, nil, older, configRestoreExecutionOptions{}, aside, nil)
 				if block := state.legacyCaptures["older"]; held != (block.reason == planner.ReasonRecoveryRequired) {
 					t.Errorf("module restore of %s: held %t, block %+v", target, held, block)
 				}
@@ -449,7 +449,7 @@ func TestNoRestoreWritesAHeldFileUnderAnotherPath(t *testing.T) {
 			other.Key = "clock-show-weekday"
 			plan := planner.ConfigPlan{Sets: make([]planner.PlanSet, 1)}
 			prepared := []preparedConfigRestoreExecution{{materialized: &configrestore.MaterializedSet{Actions: []configrestore.Action{{Kind: configrestore.ActionDesktopValue, Target: other.Identity(), DesktopTarget: &other}}}}}
-			applyUnifiedConcreteConfigRestoreCollisions(&plan, prepared, configRestoreInputs{}, configRestoreExecutionOptions{}, aside)
+			applyUnifiedConcreteConfigRestoreCollisions(&plan, prepared, configRestoreInputs{}, configRestoreExecutionOptions{}, aside, nil)
 			if reason := plan.Sets[0].Resolution.Reason; reason != nil {
 				t.Errorf("another setting of the same database is held: %s", reason)
 			}

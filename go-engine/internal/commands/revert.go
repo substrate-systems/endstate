@@ -125,6 +125,9 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 
 const keptSettingReason = "changed after the restore, so it stays as it is"
 
+// keptSettingStep is for a command that would write what its own recovery kept.
+const keptSettingStep = "To write over it, run the command again after this one."
+
 func keptSettingWarning(target string) CommandWarning {
 	return CommandWarning{Code: "setting_conflict", Message: target + " " + keptSettingReason + "."}
 }
