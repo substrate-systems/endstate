@@ -118,7 +118,7 @@ An integer written with a fraction of zeros is that integer, because Zed writes 
 `capture --update` drops an earlier value when it read the settings file and found no value that it can carry. It keeps the value of a preference that it could not read, and of an app without a settings file: an app that was never set up says nothing about the value.
 
 These facts decide what happens to one preference: which copy of the app is installed, its version, what its settings file holds, whether an older settings file waits, whether the app runs, and whether an earlier capture holds a value.
-The checks run in one order and the first that stops a preference gives its reason: the copy, its version, the settings file, the older file, the value, then whether the app runs. Undo first asks whether the app runs, then finds the file, then compares the value.
+The checks run in one order and the first that stops a preference gives its reason: the copy, its version, the settings file, the older file, the value, then whether the app runs. Undo passes over what an earlier undo gave back. Then it asks whether the app runs, finds the file and compares the value.
 `portable.place` alone decides which file a copy reads. Capture, plan, apply and verify all ask it, and undo compares the files of the app with the binding in its record.
 
 A row gives the answer for the state that it names, when no check before it stopped the preference. "Undo" is the state that the undo meets. The last column names the test of the row: tests in `internal/portable` start with `p.`, the others are in `internal/commands`.
@@ -128,15 +128,16 @@ A row gives the answer for the state that it names, when no check before it stop
 | **Installed copy** | | | | | |
 | The file is not in a Flatpak's directory (Windows, a default handler, Cursor) | reads it for any installed copy with a package identity | compare it | writes it | uses that file | `p.TestShippedEditorsCarryPreferencesFromWindowsToLinux`, `TestCursorPreferencesReachTheDistributionPackage`, `TestCaptureReadsTheDefaultBrowserOfADistributionCopy` |
 | No copy yet, as on a fresh machine, and the run installs the app | no app to read | plan: drift in the file of the copy that the run installs; verify: the app is missing | installs the app, then writes that file | takes the value back, then removes the app | `TestPreferencesReachTheInstalledCopy`, destination `none` |
-| Only the Flatpak | reads the file in the Flatpak's directory | compare that file | writes that file | uses that file | `TestPreferencesReachTheInstalledCopy`, `flatpak` |
+| Only the Flatpak | reads the file in the Flatpak's directory | compare that file | writes that file | uses that file | `TestPreferencesReachTheInstalledCopy`, `Flatpak` |
 | Only a distribution package that the module names, or the Nix package that Endstate manages | reads the same file below the person's configuration directory | compare that file | installs nothing and writes that file | uses that file | `TestPreferencesReachTheInstalledCopy`, `own copy`; `p.TestNixCopyDoesNotReadTheFlatpakFile` |
 | The Flatpak and a distribution package that the module names | reads the one that has a settings file, the Flatpak's when both or neither have one; warns `two_copies_installed` when both have one | compare the Flatpak's file; plan warns `two_copies_installed` when it will write a value | writes the Flatpak's file and warns `two_copies_installed`, which names the copy that keeps its own | uses the Flatpak's file | `TestPreferencesReachTheInstalledCopy`, `both`; `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy`, `both copies` |
 | The Flatpak and a copy that Endstate does not manage: a snap, a program in a Nix profile, a vendor's folder | reads the Flatpak's file and does not mention the other copy | as in the row above | as in the row above | uses the Flatpak's file | `TestAppIsInstalledBesideAnUnmanagedCopy`, last step |
-| Only such an unmanaged copy | as for no copy: a known limit | as for no copy yet; plan warns `two_copies_installed` and names the choice that leaves the app out | installs the Flatpak beside it, writes the Flatpak's file and warns `two_copies_installed` | as for no copy yet | `TestAppIsInstalledBesideAnUnmanagedCopy` |
+| Only such an unmanaged copy | reads nothing, a known limit; warns `setting_owner_unavailable` for VS Code when `code` is on `PATH` and for KeePassXC when `keepassxc` is, else it is silent | as for no copy yet; plan warns `two_copies_installed` and names the choice that leaves the app out | installs the Flatpak beside it, writes the Flatpak's file and warns `two_copies_installed` | as for no copy yet | `TestAppIsInstalledBesideAnUnmanagedCopy`; none for capture |
 | Only a package that the module does not name and the transfer does, such as `code` on Arch | reads nothing and warns `setting_owner_unavailable` | the app is `present`, the preference is `setting_owner_unavailable`; plan warns `other_copy_installed` | installs nothing, writes nothing and warns `other_copy_installed`, which names the package | not in the record | `TestAPackageThatTheModuleDoesNotNameGetsNoPreferences`, `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy` |
-| Only an AppImage or an unpacked archive | as for no copy | as for no copy yet | installs the Flatpak beside it without a warning | as for no copy yet | none: the copy leaves no sign to look for |
+| Only a package that neither the module nor the transfer names, such as `code` on Arch with a transfer from Windows | `code` on Arch: as in the row above | as for no copy yet | installs the Flatpak beside it without a warning | as for no copy yet | none |
+| Only an AppImage or an unpacked archive | as for an unmanaged copy | as for no copy yet | installs the Flatpak beside it without a warning | as for no copy yet | none: apply has no sign to look for |
 | Another copy is there, and the Flatpak apps could not be listed | reads nothing, warns and says which list is missing | use the distribution package that the host check finds; plan warns `host_check_unavailable` | the same | uses that file | `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy`, `TestUpdateNamesTheMissingFlatpakListForTheDefaultBrowser` |
-| The question about the installed packages failed | reads nothing without a Flatpak and warns `setting_owner_unavailable` with the tool's answer | plan warns `host_check_unavailable` with the tool's answer; an app without an answer is not installed | the same: installs the Flatpak and writes its file | uses that file | `TestPreferencesFollowTheOutcomeOfTheInstall`, `the package query fails` and `the Flatpak query fails`; `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy`, `the package query fails`; `TestInstalledReportsAFailedQuery` in `internal/distro` |
+| The question about the installed packages failed | reads the file of a Flatpak that is there and warns `host_check_unavailable`; without one reads nothing and warns `setting_owner_unavailable`; both give the tool's answer | plan warns `host_check_unavailable` with the tool's answer; an app without an answer is not installed | the same: installs the Flatpak and writes its file | uses that file | `TestPreferencesFollowTheOutcomeOfTheInstall`, `the package query fails` and `the Flatpak query fails`; `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy`, `the package query fails` and `the package query fails, Flatpaks`; `TestInstalledReportsAFailedQuery` in `internal/distro` |
 | No copy, and Flatpak is missing on the system | no app to read | plan: the app and its preferences are skipped; verify: the app is missing | installs nothing and writes nothing | not in the record | `TestPreferencesFollowTheOutcomeOfTheInstall`, `Flatpak is missing` |
 | No copy, and the Flatpak's install failed | no app to read | as for no copy yet | writes nothing; when the app is there in spite of the error, as for no copy yet | not in the record | `TestPreferencesFollowTheOutcomeOfTheInstall`, `the install fails` and `the install fails after it added the app` |
 | Windows lists the app's name and no package of it | reads nothing and warns `app_identity_unavailable` once | not used: apply asks winget for the package | the same | not in the record | `TestWindowsCaptureNamesAnAppWithoutAPackage` |
@@ -153,8 +154,9 @@ A row gives the answer for the state that it names, when no check before it stop
 | Holds a value outside the type | carries nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes | `a value outside the type` |
 | Cannot be opened or parsed | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | leaves that app's preferences and warns; undoes the other apps and the packages; the run stays open | `broken`; `TestUndoWaitsForASettingsFileThatDoesNotParse` |
 | Became a link, a special file or too large | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes | `a link to a valid file`; `TestUndoKeepsPreferencesWhoseFileBecameALink` |
-| Is another file than the run wrote, because `XDG_CONFIG_HOME` is another directory | no effect | no effect | no effect | leaves that app's preferences and warns `settings_file_moved`; undoes the rest; the run stays open | `TestUndoUnderAnotherConfigurationDirectory` |
+| Is another file than the run wrote, because `XDG_CONFIG_HOME` is another directory | no effect | no effect | no effect | leaves that app's preferences and warns `settings_file_moved`; undoes the rest; the run stays open | `TestUndoWaitsForTheConfigurationDirectoryOfTheRun`, `p.TestUndoUnderAnotherConfigurationDirectory` |
 | Is not where the run wrote, because a later catalogue moved the preference or dropped it | no effect | no effect | no effect | keeps the value, warns `setting_target_changed` and closes the run; the run's apps stay | `TestUndoClosesARunWhosePreferenceMoved` |
+| Got its previous value back from an earlier undo that left the run open | no effect | no effect | no effect | leaves the preference alone, also when it has the run's value again | `TestALaterUndoRepeatsNoChange` |
 | **Older settings file, while the settings file is absent** | | | | | |
 | The app will still move it | reads nothing and warns `app_migration_pending` | `app_migration_pending` | writes nothing and warns | as for an absent file | `p.TestAppThatWouldStillMigrateGetsNoNewFile`, `p.TestKeePassXCOlderFileIsNotHidden`, `TestOlderSettingsFileIsReportedWithTheNextStep` |
 | The app will not move it, or it is absent | as for an absent file | as for an absent file | as for an absent file | as for an absent file | `p.TestAppThatWouldStillMigrateGetsNoNewFile` |
@@ -172,10 +174,24 @@ Flatpak sets `XDG_CONFIG_HOME` to `~/.var/app/<app>/config`, and a copy without 
 A distribution package counts only when the module's `equivalents` name it. The package catalogue also joins programs that share a name and not a settings file, such as Code - OSS on Arch.
 The host check asks for the packages that the module names on the destination, whatever system the capture comes from. A capture records only the names of its own distribution.
 Apply writes to the Flatpak when both copies are installed, because one answer must hold for every app and nothing tells which copy the person uses. A capture can tell more: a copy without a settings file was never set up, so it reads the other one.
-A legacy capture without a source OS restores whole files. Those entries follow the same rule, so they too reach a distribution copy.
 
-A copy that Endstate does not manage can keep its settings elsewhere, so it gets no values. A second app beside it would take the values and leave the person's own app as it was, so apply installs one only when the choices ask for it.
-`otherCopies` in the module names the signs of such a copy: the snap's folder below `/snap` or `/var/lib/snapd/snap`, the program in a Nix profile, and the folder of a vendor's install script. An AppImage and an unpacked archive can be anywhere, so they have no reliable sign.
+A legacy capture without a source OS restores whole files. For an app that its module installs as a Flatpak, apply writes them only to a copy that is there after the install step: to the Flatpak, or else to the same path below the person's configuration directory for a package that the module names.
+Without such a copy the files stay out with reason `target_not_detected`. This also holds for files of an app that the bundle does not list, so the host check looks for that app too.
+When the choices skip the app or `--only` leaves it out, its files stay out with reason `restore_filtered`, whatever copy is there, because both leave out the app and its preferences.
+
+Known limit: Endstate neither reads nor writes the preferences of a copy that it does not manage, such as a snap, a program in a Nix profile, a vendor's folder, an AppImage or an unpacked archive. A confined snap has its own settings folder, while a classic snap and Zed's own install use the person's configuration directory, and Endstate does not tell them apart.
+Such a copy does not hold the app back, because its signs are weak: a folder can be a leftover and a program named `code` can be another one, so a false sign would stop an install. Apply installs the Flatpak beside it and writes the preferences there. The person can then have two apps, and Endstate gives the values only to the Flatpak.
+One `two_copies_installed` warning for the app names the other copy. Plan and a dry run give it before the install and name the `skip` choice, which leaves the app and its preferences out.
+`otherCopies` in the module names the signs of such a copy, for this warning only: the snap's folder below `/snap` or `/var/lib/snapd/snap`, the program in a Nix profile, and the folder of a vendor's install script. An AppImage and an unpacked archive can be anywhere, so they have no reliable sign and get no warning. A distribution package that neither the module nor the transfer names gets none either.
+
+A failed query for packages or Flatpaks does not say that an app is absent. The answers that did arrive count.
+When an app stays without an answer, plan, apply and verify warn `host_check_unavailable` with the tool's message and treat the app as not installed. Apply installs its Flatpak, because a broken query tool must not stop a transfer. An unfree app still waits for consent, and apply installs no PackageKit package that has no answer.
+When the package query fails, capture reads for such an app the file of a Flatpak that it found and warns `host_check_unavailable`. Without a Flatpak it reads nothing.
+
+An undo record identifies the file and key of a change by a hash, `binding`. For a file in the person's configuration directory it also has `place`, a hash that names this directory without its path.
+When only `place` matches a file of the app, `XDG_CONFIG_HOME` is another directory than in the run. The preference stays as it is and the run stays open, because an undo with the directory of the run can succeed.
+When neither matches, the catalogue no longer names the place, so no later undo with it can succeed and the run closes. A record of v2.36.0 or earlier has no `place`, so its run closes in both cases.
+Undo also records each preference that it gave back, in `settings-undone.json` beside the backup. The value is the person's from then on, so a later undo of a run that stayed open leaves it alone.
 
 Windows can list an app whose package winget does not know. The name in that list proves nothing, because another program's name can start with the same words. Capture therefore uses the name for the warning only and never reads a file on the strength of it.
 
@@ -236,11 +252,11 @@ Verify application preferences independently of physical signal quality.
 - An app found either way is `present`, with reason `host_provided`. Apply
   installs only absent apps, and verify, standalone or inside apply, reports
   such an app as satisfied, not missing.
-- Then it looks for the copies in the module's `otherCopies`. Such a copy is
-  also `present` with reason `host_provided`, under driver `snap`, `nix` or
-  `vendor`, and D4 says what happens to its preferences.
+- For an app that its module installs as a Flatpak it also looks for the copies
+  in the module's `otherCopies`. Such a copy does not make the app `present`:
+  apply installs the Flatpak beside it and names both in one warning (D4).
 - An unknown distribution makes the check unavailable, and the envelope shows
-  it. It is not an error.
+  it. It is not an error. A query that fails is no error either (D4).
 
 **D6. The Flatpak lane follows the Brew lane and the driver contract.**
 - `driver/flatpak` implements these operations:
@@ -320,6 +336,9 @@ System package scripts, mutable service state and installer history are outside 
 
 A per-OS `drivers` map on one app is deferred. Resolution sets the driver
 for the run, and `driver: "flatpak"` covers captured Linux apps.
+
+Carrying preferences to and from a copy that Endstate does not manage is
+deferred. It needs a sure sign of the copy and the place of its settings.
 
 ## Risks
 
