@@ -35,6 +35,17 @@ func TestHashBoundTextAssetsArePinnedToLF(t *testing.T) {
 	}
 }
 
+// sync-revisions reads every module of the catalog itself, so a module that only the
+// catalog loader accepts would stop the command for all of them.
+func TestSyncRevisionsAcceptsTheProductionCatalog(t *testing.T) {
+	t.Parallel()
+
+	result, err := SyncRevisions(productionCatalogRepoRoot(t), false, time.Now().UTC())
+	if err != nil || result != (RevisionSyncResult{}) {
+		t.Fatalf("SyncRevisions = %+v, %v (code %q)", result, err, ErrorCode(err))
+	}
+}
+
 func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	t.Parallel()
 
