@@ -174,11 +174,11 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "code-cursor", "requiresUnfree": true },
-      "note": "The Linux package requires approval for nonfree software. A vendor-installed Cursor is not detected; editor preferences use ~/.config/Cursor, which it reads too."
+      "note": "The Linux package requires approval for nonfree software."
     }
   },
 
-  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus AI-specific config: global rules (%USERPROFILE%\\.cursor\\rules\\) and MCP server config (mcp.json). Cursor stores AI conversation history in databases (not portable). Extension list is captured via extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\.",
+  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus AI-specific config: global rules (%USERPROFILE%\\.cursor\\rules\\) and MCP server config (mcp.json). Cursor stores AI conversation history in databases (not portable). Extension list is captured via extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. On Linux, editor preferences use ~/.config/Cursor, which a vendor-installed Cursor reads too, although Endstate does not detect that install.",
 
   "curation": {
     "seed": {

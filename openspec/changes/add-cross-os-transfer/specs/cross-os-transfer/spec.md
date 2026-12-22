@@ -188,6 +188,15 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** a Linux target lies under `.var/app/` and the app comes from another package source
 - **THEN** capture SHALL NOT read the file for that app
 - **AND** apply SHALL report `setting_owner_unavailable`
+- **AND** capture SHALL warn `setting_owner_unavailable` once per module when it finds such a copy and none that reads the file
+
+#### Scenario: A capture update after the source preference changed
+- **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key or its file is absent or the value lies outside the type
+- **THEN** the manifest SHALL drop the earlier value of that preference
+
+#### Scenario: A capture update that cannot read a source
+- **WHEN** `capture --update` finds no installed package that reads the file, or cannot open or parse the file
+- **THEN** the manifest SHALL keep the earlier value
 
 #### Scenario: A person transfers editor preferences
 - **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux

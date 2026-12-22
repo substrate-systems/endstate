@@ -174,7 +174,8 @@ func TestEditorValueOutsideTheListStaysAsItIs(t *testing.T) {
 }
 
 // VS Code is also known by its Nix package, which does not read the Flatpak's
-// files. Only the Flatpak owns them.
+// files. Only the Flatpak owns them, and capture says so once when no Flatpak
+// copy is there.
 func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
 	catalog := shippedCatalog(t)
 	home := t.TempDir()
@@ -187,8 +188,11 @@ func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
 
 	prior := []manifest.PortableSetting{{AppID: "code", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "linux", Value: json.RawMessage("8")}}
 	values, issues := catalog.Capture(home, "linux", []manifest.App{nix}, prior)
-	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != "8" {
-		t.Fatalf("the Nix package read the Flatpak file: %+v, issues %+v", values, issues)
+	if len(values) != 1 || string(values[0].Value) != "8" {
+		t.Fatalf("the Nix package read the Flatpak file: %+v", values)
+	}
+	if len(issues) != 1 || issues[0].AppID != "code-nix" || issues[0].ModuleID != "apps.vscode" || issues[0].Reason != "setting_owner_unavailable" {
+		t.Fatalf("want one notice that this copy is not read, got %+v", issues)
 	}
 	values, issues = catalog.Capture(home, "linux", []manifest.App{nix, flatpak}, nil)
 	if len(issues) != 0 || len(values) != 1 || values[0].AppID != "code" || string(values[0].Value) != "2" {
@@ -198,6 +202,44 @@ func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
 	setting := manifest.PortableSetting{AppID: "code-nix", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("4")}
 	if r, change := catalog.Inspect(home, "linux", []manifest.App{nix}, setting); change != nil || r.Reason != "setting_owner_unavailable" {
 		t.Fatalf("wrote for a package that does not read the file: %+v", r)
+	}
+}
+
+// capture --update carries an earlier value only when the app or its file could
+// not be read. A file that was read and holds no value that the setting can
+// carry retires it, so a destination never gets a preference the person left.
+func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
+	catalog := shippedCatalog(t)
+	zed := manifest.App{ID: "zed", Installed: true, Refs: map[string]string{"windows": "ZedIndustries.Zed"}}
+	gone, otherSource := zed, zed
+	gone.Installed = false
+	otherSource.Refs = map[string]string{"windows": "ZedIndustries.Zed.Preview"}
+	prior := []manifest.PortableSetting{{AppID: "zed", ModuleID: "apps.zed", ID: "autosave", SourceOS: "windows", Value: json.RawMessage(`"on_focus_change"`)}}
+
+	for name, source := range map[string]struct {
+		app      manifest.App
+		file     string // empty: no settings file
+		survives bool
+	}{
+		"value in a form the setting does not carry": {app: zed, file: `{"autosave":{"after_delay":{"milliseconds":500}}}`},
+		"word outside the list":                      {app: zed, file: `{"autosave":"later"}`},
+		"the key twice":                              {app: zed, file: `{"autosave":"off","autosave":"off"}`},
+		"the person removed the key":                 {app: zed, file: `{}`},
+		"no settings file":                           {app: zed},
+		"a file that does not parse":                 {app: zed, file: `{"autosave":`, survives: true},
+		"the app is not installed":                   {app: gone, file: `{}`, survives: true},
+		"a package the module does not name":         {app: otherSource, file: `{}`, survives: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			if source.file != "" {
+				putSettings(t, home, "AppData/Roaming/Zed/settings.json", source.file)
+			}
+			values, _ := catalog.Capture(home, "windows", []manifest.App{source.app}, prior)
+			if source.survives != (len(values) == 1) || len(values) > 1 {
+				t.Fatalf("captured %+v, want the earlier value kept: %v", values, source.survives)
+			}
+		})
 	}
 }
 

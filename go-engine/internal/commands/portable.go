@@ -74,7 +74,11 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	out.Settings = values
 	var warnings []CommandWarning
 	for _, issue := range issues {
-		warnings = append(warnings, CommandWarning{Code: issue.Reason, ModuleID: issue.ModuleID, Message: "Could not read the declared preference " + issue.ID + "."})
+		message := "Could not read the declared preference " + issue.ID + "."
+		if issue.Reason == "setting_owner_unavailable" {
+			message = "The installed copy of this app is not the Flatpak, so its preferences were not read."
+		}
+		warnings = append(warnings, CommandWarning{Code: issue.Reason, ModuleID: issue.ModuleID, Message: message})
 	}
 	return warnings
 }

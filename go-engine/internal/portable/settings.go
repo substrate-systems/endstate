@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -45,6 +46,11 @@ func owns(m *modules.Module, app manifest.App, platform string, target modules.S
 	if platform == modules.PlatformLinux && strings.HasPrefix(target.File, ".var/app/") && app.Driver != "flatpak" {
 		return false
 	}
+	return packaged(m, app, platform)
+}
+
+// packaged reports whether app is a package that the module names.
+func packaged(m *modules.Module, app manifest.App, platform string) bool {
 	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
 	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
 }
@@ -54,6 +60,7 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 	var values []manifest.PortableSetting
 	var issues []Result
 	for _, m := range catalog {
+		unreadCopy := "" // an installed copy that does not read the module's file
 		for id, def := range m.PortableSettings {
 			target, ok := def.Targets[platform]
 			if !ok {
@@ -62,6 +69,9 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 			// One local setting target can belong to several package sources.
 			owner := slices.IndexFunc(apps, func(app manifest.App) bool { return app.Installed && owns(m, app, platform, target) })
 			if owner < 0 {
+				if i := slices.IndexFunc(apps, func(app manifest.App) bool { return app.Installed && packaged(m, app, platform) }); i >= 0 {
+					unreadCopy = apps[i].ID
+				}
 				continue
 			}
 			app := apps[owner]
@@ -77,6 +87,10 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 			}
 			if err != nil {
 				issues = append(issues, Result{AppID: app.ID, ModuleID: m.ID, ID: id, Class: modules.ClassExact, Status: "failed", Reason: "setting_unreadable"})
+				// The file was read, so an earlier value is no longer the person's.
+				if errors.Is(err, errUnsupportedValue) {
+					observed[[2]string{m.ID, id}] = true
+				}
 				continue
 			}
 			observed[[2]string{m.ID, id}] = true
@@ -84,9 +98,14 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 				values = append(values, manifest.PortableSetting{AppID: app.ID, ModuleID: m.ID, ID: id, SourceOS: platform, Value: d.value})
 			}
 		}
+		if unreadCopy != "" {
+			issues = append(issues, Result{AppID: unreadCopy, ModuleID: m.ID, Class: modules.ClassExact, Status: "skipped", Reason: "setting_owner_unavailable"})
+		}
 	}
-	// An explicit change away from a default must retire the old claim.
-	// Keep unobserved values when a scoped update did not read their owners.
+	// An earlier value stays only when nothing was read for its setting: the app
+	// is not installed as a package that reads the file, or the file could not
+	// be opened or parsed. A setting that was read and is absent, or holds a
+	// value it cannot carry, retires the earlier one.
 	for _, s := range prior {
 		if !observed[[2]string{s.ModuleID, s.ID}] && s.SourceOS == platform {
 			if mod := catalog[s.ModuleID]; mod != nil && mod.PortableSettings[s.ID].Accepts(s.Value) {

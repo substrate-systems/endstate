@@ -97,8 +97,11 @@ func explicitDefault(d *document, target modules.SettingTarget) (json.RawMessage
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	actual, err := exec.CommandContext(ctx, "xdg-mime", "query", "default", target.Key).Output()
-	if err != nil || strings.TrimSpace(string(actual)) != target.Handler {
+	if err != nil {
 		return nil, fmt.Errorf("cannot verify effective desktop association")
+	}
+	if strings.TrimSpace(string(actual)) != target.Handler {
+		return nil, fmt.Errorf("%w: another handler is in effect", errUnsupportedValue)
 	}
 	return json.RawMessage("true"), nil
 }

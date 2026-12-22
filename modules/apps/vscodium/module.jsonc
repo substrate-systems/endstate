@@ -168,7 +168,7 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled; editor preferences are read from and written to the Flatpak copy only, so a VSCodium from another source keeps its own",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
       "install": { "ref": "com.vscodium.codium", "driver": "flatpak" },
       "restore": [
         {

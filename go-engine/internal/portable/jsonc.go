@@ -37,6 +37,10 @@ func replacedFile(err error) error {
 
 const fileLimit = 8 << 20
 
+// errUnsupportedValue means that the file was read and holds a value that the
+// setting does not carry.
+var errUnsupportedValue = fmt.Errorf("%w: unsupported setting value", errConflict)
+
 type document struct {
 	route        *playbackRoute
 	ini          *configdoc.INIEntry
@@ -84,7 +88,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		d := &document{registryType: kind}
 		if found {
 			if val.Type != kind || !def.Accepts(json.RawMessage(val.Data)) {
-				return nil, fmt.Errorf("%w: unexpected registry value", errConflict)
+				return nil, errUnsupportedValue
 			}
 			d.value = json.RawMessage(val.Data)
 			d.data = d.value
@@ -122,7 +126,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 			}
 			d.value = json.RawMessage(entry.Value)
 			if !def.Accepts(d.value) {
-				return nil, fmt.Errorf("%w: unexpected INI value", errConflict)
+				return nil, errUnsupportedValue
 			}
 		}
 		return d, nil
@@ -153,7 +157,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 			value = wholeNumber(value)
 		}
 		if d.index >= 0 || !ok || !def.Accepts(value) {
-			return nil, fmt.Errorf("%w: ambiguous or unsupported setting value", errConflict)
+			return nil, errUnsupportedValue
 		}
 		d.index = i
 		d.value = value

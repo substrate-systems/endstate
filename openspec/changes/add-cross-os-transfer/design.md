@@ -114,7 +114,8 @@ The engine compares the bytes of the quoted word and writes only a listed word, 
 Only JSONC targets take a `choice`; the INI and registry codecs would need their own quoting rule.
 A value of another shape, such as the object form of a setting that also takes a word, makes that key alone unreadable.
 An integer written with a fraction of zeros is that integer, because Zed writes a font size as a float.
-A file under `.var/app/` belongs to the Flatpak package alone. The same application from another source is not an owner.
+A file under `.var/app/` belongs to the Flatpak package alone. The same application from another source is not an owner, and capture says so once when no owner is there.
+`capture --update` drops an earlier value when it read the source and found none it can carry. Only an app or a file that it could not read keeps the earlier value.
 
 Apply edits a JSONC file in place. An added key goes on its own line with the file's indentation and line ending, and a file written on one line stays so.
 A comment after the last entry stays with that entry when the closing brace is on a later line, and a trailing comma stays as the file had it.
