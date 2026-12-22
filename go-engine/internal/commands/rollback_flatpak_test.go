@@ -31,7 +31,7 @@ func TestRollback_Realizer_Bare_RevertsNixAndFlatpakRun(t *testing.T) {
 
 	fp := &fakeBrewDriver{installed: map[string]bool{"com.visualstudio.code": true, "org.example.Old": true}}
 	withLinuxLanes(t, func() (driver.Driver, error) { return fp, nil }, fakeHostPackages{manager: distro.APT})
-	fr := capableRealizer(setOf(4, "jq")).goesTo(setOf(3))
+	fr := capableRealizer(setOf(4, "jq"))
 	var result *RollbackResult
 	withRealizerOnly(fr, func() {
 		raw, env := RunRollback(RollbackFlags{Confirm: true})

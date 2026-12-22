@@ -43,17 +43,14 @@ type profileReads struct {
 	before, after       realizer.Set
 	beforeErr, afterErr error
 	switched, retry     bool
-	removed             []string
 }
 
 func profileReadCases() map[string]profileReads {
 	unread := errors.New("the profile cannot be read")
 	return map[string]profileReads{
-		"the package went":             {before: setOf(5, "jq", "rg"), after: setOf(4, "jq"), switched: true, retry: true, removed: []string{"nixpkgs#rg"}},
-		"the package was gone before":  {before: setOf(5, "jq"), after: setOf(4, "jq"), switched: true, retry: true},
-		"the package is there again":   {before: setOf(5, "jq", "rg"), after: setOf(4, "jq", "rg"), switched: true, retry: true},
+		"another generation is there":  {before: setOf(5, "jq", "rg"), after: setOf(4, "jq"), switched: true, retry: true},
 		"no other generation is there": {before: setOf(5, "jq", "rg"), after: setOf(5, "jq", "rg"), retry: true},
-		// A failed read gives an empty set, which would look like a removal of everything.
+		// The number that comes with a failed read is no fact.
 		"no read before the switch": {before: realizer.Set{Generation: 5}, beforeErr: unread, after: setOf(4, "jq"), retry: true},
 		"no read after the switch":  {before: setOf(5, "jq", "rg"), after: realizer.Set{Generation: 4}, afterErr: unread},
 	}
@@ -88,20 +85,21 @@ func (reads profileReads) rollsBack(t *testing.T, homeErr error, arrange func())
 	return result, envErr
 }
 
-func (reads profileReads) wantLists(t *testing.T, result *RollbackResult) {
+// wantRemoved checks that both lists of a rollback name these refs.
+func wantRemoved(t *testing.T, result *RollbackResult, want ...string) {
 	t.Helper()
 	var listed []string
 	for _, pkg := range result.RemovedPackages {
 		listed = append(listed, pkg.Ref)
 	}
-	if !slices.Equal(result.RemovedRefs, reads.removed) || !slices.Equal(listed, reads.removed) {
-		t.Errorf("removedRefs %v, removedPackages %+v, want %v", result.RemovedRefs, result.RemovedPackages, reads.removed)
+	if !slices.Equal(result.RemovedRefs, want) || !slices.Equal(listed, want) {
+		t.Errorf("removedRefs %v, removedPackages %+v, want %v", result.RemovedRefs, result.RemovedPackages, want)
 	}
 }
 
-// A rollback names a package as removed only when it read that the profile held it before
-// the switch and does not hold it after, whether the command then works or fails.
-func TestARollbackNamesOnlyThePackagesThatItSawGo(t *testing.T) {
+// The error of a rollback says that it switched the package profile only when it read two
+// generations. The lists name what the history has, whatever the reads show.
+func TestARollbackSaysThatItSwitchedTheProfileOnlyWhenItReadIt(t *testing.T) {
 	refused := &realizer.Error{Code: envelope.ErrRollbackFailed, Stage: "rollback", Raw: "refused"}
 	for name, reads := range profileReadCases() {
 		t.Run(name, func(t *testing.T) {
@@ -111,7 +109,7 @@ func TestARollbackNamesOnlyThePackagesThatItSawGo(t *testing.T) {
 					t.Fatalf("the rollback finished: %+v", result)
 				}
 				reads.wantMessage(t, envErr, "")
-				reads.wantLists(t, result)
+				wantRemoved(t, result, "nixpkgs#rg")
 			})
 			t.Run("Home Manager and the history fail", func(t *testing.T) {
 				result, envErr := reads.rollsBack(t, refused, func() { readOnly(t, provision.Dir()) })
@@ -119,14 +117,14 @@ func TestARollbackNamesOnlyThePackagesThatItSawGo(t *testing.T) {
 					t.Fatalf("the rollback finished: %+v", result)
 				}
 				reads.wantMessage(t, envErr, "State committed, but provisioning provenance could not be saved.")
-				reads.wantLists(t, result)
+				wantRemoved(t, result, "nixpkgs#rg")
 			})
 			t.Run("everything works", func(t *testing.T) {
 				result, envErr := reads.rollsBack(t, nil, nil)
 				if envErr != nil {
 					t.Fatal(envErr)
 				}
-				reads.wantLists(t, result)
+				wantRemoved(t, result, "nixpkgs#rg")
 			})
 		})
 	}
@@ -140,9 +138,6 @@ func (reads profileReads) wantMessage(t *testing.T, envErr *envelope.Error, betw
 	if reads.switched {
 		says = append(says, profileSwitched)
 	}
-	if len(reads.removed) > 0 {
-		says = append(says, "It removed: "+strings.Join(reads.removed, ", ")+".")
-	}
 	if between != "" {
 		says = append(says, between)
 	}
@@ -152,11 +147,45 @@ func (reads profileReads) wantMessage(t *testing.T, envErr *envelope.Error, betw
 	if want := strings.Join(says, " "); !strings.HasSuffix(envErr.Message, want) {
 		t.Errorf("the error is %q, want the end %q", envErr.Message, want)
 	}
-	for phrase, said := range map[string]bool{"Before that": reads.switched, "It removed": len(reads.removed) > 0, "same rollback": reads.retry} {
+	for phrase, said := range map[string]bool{"Before that": reads.switched, "It removed": false, "same rollback": reads.retry} {
 		if strings.Contains(envErr.Message, phrase) != said {
 			t.Errorf("the error says %q: %t, want %t: %q", phrase, !said, said, envErr.Message)
 		}
 	}
+}
+
+// A captured profile pins its refs. After it was applied, the package profile holds an
+// earlier package under the pinned ref, and a rollback still names that package.
+func TestARollbackNamesAPackageThatALaterProfilePinned(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	const pinned = "github:NixOS/nixpkgs/0123456789abcdef0123456789abcdef01234567"
+	for _, g := range []*provision.Generation{
+		{Native: "1", AddedRefs: []string{"nixpkgs#fd"},
+			Items: []provision.ProvItem{{ID: "find", Ref: "nixpkgs#fd", Status: "installed"}}},
+		{Native: "2", PreviousNative: "1", AddedRefs: []string{"nixpkgs#ripgrep"},
+			Items: []provision.ProvItem{{ID: "find", Ref: "nixpkgs#fd", Status: "present"}, {ID: "search", Ref: "nixpkgs#ripgrep", Status: "installed"}}},
+		{Native: "3", PreviousNative: "2", AddedRefs: []string{pinned + "#jq"},
+			Items: []provision.ProvItem{{ID: "find", Ref: pinned + "#fd", Status: "present"}, {ID: "search", Ref: pinned + "#ripgrep", Status: "present"},
+				{ID: "json", Ref: pinned + "#jq", Status: "installed"}}},
+	} {
+		g.Backend = "nix"
+		if err := provision.Write(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	holds := realizer.Set{Generation: 3, Elements: map[string]realizer.Element{}}
+	for id, attr := range map[string]string{"find": "fd", "search": "ripgrep", "json": "jq"} {
+		holds.Elements[attr] = realizer.Element{ID: id, Name: attr, AttrPath: attr, RequestedRef: pinned + "#" + attr}
+	}
+	withFakeRealizer(capableRealizer(holds).goesTo(setOf(1, "fd")), func() {
+		for _, flags := range []RollbackFlags{{To: "1", DryRun: true}, {To: "1", Confirm: true}} {
+			raw, envErr := RunRollback(flags)
+			if envErr != nil {
+				t.Fatalf("dry run %t: %+v", flags.DryRun, envErr)
+			}
+			wantRemoved(t, raw.(*RollbackResult), pinned+"#jq", "nixpkgs#ripgrep")
+		}
+	})
 }
 
 // editorRuns makes the editor an app that must be closed, and starts it.

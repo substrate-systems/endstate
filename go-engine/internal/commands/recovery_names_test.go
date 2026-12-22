@@ -743,7 +743,7 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 			if envErr == nil || backend.rollbackCalls != 1 {
 				t.Fatalf("error = %+v after %d rollbacks", envErr, backend.rollbackCalls)
 			}
-			wantNamed(t, "rollback", envErr.Message, "Before that, this command switched the package profile. It removed: nixpkgs#rg. If you can fix the cause, run the same rollback again to finish it.")
+			wantNamed(t, "rollback", envErr.Message, "Before that, this command switched the package profile. If you can fix the cause, run the same rollback again to finish it.")
 			check(t, raw, []string{"nixpkgs#rg"}, nil)
 		})
 	})
@@ -751,7 +751,7 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 		homeFails(t, func(*fakeRealizer) {
 			readOnly(t, provision.Dir())
 			_, envErr := RunRollback(RollbackFlags{To: "1", EnableRestore: true, Confirm: true})
-			wantRefusal(t, envErr, "configuration rollback failed", "this command switched the package profile. It removed: nixpkgs#rg.", "provenance could not be saved. If you can fix the cause, run the same rollback again to finish it.")
+			wantRefusal(t, envErr, "configuration rollback failed", "this command switched the package profile.", "provenance could not be saved. If you can fix the cause, run the same rollback again to finish it.")
 		})
 	})
 }

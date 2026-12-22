@@ -261,14 +261,13 @@ func (side sideLanes) copyWarnings(actions []ApplyAction, wrote map[string]bool,
 		var message string
 		switch {
 		case installs && ahead:
-			message = "%s is already installed as %s. Endstate will install its Flatpak beside it" + with(" and write the preferences there") +
+			message = "%s is already installed as %s. Endstate will install its Flatpak beside it" + with(" and writes preferences only there") +
 				". To leave the app and its preferences out, apply with a choices file that sets \"skip\": true for " + strconv.Quote(app.choice) + "."
 		case installs:
-			message = "%s was already installed as %s. Endstate installed its Flatpak beside it" + with(" and wrote the preferences there. The other copy keeps its own") + "."
-		case ahead:
-			message = "%s is installed as a Flatpak and as %s. The preferences will go to the Flatpak. The other copy keeps its own."
+			message = "%s was already installed as %s. Endstate installed its Flatpak beside it" + with(" and writes preferences only there") + "."
 		default:
-			message = "%s is installed as a Flatpak and as %s. The preferences went to the Flatpak. The other copy keeps its own."
+			// The rule, not a result: Endstate can refuse one preference and write the others.
+			message = "%s is installed as a Flatpak and as %s. Endstate writes preferences only to the Flatpak."
 		}
 		out = append(out, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: app.module.ID, Message: fmt.Sprintf(message, app.module.DisplayName, app.beside)})
 	}

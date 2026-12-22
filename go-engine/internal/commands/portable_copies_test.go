@@ -806,6 +806,68 @@ func TestCursorPreferencesReachTheDistributionPackage(t *testing.T) {
 	}
 }
 
+// Endstate can refuse one preference of an app and write the others. What it says of the
+// app's two copies is a rule, so it holds then too, and it is the same before and after
+// the run.
+func TestTwoCopiesWarningHoldsWhenOnePreferenceIsRefused(t *testing.T) {
+	withShippedCatalog(t)
+	const vendor, asObject = "the vendor's own copy in ~/.local/zed.app/bin", "{\n  \"format_on_save\": {\"mode\": \"on\"},\n  \"tab_size\": 8\n}\n"
+	for label, state := range map[string]struct {
+		flatpak      bool
+		ahead, after string // the start of the warning
+	}{
+		"both are installed": {flatpak: true,
+			ahead: "Zed is installed as a Flatpak and as " + vendor + ". Endstate writes preferences only to the Flatpak.",
+			after: "Zed is installed as a Flatpak and as " + vendor + ". Endstate writes preferences only to the Flatpak."},
+		"the run installs the Flatpak": {
+			ahead: "Zed is already installed as " + vendor + ". Endstate will install its Flatpak beside it and writes preferences only there. ",
+			after: "Zed was already installed as " + vendor + ". Endstate installed its Flatpak beside it and writes preferences only there."},
+	} {
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			zed := sixFiles["zed"]
+			settings := filepath.Join(home, ".var/app", zed.ref, "config", zed.file)
+			putFile(t, filepath.Join(home, ".local/zed.app/bin/zed"), "")
+			putFile(t, settings, asObject)
+			withLinuxLanes(t, func() (driver.Driver, error) {
+				return &fakeBrewDriver{installed: map[string]bool{zed.ref: state.flatpak}}, nil
+			}, fakeHostPackages{manager: distro.Pacman})
+			placeOnHostOS(t, "linux")
+			mf := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows","apps":[{"id":"zed","refs":{"windows":"ZedIndustries.Zed"}}],
+			"settings":[{"appId":"zed","moduleId":"apps.zed","sourceOs":"windows","id":"format_on_save","value":"off"},
+			{"appId":"zed","moduleId":"apps.zed","sourceOs":"windows","id":"tab_size","value":3}]}`)
+			withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+				for _, step := range []struct {
+					dryRun bool
+					want   string
+				}{{true, state.ahead}, {false, state.after}} {
+					raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true, DryRun: step.dryRun})
+					if e != nil {
+						t.Fatal(e)
+					}
+					var said []string
+					for _, w := range raw.(*ApplyResult).Warnings {
+						if w.Code == "two_copies_installed" {
+							said = append(said, w.Message)
+						}
+					}
+					if len(said) != 1 || !strings.HasPrefix(said[0], step.want) || !step.dryRun && said[0] != step.want {
+						t.Errorf("dry run %t: %q, want %q", step.dryRun, said, step.want)
+					}
+				}
+			})
+			data, err := os.ReadFile(settings)
+			if err != nil || !strings.Contains(string(data), `"format_on_save": {"mode": "on"}`) || !strings.Contains(string(data), `"tab_size": 3`) {
+				t.Errorf("the Flatpak's file holds %q (%v), want one preference refused and one written", data, err)
+			}
+		})
+	}
+}
+
 // A copy from a source that Endstate does not manage, such as a snap, holds
 // nothing back: the Flatpak is installed and gets the preferences. Plan and
 // apply name the other copy, and what they say of the preferences is what the
@@ -875,7 +937,7 @@ func TestAppIsInstalledBesideAnUnmanagedCopy(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				ahead := []string{"is already installed as ", "Endstate will install its Flatpak beside it and write the preferences there"}
+				ahead := []string{"is already installed as ", "Endstate will install its Flatpak beside it and writes preferences only there"}
 				said("plan", raw.(*PlanResult).Warnings, ahead...)
 				_, key, _ := strings.Cut(said("dry run", apply(ApplyFlags{DryRun: true}).Warnings, ahead...), `"skip": true for `)
 
@@ -884,7 +946,7 @@ func TestAppIsInstalledBesideAnUnmanagedCopy(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				if message := said("dry run without restore", raw.(*ApplyResult).Warnings, "Endstate will install its Flatpak beside it. "); strings.Contains(message, "write the preferences") {
+				if message := said("dry run without restore", raw.(*ApplyResult).Warnings, "Endstate will install its Flatpak beside it. "); strings.Contains(message, "writes preferences") {
 					t.Errorf("without restore: %q", message)
 				}
 
@@ -896,7 +958,7 @@ func TestAppIsInstalledBesideAnUnmanagedCopy(t *testing.T) {
 				}
 
 				applied := apply(ApplyFlags{})
-				said("apply", applied.Warnings, "was already installed as ", "Endstate installed its Flatpak beside it and wrote the preferences there.")
+				said("apply", applied.Warnings, "was already installed as ", "Endstate installed its Flatpak beside it and writes preferences only there.")
 				if !slices.Equal(flatpak.installCalls, []string{file.ref}) || applied.Settings[0].Status != "applied" {
 					t.Errorf("installed %v, settings %+v", flatpak.installCalls, applied.Settings)
 				}
@@ -904,7 +966,7 @@ func TestAppIsInstalledBesideAnUnmanagedCopy(t *testing.T) {
 					t.Errorf("a run that writes nothing: warnings %+v", again.Warnings)
 				}
 				putFile(t, inFlatpak, file.before)
-				said("apply to both", apply(ApplyFlags{}).Warnings, "is installed as a Flatpak and as ", "The preferences went to the Flatpak.")
+				said("apply to both", apply(ApplyFlags{}).Warnings, "is installed as a Flatpak and as ", "Endstate writes preferences only to the Flatpak.")
 			})
 			if data, err := os.ReadFile(personal); err != nil || string(data) != file.before {
 				t.Errorf("the other copy's file holds %q (%v)", data, err)
@@ -1011,17 +1073,17 @@ func TestPreferencesFollowTheOutcomeOfTheInstall(t *testing.T) {
 			}},
 		"the install fails after it added the app": {written: true,
 			flatpak: func(f *fakeBrewDriver) (driver.Driver, error) { return addedDespiteFailure{f}, nil },
-			says:    map[string][]string{"two_copies_installed": {"Endstate installed its Flatpak beside it and wrote the preferences there."}}},
+			says:    map[string][]string{"two_copies_installed": {"Endstate installed its Flatpak beside it and writes preferences only there."}}},
 		"the package query fails": {written: true,
 			host: fakeHostPackages{installedErr: errors.New("rpm: error: cannot open Packages database")},
 			says: map[string][]string{
 				"host_check_unavailable": {"rpm: error: cannot open Packages database", "A copy from the distribution could not be ruled out"},
-				"two_copies_installed":   {"Endstate installed its Flatpak beside it and wrote the preferences there."}}},
+				"two_copies_installed":   {"Endstate installed its Flatpak beside it and writes preferences only there."}}},
 		"the Flatpak query fails": {written: true,
 			flatpak: func(f *fakeBrewDriver) (driver.Driver, error) { return silentFlatpak{f}, nil },
 			says: map[string][]string{
 				"host_check_unavailable": {"could not ask Flatpak", "flatpak list: exit status 1", "A Flatpak could not be ruled out"},
-				"two_copies_installed":   {"Endstate installed its Flatpak beside it and wrote the preferences there."}}},
+				"two_copies_installed":   {"Endstate installed its Flatpak beside it and writes preferences only there."}}},
 	} {
 		for kind, transfer := range transfers {
 			t.Run(label+", "+kind, func(t *testing.T) {
@@ -1049,7 +1111,7 @@ func TestPreferencesFollowTheOutcomeOfTheInstall(t *testing.T) {
 						t.Fatal(e)
 					}
 					promises := slices.ContainsFunc(raw.(*ApplyResult).Warnings, func(w CommandWarning) bool {
-						return strings.Contains(w.Message, "Endstate will install its Flatpak beside it and write the preferences there.")
+						return strings.Contains(w.Message, "Endstate will install its Flatpak beside it and writes preferences only there.")
 					})
 					if promises != (label != "Flatpak is missing") {
 						t.Errorf("dry run: warnings %+v", raw.(*ApplyResult).Warnings)
@@ -1261,13 +1323,9 @@ func TestWholeFileRestoreReachesTheInstalledCopy(t *testing.T) {
 					if e != nil {
 						t.Fatal(e)
 					}
-					want := "The preferences went to the Flatpak."
-					if dryRun {
-						want = "The preferences will go to the Flatpak."
-					}
 					warnings := raw.(*ApplyResult).Warnings
 					if told := slices.ContainsFunc(warnings, func(w CommandWarning) bool {
-						return w.Code == "two_copies_installed" && strings.Contains(w.Message, want)
+						return w.Code == "two_copies_installed" && strings.Contains(w.Message, "Endstate writes preferences only to the Flatpak.")
 					}); told != (state.rpm && state.flatpak) || !told && len(warnings) != 0 {
 						t.Errorf("dry run %t: warnings %+v", dryRun, warnings)
 					}

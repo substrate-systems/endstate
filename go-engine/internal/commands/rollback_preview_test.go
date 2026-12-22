@@ -151,7 +151,7 @@ func TestRollbackNamesTheSamePackagesLiveAsInThePreview(t *testing.T) {
 		}
 	}
 
-	fr := capableRealizer(setOf(4, "jq")).goesTo(setOf(3))
+	fr := capableRealizer(setOf(4, "jq"))
 	fb := &fakeBrewDriver{installed: map[string]bool{"hello": true}}
 	var preview, live *RollbackResult
 	withRealizerAndBrew(fr, func() (driver.Driver, error) { return fb, nil }, func() {
