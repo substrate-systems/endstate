@@ -860,24 +860,33 @@ retain version 1 unchanged.
 
 The catalog ships two desktop modules in the `desktop` tier, for Linux only:
 
-| Module | Setting | Releases |
-|--------|---------|----------|
-| `desktop.gnome-clock-show-date` | `gsettings:/org/gnome/desktop/interface/clock-show-date` | GNOME 51 |
-| `desktop.kde-electric-border-maximize` | `kconfig:kwinrc[Windows]ElectricBorderMaximize` | Plasma 6.8 |
+| Module | Setting |
+|--------|---------|
+| `desktop.gnome-clock-show-date` | `gsettings:/org/gnome/desktop/interface/clock-show-date` |
+| `desktop.kde-electric-border-maximize` | `kconfig:kwinrc[Windows]ElectricBorderMaximize` |
 
-These are the releases with a live acceptance run. On another release the set is
-`skipped`: capture reports `unknown_generation` with the version in the diagnostic
-`detail`, and apply and verify report the same reason. No integer, string or
-nested KDE module ships yet.
+The `versionRange` in each `module.jsonc` is the one statement of the releases that a
+module supports. It starts at the oldest release with a live acceptance run and stays
+open towards later ones, so a desktop upgrade keeps a captured setting. Once the engine
+knows the release, the range decides before any other check, any command and any write:
+outside the range the set is `skipped` with reason `unknown_generation`, whatever else
+that desktop lacks. The capture diagnostic `detail`, and the resolution `message` and
+`remediation` of apply and verify, name the desktop, its release, the supported releases
+and what the person can do. A value captured on a supported release and applied on an
+older, unsupported one is skipped that way, and nothing is written. No integer, string
+or nested KDE module ships yet.
 
 A capture on Linux includes the settings of the desktop that runs, as it includes the
 other settings of the catalog, and `--sanitize` and `--portable` leave them out. Restore
 still needs `--enable-restore`. The engine proves the desktop by its running shell: GNOME
 Shell for GNOME, and the program that reads the file, such as KWin, for Plasma. A session
-bus alone, as a remote login has, is not enough. An ordinary capture says nothing about a
-desktop that does not run. A capture that names a desktop module with `--only` reports
-`instance_discovery_failed` with the cause, and when the capture would hold nothing else,
-`CAPTURE_FAILED` names the cause.
+bus alone, as a remote login has, is not enough. Neither is another desktop that owns the
+bus name of GNOME Shell or of KWin without stating the release: it counts as a desktop
+that does not run. An ordinary capture says nothing about a desktop that does not run. A
+capture that names a desktop module with `--only` reports `instance_discovery_failed`
+with the cause, and when the capture would hold nothing else, `CAPTURE_FAILED` names the
+cause. A desktop setting that was only found along the way, often an unchanged default,
+does not make a setup: an ordinary capture that found nothing else fails as before.
 
 The GNOME backend reads, writes, and resets values through the `dconf` command and
 checks the schema with `gsettings`. A desktop refusal reports one stable reason per

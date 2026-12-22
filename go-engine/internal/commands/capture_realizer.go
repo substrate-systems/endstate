@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -456,7 +457,15 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 	// A capture that holds distribution packages is useful on its own: a move to
 	// another Linux host installs each package through a catalogue equivalent.
-	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && (preparedCapture == nil || len(preparedCapture.Planning.GenerationPlans) == 0) {
+	// A desktop setting is not, unless the person named it: every desktop has one, and
+	// it can be the inherited default, so it would hide that nothing was found.
+	plans := 0
+	var incidental map[string]bool
+	if preparedCapture != nil {
+		plans, incidental = len(preparedCapture.Planning.GenerationPlans), incidentalDesktopModules(flags, preparedCapture.Planning.GenerationPlans)
+	}
+	useful := preparedCapture != nil && slices.ContainsFunc(preparedCapture.Planning.GenerationPlans, func(plan bundle.ConfigSetCapturePlan) bool { return !incidental[plan.Module.ID] })
+	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && !useful {
 		counts := *flags.linuxDiscoveryCounts
 		message := fmt.Sprintf(
 			"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
@@ -464,6 +473,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			counts.Unresolved,
 			counts.Ignored,
 		)
+		if plans != 0 {
+			message += " A desktop setting alone is no setup; name its module with --only to capture it."
+		}
 		if flags.Only != "" && preparedCapture != nil {
 			for _, diagnostic := range preparedCapture.Planning.PreplanningDiagnostics {
 				message += fmt.Sprintf(" %s: %s.", diagnostic.ModuleID, strings.TrimSuffix(diagnostic.Detail, "."))

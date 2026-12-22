@@ -37,9 +37,9 @@ func TestRunCommandPassesOnlyTheGivenEnvironmentAndBoundsOutput(t *testing.T) {
 // system that installs its tools elsewhere still resolves them through PATH.
 func TestLookToolPrefersTheDistributionsBuild(t *testing.T) {
 	system, other := t.TempDir(), t.TempDir()
-	old := systemToolDir
-	systemToolDir = system
-	t.Cleanup(func() { systemToolDir = old })
+	old := SystemToolDir
+	SystemToolDir = system
+	t.Cleanup(func() { SystemToolDir = old })
 	t.Setenv("PATH", other)
 	tool := func(dir string) string {
 		name := filepath.Join(dir, "tool")

@@ -21,6 +21,9 @@ type Host struct {
 	Environ func() []string
 	// LookPath resolves one command name to the path that Run receives.
 	LookPath func(name string) (string, error)
+	// SystemToolDir is the directory of the distribution's own tools. A dconf from
+	// elsewhere may be built to read another /etc.
+	SystemToolDir string
 	// Run executes one fixed argument vector with exactly the given environment.
 	// A non-zero exit is an Output, not an error.
 	Run func(ctx context.Context, argv, env []string) (Output, error)
@@ -66,7 +69,7 @@ func systemHost() Host {
 	return Host{
 		UID:      os.Getuid(),
 		Environ:  os.Environ,
-		LookPath: desktopsettings.LookTool,
+		LookPath: desktopsettings.LookTool, SystemToolDir: desktopsettings.SystemToolDir,
 		Run: func(ctx context.Context, argv, env []string) (Output, error) {
 			return desktopsettings.RunCommand(ctx, commandTimeout, maxStdoutBytes, argv, env)
 		},

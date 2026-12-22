@@ -4,13 +4,14 @@
 // is a window-edge preference only: no account, history, device or window-session
 // state. The module declares no file to capture or restore.
 //
-// The version range is the Plasma release that passed the live acceptance. Plasma
-// numbers the previews of its next release from .80 on. Widen the range only with a
-// new acceptance run.
+// The version range starts at the oldest release with a live acceptance run and stops
+// before the next major, which needs its own writer tool and review. Within the major a
+// desktop upgrade keeps the captured setting, and the engine proves the file, its owner,
+// its reader and its locks at run time. Lower the start only with a new acceptance run.
 {
   "moduleSchemaVersion": 3,
   "id": "desktop.kde-electric-border-maximize",
-  "displayName": "KDE maximizes a window dragged to the top edge",
+  "displayName": "KDE maximize at the screen edge",
   "sensitivity": "low",
   "platforms": {
     "linux": {
@@ -30,7 +31,7 @@
               {
                 "id": "g1",
                 "order": 1,
-                "matches": [{"versionRange": ">=6.8 <6.8.80"}],
+                "matches": [{"versionRange": ">=6.8 <7"}],
                 "capture": {
                   "desktopValues": [
                     {

@@ -26,7 +26,10 @@ import (
 // Backend implements desktopsettings.Mutator for one KConfig key.
 type Backend struct{ host Host }
 
-var _ desktopsettings.Mutator = (*Backend)(nil)
+var (
+	_ desktopsettings.Mutator  = (*Backend)(nil)
+	_ desktopsettings.Releaser = (*Backend)(nil)
+)
 
 // New returns a backend over injected host ports.
 func New(host Host) *Backend { return &Backend{host: host} }
@@ -52,6 +55,27 @@ func (s *session) read() (userFile, desktopsettings.Value, error) {
 	}
 	value, err := file.facts.value(s.target)
 	return file, value, err
+}
+
+// Release states the Plasma release that the running KWin reports. KWin can run in
+// the session of another desktop, so Plasma Shell on the same bus tells that this is
+// Plasma. Without it the reader's environment decides, as for a read.
+func (b *Backend) Release(ctx context.Context, target desktopsettings.Target) (string, error) {
+	s, err := b.connect(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	defer s.close()
+	major, version, err := s.kwinRelease(ctx)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.conn.NameOwner(ctx, plasmaShellName); err != nil {
+		if _, _, err := s.provePlasma(ctx, major, version); err != nil {
+			return "", err
+		}
+	}
+	return version, nil
 }
 
 // Read returns the user's value for target, or absence when the user's file has

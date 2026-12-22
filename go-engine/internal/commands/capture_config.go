@@ -458,8 +458,12 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 							code = CapturePlanningSelectionFailed
 							status = bundle.CaptureBundleStatusFailed
 						}
+						detail := selectErr.Error()
+						if cause, remedy := modules.UnservedDesktop(set, instance.Evidence.Backend, instance.Version.Raw); instance.Evidence.Type == "desktop" && code == modules.GenerationUnknown {
+							detail = cause + " " + remedy
+						}
 						planning.Candidates = append(planning.Candidates, candidate)
-						planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, planningDiagnostic(candidate, status, code, selectErr.Error()))
+						planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, planningDiagnostic(candidate, status, code, detail))
 						continue
 					}
 					candidate.Generation = generation
@@ -617,6 +621,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		Modules:                planning.Modules,
 		GenerationPlans:        planning.GenerationPlans,
 		RequireUsefulPayload:   request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0 && !request.HasInventory,
+		IncidentalModules:      incidentalDesktopModules(request.Flags, planning.GenerationPlans),
 		PreplanningDiagnostics: planning.PreplanningDiagnostics,
 		Share:                  request.Flags.Share,
 		OmitMachineName:        request.Flags.Portable,

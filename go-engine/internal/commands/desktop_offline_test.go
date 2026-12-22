@@ -13,6 +13,8 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -71,15 +73,21 @@ func desktopRepo(t *testing.T, sourceDir, moduleDir, moduleID string) string {
 	return root
 }
 
-// The shipped modules cover exactly the releases that passed the live acceptance.
-// Any other release is skipped with a cause, and none of its values is captured.
-func TestShippedDesktopModulesCoverOnlyTheProvedReleases(t *testing.T) {
+// The shipped modules start at the releases that passed the live acceptance and keep a
+// setting across a desktop upgrade. Any other release is skipped with a cause and a next
+// step, and none of its values is captured.
+func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 	for _, test := range []struct {
 		module, version string
-		captured        bool
+		// unserved is the cause for a release outside the range, or "".
+		unserved string
 	}{
-		{gnomeModuleID, "51.2", true}, {gnomeModuleID, "51.0", true}, {gnomeModuleID, "50.4", false}, {gnomeModuleID, "52.0", false}, {gnomeModuleID, "51.beta", false},
-		{kdeModuleID, "6.8.4", true}, {kdeModuleID, "6.8.0", true}, {kdeModuleID, "6.7.5", false}, {kdeModuleID, "6.8.80", false}, {kdeModuleID, "6.9.0", false}, {kdeModuleID, "5.27.11", false},
+		{gnomeModuleID, "51.0", ""}, {gnomeModuleID, "51.2", ""}, {gnomeModuleID, "52.0", ""}, {gnomeModuleID, "60.1", ""},
+		{gnomeModuleID, "50.4", "This computer runs GNOME 50.4, and Endstate supports this setting on GNOME 51 or later. Update GNOME to a supported release."},
+		{gnomeModuleID, "51.beta", "This computer runs GNOME 51.beta, "},
+		{kdeModuleID, "6.8.0", ""}, {kdeModuleID, "6.8.4", ""}, {kdeModuleID, "6.8.80", ""}, {kdeModuleID, "6.9.0", ""},
+		{kdeModuleID, "6.7.5", "This computer runs KDE Plasma 6.7.5, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7. Update KDE Plasma to a supported release."},
+		{kdeModuleID, "5.27.11", "This computer runs KDE Plasma 5.27.11, "}, {kdeModuleID, "7.0.0", "This computer runs KDE Plasma 7.0.0, "},
 	} {
 		t.Run(test.module+" on "+test.version, func(t *testing.T) {
 			root := map[string]func(*testing.T) string{gnomeModuleID: gnomeRepo, kdeModuleID: kdeRepo}[test.module](t)
@@ -95,14 +103,14 @@ func TestShippedDesktopModulesCoverOnlyTheProvedReleases(t *testing.T) {
 			if config == nil {
 				t.Fatal("the desktop module left no trace in the capture")
 			}
-			if test.captured {
+			if test.unserved == "" {
 				if config.Counts.Captured != 1 || len(config.Diagnostics) != 0 {
-					t.Fatalf("a proved release was not captured: %+v", config)
+					t.Fatalf("a supported release was not captured: %+v", config)
 				}
 				return
 			}
-			if config.Counts.Captured != 0 || len(config.Diagnostics) != 1 || config.Diagnostics[0].Status != bundle.CaptureBundleStatusSkipped || !strings.Contains(config.Diagnostics[0].Detail, test.version) {
-				t.Fatalf("an unproved release must be skipped with its version named: %+v", config)
+			if config.Counts.Captured != 0 || len(config.Diagnostics) != 1 || config.Diagnostics[0].Status != bundle.CaptureBundleStatusSkipped || !strings.Contains(config.Diagnostics[0].Detail, test.unserved) {
+				t.Fatalf("an unsupported release must be skipped with a cause and a next step: %+v", config)
 			}
 		})
 	}
@@ -133,9 +141,8 @@ func TestHeadlessCaptureKeepsPackages(t *testing.T) {
 		{"Plasma", kdeModuleID, "logged-in Plasma session"},
 	} {
 		run := func(t *testing.T, only string) (interface{}, *envelope.Error) {
-			backend := desktopSettingsBackend
 			root := map[string]func(*testing.T) string{gnomeModuleID: gnomeRepo, kdeModuleID: kdeRepo}[test.module](t)
-			desktopSettingsBackend = backend
+			desktopSettingsBackend = desktopBackends{gsettings: dconf.NewSystem(), kconfig: kconfig.NewSystem()}
 			discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
 				return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}}, nil
 			}
@@ -175,5 +182,36 @@ func TestHeadlessCaptureKeepsPackages(t *testing.T) {
 				t.Fatalf("desktop failure is not scoped, named and actionable: %+v", diagnostic)
 			}
 		})
+	}
+}
+
+// Every desktop has a value for a shipped module, often the inherited default. It must
+// not turn a capture that found nothing else into a success, unless it was asked for.
+func TestADesktopSettingAloneIsNoSetup(t *testing.T) {
+	root := gnomeRepo(t)
+	desktopSettingsBackend = versionedDesktop("51.2")
+	if _, err := RunCapture(CaptureFlags{Out: filepath.Join(root, "ordinary.endstate")}); err == nil || err.Code != envelope.ErrCaptureFailed || !strings.Contains(err.Message, "--only") {
+		t.Fatalf("a desktop value alone made a setup: %+v", err)
+	}
+	raw, err := RunCapture(CaptureFlags{Out: filepath.Join(root, "named.endstate"), Only: gnomeModuleID})
+	if err != nil || raw.(*CaptureResult).ConfigCapture.Counts.Captured != 1 {
+		t.Fatalf("the named setting was not captured: %+v %+v", raw, err)
+	}
+
+	// The same holds when a file set was planned and then gave no payload.
+	create := createCaptureBundleFn
+	t.Cleanup(func() { createCaptureBundleFn = create })
+	createCaptureBundleFn = func(request bundle.CaptureBundleRequest) (*bundle.CaptureBundleResult, error) {
+		request.RequireUsefulPayload = true
+		return create(request)
+	}
+	discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
+		return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}}, nil
+	}
+	for only, accepted := range map[string]bool{"": false, "ripgrep," + gnomeModuleID: true} {
+		_, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "planned.jsonc"), Only: only}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
+		if (err == nil) != accepted {
+			t.Fatalf("bundle with --only %q: %+v", only, err)
+		}
 	}
 }

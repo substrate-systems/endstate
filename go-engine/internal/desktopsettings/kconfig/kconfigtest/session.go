@@ -58,8 +58,13 @@ type Session struct {
 	// parent own org.freedesktop.systemd1.
 	NoReader, ParentIsSystemd bool
 	KWinProcessUID, ParentUID *uint32
+	// NoKWin leaves only KWin's name unowned, as in a session whose window manager is
+	// another one. NoPlasmaShell does that for Plasma Shell.
+	NoKWin, NoPlasmaShell bool
 	// KWinSupport replaces the support text of a KWin that matches the session.
+	// KWinErr answers the question for the text instead.
 	KWinSupport string
+	KWinErr     error
 	// ReparentAfterRead gives KWin another parent from its second /proc read of
 	// a connection on, as when the parent exits while the engine inspects it.
 	ReparentAfterRead bool
@@ -219,6 +224,9 @@ func (c connection) NameOwner(_ context.Context, name string) (string, error) {
 	switch {
 	// One fake reader process answers for KWin and for PowerDevil: a test states
 	// the environment of whichever program reads the file it targets.
+	case name == "org.kde.KWin" && c.s.NoKWin:
+	case name == "org.kde.plasmashell" && !c.s.NoPlasmaShell:
+		return ":1.43", nil
 	case (name == "org.kde.KWin" || name == "org.kde.Solid.PowerManagement") && !c.s.NoReader:
 		return c.s.Owner, nil
 	case name == "org.freedesktop.systemd1" && c.s.ParentIsSystemd:
@@ -229,6 +237,9 @@ func (c connection) NameOwner(_ context.Context, name string) (string, error) {
 func (c connection) TextCall(_ context.Context, owner, object, method string) (string, error) {
 	if owner != c.s.Owner || object != "/KWin" || method != "org.kde.KWin.supportInformation" {
 		return "", fmt.Errorf("fake session: unexpected call %s on %s of %s", method, object, owner)
+	}
+	if c.s.KWinErr != nil {
+		return "", c.s.KWinErr
 	}
 	version := "6.8.4"
 	if c.s.KWin["KDE_SESSION_VERSION"] == "5" || c.s.EnvironDenied && c.s.Parent["KDE_SESSION_VERSION"] == "5" {

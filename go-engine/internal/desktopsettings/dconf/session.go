@@ -31,7 +31,7 @@ type session struct {
 	target           desktopsettings.Target
 	dconf, gsettings string
 	conn             Conn
-	owner            string
+	address, owner   string
 	scope, version   string
 	reader, writer   namespace
 	env              []string
@@ -46,9 +46,9 @@ func (s *session) run(ctx context.Context, argv []string, extraEnv ...string) (O
 	return s.host.Run(ctx, argv, slices.Concat(s.env, extraEnv))
 }
 
-// open resolves the session bus, the GNOME session on it and the command paths,
-// then proves that the session's dconf writer is this user's and resolves this process's database.
-func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
+// connect finds the GNOME session on the session bus and takes its release. It runs
+// no command and starts no service.
+func (b *Backend) connect(ctx context.Context, target desktopsettings.Target) (*session, error) {
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
@@ -56,24 +56,34 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	if strings.HasPrefix(target.Schema, "-") || strings.HasPrefix(target.Key, "-") {
 		return nil, fmt.Errorf("invalid boolean GSettings target")
 	}
-	h := b.host
-	s := &session{host: h, target: target}
-	environ := h.Environ()
-	address, busErr := sessionbus.Address(environ)
-	if busErr != nil {
-		return nil, noSession("no existing user session bus", busErr)
+	s := &session{host: b.host, target: target}
+	var err error
+	if s.address, err = sessionbus.Address(b.host.Environ()); err != nil {
+		return nil, noSession("no existing user session bus", err)
 	}
-	if s.conn, err = h.Connect(ctx, address); err != nil {
+	if s.conn, err = b.host.Connect(ctx, s.address); err != nil {
 		return nil, noSession("cannot connect to the user session bus", err)
+	}
+	if err = s.proveShell(ctx); err != nil {
+		s.close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// open connects to the GNOME session and finds the commands, then proves that the
+// session's dconf writer is this user's and resolves this process's database.
+func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
+	s, err := b.connect(ctx, target)
+	if err != nil {
+		return nil, err
 	}
 	defer func() {
 		if err != nil {
 			s.close()
 		}
 	}()
-	if err = s.proveShell(ctx); err != nil {
-		return nil, err
-	}
+	h, environ := b.host, b.host.Environ()
 	if s.reader, err = resolveNamespace(sessionbus.ParseEnvironment(environ), "this process"); err != nil {
 		return nil, err
 	}
@@ -87,13 +97,15 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 		return nil, err
 	}
 	s.scope = fmt.Sprintf("dconf:user-db:user;uid=%d;db=%s", h.UID, s.reader.database)
-	s.env = s.childEnvironment(address)
+	s.env = s.childEnvironment()
 	return s, nil
 }
 
 // proveShell requires a running GNOME Shell on this bus and takes the release from
 // it. The bus alone proves no session: it also exists for a remote login, and the
 // dconf writer starts on it whether or not a GNOME session ever reads the value.
+// Other desktops own the same name to offer a part of its interface, so an owner
+// that states no version is not GNOME Shell.
 func (s *session) proveShell(ctx context.Context) error {
 	owner, err := s.conn.NameOwner(ctx, shellName)
 	if errors.Is(err, sessionbus.ErrNoOwner) {
@@ -101,9 +113,12 @@ func (s *session) proveShell(ctx context.Context) error {
 	}
 	if err == nil {
 		s.version, err = s.conn.TextProperty(ctx, owner, "/org/gnome/Shell", shellName, "ShellVersion")
+		if errors.Is(err, sessionbus.ErrNotProvided) || err == nil && s.version == "" {
+			return noSession("the desktop that runs is not GNOME", err)
+		}
 	}
 	if err != nil {
-		return refuse(ReasonRuntimeUnavailable, "GNOME Shell did not report its version").Because(err)
+		return refuse(ReasonRuntimeUnavailable, "GNOME Shell did not report its version").Because(err).Fix("log out and in again")
 	}
 	return nil
 }
@@ -154,9 +169,9 @@ func (s *session) proveWriter(ctx context.Context) error {
 // variable of this process cannot change what they load or print. The data
 // directories are the writer's, because a schema in this process's own could
 // answer for the session's.
-func (s *session) childEnvironment(address string) []string {
+func (s *session) childEnvironment() []string {
 	env := []string{
-		"LC_ALL=C", "DBUS_SESSION_BUS_ADDRESS=" + address, "HOME=" + s.reader.home,
+		"LC_ALL=C", "DBUS_SESSION_BUS_ADDRESS=" + s.address, "HOME=" + s.reader.home,
 		"XDG_CONFIG_HOME=" + s.reader.configRoot, "XDG_RUNTIME_DIR=" + s.reader.runtimeDir,
 	}
 	for _, name := range []string{"XDG_DATA_HOME", "XDG_DATA_DIRS"} {
@@ -227,7 +242,7 @@ func (s *session) proveProfile() error {
 			return refuse(ReasonScopeUnproven, "cannot rule out a custom dconf profile").Because(err)
 		}
 	}
-	return checkSystemProfile(s.host.SystemProfile)
+	return s.checkSystemProfile()
 }
 
 // maxProfileBytes is far above a profile that a distribution ships.
@@ -238,8 +253,11 @@ var systemDatabase = regexp.MustCompile(`^system-db:[A-Za-z0-9._-]+$`)
 // checkSystemProfile accepts a missing file, or one that names the user database
 // "user" first and then only system databases. The session then writes the
 // database that the engine manages. dconf resolves the rest: it reports the locks,
-// and readValue leaves the system databases out.
-func checkSystemProfile(name string) error {
+// and readValue leaves the system databases out. Only the distribution's own dconf
+// can report the locks: a build with another prefix can look for the databases
+// elsewhere, and its empty list would hide an administrator's lock.
+func (s *session) checkSystemProfile() error {
+	name := s.host.SystemProfile
 	file, err := openRegular(name, "the dconf profile "+name, ReasonProfileUnsupported)
 	if err != nil || file == nil {
 		return err
@@ -254,7 +272,7 @@ func checkSystemProfile(name string) error {
 	if len(content) > maxProfileBytes {
 		return unsupported
 	}
-	userFirst := false
+	userFirst, systemDatabases := false, false
 	for _, line := range strings.Split(string(content), "\n") {
 		line, _, _ = strings.Cut(line, "#")
 		// Exactly the white space that dconf trims; TrimSpace trims more.
@@ -265,10 +283,16 @@ func checkSystemProfile(name string) error {
 			userFirst = true
 		case !userFirst || !systemDatabase.MatchString(line):
 			return unsupported
+		default:
+			systemDatabases = true
 		}
 	}
 	if !userFirst {
 		return unsupported
+	}
+	if systemDatabases && filepath.Dir(s.dconf) != s.host.SystemToolDir {
+		return refuse(ReasonScopeUnproven, "the dconf command is not the distribution's own, so it cannot report the locks of the system databases").
+			Fix("install the distribution's dconf package")
 	}
 	return nil
 }

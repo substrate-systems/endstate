@@ -15,6 +15,27 @@ import (
 // ErrNoOwner is the bus's answer for a name that nobody owns.
 var ErrNoOwner = errors.New("bus name has no owner")
 
+// ErrNotProvided is an owner's answer that it does not have the method or property.
+// The program then is not the one that the name stands for: some programs own the
+// name of another one to offer a part of its interface.
+var ErrNotProvided = errors.New("the owner of the bus name does not provide it")
+
+// notProvided marks the errors by which a connection says that it lacks what it was
+// asked for. GDBus answers InvalidArgs for an unknown interface or property. A
+// timeout, a lost connection or a refusal says nothing of the kind.
+func notProvided(err error) error {
+	var answer dbus.Error
+	if errors.As(err, &answer) {
+		switch answer.Name {
+		case "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject",
+			"org.freedesktop.DBus.Error.UnknownInterface", "org.freedesktop.DBus.Error.UnknownProperty",
+			"org.freedesktop.DBus.Error.InvalidArgs":
+			return fmt.Errorf("%w: %w", ErrNotProvided, err)
+		}
+	}
+	return err
+}
+
 // Credentials are the bus-reported identity of a connection's process.
 type Credentials struct{ UID, PID uint32 }
 
@@ -97,28 +118,30 @@ func (c *Conn) Credentials(ctx context.Context, owner string) (Credentials, erro
 }
 
 // TextCall calls one method that takes no argument and returns one string. The
-// call goes to a unique name, so it never activates a service.
+// call goes to a unique name, so it never activates a service. An owner without the
+// method is ErrNotProvided.
 func (c *Conn) TextCall(ctx context.Context, owner, object, method string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	var text string
 	err := c.conn.Object(owner, dbus.ObjectPath(object)).CallWithContext(ctx, method, dbus.FlagNoAutoStart).Store(&text)
-	return text, err
+	return text, notProvided(err)
 }
 
 // TextProperty reads one string property of an object that the connection owner
-// exports. The call goes to a unique name, so it never activates a service.
+// exports. The call goes to a unique name, so it never activates a service. An owner
+// without the property, or with one that is not text, is ErrNotProvided.
 func (c *Conn) TextProperty(ctx context.Context, owner, object, iface, name string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	var value dbus.Variant
 	call := c.conn.Object(owner, dbus.ObjectPath(object)).CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", dbus.FlagNoAutoStart, iface, name)
 	if err := call.Store(&value); err != nil {
-		return "", err
+		return "", notProvided(err)
 	}
 	text, ok := value.Value().(string)
 	if !ok {
-		return "", errors.New("the property is not text")
+		return "", fmt.Errorf("%w: the property is not text", ErrNotProvided)
 	}
 	return text, nil
 }

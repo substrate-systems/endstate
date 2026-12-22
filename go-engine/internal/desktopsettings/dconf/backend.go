@@ -35,13 +35,26 @@ const (
 // It never calls `dconf` Init, which can rename a database.
 type Backend struct{ host Host }
 
-var _ desktopsettings.Mutator = (*Backend)(nil)
+var (
+	_ desktopsettings.Mutator  = (*Backend)(nil)
+	_ desktopsettings.Releaser = (*Backend)(nil)
+)
 
 // New returns a backend over injected host ports.
 func New(host Host) *Backend { return &Backend{host: host} }
 
 // NewSystem returns a backend over the real commands, session bus, and /proc.
 func NewSystem() *Backend { return New(systemHost()) }
+
+// Release states the GNOME release that the running GNOME Shell reports.
+func (b *Backend) Release(ctx context.Context, target desktopsettings.Target) (string, error) {
+	s, err := b.connect(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	defer s.close()
+	return s.version, nil
+}
 
 // Read returns the user override for target, or absence when the user database
 // has no value. It proves the writer's namespace, the profile and the locks first,

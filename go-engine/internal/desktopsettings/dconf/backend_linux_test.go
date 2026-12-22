@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf/dconftest"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 var clockTarget = desktopsettings.Target{Schema: "org.gnome.desktop.interface", Path: "/org/gnome/desktop/interface/", Key: "clock-show-date", Type: "boolean"}
@@ -268,6 +269,8 @@ func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 		}},
 		{"bus refuses connection", true, func(s *dconftest.Session) { s.NoBus = true }},
 		{"a remote login without a GNOME session", true, func(s *dconftest.Session) { s.ShellVersion = "" }},
+		{"another desktop that owns the name of GNOME Shell", true, func(s *dconftest.Session) { s.ShellErr = sessionbus.ErrNotProvided }},
+		{"a GNOME Shell that does not answer", false, func(s *dconftest.Session) { s.ShellErr = context.DeadlineExceeded }},
 		{"no dconf service to activate", false, func(s *dconftest.Session) { s.NoService = true }},
 		{"writer without a runtime directory", false, func(s *dconftest.Session) { delete(s.Writer, "XDG_RUNTIME_DIR") }},
 	} {
@@ -290,6 +293,38 @@ func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The version range of a module decides before any other proof, so the release must
+// not depend on one: no command runs, no service starts, no profile is read.
+func TestDconfStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {
+	s := dconftest.New(t)
+	s.ShellVersion, s.NoService, s.ProcessErr = "46.10", true, os.ErrPermission
+	s.MissingCommand["dconf"], s.MissingCommand["gsettings"] = true, true
+	s.Reader["DCONF_PROFILE"] = "custom"
+	writeSystemProfile(t, s, "service-db:keyfile/user\n")
+	version, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget)
+	if err != nil || version != "46.10" || s.Starts != 0 || len(s.Rejected) != 0 {
+		t.Fatalf("Release = %q, %v after %d starts", version, err, s.Starts)
+	}
+	s.ShellErr = sessionbus.ErrNotProvided
+	if _, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); !errors.Is(err, desktopsettings.ErrNoSession) {
+		t.Fatalf("another desktop was taken for GNOME: %v", err)
+	}
+}
+
+// A dconf from elsewhere can look for the system databases under another prefix, so
+// its empty list of locks proves nothing. Without a system database there is none.
+func TestDconfRefusesAForeignCommandUnderSystemDatabases(t *testing.T) {
+	s := dconftest.New(t)
+	s.ToolDir = "/opt/other/bin"
+	scope := mustScope(t, s)
+	writeSystemProfile(t, s, "user-db:user\n")
+	if _, err := read(s); err != nil {
+		t.Fatalf("refused a profile without a system database: %v", err)
+	}
+	writeSystemProfile(t, s, distributionProfile)
+	refusesReadAndWrite(t, s, scope, dconf.ReasonScopeUnproven)
 }
 
 func writeSystemProfile(t *testing.T, s *dconftest.Session, content string) {

@@ -573,12 +573,28 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** the engine reads or writes a desktop value
 - **THEN** it SHALL require the running desktop on the session bus, GNOME Shell for a GNOME value and the reader of the file for a KDE value, before it starts the dconf writer or any command
 - **AND** a session bus without that desktop SHALL report unavailable and change nothing
-- **AND** the version evidence SHALL be the full release that GNOME Shell or KWin states, and a release outside the module's version range SHALL be skipped with a cause
+- **AND** the version evidence SHALL be the full release that GNOME Shell or KWin states
+
+#### Scenario: Another desktop owns the bus name of GNOME Shell or KWin
+- **WHEN** the owner of `org.gnome.Shell` or `org.kde.KWin` answers without stating a GNOME Shell or KWin release
+- **THEN** the engine SHALL treat the session as one in which that desktop does not run
+- **AND** an ordinary capture SHALL say nothing about it
+
+#### Scenario: The desktop release is outside the supported range
+- **WHEN** the running desktop states a release outside the module's version range, on capture, preview, apply or verify
+- **THEN** the engine SHALL skip the set with reason `unknown_generation` before any other proof of that desktop, any command and any write, also when that desktop lacks a command, a schema or a supported profile
+- **AND** the message SHALL name the desktop, its release, the supported releases and what the person can do
+
+#### Scenario: The desktop is upgraded or downgraded after the capture
+- **WHEN** a captured setting is applied on a later release within the module's open range
+- **THEN** the engine SHALL accept the release and prove schema, type, path, profile and locks at run time
+- **AND** a release older than the range SHALL skip the setting, write nothing and keep the captured value in the profile
 
 #### Scenario: Desktop commands ignore the caller's environment
 - **WHEN** the engine runs a desktop command
 - **THEN** the command SHALL receive a fixed set of variables, proved from the session, and no other variable of the engine's own environment
 - **AND** the engine SHALL prefer the command in the distribution's own directory over a command found on `PATH`
+- **AND** a `dconf` from another directory SHALL be refused when the profile names a system database, because it may read the locks from another place
 - **AND** a command that does not start SHALL be reported without its directory
 
 #### Scenario: The engine accesses a GNOME user value

@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 var target = desktopsettings.Target{File: "kwinrc", Group: "Windows", Key: "ElectricBorderMaximize", Type: "boolean"}
@@ -317,6 +318,50 @@ func TestKConfigSessionProofRefusals(t *testing.T) {
 			t.Fatalf("accepted a dash group: %v", err)
 		}
 	})
+}
+
+// KWin also runs outside Plasma, and another window manager runs without it. Neither
+// is a Plasma session, whichever program reads the file.
+func TestKConfigOutsidePlasmaIsNoSession(t *testing.T) {
+	power := desktopsettings.Target{File: "powerdevilrc", Group: "BatteryManagement", Key: "PausePlayersOnSuspend", Type: "boolean"}
+	for _, test := range []struct {
+		name   string
+		target desktopsettings.Target
+		change func(*kconfigtest.Session)
+	}{
+		{"KWin in the session of another desktop", target, func(s *kconfigtest.Session) { s.NoPlasmaShell = true; delete(s.KWin, "KDE_SESSION_VERSION") }},
+		{"a window manager that answers for KWin", target, func(s *kconfigtest.Session) { s.KWinErr = sessionbus.ErrNotProvided }},
+		{"PowerDevil without KWin", power, func(s *kconfigtest.Session) { s.NoKWin = true }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			test.change(s)
+			backend := kconfig.New(s.Host())
+			_, err := backend.Read(context.Background(), test.target)
+			refused(t, s, err, desktopsettings.ReasonRuntimeUnavailable)
+			if _, released := desktopsettings.Release(context.Background(), backend, test.target); !errors.Is(err, desktopsettings.ErrNoSession) || !errors.Is(released, desktopsettings.ErrNoSession) {
+				t.Fatalf("taken for a Plasma session: %v, %v", err, released)
+			}
+		})
+	}
+}
+
+// The version range of a module decides before any other proof, so a Plasma session
+// states its release even when its files or its processes cannot be inspected.
+func TestKConfigStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {
+	s := kconfigtest.New(t)
+	s.KWinSupport = "KWin version: 5.27.11\n"
+	s.ProcessErr = errors.New("gone")
+	s.MissingTool["kwriteconfig6"], s.MissingTool["kwriteconfig5"] = true, true
+	delete(s.Reader, "HOME")
+	version, err := desktopsettings.Release(context.Background(), kconfig.New(s.Host()), target)
+	if err != nil || version != "5.27.11" || len(s.Execs) != 0 {
+		t.Fatalf("Release = %q, %v", version, err)
+	}
+	s.KWinErr = context.DeadlineExceeded
+	if _, err := desktopsettings.Release(context.Background(), kconfig.New(s.Host()), target); err == nil || errors.Is(err, desktopsettings.ErrNoSession) {
+		t.Fatalf("a KWin that does not answer must be a failure, not another desktop: %v", err)
+	}
 }
 
 // KWin carries a file capability, so the kernel refuses its environment to its

@@ -4,11 +4,13 @@
 package commands
 
 import (
+	"context"
 	"os"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -53,6 +55,19 @@ func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]b
 }
 func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return nil, distro.ErrUnavailable
+}
+
+// noDesktop is the hermetic default desktop: none runs.
+type noDesktop struct{}
+
+func (noDesktop) refusal() error {
+	return desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "tests have no desktop").NoSession(nil)
+}
+func (d noDesktop) Read(context.Context, desktopsettings.Target) (desktopsettings.Observation, error) {
+	return desktopsettings.Observation{}, d.refusal()
+}
+func (d noDesktop) Write(context.Context, desktopsettings.Target, string, desktopsettings.Value) error {
+	return d.refusal()
 }
 
 func TestMain(m *testing.M) {
@@ -102,6 +117,10 @@ func TestMain(m *testing.M) {
 	// these seams locally.
 	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, errNoFlatpakDriver }
 	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
+
+	// A test must never read or write the desktop of the person who runs it. Tests of
+	// the desktop lane set a fake backend, or an adapter with a closed environment.
+	desktopSettingsBackend = noDesktop{}
 
 	// Placing a manifest on the host OS is off by default: most fixtures give
 	// apps only a Windows ref and run the driver lanes on any host. Tests of

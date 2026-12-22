@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
@@ -19,7 +18,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
-const systemdName = "org.freedesktop.systemd1"
+const (
+	systemdName     = "org.freedesktop.systemd1"
+	plasmaShellName = "org.kde.plasmashell"
+)
 
 // reader is the program that reads a file: its name on the session bus, and the
 // name a result shows to the user.
@@ -97,10 +99,8 @@ type session struct {
 
 func (s *session) close() { _ = s.conn.Close() }
 
-// open proves that the program which reads the target file uses the same
-// configuration directory as this process, and finds the writer tool for its
-// Plasma major. It never starts a program or a session.
-func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
+// connect opens the session bus for a target whose reader is reviewed.
+func (b *Backend) connect(ctx context.Context, target desktopsettings.Target) (*session, error) {
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
@@ -108,53 +108,76 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	if target.File == "" || strings.HasPrefix(target.Key, "-") || slices.ContainsFunc(target.Groups(), func(group string) bool { return strings.HasPrefix(group, "-") }) {
 		return nil, fmt.Errorf("invalid KConfig target")
 	}
-	s := &session{host: b.host, target: target}
 	reviewed, ok := readers[target.File]
 	if !ok {
 		return nil, refuse(desktopsettings.ReasonProfileUnsupported, target.File+" has no reviewed reader process, so its session cannot be proven")
 	}
-	s.reader = reviewed.busName
-	environ := b.host.Environ()
-	own := sessionbus.ParseEnvironment(environ)
-	if s.home, s.configRoot, err = resolveRoot(own, "this process"); err != nil {
-		return nil, err
-	}
-	s.userPath = filepath.Join(s.configRoot, target.File)
-	address, busErr := sessionbus.Address(environ)
-	if busErr != nil {
-		return nil, noSession("no existing user session bus", busErr)
+	s := &session{host: b.host, target: target, reader: reviewed.busName}
+	address, err := sessionbus.Address(b.host.Environ())
+	if err != nil {
+		return nil, noSession("no existing user session bus", err)
 	}
 	if s.conn, err = b.host.Connect(ctx, address); err != nil {
 		return nil, noSession("cannot connect to the user session bus", err)
+	}
+	return s, nil
+}
+
+// open proves that the program which reads the target file uses the same
+// configuration directory as this process, and finds the writer tool for its
+// Plasma major. It never starts a program or a session.
+func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *session, err error) {
+	s, err := b.connect(ctx, target)
+	if err != nil {
+		return nil, err
 	}
 	defer func() {
 		if err != nil {
 			s.close()
 		}
 	}()
-	source, err := s.proveReader(ctx)
+	major, version, err := s.kwinRelease(ctx)
 	if err != nil {
 		return nil, err
 	}
-	tier, supported := tiers[source["KDE_SESSION_VERSION"]]
-	if !supported {
-		return nil, noSession("the session is not Plasma 5 or 6 (KDE_SESSION_VERSION is unset or unknown)", nil)
+	source, tier, err := s.provePlasma(ctx, major, version)
+	if err != nil {
+		return nil, err
 	}
+	s.tier, s.tool, s.version = tier.major, tier.tool, version
 	// Refused before any command runs, for a read as for a write: a target that
 	// cannot be changed here must not be captured as if it could be restored.
 	if !tier.serves(target) {
 		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets outside kdeglobals, and %s is not one", tier.major, target.Identity())).
 			Fix("use a Plasma 6 session")
 	}
-	s.tier, s.tool = tier.major, tier.tool
-	if s.version, err = s.plasmaVersion(ctx, tier.major); err != nil {
+	if s.home, s.configRoot, err = resolveRoot(sessionbus.ParseEnvironment(b.host.Environ()), "this process"); err != nil {
 		return nil, err
 	}
+	s.userPath = filepath.Join(s.configRoot, target.File)
 	if err = s.proveNamespace(source, tier); err != nil {
 		return nil, err
 	}
 	s.scope = fmt.Sprintf("kconfig:user;uid=%d;config=%s", b.host.UID, s.configRoot)
 	return s, nil
+}
+
+// provePlasma requires that the program which reads the target file belongs to a
+// Plasma session of the major that KWin states, and returns its environment.
+func (s *session) provePlasma(ctx context.Context, major, version string) (map[string]string, tierInfo, error) {
+	source, err := s.proveReader(ctx)
+	if err != nil {
+		return nil, tierInfo{}, err
+	}
+	text := source["KDE_SESSION_VERSION"]
+	tier, supported := tiers[text]
+	if !supported {
+		return nil, tierInfo{}, noSession("the session is not Plasma 5 or 6 (KDE_SESSION_VERSION is unset or unknown)", nil)
+	}
+	if major != text {
+		return nil, tierInfo{}, refuse(desktopsettings.ReasonScopeUnproven, fmt.Sprintf("KWin %s runs in a Plasma %d session", version, tier.major))
+	}
+	return source, tier, nil
 }
 
 func noSession(detail string, err error) *desktopsettings.Error {
@@ -208,29 +231,31 @@ func (s *session) proveReader(ctx context.Context) (map[string]string, error) {
 // KWin prints the line untranslated.
 var kwinVersion = regexp.MustCompile(`(?m)^KWin version: ([0-9]+)((?:\.[0-9]+)+)$`)
 
-// plasmaVersion asks the running KWin for its release, which is the release of
+// kwinRelease asks the running KWin for its release and its major, which are those of
 // the Plasma session. KDE_SESSION_VERSION names only the major. The rest of the
-// support information describes the machine, so nothing else of it is kept.
-func (s *session) plasmaVersion(ctx context.Context, major int) (string, error) {
-	owner := s.owner
-	if s.reader != kwin.busName {
-		var err error
-		if owner, err = s.conn.NameOwner(ctx, kwin.busName); err != nil {
-			return "", refuse(desktopsettings.ReasonScopeUnproven, "the bus did not name KWin, which states the Plasma version").Because(err)
-		}
+// support information describes the machine, so nothing else of it is kept. A session
+// without KWin, or whose owner of the name offers no support information, is no
+// Plasma session that states a release, whichever program reads the file.
+func (s *session) kwinRelease(ctx context.Context) (major, version string, err error) {
+	owner, err := s.conn.NameOwner(ctx, kwin.busName)
+	if errors.Is(err, ErrNoOwner) {
+		return "", "", noSession("KWin does not run on the session bus", err)
+	}
+	if err != nil {
+		return "", "", refuse(desktopsettings.ReasonRuntimeUnavailable, "the bus did not name the owner of "+kwin.busName).Because(err).Fix("run from a logged-in Plasma session")
 	}
 	text, err := s.conn.TextCall(ctx, owner, "/KWin", kwin.busName+".supportInformation")
+	if errors.Is(err, sessionbus.ErrNotProvided) {
+		return "", "", noSession("the window manager that runs is not KWin", err)
+	}
 	if err != nil {
-		return "", refuse(desktopsettings.ReasonScopeUnproven, "KWin did not state its version").Because(err)
+		return "", "", refuse(desktopsettings.ReasonScopeUnproven, "KWin did not state its version").Because(err)
 	}
 	match := kwinVersion.FindStringSubmatch(text)
 	if match == nil {
-		return "", refuse(desktopsettings.ReasonScopeUnproven, "KWin did not state a release version")
+		return "", "", refuse(desktopsettings.ReasonScopeUnproven, "KWin did not state a release version")
 	}
-	if match[1] != strconv.Itoa(major) {
-		return "", refuse(desktopsettings.ReasonScopeUnproven, fmt.Sprintf("KWin %s%s runs in a Plasma %d session", match[1], match[2], major))
-	}
-	return match[1] + match[2], nil
+	return match[1], match[1] + match[2], nil
 }
 
 // parentEnvironment returns the parent of a reader whose own environment the

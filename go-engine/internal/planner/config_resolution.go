@@ -244,7 +244,7 @@ func SummarizeConfigResolutions(resolutions []ConfigResolution) ConfigResolution
 type PlanSet struct {
 	SettingsStrategy     string           `json:"-"`
 	ExecutionRemediation string           `json:"-"`
-	CauseDetail          string           `json:"-"` // sanitized cause of a target-detection failure or a refused desktop change; shown only in the resolution message
+	CauseDetail          string           `json:"-"` // sanitized cause of a target-detection failure, a refused desktop change or a desktop release that the set does not serve; shown only in the resolution message
 	ExecutionDetail      string           `json:"-"` // names what withheld a settings writer; shown only in the resolution message
 	Source               SourceCapture    `json:"source"`
 	TargetInstances      []TargetInstance `json:"targetInstances"`

@@ -6,12 +6,14 @@
 // or window-session state. The module declares no file, so it cannot name the dconf
 // database or a directory above it.
 //
-// The version range is the GNOME release that passed the live acceptance. Widen it
-// only with a new acceptance run.
+// The version range starts at the oldest release with a live acceptance run and has no
+// upper bound, so that a desktop upgrade keeps the captured setting. The engine proves
+// the schema, type, path, profile and locks at run time. Lower the start only with a new
+// acceptance run, and add an upper bound when a release changes the key.
 {
   "moduleSchemaVersion": 3,
   "id": "desktop.gnome-clock-show-date",
-  "displayName": "GNOME clock shows the date",
+  "displayName": "GNOME clock date",
   "sensitivity": "low",
   "platforms": {
     "linux": {
@@ -31,7 +33,7 @@
               {
                 "id": "g1",
                 "order": 1,
-                "matches": [{"versionRange": ">=51 <52"}],
+                "matches": [{"versionRange": ">=51"}],
                 "capture": {
                   "desktopValues": [
                     {

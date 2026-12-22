@@ -700,7 +700,8 @@ disposable Fedora 45 virtual machine with the profile that Fedora ships.
 back through `gsettings`, and absence restores the inherited value, also when a system
 database supplies it. A lock on the key, on its directory, or on a directory above that
 refuses the read and the write. `clock-show-date` takes effect at once. This is the
-supported range; other GNOME releases and distributions are unverified and stay dark.
+first proved release; older GNOME releases stay dark, and other distributions are
+unverified.
 
 Command-line acceptance (22 December 2026, task 10.15): capture, preview, apply with
 `--enable-restore`, verify and revert ran through the CLI in a real session of each
@@ -723,10 +724,21 @@ evidence held only the major version, so the engine now takes the release from K
 
 Promotion: the two boolean modules ship in `modules/desktop`, a catalog tier beside
 `modules/windows-settings`, because `--only` reads the first part of a module ID as the
-name of its tier. Their version ranges are GNOME `>=51 <52` and Plasma `>=6.8 <6.8.80`;
-Plasma numbers the previews of its next release from .80 on. One production backend
-routes a GSettings target to dconf and a KConfig target to the KConfig backend.
-An ordinary capture passes over a desktop that does not run without a diagnostic.
+name of its tier. One production backend routes a GSettings target to dconf and a
+KConfig target to the KConfig backend. An ordinary capture passes over a desktop that
+does not run without a diagnostic. Another desktop that owns the bus name of GNOME Shell
+or KWin and does not state the release is such a desktop, not a broken one.
+
+Version ranges: the `versionRange` in the module file is the only statement of the
+supported releases. It starts at the oldest release with a live acceptance run. It has no
+upper bound for GNOME and stops before the next major for Plasma, because a tight bound
+would drop a captured setting at the next desktop upgrade, and the engine proves the
+schema, type, path, profile and locks at run time anyway. An upper bound is added when a
+release changes a key. The release is the first thing that the engine asks a desktop, and
+the range decides on it before any other proof, command or write, so an unsupported
+release is skipped and never reported as broken. A downgrade below the range skips the
+setting with the desktop, its release and the supported releases named; it writes nothing,
+and the captured value stays in the profile for a later supported release.
 
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,

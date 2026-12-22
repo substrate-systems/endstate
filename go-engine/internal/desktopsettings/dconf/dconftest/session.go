@@ -32,7 +32,12 @@ type Session struct {
 	UID, WriterUID, WriterPID uint32
 	Owner                     string
 	// ShellVersion is what GNOME Shell reports; empty means that it does not run.
+	// ShellErr answers the question for the version instead, as when another desktop
+	// owns the name of GNOME Shell.
 	ShellVersion string
+	ShellErr     error
+	// ToolDir is where the commands are. The distribution's own are in SystemToolDir.
+	ToolDir string
 
 	// Home and Runtime are real directories. The reader and writer environments
 	// start as the same HOME and XDG_RUNTIME_DIR; tests edit the maps to diverge.
@@ -78,7 +83,7 @@ func New(t testing.TB) *Session {
 	t.Helper()
 	base := t.TempDir()
 	s := &Session{
-		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42", ShellVersion: "51.2",
+		t: t, UID: 4242, WriterUID: 4242, WriterPID: 777, Owner: ":1.42", ShellVersion: "51.2", ToolDir: SystemToolDir,
 		Home: filepath.Join(base, "home"), Runtime: filepath.Join(base, "run"), DataDir: filepath.Join(base, "share"),
 		RuntimeProfileDir: filepath.Join(base, "run-dconf-user"), SystemProfile: filepath.Join(base, "etc-dconf-profile-user"),
 		Values: map[string]string{}, Defaults: map[string]string{},
@@ -121,15 +126,18 @@ func (s *Session) WriteDatabase(content []byte) {
 	}
 }
 
+// SystemToolDir is the directory of the fake distribution's own commands.
+const SystemToolDir = "/fake/bin"
+
 // Host returns the injected ports for this session.
 func (s *Session) Host() dconf.Host {
 	return dconf.Host{
 		UID:      int(s.UID),
 		Environ:  func() []string { return list(s.Reader) },
-		LookPath: s.lookPath,
-		Run:      s.run,
-		Connect:  s.connect,
-		Process:  s.process,
+		LookPath: s.lookPath, SystemToolDir: SystemToolDir,
+		Run:     s.run,
+		Connect: s.connect,
+		Process: s.process,
 
 		RuntimeProfileDir: s.RuntimeProfileDir, SystemProfile: s.SystemProfile,
 	}
@@ -148,7 +156,7 @@ func (s *Session) lookPath(name string) (string, error) {
 	if s.MissingCommand[name] {
 		return "", fmt.Errorf("%s: not found in PATH", name)
 	}
-	return "/fake/bin/" + name, nil
+	return filepath.Join(s.ToolDir, name), nil
 }
 
 func (s *Session) connect(_ context.Context, address string) (dconf.Conn, error) {
@@ -198,7 +206,7 @@ func (c connection) TextProperty(_ context.Context, owner, object, iface, name s
 	if owner != ":1.7" || object != "/org/gnome/Shell" || iface != "org.gnome.Shell" || name != "ShellVersion" {
 		return "", errors.New("UnknownProperty")
 	}
-	return c.s.ShellVersion, nil
+	return c.s.ShellVersion, c.s.ShellErr
 }
 func (c connection) Credentials(context.Context, string) (dconf.Credentials, error) {
 	return dconf.Credentials{UID: c.s.WriterUID, PID: c.s.WriterPID}, nil

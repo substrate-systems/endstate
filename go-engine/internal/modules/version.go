@@ -7,7 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 )
 
 const (
@@ -244,6 +247,64 @@ func SelectGeneration(set *ConfigSetDef, evidence VersionEvidence) (*GenerationD
 		return nil, &GenerationMatchError{Code: GenerationAmbiguous, ConfigSetID: set.ID, Matches: matchingIDs}
 	}
 	return matching[0], nil
+}
+
+// UnservedDesktop explains to the person why a desktop's release has no generation
+// in set, and what to do. It is empty for an instance that is no desktop.
+func UnservedDesktop(set *ConfigSetDef, backend, version string) (cause, remedy string) {
+	desktop := desktopsettings.DesktopName(backend)
+	if set == nil || desktop == "" {
+		return "", ""
+	}
+	if version == "" {
+		version = "of an unknown release"
+	}
+	cause = fmt.Sprintf("This computer runs %s %s, and Endstate supports this setting on %s %s.", desktop, version, desktop, supportedVersions(set))
+	remedy = fmt.Sprintf("Update %s to a supported release. If yours is newer than the supported ones, update Endstate.", desktop)
+	return cause, remedy
+}
+
+// supportedVersions words the version ranges of a set's generations for a person.
+func supportedVersions(set *ConfigSetDef) string {
+	var ranges []string
+	for _, generation := range set.Generations {
+		for _, selector := range generation.Matches {
+			text := describeVersionRange(selector.VersionRange)
+			if text != "" && !slices.Contains(ranges, text) {
+				ranges = append(ranges, text)
+			}
+		}
+	}
+	if len(ranges) == 0 {
+		return "releases that this version of Endstate does not name"
+	}
+	return strings.Join(ranges, " or ")
+}
+
+// describeVersionRange words a range such as ">=6.8 <7" as "6.8 or later, before 7".
+func describeVersionRange(expression string) string {
+	words := make([]string, 0, 2)
+	for _, constraint := range strings.Fields(expression) {
+		parts := rangeConstraint.FindStringSubmatch(constraint)
+		if parts == nil {
+			return expression
+		}
+		switch parts[1] {
+		case ">=":
+			words = append(words, parts[2]+" or later")
+		case ">":
+			words = append(words, "later than "+parts[2])
+		case "<":
+			words = append(words, "before "+parts[2])
+		case "<=":
+			words = append(words, parts[2]+" or earlier")
+		case "!=":
+			words = append(words, "except "+parts[2])
+		default:
+			words = append(words, parts[2])
+		}
+	}
+	return strings.Join(words, ", ")
 }
 
 func validateAnchoredPattern(pattern string) error {

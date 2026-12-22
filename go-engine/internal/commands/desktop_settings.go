@@ -22,7 +22,10 @@ func desktopSettingsContext(ctx context.Context) context.Context {
 // desktopBackends serves each target through the backend of its family.
 type desktopBackends struct{ gsettings, kconfig desktopsettings.Mutator }
 
-var _ desktopsettings.PlanChecker = desktopBackends{}
+var (
+	_ desktopsettings.PlanChecker = desktopBackends{}
+	_ desktopsettings.Releaser    = desktopBackends{}
+)
 
 func (b desktopBackends) of(target desktopsettings.Target) desktopsettings.Mutator {
 	if target.Backend() == "kconfig" {
@@ -37,6 +40,11 @@ func (b desktopBackends) Read(ctx context.Context, target desktopsettings.Target
 
 func (b desktopBackends) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
 	return b.of(target).Write(ctx, target, scope, value)
+}
+
+// Release forwards the question, so the version range decides before a read.
+func (b desktopBackends) Release(ctx context.Context, target desktopsettings.Target) (string, error) {
+	return desktopsettings.Release(ctx, b.of(target), target)
 }
 
 // CheckPlan forwards the check to a backend that has one. A router that hid it
