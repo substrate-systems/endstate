@@ -46,6 +46,11 @@ type Change struct {
 	OpenEnd        bool   `json:"openEnd,omitempty"`
 	PlaybackDevice string `json:"playbackDevice,omitempty"`
 	Binding        string `json:"binding"`
+	// Place is Binding with the person's configuration directory by name instead
+	// of by path. It tells an undo that sees another XDG_CONFIG_HOME from one whose
+	// catalogue names another target. Only a target in that directory has it, and
+	// no record of v2.36.0 or earlier.
+	Place string `json:"place,omitempty"`
 }
 
 // Why Capture did not read a preference.
@@ -63,6 +68,8 @@ const (
 	ReasonOtherCopy   = "copy_other"
 	ReasonCopyUnknown = "copy_unknown"
 	ReasonNoCopy      = "copy_missing"
+	// The preference was read from the Flatpak, and another copy has its own file.
+	ReasonTwoCopies = "two_copies"
 	// The system lists an app under this one's name, but no package of it.
 	ReasonNoIdentity = "app_identity_unavailable"
 	// The catalogue has no place on this system for an earlier value.
@@ -70,7 +77,8 @@ const (
 )
 
 // Unread names the preferences of one module that a capture did not read for one
-// reason. Kept lists those whose value comes from the earlier capture.
+// reason, or with ReasonTwoCopies had to choose. Kept lists those whose value
+// comes from the earlier capture.
 type Unread struct {
 	ModuleID string
 	Reason   string
@@ -104,8 +112,11 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 			if !ok {
 				continue
 			}
-			value, app, reason := capturePreference(home, platform, m, apps, def, target)
+			value, app, beside, reason := capturePreference(home, platform, m, apps, def, target)
 			reasons[key{m.ID, id}] = reason
+			if beside != nil {
+				add(m.ID, ReasonTwoCopies, id).Copy = beside.Copy
+			}
 			if reason != "" {
 				note := add(m.ID, reason, id)
 				note.Copy = app.Copy
@@ -159,10 +170,11 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 // or says why it was not read. A preference that the file does not set has
 // neither a value nor a reason. Several copies of the app can be installed: the
 // one that says most counts, and the Flatpak before another one that says as
-// much, here as on apply.
-func capturePreference(home, platform string, m *modules.Module, apps []manifest.App, def modules.PortableSettingDef, target modules.SettingTarget) (value json.RawMessage, from manifest.App, reason string) {
+// much, here as on apply. beside is the copy that has a settings file of its own
+// next to the Flatpak's.
+func capturePreference(home, platform string, m *modules.Module, apps []manifest.App, def modules.PortableSettingDef, target modules.SettingTarget) (value json.RawMessage, from manifest.App, beside *manifest.App, reason string) {
 	reason, most := ReasonNoCopy, 0
-	for _, app := range apps {
+	for i, app := range apps {
 		if !app.Installed {
 			continue
 		}
@@ -186,13 +198,19 @@ func capturePreference(home, platform string, m *modules.Module, apps []manifest
 				says = 3
 			default:
 				says = 4 // its settings file is there
+				if inFlatpak(target) && !isFlatpak(app) {
+					beside = &apps[i]
+				}
 			}
 		}
 		if says > most || says == most && isFlatpak(app) && !isFlatpak(from) {
 			value, from, reason, most = read, app, why, says
 		}
 	}
-	return value, from, reason
+	if !isFlatpak(from) {
+		beside = nil
+	}
+	return value, from, beside, reason
 }
 
 // capture reads one preference from p's file.
@@ -256,6 +274,9 @@ func newChange(home string, target modules.SettingTarget, s manifest.PortableSet
 		text := bytes.TrimPrefix(d.data, byteOrderMark)
 		c.SectionAdded = true
 		c.OpenEnd = len(text) > 0 && text[len(text)-1] != '\n'
+	}
+	if strings.HasPrefix(target.File, xdgConfig) {
+		c.Place = binding(target)
 	}
 	return c
 }
@@ -402,9 +423,15 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 	return r, newChange(home, target, s, d)
 }
 
-// ErrElsewhere means that a change was made to a file that is none of the app's
-// files now: XDG_CONFIG_HOME differs, or the catalogue names another file.
-var ErrElsewhere = errors.New("the change was made to another file")
+// Why an undo does not find the place of a change. ErrElsewhere: the person's
+// configuration directory was another one, so the undo can succeed with the
+// XDG_CONFIG_HOME of the run. ErrRetired: this catalogue does not write the
+// preference there, so no undo with it can. A record without a Place gives
+// ErrRetired for both, because the released versions closed such a run.
+var (
+	ErrElsewhere = errors.New("the change was made in another configuration directory")
+	ErrRetired   = errors.New("the catalogue no longer names the place of the change")
+)
 
 // Execute resolves the destination again from local data. No manifest or backup
 // ever supplies a path. A later change to this key stops undo before any write.
@@ -412,7 +439,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	s := c.Setting
 	m := catalog[s.ModuleID]
 	if m == nil {
-		return errConflict
+		return ErrRetired
 	}
 	def := m.PortableSettings[s.ID]
 	// The record holds the previous value as the file spelled it.
@@ -422,13 +449,16 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	}
 	target, ok := def.Targets[platform]
 	if !ok {
-		return errConflict
+		return ErrRetired
 	}
 	// The record says which of the app's files the change was made to.
 	options := placements(m, platform, target)
 	i := slices.IndexFunc(options, func(p placement) bool { return bindingFor(home, p.target) == c.Binding })
-	if i < 0 {
+	if i < 0 && slices.ContainsFunc(options, func(p placement) bool { return binding(p.target) == c.Place }) {
 		return ErrElsewhere
+	}
+	if i < 0 {
+		return ErrRetired
 	}
 	at := options[i]
 	target = at.target

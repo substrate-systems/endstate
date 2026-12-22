@@ -188,7 +188,7 @@ func TestNixCopyDoesNotReadTheFlatpakFile(t *testing.T) {
 		t.Fatalf("the Nix package read %+v, issues %+v", values, issues)
 	}
 	values, issues = catalog.Capture(home, "linux", []manifest.App{nix, flatpak}, nil)
-	if len(issues) != 0 || len(values) != 1 || values[0].AppID != "code" || string(values[0].Value) != "2" {
+	if len(issues) != 1 || issues[0].Reason != ReasonTwoCopies || len(values) != 1 || values[0].AppID != "code" || string(values[0].Value) != "2" {
 		t.Fatalf("the Flatpak file was not read: %+v, issues %+v", values, issues)
 	}
 

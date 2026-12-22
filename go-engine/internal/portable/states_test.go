@@ -82,7 +82,7 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 				put()
 				m := catalog[app.module]
 				def := m.PortableSettings[app.id]
-				value, _, reason := capturePreference(home, "linux", m, apps, def, def.Targets["linux"])
+				value, _, _, reason := capturePreference(home, "linux", m, apps, def, def.Targets["linux"])
 				if got := cmp.Or(string(value), reason); got != want.captured {
 					t.Errorf("capture gives %q, want %q", got, want.captured)
 				}

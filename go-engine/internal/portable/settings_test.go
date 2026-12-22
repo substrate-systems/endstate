@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -294,6 +295,31 @@ func TestUndoRecordsOfTheReleasedVersionStillMatch(t *testing.T) {
 		if data, _ := os.ReadFile(filepath.Join(home, record.file)); string(data) != record.undone {
 			t.Errorf("%s %s: undo left %q", record.module, record.id, data)
 		}
+	}
+}
+
+// Under another XDG_CONFIG_HOME an undo waits for the directory of the run. A
+// record of v2.36.0 does not say that the directory is the reason, so its undo
+// closes, as that version closed it.
+func TestUndoUnderAnotherConfigurationDirectory(t *testing.T) {
+	catalog, home := shippedCatalog(t), t.TempDir()
+	apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}, Copy: manifest.InstalledCopy{Package: "dnf:code"}}}
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("3")}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	_, change := catalog.Inspect(home, "linux", apps, setting)
+	if change == nil {
+		t.Fatal("nothing to change")
+	}
+	if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if err := catalog.Execute(home, "linux", *change, true, true); !errors.Is(err, ErrElsewhere) {
+		t.Errorf("a record with its place: %v", err)
+	}
+	change.Place = ""
+	if err := catalog.Execute(home, "linux", *change, true, true); !errors.Is(err, ErrRetired) {
+		t.Errorf("a record of v2.36.0: %v", err)
 	}
 }
 

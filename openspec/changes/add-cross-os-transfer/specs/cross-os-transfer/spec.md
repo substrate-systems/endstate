@@ -205,23 +205,36 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **THEN** capture SHALL read that file when the Flatpak is the only copy that the module names
 - **AND** it SHALL read the same path below the person's configuration directory when only a distribution package that the module names is installed, or the module's Nix package
 - **AND** when both are installed it SHALL read the copy that has a settings file, and the Flatpak when both or neither have one
+- **AND** when both have a settings file it SHALL warn `two_copies_installed` and name the copy whose preferences stay behind
 - **AND** it SHALL read neither file when only another package or source provides the app, or when the Flatpak apps could not be listed
+- **AND** when the question about the distribution's packages fails and no Flatpak is found, it SHALL read neither file and the warning SHALL give the tool's message
 
 #### Scenario: Apply writes to the installed copy of an app
 - **WHEN** a Linux target lies under `.var/app/<app>/config/`
 - **THEN** plan, apply and verify SHALL use that file when the Flatpak is installed or the run installs it
 - **AND** they SHALL use the same path below the person's configuration directory when the app is provided only by a distribution package that the module names, and apply SHALL NOT install the Flatpak beside it
 - **AND** the names in the destination's module SHALL count, whatever system or distribution the capture comes from
-- **AND** when the Flatpak and another copy are installed, plan and apply SHALL warn `two_copies_installed` once for the app and name the copy that keeps its own values
+- **AND** when the Flatpak and another copy are installed and the run writes a preference, plan and apply SHALL warn `two_copies_installed` once for the app and name the copy that keeps its own values
 - **AND** undo SHALL use the file that apply wrote, whichever copy is installed by then
 - **AND** a whole-file restore entry of a capture without a source OS SHALL follow the same rule
 
-#### Scenario: Apply finds a copy that Endstate does not manage
-- **WHEN** the Flatpak is not installed and the host has a package that the module does not name, or a snap, a program in a Nix profile or a vendor's folder that `otherCopies` names
-- **THEN** plan, apply and verify SHALL report the app `present` with reason `host_provided`, and warn `other_copy_installed` with the name of the copy
-- **AND** apply SHALL install no second copy and write no preference of the app
-- **AND** when the choices set `allowSecondCopy` for the app, apply SHALL install the Flatpak and write the preferences there
-- **AND** the warning SHALL give the key that the choices need
+#### Scenario: The app is there as a copy that Endstate does not manage
+- **WHEN** the Flatpak is not installed and the host has a snap, a program in a Nix profile or a vendor's folder that `otherCopies` names
+- **THEN** apply SHALL install the Flatpak, write the preferences there and leave the other copy and its files alone
+- **AND** apply SHALL warn `two_copies_installed` once for the app and name the other copy
+- **AND** plan and a dry run SHALL give that warning as what will happen, with the `skip` choice that leaves the app out
+
+#### Scenario: The host has a package that the module does not name
+- **WHEN** the Flatpak is not installed and the host has a package that the transfer names for the app and the module does not
+- **THEN** plan, apply and verify SHALL report the app `present` with reason `host_provided`
+- **AND** plan and apply SHALL warn `other_copy_installed` with the name of the package
+- **AND** apply SHALL install nothing and write no preference and no whole file of the app
+
+#### Scenario: The app is still missing after the install step
+- **WHEN** Flatpak is missing on the system or the install of the Flatpak failed, and the app is not there
+- **THEN** apply SHALL write no preference of the app
+- **AND** whole files of an app that its module installs as a Flatpak SHALL stay out with reason `target_not_detected`
+- **AND** no warning SHALL say that preferences were written
 
 #### Scenario: Windows lists an app without a package
 - **WHEN** a Windows capture finds an app's name in the list of installed software and no package identity that the module names
@@ -270,10 +283,21 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** it SHALL undo the preferences of the other apps and remove the run's packages
 - **AND** it SHALL keep the run open, so that the same undo finishes once the file can be read
 
-#### Scenario: Undo no longer finds the file that apply wrote
-- **WHEN** none of the app's files is the one in the undo record, because the configuration directory or the catalogue changed
+#### Scenario: Undo runs under another configuration directory
+- **WHEN** the undo record shows that `XDG_CONFIG_HOME` was another directory when apply wrote the file
 - **THEN** undo SHALL leave the preferences of that app alone, report `settings_file_moved` and keep the run open
 - **AND** it SHALL NOT report that the person changed the value
+
+#### Scenario: The catalogue no longer names the place that apply wrote
+- **WHEN** a later catalogue places a preference elsewhere or no longer has it
+- **THEN** undo SHALL keep the value, report `setting_target_changed` and close the run
+- **AND** it SHALL say that the value and the run's apps stay
+- **AND** it SHALL close the run of a record from v2.36.0 or earlier in the same way when it does not find the file, because that record does not name the configuration directory
+
+#### Scenario: Undo runs again after it left a run open
+- **WHEN** an undo gave back a preference, left the run open and runs again
+- **THEN** the later undo SHALL leave that preference alone, also when the person has set the carried value themselves
+- **AND** it SHALL NOT list that preference
 
 #### Scenario: A person transfers editor preferences
 - **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux

@@ -64,6 +64,7 @@ func brewLaneSpec(apps []manifest.App, drv driver.Driver) packageLaneSpec {
 type sideLanes struct {
 	packages     []packageLaneSpec
 	hostProvided []hostProvidedApp
+	flatpaks     map[string]flatpakApp // by app ID
 }
 
 func (s sideLanes) hasApps() bool { return len(s.packages)+len(s.hostProvided) > 0 }
@@ -307,28 +308,40 @@ func (l *packageLane) writeGeneration(runID string) error {
 	return writeProvisioningGeneration(runID, l.spec.driver, l.actions, nil, "", l.failed > 0, nil)
 }
 
-// brewDetectBatch runs the driver's BatchDetector if available, else falls back
-// to per-ref Detect. An infrastructure error yields an empty map (every app
-// reads as absent), keeping the lane best-effort.
+// brewDetectBatch is detectPackages for a caller that reads every app without an
+// answer as absent, which keeps the lane best-effort.
 func brewDetectBatch(d driver.Driver, refs []string) map[string]driver.DetectResult {
+	out, _ := detectPackages(d, refs)
+	return out
+}
+
+// detectPackages runs the driver's BatchDetector if available, else falls back
+// to per-ref Detect. The error says why the answer for a ref is missing: after a
+// failed batch, a ref that Detect does not find can be there all the same.
+func detectPackages(d driver.Driver, refs []string) (map[string]driver.DetectResult, error) {
 	out := make(map[string]driver.DetectResult, len(refs))
 	if len(refs) == 0 {
-		return out
+		return out, nil
 	}
+	var failed, unanswered error
 	if bd, ok := d.(driver.BatchDetector); ok {
-		if res, err := bd.DetectBatch(refs); err == nil {
-			return res
+		res, err := bd.DetectBatch(refs)
+		if err == nil {
+			return res, nil
 		}
+		failed = err
 	}
 	for _, ref := range refs {
-		installed, name, derr := d.Detect(ref)
-		if derr != nil {
-			out[ref] = driver.DetectResult{}
-			continue
+		installed, name, err := d.Detect(ref)
+		if failed != nil {
+			err = failed
+		}
+		if !installed && err != nil {
+			unanswered = err
 		}
 		out[ref] = driver.DetectResult{Installed: installed, DisplayName: name}
 	}
-	return out
+	return out, unanswered
 }
 
 // brewItemName resolves a stable display name for a brew app event/action.

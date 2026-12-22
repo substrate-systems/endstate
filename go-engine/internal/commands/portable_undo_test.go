@@ -4,17 +4,21 @@
 package commands
 
 import (
+	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/provision"
 )
 
 // A preference the user edits after apply must survive undo together with the
@@ -165,6 +169,123 @@ func TestUndoWaitsForASettingsFileThatDoesNotParse(t *testing.T) {
 	})
 }
 
+// An undo that leaves a run open is repeated. What the first one gave back is the
+// person's from then on, also when they now choose the value that the run
+// carried, so a later undo leaves it alone.
+func TestALaterUndoRepeatsNoChange(t *testing.T) {
+	const ini = ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini"
+	const applied = "[GUI]\nCompactMode=true\n"
+	type host struct {
+		home    string
+		flatpak *fakeBrewDriver
+		nix     *fakeRealizer
+	}
+	unreadable := func(t *testing.T, h host) { putFile(t, filepath.Join(h.home, ini), "[GUI]\nCompactMode=\xff\n") }
+	repaired := func(t *testing.T, h host) { putFile(t, filepath.Join(h.home, ini), applied) }
+	for label, open := range map[string]struct {
+		hold, release func(*testing.T, host)
+		nixSwitches   int // of the package generation, by all undos together
+		removed       int // times that the first undo and the last one remove an app
+	}{
+		"a file that cannot be read": {hold: unreadable, release: repaired, nixSwitches: 1},
+		"a running app": {
+			hold:    func(_ *testing.T, h host) { settingProcesses = processes("obs") },
+			release: func(_ *testing.T, h host) { settingProcesses = processes() }, nixSwitches: 1},
+		"a Flatpak that stays": {
+			hold: func(_ *testing.T, h host) {
+				h.flatpak.uninstallResults = map[string]*driver.UninstallResult{"com.visualstudio.code": {Status: driver.StatusFailed}}
+			},
+			release: func(_ *testing.T, h host) { h.flatpak.uninstallResults = nil }, nixSwitches: 1},
+		"a failed Nix switch": {
+			hold:    func(_ *testing.T, h host) { h.nix.rollbackErr = errors.New("the profile is locked") },
+			release: func(_ *testing.T, h host) { h.nix.rollbackErr = nil }, nixSwitches: 2},
+	} {
+		for file, before := range map[string]string{"changed file": "{\n  \"editor.tabSize\": 8\n}\n", "created file": ""} {
+			t.Run(label+", "+file, func(t *testing.T) {
+				withShippedCatalog(t)
+				observed := settingProcesses
+				t.Cleanup(func() { settingProcesses = observed })
+				settingProcesses = processes()
+				h := host{t.TempDir(), &fakeBrewDriver{installed: map[string]bool{}}, capableRealizer(setOf(2, "jq"))}
+				withLinuxLanes(t, func() (driver.Driver, error) { return h.flatpak, nil }, fakeHostPackages{manager: distro.DNF})
+				placeOnHostOS(t, "linux")
+				t.Setenv("HOME", h.home)
+				t.Setenv("USERPROFILE", h.home)
+				t.Setenv("XDG_CONFIG_HOME", "")
+				t.Setenv("ENDSTATE_ROOT", t.TempDir())
+				settings := filepath.Join(h.home, ".var/app/com.visualstudio.code/config/Code/User/settings.json")
+				if before != "" {
+					putFile(t, settings, before)
+				}
+				putFile(t, filepath.Join(h.home, ini), "[GUI]\nCompactMode=false\n")
+				mf := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows","apps":[
+				{"id":"code","refs":{"windows":"Microsoft.VisualStudioCode"}},{"id":"keepassxc","refs":{"windows":"KeePassXCTeam.KeePassXC"}},{"id":"obs","refs":{"windows":"OBSProject.OBSStudio"}}],
+				"settings":[{"appId":"code","moduleId":"apps.vscode","sourceOs":"windows","id":"editor.tabSize","value":3},
+				{"appId":"keepassxc","moduleId":"apps.keepassxc","sourceOs":"windows","id":"appearance.compact","value":true},
+				{"appId":"obs","moduleId":"apps.obs-studio","sourceOs":"windows","id":"tray.show","value":true}]}`)
+				withRealizerOnly(h.nix, func() {
+					raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
+					if e != nil {
+						t.Fatal(e)
+					}
+					run := raw.(*ApplyResult).StateRunID
+					if err := provision.Write(&provision.Generation{Backend: "nix", RunID: run, Native: "2", PreviousNative: "1", AddedRefs: []string{"nixpkgs#jq"}}); err != nil {
+						t.Fatal(err)
+					}
+					content := func() string {
+						data, err := os.ReadFile(settings)
+						if err != nil && !os.IsNotExist(err) {
+							t.Fatal(err)
+						}
+						return string(data)
+					}
+					chosen := content()
+					if !strings.Contains(chosen, `"editor.tabSize": 3`) {
+						t.Fatalf("apply wrote %q", chosen)
+					}
+					undo := func() (map[string]string, *envelope.Error) {
+						raw, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+						rows := map[string]string{}
+						if result, _ := raw.(*RollbackResult); result != nil {
+							for _, s := range result.Settings {
+								rows[s.ID] = s.Status
+							}
+						}
+						return rows, e
+					}
+
+					open.hold(t, h)
+					if rows, e := undo(); e == nil || rows["editor.tabSize"] != "reverted" || content() != before {
+						t.Fatalf("first undo: %v, %v, file %q", e, rows, content())
+					}
+					putFile(t, settings, chosen)
+					if rows, e := undo(); e == nil || len(rows) > 1 || content() != chosen {
+						t.Fatalf("undo while the cause remains: %v, %v, file %q", e, rows, content())
+					}
+					open.release(t, h)
+					if rows, e := undo(); e != nil || rows["editor.tabSize"] != "" || content() != chosen {
+						t.Errorf("last undo: %v, %v, file %q", e, rows, content())
+					}
+					if data, _ := os.ReadFile(filepath.Join(h.home, ini)); string(data) != "[GUI]\nCompactMode=false\n" {
+						t.Errorf("KeePassXC reads %q", data)
+					}
+					if len(h.flatpak.installed) != 0 || h.nix.rollbackCalls < open.nixSwitches {
+						t.Errorf("Flatpak apps left %v, Nix switched %d times", h.flatpak.installed, h.nix.rollbackCalls)
+					}
+					if _, e := undo(); e == nil || e.Code != envelope.ErrGenerationNotFound {
+						t.Errorf("the run stayed open: %v", e)
+					}
+				})
+			})
+		}
+	}
+}
+
+// processes plays a list of running programs.
+func processes(names ...string) configrestore.ProcessObserver {
+	return configrestore.ProcessObserverFunc(func(context.Context) ([]string, error) { return names, nil })
+}
+
 // The run wrote below another configuration directory than the one that Endstate
 // sees now. The values are still there, so the run must stay open and say why.
 func TestUndoWaitsForTheConfigurationDirectoryOfTheRun(t *testing.T) {
@@ -209,6 +330,90 @@ func TestUndoWaitsForTheConfigurationDirectoryOfTheRun(t *testing.T) {
 			t.Fatalf("undo left %q", data)
 		}
 	})
+}
+
+// Another release can keep a preference elsewhere, or no longer know it. No later
+// undo could then take the value back, so the run closes and says why.
+func TestUndoClosesARunWhosePreferenceMoved(t *testing.T) {
+	rename := func(catalog map[string]*modules.Module) {
+		editor := *catalog["apps.vscode"]
+		editor.PortableSettings = maps.Clone(editor.PortableSettings)
+		size := editor.PortableSettings["editor.tabSize"]
+		size.Targets = maps.Clone(size.Targets)
+		target := size.Targets["linux"]
+		target.File = strings.Replace(target.File, "settings.json", "profile.json", 1)
+		size.Targets["linux"] = target
+		editor.PortableSettings["editor.tabSize"] = size
+		catalog["apps.vscode"] = &editor
+	}
+	remove := func(catalog map[string]*modules.Module) { delete(catalog, "apps.vscode") }
+	for _, state := range []struct {
+		label    string
+		packages map[string]bool // of the distribution; without one the run installs the Flatpak
+		file     string
+		change   func(map[string]*modules.Module)
+	}{
+		{"renamed file of the package", map[string]bool{"code": true}, ".config/Code/User/settings.json", rename},
+		{"renamed file of the Flatpak", nil, ".var/app/com.visualstudio.code/config/Code/User/settings.json", rename},
+		{"module gone", nil, ".var/app/com.visualstudio.code/config/Code/User/settings.json", remove},
+	} {
+		t.Run(state.label, func(t *testing.T) {
+			withShippedCatalog(t)
+			flatpak := &fakeBrewDriver{installed: map[string]bool{}}
+			withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.DNF, installed: state.packages})
+			placeOnHostOS(t, "linux")
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", "")
+			mf := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows",
+			"apps":[{"id":"code","refs":{"windows":"Microsoft.VisualStudioCode"}}],
+			"settings":[{"appId":"code","moduleId":"apps.vscode","sourceOs":"windows","id":"editor.tabSize","value":3}]}`)
+			withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+				raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
+				if e != nil {
+					t.Fatal(e)
+				}
+				run := raw.(*ApplyResult).StateRunID
+				applied, err := os.ReadFile(filepath.Join(home, state.file))
+				if err != nil {
+					t.Fatalf("%v: %+v", err, raw)
+				}
+
+				load := loadPlacementCatalogFn
+				loadPlacementCatalogFn = func(root string) (map[string]*modules.Module, error) {
+					catalog, err := load(root)
+					catalog = maps.Clone(catalog) // the shipped one serves every test
+					state.change(catalog)
+					return catalog, err
+				}
+				raw, e = RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+				if e != nil {
+					t.Fatalf("undo refused: %+v", e)
+				}
+				result, codes := raw.(*RollbackResult), map[string]string{}
+				for _, w := range result.Warnings {
+					codes[w.Code] = w.Message
+				}
+				if len(result.Settings) != 1 || result.Settings[0].Status != "kept" || result.Settings[0].Reason != "setting_target_changed" {
+					t.Errorf("results %+v", result.Settings)
+				}
+				if said := codes["setting_target_changed"]; !strings.Contains(said, "editor.tabSize") || !strings.Contains(said, "The value stays") || strings.Contains(said, "XDG_CONFIG_HOME") {
+					t.Errorf("warnings %v", codes)
+				}
+				if state.packages == nil && (codes["packages_kept"] == "" || !flatpak.installed["com.visualstudio.code"]) {
+					t.Errorf("warnings %v, Flatpak apps %v", codes, flatpak.installed)
+				}
+				if data, _ := os.ReadFile(filepath.Join(home, state.file)); string(data) != string(applied) {
+					t.Errorf("undo changed the file to %q", data)
+				}
+				if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil || e.Code != envelope.ErrGenerationNotFound {
+					t.Errorf("the run stayed open: %v", e)
+				}
+			})
+		})
+	}
 }
 
 func withAppliedEditorRun(t *testing.T, body func(path, run string, flatpak *fakeBrewDriver)) {

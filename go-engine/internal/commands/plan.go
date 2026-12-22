@@ -62,6 +62,21 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
 	var catalog map[string]*modules.Module
+	defer func() { // after the preferences below are in the result
+		p, ok := result.(*PlanResult)
+		if !ok {
+			return
+		}
+		actions := make([]ApplyAction, 0, len(p.Actions))
+		for _, a := range p.Actions {
+			status := a.CurrentStatus
+			if a.PlannedAction == "install" {
+				status = "to_install"
+			}
+			actions = append(actions, ApplyAction{ID: a.ID, Driver: a.Driver, Status: status})
+		}
+		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrotePreferences(catalog, p.Settings, nil), true)...)
+	}()
 	if flags.Choices != "" || needsHostResolution(mf, placementGOOS(), true) || len(mf.Settings) > 0 {
 		catalog = hostCatalog(nil, resolveRepoRootFn())
 		placement, choiceErr := placeOnHost(mf, catalog, true, flags.Choices, true)

@@ -135,7 +135,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			continue
 		}
 		if strings.TrimSpace(app.Refs[goos]) != "" {
-			app.PlaybackDevice, app.SecondCopy = choice.PlaybackDevice, choice.AllowSecondCopy
+			app.PlaybackDevice = choice.PlaybackDevice
 			claim(app)
 			out.Apps = append(out.Apps, app)
 			continue
@@ -187,7 +187,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
-		target.PlaybackDevice, target.SecondCopy, target.ChoiceKey = choice.PlaybackDevice, choice.AllowSecondCopy, ids[0]
+		target.PlaybackDevice, target.ChoiceKey = choice.PlaybackDevice, ids[0]
 		target.AllowUnfree = resolution.RequiresUnfree && choice.AllowUnfree
 		mapped = append(mapped, mappedApp{app: target, resolution: resolution})
 	}
@@ -211,7 +211,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 	sort.Strings(managers)
 	// A module stands for every package it claims, so consent given to any one
 	// of them counts for the module, and a refusal is reported once.
-	type consent struct{ lossy, unfree, secondCopy bool }
+	type consent struct{ lossy, unfree bool }
 	consented := map[string]consent{}
 	for _, manager := range managers {
 		for _, name := range inventory[manager] {
@@ -222,7 +222,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			if mod, _ := pickInstaller(byIdentity, []string{identity}, goos); mod != nil {
 				c := consented[mod.ID]
-				c.lossy, c.unfree, c.secondCopy = c.lossy || choice.AllowLossy, c.unfree || choice.AllowUnfree, c.secondCopy || choice.AllowSecondCopy
+				c.lossy, c.unfree = c.lossy || choice.AllowLossy, c.unfree || choice.AllowUnfree
 				consented[mod.ID] = c
 			}
 		}
@@ -314,7 +314,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			claim(target)
 			target.AllowUnfree = resolution.RequiresUnfree && consented[mod.ID].unfree
-			target.SecondCopy, target.ChoiceKey = consented[mod.ID].secondCopy, identity
+			target.ChoiceKey = identity
 			out.Apps = append(out.Apps, target)
 			out.Mapped = append(out.Mapped, resolution)
 		}

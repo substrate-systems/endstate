@@ -4,8 +4,6 @@
 package modules
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -229,27 +227,6 @@ func TestSkippedInventoryPackageIsExcludedByChoice(t *testing.T) {
 	}
 	if len(got.Skipped) != 1 || got.Skipped[0].Reason != ReasonExcluded || got.Skipped[0].SourceID != InventoryIdentity("dnf", "ripgrep") {
 		t.Fatalf("skipped = %+v, want the package excluded by choice", got.Skipped)
-	}
-}
-
-// A person who skips an app or takes another one instead installs no second copy
-// of it, so the choices contradict each other. The other consents go together.
-func TestChoiceOfASecondCopyContradictsLeavingTheAppOut(t *testing.T) {
-	for choice, ok := range map[string]bool{
-		`{"allowSecondCopy": true}`: true,
-		`{"allowSecondCopy": true, "allowLossy": true, "allowUnfree": true}`: true,
-		`{"allowSecondCopy": true, "skip": true}`:                            false,
-		`{"allowSecondCopy": true, "alternative": "other"}`:                  false,
-		`{"allowSecondCopy": false}`:                                         false, // chooses nothing
-	} {
-		file := filepath.Join(t.TempDir(), "choices.jsonc")
-		if err := os.WriteFile(file, []byte(`{"version": 1, "target": "linux", "apps": {"winget:X.X": `+choice+`}}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		prefs, err := LoadPreferences("", PlatformLinux, file, nil)
-		if (err == nil) != ok || ok && !prefs.Choices["winget:X.X"].AllowSecondCopy {
-			t.Errorf("%s: %+v, %v", choice, prefs.Choices, err)
-		}
 	}
 }
 

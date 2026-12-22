@@ -5,6 +5,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -1223,7 +1224,7 @@ func previewLegacyConfigRestorePlan(inputs configRestoreInputs, restoreEnabled b
 		switch {
 		case !lane.selected:
 			status = planner.StatusSkipped
-			reason = legacyConfigReason(planner.ReasonRestoreFiltered)
+			reason = legacyConfigReason(cmp.Or(lane.reason, planner.ReasonRestoreFiltered))
 		case !restoreEnabled:
 			status = planner.StatusSkipped
 			reason = legacyConfigReason(planner.ReasonRestoreNotEnabled)

@@ -80,7 +80,8 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 			for _, r := range results {
 				got[r.ID] = r.Status + "/" + r.Reason
 			}
-			if len(results) != 3 || got["wrap"] != editorWant || got["ruler"] != editorWant || got["tabs"] != notesWant {
+			// An empty notesWant says that an earlier undo gave that value back.
+			if want := map[bool]int{true: 2, false: 3}[notesWant == ""]; len(results) != want || got["wrap"] != editorWant || got["ruler"] != editorWant || got["tabs"] != notesWant {
 				t.Fatalf("%s: results %v", step, got)
 			}
 			said := 0
@@ -159,7 +160,7 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 
 		running = nil
 		done, ok := undo(false)
-		check("undo after closing", done.Settings, done.Warnings, "reverted/", "reverted/")
+		check("undo after closing", done.Settings, done.Warnings, "reverted/", "")
 		if !ok || text(editor) != editorUnwritten {
 			t.Fatalf("undo after closing: ok %v, editor %q", ok, text(editor))
 		}
@@ -197,7 +198,7 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 
 		listError, running = nil, nil
 		done, ok = undo(false)
-		check("undo with the list back", done.Settings, done.Warnings, "reverted/", "reverted/")
+		check("undo with the list back", done.Settings, done.Warnings, "reverted/", "")
 		if !ok || text(editor) != editorUnwritten {
 			t.Fatalf("undo with the list back: ok %v, editor %q", ok, text(editor))
 		}

@@ -362,6 +362,12 @@ type ApplyAction struct {
 	Resolution *realizer.InputResolution `json:"-"`
 }
 
+// isThere reports that the app is on the computer after the install step, or with
+// ahead that it will be.
+func (a ApplyAction) isThere(ahead bool) bool {
+	return a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent || a.AddedOnFailure || ahead && a.Status == "to_install"
+}
+
 // RunApply executes the apply command with the provided flags.
 //
 // The algorithm mirrors Invoke-ApplyCore and Invoke-VerifyCore from
@@ -498,6 +504,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
+		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields), flags.DryRun)...)
 		v.Outcome = applyOutcome(v, flags.DryRun, envErr != nil)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {

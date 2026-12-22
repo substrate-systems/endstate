@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,11 +20,13 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -97,13 +100,14 @@ func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp,
 		}
 	}
 	// A system without a supported package manager has no package to name.
-	packages, manager, _ := distributionCopies(known)
+	packages, manager, err := distributionCopies(known)
+	unanswered := err != nil && !errors.Is(err, distro.ErrUnavailable)
 	for _, app := range known {
 		names := catalog[app.ID].SourceIdentities()
 		app.Copy = packages[app.ID]
 		packaged := app.Copy.Package != ""
-		if !packaged {
-			app.Copy, _ = unmanagedCopy(catalog[app.ID])
+		if !packaged && unanswered {
+			app.Copy = manifest.InstalledCopy{Package: portable.CopyUnknown, Name: err.Error()}
 		}
 		seen := false
 		for i := range rows {
@@ -117,7 +121,7 @@ func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp,
 			switch {
 			case labelled && installed:
 				row.InstalledVersion = version
-				if packaged {
+				if packaged || unanswered {
 					// The person can have set up this copy and never the Flatpak.
 					second := *row
 					second.Copy = app.Copy
@@ -132,14 +136,12 @@ func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp,
 			}
 		}
 		carried := slices.ContainsFunc(inventory[string(manager)], func(name string) bool {
-			return packaged && app.Copy.Package == modules.InventoryIdentity(string(manager), name)
+			id := modules.InventoryIdentity(string(manager), name)
+			return packaged && app.Copy.Package == id || !packaged && unanswered && slices.Contains(names, id)
 		})
-		listed := copies.listing == discovery.SourceSucceeded
-		// Without the list of Flatpak apps, a copy that Endstate does not manage is
-		// no sign that it is the only one.
-		if !seen && !selected && (carried || listed && app.Copy.Package == portable.CopyOther) {
+		if !seen && !selected && carried {
 			app.ID, app.Installed = modules.InventoryAppID(app.ID), true
-			if !listed {
+			if copies.listing != discovery.SourceSucceeded {
 				app.Copy = manifest.InstalledCopy{Package: portable.CopyUnknown}
 			}
 			rows = append(rows, app)
@@ -241,12 +243,13 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 	case note.Reason == portable.ReasonNoFile:
 		warning.Code = note.Reason
 		warning.Message = "This computer has no settings file with the preferences of " + name + ", so they were not read." + kept + " To leave them out, capture without --update."
+	case note.Reason == portable.ReasonTwoCopies:
+		warning.Code = WarningTwoCopiesInstalled
+		warning.Message = fmt.Sprintf("%s is installed as a Flatpak and as %s, and both have a settings file. The transfer carries the preferences of the Flatpak. To carry the other copy's, uninstall the Flatpak and capture again.", name, cmp.Or(note.Copy.Name, "its Nix package"))
 	case note.Reason == portable.ReasonOtherCopy:
-		source := "from a source that Endstate does not know"
-		if note.Copy.Name != "" {
-			source = "as " + note.Copy.Name
-		}
-		warning.Message = name + " is installed " + source + ". Endstate does not read the preferences of that copy." + kept + " Install the Flatpak of " + name + ", set it up there and capture again."
+		warning.Message = name + " is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy." + kept + " Install the Flatpak of " + name + ", set it up there and capture again."
+	case note.Reason == portable.ReasonCopyUnknown && note.Copy.Name != "":
+		warning.Message = "Endstate could not ask the distribution which packages are installed: " + note.Copy.Name + ". It does not know which copy of " + name + " is in use, so its preferences were not read." + kept + " Check the package manager, then capture again."
 	case note.Reason == portable.ReasonNoIdentity:
 		warning.Code = note.Reason
 		next := "Install " + name + " with winget, then capture again."
@@ -336,6 +339,10 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 // restore was off.
 const settingRestoreDisabled = "restore_disabled"
 
+// settingTargetChanged marks a value that undo keeps because the catalogue no
+// longer places its preference where the run wrote it.
+const settingTargetChanged = "setting_target_changed"
+
 // settingAppRunning is the reason for a setting left alone because its app is
 // running and would write its own values over it.
 const settingAppRunning = string(configrestore.CodeAppRunning)
@@ -380,6 +387,26 @@ func (running runningApps) warnings(catalog portable.Catalog, state, message str
 	return out
 }
 
+// wrotePreferences gives the modules of which a run wrote preferences into a
+// Flatpak's directory, one by one or as whole files, or in a plan will write.
+func wrotePreferences(catalog portable.Catalog, settings []portable.Result, files *ConfigResultFields) map[string]bool {
+	wrote := map[string]bool{}
+	for _, s := range settings {
+		written := s.Status == "applied" || s.Status == "planned" || s.Status == "drift"
+		if written && portable.InFlatpak(catalog[s.ModuleID], hostOSFn()) {
+			wrote[s.ModuleID] = true
+		}
+	}
+	if files != nil {
+		for _, set := range files.ConfigResolutions {
+			if set.Status == planner.StatusRestored || set.Status == planner.StatusPlanned {
+				wrote[set.ModuleID] = true
+			}
+		}
+	}
+	return wrote
+}
+
 // closed marks a preference that would be written as skipped when its app runs or
 // can be running: the app would write its own value over it when it exits.
 func (running runningApps) closed(catalog portable.Catalog, r *portable.Result) bool {
@@ -391,8 +418,7 @@ func (running runningApps) closed(catalog portable.Catalog, r *portable.Result) 
 }
 
 // writeWarnings says once per app why a plan or an apply leaves its preferences
-// alone, and which one of two installed copies gets them. again is what to do
-// once the person has dealt with it.
+// alone. again is what to do once the person has dealt with it.
 func (packages settingPackages) writeWarnings(catalog portable.Catalog, running runningApps, results []portable.Result, again string) []CommandWarning {
 	out := running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not written while it runs. Close it, then "+again+".")
 	out = append(out, running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences are not written. Restart the computer, leave %[1]s closed, then "+again+" from a terminal that is not in a sandbox or container.")...)
@@ -405,9 +431,6 @@ func (packages settingPackages) writeWarnings(catalog portable.Catalog, running 
 			w.Message = olderFileMessage(m, "are not written.", again)
 		case r.Reason == portable.ReasonVersion:
 			w.Message = versionMessage(m, by, "are not written.", ", or install its Flatpak", again)
-		case by.Beside != "" && (r.Status == "planned" || r.Status == "applied" || r.Status == "drift"):
-			w.Code = "two_copies_installed"
-			w.Message = fmt.Sprintf("%[1]s is installed as a Flatpak and as %[2]s. The preferences go to the Flatpak. The other copy keeps its own.", m.DisplayName, by.Beside)
 		default:
 			continue
 		}
@@ -490,6 +513,37 @@ func recordSettings(run string, changes []portable.Change) error {
 	return provision.Write(&provision.Generation{Backend: settingsBackend, RunID: run, Timestamp: time.Now().UTC().Format(time.RFC3339Nano), SettingsSHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
 }
 
+// The list of undone preferences stands beside a run's settings backup, one entry
+// for each change. An undo that leaves the run open is repeated, and what it gave
+// back is the person's from then on: a value that they set since may equal the
+// carried one, so the file cannot tell a later undo what is left to do.
+func undonePath(backup string) string {
+	return filepath.Join(filepath.Dir(backup), "settings-undone.json")
+}
+
+func readUndone(backup string, changes int) ([]bool, error) {
+	data, _, err := safepath.ReadRegularFileBounded(undonePath(backup), 8<<20)
+	if errors.Is(err, fs.ErrNotExist) {
+		return make([]bool, changes), nil
+	}
+	var undone []bool
+	if err == nil {
+		err = json.Unmarshal(data, &undone)
+	}
+	if err == nil && len(undone) != changes {
+		err = fmt.Errorf("%d entries for %d changes", len(undone), changes)
+	}
+	return undone, err
+}
+
+func writeUndone(backup string, undone []bool) error {
+	data, err := json.Marshal(undone)
+	if err != nil {
+		return err
+	}
+	return safepath.AtomicWriteFile(undonePath(backup), data, 0600)
+}
+
 func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog portable.Catalog, result *ApplyResult) *envelope.Error {
 	if len(mf.Settings) == 0 || currentValidationMode != nil {
 		return nil
@@ -497,7 +551,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	home, _ := os.UserHomeDir()
 	available := settingPackages{}
 	for _, a := range result.Actions {
-		if a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent || flags.DryRun && a.Status == "to_install" {
+		if a.isThere(flags.DryRun) {
 			available.add(a.ID, a.Driver, a.Copy, a.Version)
 		}
 	}
@@ -579,6 +633,10 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != header.SettingsSHA256 || json.Unmarshal(data, &changes) != nil || len(changes) == 0 {
 		return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot verify the settings backup.")
 	}
+	undone, err := readUndone(path, len(changes))
+	if err != nil {
+		return nil, envelope.NewError(envelope.ErrRollbackFailed, "Cannot read which preferences of this run were already undone. No changes were made.")
+	}
 	home, _ := os.UserHomeDir()
 	loaded := hostCatalog(nil, resolveRepoRootFn())
 	if len(loaded) == 0 {
@@ -595,12 +653,16 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	// that value and the run's installed apps; the other preferences revert and
 	// the run still closes. Refusing the whole undo instead would leave the run
 	// outstanding forever and block every later rollback --to behind it.
-	revertible := make([]bool, len(changes))
+	revertible := map[int]int{} // position of a change, to that of its result
 	kept := false
 	running := runningApps{}
-	var unread []CommandWarning // apps whose file cannot be read or is not where it was
+	retired := map[string][]string{} // preferences by module that have no place in the catalogue any more
+	var unread []CommandWarning      // apps whose file cannot be read or is in another directory
 	var results []portable.Result
 	for i, c := range changes {
+		if undone[i] {
+			continue
+		}
 		s := c.Setting
 		r := portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: "exact", Status: "planned"}
 		if !running.closed(catalog, &r) {
@@ -610,6 +672,11 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		if err := catalog.Execute(home, hostOSFn(), c, true, true); portable.IsConflict(err) {
 			r.Status, r.Reason = "kept", "setting_conflict"
 			kept = true
+		} else if errors.Is(err, portable.ErrRetired) {
+			// No later undo with this catalogue finds the value either.
+			r.Status, r.Reason = "kept", settingTargetChanged
+			kept = true
+			retired[s.ModuleID] = append(retired[s.ModuleID], s.ID)
 		} else if err != nil {
 			// This is not an edit: closing the run here would make the undo
 			// impossible once the file can be read again.
@@ -618,17 +685,13 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 			message := fmt.Sprintf("Cannot read %s of %s: %v. The preferences of %[2]s in that file were not undone. Correct the file, then undo again.", s.ID, name, err)
 			if errors.Is(err, portable.ErrElsewhere) {
 				r.Reason = "settings_file_moved"
-				message = fmt.Sprintf("The run wrote the preferences of %s to another file than the one that Endstate uses now, so they were not undone. Undo again with the version of Endstate that applied them", name)
-				if hostOSFn() == modules.PlatformLinux {
-					message += " and with the same XDG_CONFIG_HOME"
-				}
-				message += "."
+				message = fmt.Sprintf("The run wrote the preferences of %s in another configuration directory, so they were not undone. Undo again with the XDG_CONFIG_HOME of that run.", name)
 			}
 			if !slices.ContainsFunc(unread, func(w CommandWarning) bool { return w.ModuleID == s.ModuleID && w.Code == r.Reason }) {
 				unread = append(unread, CommandWarning{Code: r.Reason, ModuleID: s.ModuleID, Message: message})
 			}
 		} else {
-			revertible[i] = true
+			revertible[i] = len(results)
 		}
 		results = append(results, r)
 	}
@@ -648,6 +711,14 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		}
 		res = raw.(*RollbackResult)
 	}
+	for _, id := range slices.Sorted(maps.Keys(retired)) {
+		name := id
+		if m := catalog[id]; m != nil {
+			name = m.DisplayName
+		}
+		res.Warnings = append(res.Warnings, CommandWarning{Code: settingTargetChanged, ModuleID: id,
+			Message: fmt.Sprintf("This version of Endstate does not write %s of %s where the run wrote it, so this was not undone. The value stays in the app's settings.", strings.Join(retired[id], ", "), name)})
+	}
 	if packages && kept {
 		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them."})
 	}
@@ -658,16 +729,22 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	}
 	res.DryRun = false
 	for i := len(changes) - 1; i >= 0; i-- {
-		if !revertible[i] {
+		at, ok := revertible[i]
+		if !ok {
 			continue
 		}
 		if err := catalog.Execute(home, hostOSFn(), changes[i], true, false); err != nil {
-			res.Settings[i].Status = "failed"
-			res.Settings[i].Reason = "setting_conflict"
+			res.Settings[at].Status = "failed"
+			res.Settings[at].Reason = "setting_conflict"
 			res.Partial = true
 			return res, envelope.NewError(envelope.ErrRollbackFailed, "Cannot restore a previous preference. Package removal did not start.")
 		}
-		res.Settings[i].Status = "reverted"
+		res.Settings[at].Status = "reverted"
+		undone[i] = true
+		if err := writeUndone(path, undone); err != nil {
+			res.Partial = true
+			return res, envelope.NewError(envelope.ErrRollbackFailed, "Cannot record which preferences were undone. Package removal did not start.")
+		}
 	}
 	if removePackages {
 		raw, e := rollbackPackages(flags)

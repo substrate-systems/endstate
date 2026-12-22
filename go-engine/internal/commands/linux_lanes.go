@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -33,9 +35,13 @@ const ReasonHostProvided = "host_provided"
 // run (unsupported distribution or missing query tool). Apply continues.
 const WarningHostCheckUnavailable = "host_check_unavailable"
 
-// WarningOtherCopyInstalled reports an app that is there from a source that
-// Endstate does not manage, so the run neither installs nor configures it.
+// WarningOtherCopyInstalled reports an app that counts as installed through a
+// package that its module does not name, so the run does not configure it.
 const WarningOtherCopyInstalled = "other_copy_installed"
+
+// WarningTwoCopiesInstalled reports an app that is there as a Flatpak, which has
+// the preferences, and from another source.
+const WarningTwoCopiesInstalled = "two_copies_installed"
 
 // errNoFlatpakDriver means the host is not Linux, so the Flatpak lane has no
 // driver at all.
@@ -66,8 +72,8 @@ type hostPackages interface {
 var newHostPackagesFn = func() hostPackages { return distro.New() }
 
 // hostProvidedApp is an app the host already provides, with the source that
-// answered: a distribution manager (apt, dnf, pacman), "flatpak", or a source
-// that Endstate does not manage (snap, nix, vendor). app.Copy has the details.
+// answered: a distribution manager (apt, dnf, pacman) or "flatpak". app.Copy has
+// the details.
 type hostProvidedApp struct {
 	app manifest.App
 	via string
@@ -111,12 +117,10 @@ func resolveLinuxSideLanes(apps []manifest.App, catalog map[string]*modules.Modu
 	var side sideLanes
 	var warnings []CommandWarning
 	if linux {
-		var provided []hostProvidedApp
 		if needFlatpak {
 			catalog = hostCatalog(catalog, resolveRepoRootFn())
 		}
-		provided, flatpakApps, rest, warnings = checkHostProvided(flatpakApps, rest, flatpakDrv, catalog)
-		side.hostProvided = provided
+		side, flatpakApps, rest, warnings = checkHostProvided(flatpakApps, rest, flatpakDrv, catalog)
 		pending := rest[:0]
 		for _, app := range rest {
 			if app.Driver == modules.NativeDriver {
@@ -145,78 +149,143 @@ func flatpakMissingMessage() string {
 
 // checkHostProvided runs the read-only host check: each Flatpak app against
 // every Flatpak installation, then all of them against the distribution's
-// packages, then the places where a copy is that Endstate does not manage. The
-// Flatpak comes first because a capture reads preferences from it when both are
-// installed, and apply must write them there. Found apps leave the install lanes.
+// packages. The Flatpak comes first because a capture reads preferences from it
+// when both are installed, and apply must write them there. Found apps leave the
+// install lanes. Without an answer an app counts as not installed.
 //
 // catalog adds the packages that each app's own module names to those that the
 // manifest carries: a capture records the names of its own system only.
-func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Driver, catalog map[string]*modules.Module) (provided []hostProvidedApp, flatpakLeft, restLeft []manifest.App, warnings []CommandWarning) {
+func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Driver, catalog map[string]*modules.Module) (side sideLanes, flatpakLeft, restLeft []manifest.App, warnings []CommandWarning) {
 	var refs []string
 	for _, app := range flatpakApps {
 		if flatpakDrv != nil && app.Refs["linux"] != "" {
 			refs = append(refs, app.Refs["linux"])
 		}
 	}
-	flatpaks := map[string]driver.DetectResult{}
-	if len(refs) > 0 {
-		flatpaks = brewDetectBatch(flatpakDrv, refs)
+	flatpaks, err := detectPackages(flatpakDrv, refs)
+	if err != nil {
+		warnings = append(warnings, CommandWarning{Code: WarningHostCheckUnavailable,
+			Message: "Endstate could not ask Flatpak which apps are installed: " + err.Error() + ". A Flatpak could not be ruled out. This run treats an app that Flatpak did not report as not installed."})
 	}
 	owners := installingModules(catalog)
 	asked := make([]manifest.App, 0, len(flatpakApps)+len(rest))
-	undecided := false // an app that no Flatpak provides depends on the answer
 	for _, app := range append(slices.Clone(flatpakApps), rest...) {
 		app.Equivalents = withModuleNames(app.Equivalents, owners.of(app))
-		undecided = undecided || len(app.Equivalents) > 0 && !flatpaks[app.Refs["linux"]].Installed
 		asked = append(asked, app)
 	}
 	packages, manager, err := distributionCopies(asked)
-	if err != nil && undecided {
-		warnings = append(warnings, CommandWarning{Code: WarningHostCheckUnavailable,
-			Message: "The host package check is unavailable on this distribution, so host-provided apps were not detected: " + err.Error()})
+	if err != nil && slices.ContainsFunc(asked, func(app manifest.App) bool {
+		return len(app.Equivalents) > 0 && packages[app.ID].Package == "" && !flatpaks[app.Refs["linux"]].Installed
+	}) {
+		message := "The host package check is unavailable on this distribution, so host-provided apps were not detected: " + err.Error()
+		if !errors.Is(err, distro.ErrUnavailable) {
+			message = "Endstate could not ask the distribution which packages are installed: " + err.Error() + ". A copy from the distribution could not be ruled out. This run treats an app that the distribution did not report as not installed."
+		}
+		warnings = append(warnings, CommandWarning{Code: WarningHostCheckUnavailable, Message: message})
 	}
+	side.flatpaks = map[string]flatpakApp{}
 	keep := func(apps []manifest.App) (left []manifest.App) {
 		for _, app := range apps {
-			m := owners.of(app)
-			found, via := packages[app.ID], string(manager)
-			// Another program can have that package name, so only a module says that
-			// its files are the app's.
-			unknown := found.Package != "" && portable.InFlatpak(m, modules.PlatformLinux) && !slices.Contains(m.SourceIdentities(), found.Package)
-			if found.Package == "" {
-				found, via = unmanagedCopy(m)
-				unknown = found.Package != ""
+			m, found, installed := owners.of(app), packages[app.ID], flatpaks[app.Refs["linux"]]
+			p := m.PlatformFor(modules.PlatformLinux)
+			isFlatpak := p != nil && p.Install.Driver == "flatpak"
+			if isFlatpak {
+				side.flatpaks[app.ID] = flatpakApp{module: m, beside: cmp.Or(found.Name, unmanagedCopy(p.OtherCopies)),
+					choice: cmp.Or(app.ChoiceKey, modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs["linux"]))}
 			}
-			if installed := flatpaks[app.Refs["linux"]]; installed.Installed {
-				app.Copy = manifest.InstalledCopy{Version: installed.Version, Beside: found.Name}
-				provided = append(provided, hostProvidedApp{app: app, via: "flatpak"})
-				continue
-			}
-			if found.Package == "" || unknown && app.SecondCopy {
+			switch {
+			case installed.Installed:
+				app.Copy = manifest.InstalledCopy{Version: installed.Version}
+				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: "flatpak"})
+			case found.Package != "":
+				app.Copy = found
+				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: string(manager)})
+				if isFlatpak && !slices.Contains(m.SourceIdentities(), found.Package) && len(m.PortableSettings)+len(p.Restore) > 0 {
+					warnings = append(warnings, unnamedPackageWarning(app, m))
+				}
+			default:
 				left = append(left, app)
-				continue
-			}
-			app.Copy = found
-			provided = append(provided, hostProvidedApp{app: app, via: via})
-			if unknown {
-				warnings = append(warnings, secondCopyWarning(app, m))
 			}
 		}
 		return left
 	}
 	flatpakLeft = keep(flatpakApps)
 	restLeft = keep(rest)
-	return provided, flatpakLeft, restLeft, warnings
+	return side, flatpakLeft, restLeft, warnings
 }
 
-// secondCopyWarning says why an app that is there from another source is neither
-// installed nor given preferences, and which choice changes that.
-func secondCopyWarning(app manifest.App, m *modules.Module) CommandWarning {
-	key := app.ChoiceKey
-	if key == "" {
-		key = modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs[modules.PlatformLinux])
-	}
+// unnamedPackageWarning says why an app whose package name only the manifest
+// carries is neither installed nor given preferences. Another program can have
+// that name, so only a module says that a package's files are the app's.
+func unnamedPackageWarning(app manifest.App, m *modules.Module) CommandWarning {
 	return CommandWarning{Code: WarningOtherCopyInstalled, ModuleID: m.ID,
-		Message: fmt.Sprintf("%[1]s is already installed as %[2]s. Endstate writes no preferences for that copy and installs no second one. To install its Flatpak beside it and write them there, apply with a choices file that sets \"allowSecondCopy\": true for %[3]q.", m.DisplayName, app.Copy.Name, key)}
+		Message: fmt.Sprintf("%[1]s counts as installed because %[2]s is, so Endstate installs no other copy. It does not know where that package keeps its settings, so it writes no preferences of %[1]s. To use the Flatpak, run \"flatpak install flathub %[3]s\", then apply again.", m.DisplayName, app.Copy.Name, app.Refs["linux"])}
+}
+
+// flatpakApp is an app of the run that a module installs as a Flatpak.
+type flatpakApp struct {
+	module *modules.Module
+	beside string // the name of a copy from another source, such as "the snap code"
+	choice string // the app's key in a choices file
+}
+
+// copyWarnings says of each app with a second copy that this run installed its
+// Flatpak or gave it the preferences, or with ahead that it will. wrote has the
+// modules whose preferences the run writes.
+func (side sideLanes) copyWarnings(actions []ApplyAction, wrote map[string]bool, ahead bool) (out []CommandWarning) {
+	for _, a := range actions {
+		app := side.flatpaks[a.ID]
+		installs := a.isThere(ahead) && a.Status != driver.StatusPresent
+		if app.beside == "" || !installs && (a.Driver != "flatpak" || !wrote[app.module.ID]) {
+			continue
+		}
+		with := func(preferences string) string {
+			if wrote[app.module.ID] {
+				return preferences
+			}
+			return ""
+		}
+		var message string
+		switch {
+		case installs && ahead:
+			message = "%s is already installed as %s. Endstate will install its Flatpak beside it" + with(" and write the preferences there") +
+				". To leave the app and its preferences out, apply with a choices file that sets \"skip\": true for " + strconv.Quote(app.choice) + "."
+		case installs:
+			message = "%s was already installed as %s. Endstate installed its Flatpak beside it" + with(" and wrote the preferences there. The other copy keeps its own") + "."
+		case ahead:
+			message = "%s is installed as a Flatpak and as %s. The preferences will go to the Flatpak. The other copy keeps its own."
+		default:
+			message = "%s is installed as a Flatpak and as %s. The preferences went to the Flatpak. The other copy keeps its own."
+		}
+		out = append(out, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: app.module.ID, Message: fmt.Sprintf(message, app.module.DisplayName, app.beside)})
+	}
+	return out
+}
+
+// placeFiles makes the whole files of the run's Flatpak apps follow the install
+// step: they go to the copy that is there, and stay out when there is none or
+// when the module does not name it.
+func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
+	home, _ := os.UserHomeDir()
+	for _, a := range actions {
+		app, ok := side.flatpaks[a.ID]
+		if !ok {
+			continue
+		}
+		i := slices.IndexFunc(lanes, func(lane configRestoreLegacyLane) bool { return lane.moduleID == app.module.ID && lane.selected })
+		switch {
+		case i < 0:
+		case !a.isThere(ahead) || a.Copy.Package != "" && !slices.Contains(app.module.SourceIdentities(), a.Copy.Package):
+			lanes[i].selected, lanes[i].reason = false, planner.ReasonTargetNotDetected
+		case a.Copy.Package != "":
+			for j := range lanes[i].restoreEntries {
+				target := &lanes[i].restoreEntries[j].Target
+				if personal, ok := portable.PersonalPath(home, strings.TrimPrefix(*target, "~/")); ok {
+					*target = personal
+				}
+			}
+		}
+	}
 }
 
 // installers finds the module that installs an app on Linux.
@@ -261,14 +330,13 @@ func withModuleNames(carried map[string][]string, m *modules.Module) map[string]
 // hostRoot holds the system's own directories. Tests replace it.
 var hostRoot = "/"
 
-// unmanagedCopy looks for m's app where neither Flatpak nor the distribution
-// lists it, and gives the source that it comes from. An AppImage or an unpacked
-// archive can be anywhere, so it leaves no sign to look for.
-func unmanagedCopy(m *modules.Module) (found manifest.InstalledCopy, via string) {
-	if m == nil || m.PlatformFor(modules.PlatformLinux).OtherCopies == nil {
-		return found, ""
+// unmanagedCopy names a copy of an app that neither Flatpak nor the distribution
+// lists, and is empty without one. It decides nothing but the text of a warning.
+// An AppImage or an unpacked archive can be anywhere, so it leaves no sign.
+func unmanagedCopy(copies *modules.OtherCopies) string {
+	if copies == nil {
+		return ""
 	}
-	copies := m.PlatformFor(modules.PlatformLinux).OtherCopies
 	home, _ := os.UserHomeDir()
 	at := func(paths ...string) bool {
 		return slices.ContainsFunc(paths, func(path string) bool {
@@ -278,17 +346,14 @@ func unmanagedCopy(m *modules.Module) (found manifest.InstalledCopy, via string)
 	}
 	switch {
 	case copies.Snap != "" && at(hostRoot+"/snap/"+copies.Snap+"/current", hostRoot+"/var/lib/snapd/snap/"+copies.Snap+"/current"):
-		via, found.Name = "snap", "the snap "+copies.Snap
+		return "the snap " + copies.Snap
 	case copies.Nix != "" && at(home+"/.nix-profile/bin/"+copies.Nix, home+"/.local/state/nix/profile/bin/"+copies.Nix,
 		hostRoot+"/etc/profiles/per-user/"+os.Getenv("USER")+"/bin/"+copies.Nix, hostRoot+"/run/current-system/sw/bin/"+copies.Nix):
-		via, found.Name = "nix", "the Nix program "+copies.Nix
+		return "the Nix program " + copies.Nix
 	case copies.Folder != "" && at(home+"/"+copies.Folder):
-		via, found.Name = "vendor", "the vendor's own copy in ~/"+copies.Folder
-	default:
-		return found, ""
+		return "the vendor's own copy in ~/" + copies.Folder
 	}
-	found.Package = portable.CopyOther
-	return found, via
+	return ""
 }
 
 // distributionCopies finds, per app ID, the installed distribution package among

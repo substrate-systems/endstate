@@ -101,7 +101,7 @@ type PlatformVariant struct {
 type OtherCopies struct {
 	Snap string `json:"snap,omitempty"` // the snap's name
 	Nix  string `json:"nix,omitempty"`  // the program's name in a Nix profile
-	// Folder is where the vendor's install script puts the app, below HOME.
+	// Folder is where the vendor's install script puts the program, below HOME.
 	Folder string `json:"folder,omitempty"`
 }
 

@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Manager names one distribution package manager. The set is closed: it is the
@@ -75,6 +76,19 @@ var familyManagers = map[string]Manager{
 // tool is not installed. Callers report it as an unavailable source, not an
 // error and not an empty result.
 var ErrUnavailable = errors.New("distribution package manager unavailable")
+
+// queryLimit ends a query of installed packages that hangs. It reads a local
+// database, so an answer takes moments.
+var queryLimit = 30 * time.Second
+
+// absence is what each query tool says of a named package that is not installed,
+// in the C locale: rpm in lib/query.cc, dpkg-query in src/query/main.c, pacman
+// in src/pacman/query.c.
+var absence = map[string]string{
+	"rpm":        " is not installed",
+	"dpkg-query": "no packages found matching ",
+	"pacman":     " was not found",
+}
 
 // Host runs the read-only manager queries. Both seams are injectable so tests
 // never read the real os-release or spawn a real package tool.
@@ -139,7 +153,8 @@ func (h *Host) Release() (Release, error) {
 
 // Installed gives the version of each of names that the host manager holds as
 // installed, as the manager writes it. One query covers every name. A missing
-// query tool returns ErrUnavailable.
+// query tool returns ErrUnavailable. Another error comes with the packages that
+// the tool did list, and leaves the other names unknown.
 func (h *Host) Installed(m Manager, names []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(names) == 0 {
@@ -159,8 +174,8 @@ func (h *Host) Installed(m Manager, names []string) (map[string]string, error) {
 	default:
 		return nil, ErrUnavailable
 	}
-	stdout, err := h.run(true, name, args...)
-	if err != nil {
+	stdout, err := h.run(queryLimit, name, args...)
+	if errors.Is(err, ErrUnavailable) {
 		return nil, err
 	}
 	wanted := map[string]bool{}
@@ -174,7 +189,7 @@ func (h *Host) Installed(m Manager, names []string) (map[string]string, error) {
 		}
 		out[fields[0]] = fields[1]
 	}
-	return out, nil
+	return out, err
 }
 
 // ManualInstalls lists the packages the user installed explicitly, sorted and
@@ -185,11 +200,11 @@ func (h *Host) ManualInstalls(m Manager) ([]string, error) {
 	var err error
 	switch m {
 	case APT:
-		stdout, err = h.run(false, "apt-mark", "showmanual")
+		stdout, err = h.run(0, "apt-mark", "showmanual")
 	case DNF:
-		stdout, err = h.run(false, "dnf", "repoquery", "--userinstalled", "--queryformat", "%{name}\n")
+		stdout, err = h.run(0, "dnf", "repoquery", "--userinstalled", "--queryformat", "%{name}\n")
 	case Pacman:
-		stdout, err = h.run(false, "pacman", "-Qqe")
+		stdout, err = h.run(0, "pacman", "-Qqe")
 	default:
 		return nil, ErrUnavailable
 	}
@@ -231,23 +246,48 @@ func FlatpakInstallHint(m Manager) string {
 	}
 }
 
-// run executes a query tool. With partialExit, a non-zero exit still returns
-// stdout: rpm, dpkg-query and pacman exit non-zero when any named package is
-// absent, and they still list the present ones. Without it a non-zero exit is
-// a failed read.
-func (h *Host) run(partialExit bool, name string, args ...string) (string, error) {
+// run executes a query tool. A limit marks a query by name: rpm, dpkg-query and
+// pacman then exit non-zero when a named package is absent, and also when they
+// fail. Only their words tell the two apart. Every other non-zero exit is a
+// failed read. An error comes with the text that the tool printed before it.
+func (h *Host) run(limit time.Duration, name string, args ...string) (string, error) {
 	cmd := h.ExecCommand(name, args...)
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	if err := cmd.Run(); err != nil {
+	cmd.Env = append(cmd.Environ(), "LC_ALL=C") // absence is in this locale
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = time.Second // a child of the tool can hold its output open
+	err := cmd.Start()
+	if err != nil {
 		var execErr *exec.Error
 		if errors.As(err, &execErr) {
 			return "", ErrUnavailable
 		}
-		var exitErr *exec.ExitError
-		if !partialExit || !errors.As(err, &exitErr) {
-			return "", fmt.Errorf("%s: %w", name, err)
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	if limit == 0 {
+		if err = cmd.Wait(); err != nil {
+			err = fmt.Errorf("%s: %w", name, err)
 		}
+		return stdout.String(), err
+	}
+	timer := time.AfterFunc(limit, func() { cmd.Process.Kill() })
+	err = cmd.Wait()
+	if !timer.Stop() {
+		return stdout.String(), fmt.Errorf("%s: no answer in %v", name, limit)
+	}
+	if err == nil {
+		return stdout.String(), nil
+	}
+	absent := false
+	for _, line := range lines(stdout.String() + "\n" + stderr.String()) {
+		if strings.Contains(line, absence[name]) {
+			absent = true
+		} else if strings.Contains(line, "error: ") {
+			return stdout.String(), fmt.Errorf("%s: %s", name, strings.TrimPrefix(line, name+": "))
+		}
+	}
+	if !absent || cmd.ProcessState.ExitCode() < 0 {
+		return stdout.String(), fmt.Errorf("%s: %w", name, err)
 	}
 	return stdout.String(), nil
 }

@@ -415,8 +415,6 @@ type App struct {
 	AllowUnfree    bool   `json:"-"`
 	PlaybackDevice string `json:"-"`
 	Substitute     bool   `json:"-"`
-	// SecondCopy: the person wants the app installed beside a copy that is there.
-	SecondCopy bool `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
 	ChoiceKey        string        `json:"-"`
 	Copy             InstalledCopy `json:"-"`
@@ -432,8 +430,7 @@ type InstalledCopy struct {
 	// app. It is empty for the package that the app's Driver and Refs name.
 	Package string
 	Version string // of that copy, as its package manager writes it
-	Name    string // of a copy with a Package, for a message
-	Beside  string // the Name of a second installed copy
+	Name    string // of a copy with a Package, or why it is not known, for a message
 }
 
 // InstallFingerprint is the stable Windows ARP identity observed at capture

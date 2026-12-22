@@ -25,6 +25,8 @@ type fakeHostPackages struct {
 	versions   map[string]string // of an installed package; the others have 99.0
 	manual     []string
 	manualErr  error
+
+	installedErr error // comes with the packages in installed
 }
 
 func (f fakeHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
@@ -40,7 +42,7 @@ func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[strin
 			out[name] = cmp.Or(f.versions[name], "99.0")
 		}
 	}
-	return out, nil
+	return out, f.installedErr
 }
 
 // withLinuxLanes makes the Linux-only lanes run on any CI host.

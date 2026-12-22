@@ -179,7 +179,7 @@
       "equivalents": { "dnf": ["zed"], "pacman": ["zed"], "zypper": ["zed"] },
       // zed.dev/install.sh unpacks the app into the folder. nixpkgs names the
       // program zeditor.
-      "otherCopies": { "snap": "zed", "nix": "zeditor", "folder": ".local/zed.app" },
+      "otherCopies": { "snap": "zed", "nix": "zeditor", "folder": ".local/zed.app/bin" },
       "restore": [
         {
           "type": "copy",

@@ -34,6 +34,7 @@ type linuxSources struct {
 	noFlatpak               bool   // Flatpak is not installed
 	queryFails              bool   // discovery cannot list Flatpaks
 	laneFails               bool   // the Flatpak capture lane cannot list them
+	hostFails               bool   // the query for the distribution's packages by name
 	version                 string // of each distribution package, instead of a new one
 }
 
@@ -121,10 +122,13 @@ func captureFromSources(t *testing.T, sources linuxSources, home string, flags C
 		host.manager = distro.APT
 	}
 	for _, name := range slices.Concat(sources.rpm, sources.arch, sources.apt) {
-		host.installed[name] = true
+		host.installed[name] = !sources.hostFails
 		if sources.version != "" {
 			host.versions = map[string]string{name: sources.version}
 		}
+	}
+	if sources.hostFails {
+		host.installedErr = errors.New("rpm: error: cannot open Packages database")
 	}
 	newHostPackagesFn = func() hostPackages { return host }
 	discoverLinuxFn = func(ctx context.Context, request discovery.Request, _ realizer.Realizer) (discovery.Result, error) {
@@ -217,7 +221,8 @@ var (
 // file that a removed copy left behind is never that copy's.
 func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 	every := slices.Sorted(maps.Keys(threeNames))
-	const notNamed, notListed = "from a source that Endstate does not know", "Flatpak apps could not be listed"
+	const notNamed, notListed, noAnswer = "from a source that Endstate does not know", "Flatpak apps could not be listed", "which packages are installed: rpm: error: cannot open Packages database."
+	const both = "and both have a settings file. The transfer carries the preferences of the Flatpak."
 	for label, state := range map[string]struct {
 		sources linuxSources
 		values  []string
@@ -225,7 +230,7 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 		warned  []string
 	}{
 		"Flatpaks only":        {sources: linuxSources{flatpak: threeFlatpaks}, values: flatpakValues},
-		"both copies":          {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks}, values: flatpakValues},
+		"both copies":          {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks}, values: flatpakValues, says: both, warned: every},
 		"RPM only":             {sources: linuxSources{rpm: threeRPMs}, values: personalValues},
 		"RPM only, no Flatpak": {sources: linuxSources{rpm: threeRPMs, noFlatpak: true}, values: personalValues},
 		// Arch names its build of Code - OSS "code". That program has its own
@@ -235,6 +240,8 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 		"the lane cannot list":                {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks, laneFails: true}, says: notListed, warned: every},
 		"discovery cannot list":               {sources: linuxSources{rpm: threeRPMs, queryFails: true}, says: notListed, warned: every},
 		"lane fails, Flatpak copy only":       {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, laneFails: true}, says: notListed, warned: []string{"apps.vscode"}},
+		"the package query fails":             {sources: linuxSources{rpm: append([]string{"codium"}, threeRPMs...), hostFails: true}, says: noAnswer, warned: append(slices.Clone(every), "apps.vscodium")},
+		"the package query fails, Flatpaks":   {sources: linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks, hostFails: true}, values: flatpakValues},
 	} {
 		t.Run(label, func(t *testing.T) {
 			values, warnings, _ := captureFromSources(t, state.sources, twoCopies(t), CaptureFlags{})
@@ -245,7 +252,11 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 				t.Errorf("warned for %v, want %v: %+v", got, state.warned, warnings)
 			}
 			for module, said := range warnings {
-				if len(said) != 1 || said[0].Code != "setting_owner_unavailable" || !strings.Contains(said[0].Message, state.says) ||
+				code := "setting_owner_unavailable"
+				if state.says == both {
+					code = "two_copies_installed"
+				}
+				if len(said) != 1 || said[0].Code != code || !strings.Contains(said[0].Message, state.says) ||
 					!strings.Contains(said[0].Message, threeNames[module]) || !strings.Contains(said[0].Message, "capture again") || strings.Contains(said[0].Message, "earlier capture") {
 					t.Errorf("%s: %+v", module, said)
 				}
@@ -261,19 +272,6 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 		}
 		values, warnings, _ := captureFromSources(t, linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks}, home, CaptureFlags{})
 		if !slices.Equal(values, personalValues) || len(warnings) != 0 {
-			t.Errorf("captured %v, warnings %+v", values, warnings)
-		}
-	})
-	// ~/.config can hold a file that a removed package left behind.
-	t.Run("a snap", func(t *testing.T) {
-		oldRoot := hostRoot
-		defer func() { hostRoot = oldRoot }()
-		hostRoot = t.TempDir()
-		putFile(t, filepath.Join(hostRoot, "snap/code/current/meta/snap.yaml"), "")
-		values, warnings, _ := captureFromSources(t, linuxSources{rpm: []string{"ripgrep"}}, twoCopies(t), CaptureFlags{})
-		said := warnings["apps.vscode"]
-		if len(values) != 0 || len(warnings) != 1 || len(said) != 1 || said[0].Code != "setting_owner_unavailable" ||
-			said[0].Message != "Visual Studio Code is installed as the snap code. Endstate does not read the preferences of that copy. Install the Flatpak of Visual Studio Code, set it up there and capture again." {
 			t.Errorf("captured %v, warnings %+v", values, warnings)
 		}
 	})
@@ -797,33 +795,26 @@ func TestCursorPreferencesReachTheDistributionPackage(t *testing.T) {
 	}
 }
 
-// A copy from a source whose settings files Endstate does not know, such as a
-// snap, is there already. A run neither installs a second copy in silence nor
-// writes to a file that this copy may not read: it names the copy and the choice
-// that installs the Flatpak beside it.
-func TestApplyInstallsNoSecondCopyInSilence(t *testing.T) {
+// A copy from a source that Endstate does not manage, such as a snap, holds
+// nothing back: the Flatpak is installed and gets the preferences. Plan and
+// apply name the other copy, and what they say of the preferences is what the
+// run does.
+func TestAppIsInstalledBesideAnUnmanagedCopy(t *testing.T) {
 	withShippedCatalog(t)
-	const fromArch = `{"version":1,"name":"from-arch","captureOs":"linux",
-		"apps":[{"id":"code","driver":"flatpak","refs":{"linux":"com.visualstudio.code"},"equivalents":{"pacman":["code"]}}],
-		"settings":[{"appId":"code","moduleId":"apps.vscode","sourceOs":"linux","id":"editor.tabSize","value":3}]}`
 	windows := func(id, ref, module, setting string) string {
 		return fmt.Sprintf(`{"version":1,"name":"from-windows","captureOs":"windows","apps":[{"id":%q,"refs":{"windows":%q}}],
 		"settings":[{"appId":%[1]q,"moduleId":%[3]q,"sourceOs":"windows","id":%[4]q,"value":3}]}`, id, ref, module, setting)
 	}
 	code := windows("code", "Microsoft.VisualStudioCode", "apps.vscode", "editor.tabSize")
 	for label, state := range map[string]struct {
-		root, home string // a path below the system's root or HOME
-		packages   map[string]bool
-		app        string
-		transfer   string
-		via, names string
+		root, home           string // a path below the system's root or HOME
+		app, transfer, names string
 	}{
-		"snap":                       {root: "snap/code/current/meta/snap.yaml", app: "code", transfer: code, via: "snap", names: "the snap code"},
-		"snap, Fedora's directory":   {root: "var/lib/snapd/snap/code/current/meta/snap.yaml", app: "code", transfer: code, via: "snap", names: "the snap code"},
-		"Nix profile":                {home: ".nix-profile/bin/code", app: "code", transfer: code, via: "nix", names: "the Nix program code"},
-		"Nix, whole system":          {root: "run/current-system/sw/bin/code", app: "code", transfer: code, via: "nix", names: "the Nix program code"},
-		"the vendor's script":        {home: ".local/zed.app/bin/zed", app: "zed", transfer: windows("zed", "ZedIndustries.Zed", "apps.zed", "tab_size"), via: "vendor", names: "the vendor's own copy in ~/.local/zed.app"},
-		"a package with other files": {packages: map[string]bool{"code": true}, app: "code", transfer: fromArch, via: "pacman", names: "the pacman package code"},
+		"snap":                     {root: "snap/code/current/meta/snap.yaml", app: "code", transfer: code, names: "the snap code"},
+		"snap, Fedora's directory": {root: "var/lib/snapd/snap/code/current/meta/snap.yaml", app: "code", transfer: code, names: "the snap code"},
+		"Nix profile":              {home: ".nix-profile/bin/code", app: "code", transfer: code, names: "the Nix program code"},
+		"Nix, whole system":        {root: "run/current-system/sw/bin/code", app: "code", transfer: code, names: "the Nix program code"},
+		"the vendor's script":      {home: ".local/zed.app/bin/zed", app: "zed", transfer: windows("zed", "ZedIndustries.Zed", "apps.zed", "tab_size"), names: "the vendor's own copy in ~/.local/zed.app/bin"},
 	} {
 		t.Run(label, func(t *testing.T) {
 			home, root := t.TempDir(), t.TempDir()
@@ -844,62 +835,65 @@ func TestApplyInstallsNoSecondCopyInSilence(t *testing.T) {
 			personal, inFlatpak := filepath.Join(home, ".config", file.file), filepath.Join(home, ".var/app", file.ref, "config", file.file)
 			putFile(t, personal, file.before)
 			flatpak := &fakeBrewDriver{installed: map[string]bool{}}
-			withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.Pacman, installed: state.packages})
+			withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.Pacman})
 			placeOnHostOS(t, "linux")
 			mf := writeTempManifest(t, state.transfer)
-			key := ""
-			said := func(step string, warnings []CommandWarning) {
+			said := func(step string, warnings []CommandWarning, want ...string) string {
 				t.Helper()
-				if len(warnings) != 1 || warnings[0].Code != "other_copy_installed" || !strings.Contains(warnings[0].Message, "installed as "+state.names+".") {
+				if len(warnings) != 1 || warnings[0].Code != "two_copies_installed" {
 					t.Fatalf("%s: warnings %+v", step, warnings)
 				}
-				_, key, _ = strings.Cut(warnings[0].Message, `"allowSecondCopy": true for `)
+				for _, part := range append(want, state.names+".") {
+					if !strings.Contains(warnings[0].Message, part) {
+						t.Errorf("%s: %q does not say %q", step, warnings[0].Message, part)
+					}
+				}
+				return warnings[0].Message
+			}
+			apply := func(flags ApplyFlags) *ApplyResult {
+				t.Helper()
+				flags.Manifest, flags.EnableRestore = mf, true
+				raw, e := RunApply(flags)
+				if e != nil {
+					t.Fatal(e)
+				}
+				return raw.(*ApplyResult)
 			}
 			withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
 				raw, e := RunPlan(PlanFlags{Manifest: mf})
 				if e != nil {
 					t.Fatal(e)
 				}
-				said("plan", raw.(*PlanResult).Warnings)
-				raw, e = RunVerify(VerifyFlags{Manifest: mf})
+				ahead := []string{"is already installed as ", "Endstate will install its Flatpak beside it and write the preferences there"}
+				said("plan", raw.(*PlanResult).Warnings, ahead...)
+				_, key, _ := strings.Cut(said("dry run", apply(ApplyFlags{DryRun: true}).Warnings, ahead...), `"skip": true for `)
+
+				// Without restore no preference goes anywhere, so none is promised.
+				raw, e = RunApply(ApplyFlags{Manifest: mf, DryRun: true})
 				if e != nil {
 					t.Fatal(e)
 				}
-				said("verify", raw.(*VerifyResult).Warnings)
-				raw, e = RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
-				if e != nil {
-					t.Fatal(e)
-				}
-				applied := raw.(*ApplyResult)
-				said("apply", applied.Warnings)
-				if len(flatpak.installCalls) != 0 || len(applied.Actions) != 1 || applied.Actions[0].Reason != ReasonHostProvided || applied.Actions[0].Driver != state.via {
-					t.Errorf("installed %v, actions %+v", flatpak.installCalls, applied.Actions)
-				}
-				if s := applied.Settings; len(s) != 1 || s[0].Status != "skipped" || s[0].Reason != "setting_owner_unavailable" {
-					t.Errorf("settings %+v", s)
+				if message := said("dry run without restore", raw.(*ApplyResult).Warnings, "Endstate will install its Flatpak beside it. "); strings.Contains(message, "write the preferences") {
+					t.Errorf("without restore: %q", message)
 				}
 
-				// The choice that the warning prints installs the Flatpak and
-				// gives it the preferences.
-				choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{`+strings.TrimSuffix(key, ".")+`:{"allowSecondCopy":true}}}`)
-				raw, e = RunApply(ApplyFlags{Manifest: mf, Choices: choices, EnableRestore: true})
-				if e != nil {
-					t.Fatal(e)
-				}
-				applied = raw.(*ApplyResult)
-				if !slices.Equal(flatpak.installCalls, []string{file.ref}) || len(applied.Warnings) != 0 || applied.Settings[0].Status != "applied" {
-					t.Errorf("installed %v, warnings %+v, settings %+v", flatpak.installCalls, applied.Warnings, applied.Settings)
+				// The choice that the warning prints keeps the person to the one app.
+				choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{`+strings.TrimSuffix(key, ".")+`:{"skip":true}}}`)
+				left := apply(ApplyFlags{Choices: choices})
+				if len(flatpak.installCalls)+len(left.Settings) != 0 || slices.ContainsFunc(left.Warnings, func(w CommandWarning) bool { return w.Code == "two_copies_installed" }) {
+					t.Errorf("with the choice: installed %v, warnings %+v, settings %+v", flatpak.installCalls, left.Warnings, left.Settings)
 				}
 
-				// The Flatpak is then the copy that gets values, also without the choice.
+				applied := apply(ApplyFlags{})
+				said("apply", applied.Warnings, "was already installed as ", "Endstate installed its Flatpak beside it and wrote the preferences there.")
+				if !slices.Equal(flatpak.installCalls, []string{file.ref}) || applied.Settings[0].Status != "applied" {
+					t.Errorf("installed %v, settings %+v", flatpak.installCalls, applied.Settings)
+				}
+				if again := apply(ApplyFlags{}); len(again.Warnings) != 0 {
+					t.Errorf("a run that writes nothing: warnings %+v", again.Warnings)
+				}
 				putFile(t, inFlatpak, file.before)
-				raw, e = RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
-				if e != nil {
-					t.Fatal(e)
-				}
-				if w := raw.(*ApplyResult).Warnings; len(w) != 1 || w[0].Code != "two_copies_installed" || !strings.Contains(w[0].Message, "as a Flatpak and as "+state.names+".") {
-					t.Errorf("beside the Flatpak: warnings %+v", w)
-				}
+				said("apply to both", apply(ApplyFlags{}).Warnings, "is installed as a Flatpak and as ", "The preferences went to the Flatpak.")
 			})
 			if data, err := os.ReadFile(personal); err != nil || string(data) != file.before {
 				t.Errorf("the other copy's file holds %q (%v)", data, err)
@@ -910,6 +904,196 @@ func TestApplyInstallsNoSecondCopyInSilence(t *testing.T) {
 		})
 	}
 }
+
+// Another program can have a package name that a transfer carries. Such a
+// package counts as the app, as it did in every release, so nothing is
+// installed. Its files are not known to be the app's, so nothing is written.
+func TestAPackageThatTheModuleDoesNotNameGetsNoPreferences(t *testing.T) {
+	const file = "Code/User/settings.json"
+	transfers := map[string]string{"whole files": writeTempManifest(t, `{"version":1,"name":"bundle",
+	"apps":[{"id":"vscode","driver":"flatpak","refs":{"linux":"com.visualstudio.code"},"equivalents":{"pacman":["code"]}}],
+	"restore":[{"type":"copy","source":"./configs/vscode/settings.json","target":"~/.var/app/com.visualstudio.code/config/Code/User/settings.json","optional":true,"fromModule":"apps.vscode"}]}`)}
+	putHome(t, filepath.Dir(transfers["whole files"]), map[string]string{"configs/vscode/settings.json": `{"editor.tabSize":3}`})
+	t.Setenv("XDG_CONFIG_HOME", "")
+	for label, from := range map[string]linuxSources{
+		"captured from RPM": {rpm: []string{"code"}}, "captured from apt": {apt: []string{"code"}},
+		"captured from Arch": {arch: []string{"code"}}, "captured from Flatpak": {flatpak: []string{"com.visualstudio.code"}},
+	} {
+		home := t.TempDir()
+		putHome(t, home, map[string]string{".config/" + file: `{"editor.tabSize": 3}`, ".var/app/com.visualstudio.code/config/" + file: `{"editor.tabSize": 3}`})
+		_, _, transfers[label] = captureFromSources(t, from, home, CaptureFlags{})
+	}
+	withShippedCatalog(t)
+	for label, transfer := range transfers {
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			flatpak := &fakeBrewDriver{installed: map[string]bool{}}
+			withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.Pacman, installed: map[string]bool{"code": true}})
+			placeOnHostOS(t, "linux")
+			withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+				raw, e := RunPlan(PlanFlags{Manifest: transfer})
+				if e != nil {
+					t.Fatal(e)
+				}
+				said := func(step string, warnings []CommandWarning) {
+					t.Helper()
+					warnings = slices.DeleteFunc(slices.Clone(warnings), func(w CommandWarning) bool { return w.ModuleID != "apps.vscode" })
+					if len(warnings) != 1 || warnings[0].Code != "other_copy_installed" || !strings.Contains(warnings[0].Message, "the pacman package code") ||
+						!strings.Contains(warnings[0].Message, "flatpak install flathub com.visualstudio.code") {
+						t.Errorf("%s: warnings %+v", step, warnings)
+					}
+				}
+				said("plan", raw.(*PlanResult).Warnings)
+				raw, e = RunApply(ApplyFlags{Manifest: transfer, EnableRestore: true})
+				if e != nil {
+					t.Fatal(e)
+				}
+				applied := raw.(*ApplyResult)
+				said("apply", applied.Warnings)
+				if len(flatpak.installCalls) != 0 || len(applied.Actions) != 1 || applied.Actions[0].Driver != "pacman" || applied.Actions[0].Status != "present" {
+					t.Errorf("installed %v, actions %+v", flatpak.installCalls, applied.Actions)
+				}
+				for _, s := range applied.Settings {
+					if s.Status != "skipped" {
+						t.Errorf("setting %+v", s)
+					}
+				}
+			})
+			for _, path := range []string{".config/" + file, ".var/app/com.visualstudio.code/config/" + file} {
+				if data, err := os.ReadFile(filepath.Join(home, path)); !os.IsNotExist(err) {
+					t.Errorf("%s was written: %q (%v)", path, data, err)
+				}
+			}
+		})
+	}
+}
+
+// Preferences and whole files follow the outcome of the install step. An app
+// that is still missing gets nothing, and no message says that it did. A failed
+// question about the installed packages does not hold the install back.
+func TestPreferencesFollowTheOutcomeOfTheInstall(t *testing.T) {
+	withShippedCatalog(t)
+	const ref, file = "com.visualstudio.code", ".var/app/com.visualstudio.code/config/Code/User/settings.json"
+	apps := `"apps":[{"id":"vscode","refs":{"windows":"Microsoft.VisualStudioCode"}}],`
+	transfers := map[string]string{
+		"values": writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows",`+apps+`
+		"settings":[{"appId":"vscode","moduleId":"apps.vscode","sourceOs":"windows","id":"editor.tabSize","value":3}]}`),
+		"whole files": writeTempManifest(t, `{"version":1,"name":"older-bundle",`+apps+`
+		"restore":[{"type":"copy","source":"./configs/vscode/settings.json","target":"%APPDATA%\\Code\\User\\settings.json","optional":true,"fromModule":"apps.vscode"}]}`),
+	}
+	putHome(t, filepath.Dir(transfers["whole files"]), map[string]string{"configs/vscode/settings.json": `{"editor.tabSize":3}`})
+	for label, state := range map[string]struct {
+		flatpak func(*fakeBrewDriver) (driver.Driver, error)
+		host    fakeHostPackages
+		written bool
+		says    map[string][]string // by the code of each warning
+	}{
+		"Flatpak is missing": {
+			flatpak: func(*fakeBrewDriver) (driver.Driver, error) { return nil, errors.New("flatpak is not on PATH") }},
+		"the install fails": {
+			flatpak: func(f *fakeBrewDriver) (driver.Driver, error) {
+				f.installFails = map[string]bool{ref: true}
+				return f, nil
+			}},
+		"the install fails after it added the app": {written: true,
+			flatpak: func(f *fakeBrewDriver) (driver.Driver, error) { return addedDespiteFailure{f}, nil },
+			says:    map[string][]string{"two_copies_installed": {"Endstate installed its Flatpak beside it and wrote the preferences there."}}},
+		"the package query fails": {written: true,
+			host: fakeHostPackages{installedErr: errors.New("rpm: error: cannot open Packages database")},
+			says: map[string][]string{
+				"host_check_unavailable": {"rpm: error: cannot open Packages database", "A copy from the distribution could not be ruled out"},
+				"two_copies_installed":   {"Endstate installed its Flatpak beside it and wrote the preferences there."}}},
+		"the Flatpak query fails": {written: true,
+			flatpak: func(f *fakeBrewDriver) (driver.Driver, error) { return silentFlatpak{f}, nil },
+			says: map[string][]string{
+				"host_check_unavailable": {"could not ask Flatpak", "flatpak list: exit status 1", "A Flatpak could not be ruled out"},
+				"two_copies_installed":   {"Endstate installed its Flatpak beside it and wrote the preferences there."}}},
+	} {
+		for kind, transfer := range transfers {
+			t.Run(label+", "+kind, func(t *testing.T) {
+				home := t.TempDir()
+				t.Setenv("HOME", home)
+				t.Setenv("USERPROFILE", home)
+				t.Setenv("XDG_CONFIG_HOME", "")
+				t.Setenv("ENDSTATE_ROOT", t.TempDir())
+				oldRoot := hostRoot
+				defer func() { hostRoot = oldRoot }()
+				hostRoot = t.TempDir()
+				putFile(t, filepath.Join(hostRoot, "snap/code/current/meta/snap.yaml"), "")
+				flatpak := &fakeBrewDriver{installed: map[string]bool{}}
+				state.host.manager = distro.DNF
+				withLinuxLanes(t, func() (driver.Driver, error) {
+					if state.flatpak == nil {
+						return flatpak, nil
+					}
+					return state.flatpak(flatpak)
+				}, state.host)
+				placeOnHostOS(t, "linux")
+				withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+					raw, e := RunApply(ApplyFlags{Manifest: transfer, EnableRestore: true, DryRun: true})
+					if e != nil {
+						t.Fatal(e)
+					}
+					promises := slices.ContainsFunc(raw.(*ApplyResult).Warnings, func(w CommandWarning) bool {
+						return strings.Contains(w.Message, "Endstate will install its Flatpak beside it and write the preferences there.")
+					})
+					if promises != (label != "Flatpak is missing") {
+						t.Errorf("dry run: warnings %+v", raw.(*ApplyResult).Warnings)
+					}
+					raw, e = RunApply(ApplyFlags{Manifest: transfer, EnableRestore: true})
+					if e != nil {
+						t.Fatal(e)
+					}
+					applied, codes := raw.(*ApplyResult), map[string]string{}
+					for _, w := range applied.Warnings {
+						codes[w.Code] += w.Message
+					}
+					if len(applied.Warnings) != len(state.says) {
+						t.Errorf("warnings %+v", applied.Warnings)
+					}
+					for code, parts := range state.says {
+						for _, part := range parts {
+							if !strings.Contains(codes[code], part) {
+								t.Errorf("%s: %q does not say %q", code, codes[code], part)
+							}
+						}
+					}
+					if data, err := os.ReadFile(filepath.Join(home, file)); (err == nil) != state.written {
+						t.Errorf("the Flatpak's file holds %q (%v)", data, err)
+					}
+					if kind == "whole files" && !state.written {
+						if set := applied.ConfigResolutions; len(set) != 1 || set[0].Status != "skipped" || set[0].Reason == nil || *set[0].Reason != "target_not_detected" {
+							t.Errorf("whole files: %+v", set)
+						}
+					}
+					if entries, _ := os.ReadDir(filepath.Join(home, ".config")); len(entries) != 0 {
+						t.Errorf("written for the other copy: %v", entries)
+					}
+				})
+			})
+		}
+	}
+}
+
+// addedDespiteFailure plays an install that fails after the app is there.
+type addedDespiteFailure struct{ *fakeBrewDriver }
+
+func (d addedDespiteFailure) Install(ref string) (*driver.InstallResult, error) {
+	d.installed[ref] = true
+	return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonInstallFailed, AddedOnFailure: true}, nil
+}
+
+// silentFlatpak plays a flatpak that answers no question about what is there.
+type silentFlatpak struct{ *fakeBrewDriver }
+
+func (silentFlatpak) DetectBatch([]string) (map[string]driver.DetectResult, error) {
+	return nil, errors.New("flatpak list: exit status 1")
+}
+
+func (silentFlatpak) Detect(string) (bool, string, error) { return false, "", nil }
 
 // VSCodium's own package is in no package catalogue, so a capture knows it only
 // from the package list. Its preferences still travel under the app that the
@@ -1061,8 +1245,21 @@ func TestWholeFileRestoreReachesTheInstalledCopy(t *testing.T) {
 				return files
 			}
 			withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
-				if _, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true}); e != nil {
-					t.Fatal(e)
+				for _, dryRun := range []bool{true, false} {
+					raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true, DryRun: dryRun})
+					if e != nil {
+						t.Fatal(e)
+					}
+					want := "The preferences went to the Flatpak."
+					if dryRun {
+						want = "The preferences will go to the Flatpak."
+					}
+					warnings := raw.(*ApplyResult).Warnings
+					if told := slices.ContainsFunc(warnings, func(w CommandWarning) bool {
+						return w.Code == "two_copies_installed" && strings.Contains(w.Message, want)
+					}); told != (state.rpm && state.flatpak) || !told && len(warnings) != 0 {
+						t.Errorf("dry run %t: warnings %+v", dryRun, warnings)
+					}
 				}
 				if files := changed(); !slices.Equal(files, []string{state.want}) {
 					t.Errorf("restored %v, want %s", files, state.want)
