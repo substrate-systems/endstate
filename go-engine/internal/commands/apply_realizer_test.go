@@ -52,6 +52,7 @@ type fakeRealizer struct {
 	rollbackErr     error                  // scripted Rollback return
 	rollbackCalls   int
 	lastRollbackArg int
+	onRollback      func() // changes what Current returns, as a real switch does
 
 	// --- prune / convergence (Phase 5) ---
 	removeResult   realizer.Result // scripted Remove return
@@ -122,6 +123,9 @@ func (f *fakeRealizer) Capabilities() provision.Capabilities { return f.caps }
 func (f *fakeRealizer) Rollback(to int) error {
 	f.rollbackCalls++
 	f.lastRollbackArg = to
+	if f.rollbackErr == nil && f.onRollback != nil {
+		f.onRollback()
+	}
 	return f.rollbackErr
 }
 

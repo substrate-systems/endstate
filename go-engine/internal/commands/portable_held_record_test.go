@@ -24,7 +24,7 @@ const (
 	editorRef = "org.example.Editor"
 	viewerRef = "org.example.Viewer"
 	// movedAway is the consequence of the way out that always works.
-	movedAway = "After the move, Endstate can no longer undo that restore, so its changes stay."
+	movedAway = "After the move, Endstate can no longer undo that restore."
 )
 
 // withViewer adds an app without preferences to the manifest.

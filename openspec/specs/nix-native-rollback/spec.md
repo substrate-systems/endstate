@@ -59,6 +59,7 @@ Because rollback changes the installed package set, it SHALL require an explicit
 - **THEN** `removedRefs` SHALL list each package ref that the selected generations installed, and `removedPackages` SHALL pair each ref with the app `id` that installed it
 - **AND** a package that the run found already present SHALL NOT be listed
 - **AND** the confirmed rollback that follows SHALL report the same `removedRefs` and `removedPackages`, except that a side-lane ref that fails to uninstall SHALL appear in `failedRefs` instead
+- **AND** the confirmed rollback SHALL leave out a native package ref that the profile did not hold before the switch or still holds after it, and every native package ref when a read of the profile failed
 
 #### Scenario: Confirmed rollback executes
 

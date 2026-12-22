@@ -401,8 +401,10 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 	// Best-effort current native version for reporting.
 	fromNative := ""
 	var initial []string
+	var before *realizer.Set // nil when the read failed
 	if hasPackageTarget {
 		if cur, err := r.Current(); err == nil {
+			before = &cur
 			fromNative = strconv.Itoa(cur.Generation)
 			if target == 0 {
 				for key := range cur.Elements {
@@ -489,14 +491,24 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		if nativeCommitted && readErr == nil {
 			native = strconv.Itoa(cur.Generation)
 		}
+		retry := ""
 		if nativeCommitted && resultErr != nil && result == nil {
-			// The packages went back before the configuration failed.
-			resultErr.Message += fmt.Sprintf(" Before that, this command put the packages back to generation %d.", targetGen)
-			if len(nativeRefs) > 0 {
-				resultErr.Message += " It removed: " + strings.Join(nativeRefs, ", ") + "."
+			// The profile was switched before the configuration failed.
+			var after *realizer.Set
+			if readErr == nil {
+				after = &cur
+				// Without this read the history has no generation, and a second run is refused.
+				retry = " If you can fix the cause, run the same rollback again to finish it."
+			}
+			switched, removed := profileSwitch(before, after, nativeRefs)
+			if switched {
+				resultErr.Message += " Before that, this command switched the package profile."
+			}
+			if len(removed) > 0 {
+				resultErr.Message += " It removed: " + strings.Join(removed, ", ") + "."
 			}
 			result = &RollbackResult{Backend: r.Name(), TargetGeneration: targetGen, FromNative: fromNative, ToNative: native,
-				RemovedRefs: nativeRefs, RemovedPackages: namedRollbackPackages(nativeRefs, flags.selection.pending), Partial: true}
+				RemovedRefs: removed, RemovedPackages: namedRollbackPackages(removed, flags.selection.pending), Partial: true}
 		}
 		partial := resultErr != nil
 		if payload, ok := result.(*RollbackResult); ok && payload != nil {
@@ -510,10 +522,13 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		if err != nil {
 			unsaved := provenanceWriteError(err)
 			if resultErr != nil {
-				unsaved.Message = resultErr.Message + " " + unsaved.Message
+				unsaved.Message = resultErr.Message + " " + unsaved.Message + retry
 			}
 			resultErr = unsaved
 			return
+		}
+		if resultErr != nil {
+			resultErr.Message += retry
 		}
 		if payload, ok := result.(*RollbackResult); ok && number > payload.NewGeneration {
 			payload.NewGeneration = number
@@ -649,7 +664,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 	// set (and any reverted config) so the append-only history keeps
 	// "newest == active" truthful. A config-only rollback records no native anchor
 	// (packages were untouched), so a later package rollback treats it correctly.
-	cur, _ := r.Current()
+	cur, readErr := r.Current()
 	native := ""
 	if hasPackageTarget {
 		native = strconv.Itoa(cur.Generation)
@@ -668,8 +683,8 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		NewGeneration:    0,
 		HomeManager:      homeResult,
 	}
-	if hasPackageTarget {
-		res.RemovedRefs = append([]string(nil), nativeRefs...)
+	if hasPackageTarget && readErr == nil {
+		_, res.RemovedRefs = profileSwitch(before, &cur, nativeRefs)
 	}
 	if len(sideRefs) > 0 {
 		var removed, failed []string
@@ -697,6 +712,23 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		res.RemovedPackages = namedRollbackPackages(res.RemovedRefs, selection.pending)
 	}
 	return res, nil
+}
+
+// profileSwitch compares the package profile before and after a switch: whether it has
+// another generation, and which of refs it held before and does not hold after. A nil set
+// is a failed read, which shows neither.
+func profileSwitch(before, after *realizer.Set, refs []string) (switched bool, removed []string) {
+	if before == nil || after == nil || before.Generation == after.Generation {
+		return false, nil
+	}
+	for _, ref := range refs {
+		_, had := installedElement(*before, realizer.Installable{Ref: ref})
+		_, has := installedElement(*after, realizer.Installable{Ref: ref})
+		if had && !has {
+			removed = append(removed, ref)
+		}
+	}
+	return true, removed
 }
 
 // sideRollbackBackends are the per-package lanes apply runs beside the

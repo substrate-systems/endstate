@@ -461,7 +461,7 @@ func TestAFailingDesktopLeavesAnInterruptedRestorePending(t *testing.T) {
 			if data.PendingCount != 1 || data.RevertCount != 1 {
 				t.Fatalf("revert data = %+v", data)
 			}
-			if held := data.Results[1]; !strings.HasPrefix(held.Reason, "An earlier restore was interrupted, and its changes stay for now. GNOME cannot undo this setting now: ") || !strings.Contains(held.Reason, failing.want) {
+			if held := data.Results[1]; !strings.HasPrefix(held.Reason, "An earlier restore was interrupted. GNOME cannot undo this setting now: ") || !strings.Contains(held.Reason, failing.want) {
 				t.Fatalf("pending item = %+v", held)
 			}
 			f.wantFile(t, target, "before")
@@ -750,15 +750,15 @@ func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
 			reason: "KDE Plasma cannot undo this setting now: this session keeps its settings in another place than the session that was restored.",
 			remedy: "Run the command from the KDE Plasma session that the settings were restored in."},
 		"failed writer": {cause: fmt.Errorf("%w: kwriteconfig6 failed with exit code 2", desktopsettings.ErrWrite), interrupt: true,
-			reason: "An earlier restore was interrupted, and its changes stay for now. KDE Plasma cannot undo this setting now: the write failed: kwriteconfig6 failed with exit code 2.",
+			reason: "An earlier restore was interrupted. KDE Plasma cannot undo this setting now: the write failed: kwriteconfig6 failed with exit code 2.",
 			remedy: "Check that the file with the settings of KDE Plasma and its folder are not read-only, and that the disk is not full. Then run the command again. " + skip},
 		"plain error": {cause: errors.New("desktop prior backup differs from journal"),
 			reason: "KDE Plasma cannot undo this setting now: desktop prior backup differs from journal.", remedy: "Endstate knows no step that makes this undo possible. " + skip},
 		"file of an interrupted restore": {cause: errors.New("permission denied"), file: true, interrupt: true,
-			reason: "An earlier restore was interrupted, and its changes stay for now. Endstate cannot undo the change of " + settingsFile + " now: permission denied.",
+			reason: "An earlier restore was interrupted. Endstate cannot undo the change of " + settingsFile + " now: permission denied.",
 			remedy: fileStep + " " + skip},
 		"interrupted restore of files alone": {cause: errors.New("permission denied"), file: true, interrupt: true, filesAlone: true,
-			reason: "An earlier restore was interrupted, and its changes stay for now. Endstate cannot undo the change of " + settingsFile + " now: permission denied.",
+			reason: "An earlier restore was interrupted. Endstate cannot undo the change of " + settingsFile + " now: permission denied.",
 			remedy: fileStep},
 	} {
 		t.Run(name, func(t *testing.T) {

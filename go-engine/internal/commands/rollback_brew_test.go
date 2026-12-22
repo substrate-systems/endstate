@@ -278,7 +278,7 @@ func TestRollback_Realizer_Bare_NativeSuccessToleratesAllBrewFailures(t *testing
 		t.Fatal(err)
 	}
 
-	fr := capableRealizer(setOf(4, "jq"))
+	fr := capableRealizer(setOf(4, "jq")).goesTo(setOf(3))
 	fb := &fakeBrewDriver{
 		installed: map[string]bool{"hello": true},
 		uninstallResults: map[string]*driver.UninstallResult{
@@ -471,7 +471,7 @@ func TestRollback_Realizer_Bare_RevertsNewestMixedRun(t *testing.T) {
 		t.Fatalf("seed mixed brew gen: %v", err) // gen 3
 	}
 
-	fr := capableRealizer(setOf(4, "jq"))
+	fr := capableRealizer(setOf(4, "jq")).goesTo(setOf(3))
 	fb := &fakeBrewDriver{installed: map[string]bool{"hello": true}}
 	var result *RollbackResult
 	withRealizerAndBrew(fr, func() (driver.Driver, error) { return fb, nil }, func() {
@@ -559,7 +559,7 @@ func TestRollback_Realizer_Bare_MixedPartialBrewFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fr := capableRealizer(setOf(4, "jq"))
+	fr := capableRealizer(setOf(4, "jq")).goesTo(setOf(3))
 	fb := &fakeBrewDriver{
 		installed: map[string]bool{"a": true, "b": true},
 		uninstallResults: map[string]*driver.UninstallResult{

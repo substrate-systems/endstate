@@ -222,7 +222,7 @@ func describeHeldUndo(held *configrestore.PendingRevert) (reason, remediation st
 		}
 	}
 	if held.Interrupted {
-		reason = "An earlier restore was interrupted, and its changes stay for now. " + reason
+		reason = "An earlier restore was interrupted. " + reason
 	}
 	return sanitizeConfigRestoreRefusal(reason), sanitizeConfigRestoreRefusal(remediation), unsure
 }
@@ -238,7 +238,7 @@ func unusableRecordStep(unusable *configrestore.RecoveryError) string {
 }
 
 // recordGone is what a person gives up with the record of a restore.
-const recordGone = "After the move, Endstate can no longer undo that restore, so its changes stay."
+const recordGone = "After the move, Endstate can no longer undo that restore."
 
 // describeUndoError says what stops an undo. step is "" when none is known, and skip
 // says that the step may not help.

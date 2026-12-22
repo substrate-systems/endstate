@@ -661,7 +661,7 @@ func revertedBefore(results []restore.RevertResult) []CommandWarning {
 		}
 	}
 	if len(targets) > 0 {
-		said = append(said, CommandWarning{Message: "Before that, this command changed back: " + strings.Join(targets, ", ") + "."})
+		said = append(said, CommandWarning{Message: "This command changed back: " + strings.Join(targets, ", ") + "."})
 	}
 	return said
 }

@@ -579,13 +579,13 @@ func TestAFailedRollbackListsOnlyWhatItDid(t *testing.T) {
 				editor.Platforms["linux"] = variant
 				return catalog, err
 			}
-		}, says: "Example Editor is running. Its preferences are not undone while it runs. Close it, then undo again. Until then, all apps of this run stay installed."},
+		}, says: "Example Editor is running. Its preferences are not undone while it runs. Close it, then undo again. Until then, Endstate removes no apps of this run."},
 		"preference file that cannot be read": {arrange: func(t *testing.T, h interruptedPreferences, _ *fakeRealizer, _ string) {
 			putFile(t, h.wrap, "{")
 		}, says: "Cannot read wrap of Example Editor", removed: []string{editorRef, otherRef, viewerRef}},
 		"history that cannot be written": {arrange: func(t *testing.T, _ interruptedPreferences, _ *fakeRealizer, _ string) {
 			readOnly(t, provision.Dir())
-		}, says: "cannot record that in ", removed: []string{editorRef, otherRef, viewerRef}},
+		}, says: "Endstate cannot record this undo in ", removed: []string{editorRef, otherRef, viewerRef}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withInterruptedPreferences(t, func(h interruptedPreferences) {
@@ -596,7 +596,7 @@ func TestAFailedRollbackListsOnlyWhatItDid(t *testing.T) {
 				}
 				h.manifest = writeTempManifest(t, strings.Replace(string(data), `"apps":[`, `"apps":[{"id":"other","driver":"flatpak","refs":{"linux":"`+otherRef+`"}},`, 1))
 				run := h.apply(t, false).StateRunID
-				profile := &fakeRealizer{currentSet: setOf(1), caps: provision.Capabilities{NativeRollback: true}}
+				profile := capableRealizer(setOf(1, "tool")).goesTo(setOf(2))
 				if test.arrange != nil {
 					test.arrange(t, h, profile, run)
 				}
@@ -733,7 +733,7 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 			Items: []provision.ProvItem{{ID: "rg", Ref: "nixpkgs#rg", Status: "installed"}}}); err != nil {
 			t.Fatal(err)
 		}
-		backend := capableRealizer(setOf(5, "jq", "rg"))
+		backend := capableRealizer(setOf(5, "jq", "rg")).goesTo(setOf(4, "jq"))
 		backend.homeRollbackErr = &realizer.Error{Code: envelope.ErrRollbackFailed, Stage: "rollback", Raw: "refused"}
 		withFakeRealizer(backend, func() { body(backend) })
 	}
@@ -743,7 +743,7 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 			if envErr == nil || backend.rollbackCalls != 1 {
 				t.Fatalf("error = %+v after %d rollbacks", envErr, backend.rollbackCalls)
 			}
-			wantNamed(t, "rollback", envErr.Message, "put the packages back to generation 1. It removed: nixpkgs#rg.")
+			wantNamed(t, "rollback", envErr.Message, "Before that, this command switched the package profile. It removed: nixpkgs#rg. If you can fix the cause, run the same rollback again to finish it.")
 			check(t, raw, []string{"nixpkgs#rg"}, nil)
 		})
 	})
@@ -751,7 +751,7 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 		homeFails(t, func(*fakeRealizer) {
 			readOnly(t, provision.Dir())
 			_, envErr := RunRollback(RollbackFlags{To: "1", EnableRestore: true, Confirm: true})
-			wantRefusal(t, envErr, "configuration rollback failed", "put the packages back to generation 1. It removed: nixpkgs#rg.", "provenance could not be saved")
+			wantRefusal(t, envErr, "configuration rollback failed", "this command switched the package profile. It removed: nixpkgs#rg.", "provenance could not be saved. If you can fix the cause, run the same rollback again to finish it.")
 		})
 	})
 }

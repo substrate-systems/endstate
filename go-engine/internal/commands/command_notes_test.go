@@ -159,7 +159,7 @@ func TestEveryAnswerNamesWhatTheRecoveryChangedBack(t *testing.T) {
 		}, map[string]string{"revert": "Failed to revert generation-aware configuration."}},
 		"the package history": {func(t *testing.T, _ *recoveringHost) { folder(t, provision.Dir()) }, map[string]string{
 			"apply": "provenance could not be saved", "rebuild": "provenance could not be saved",
-			"rollback": "cannot record that in", "rollback of Home Manager": "provenance could not be saved",
+			"rollback": "cannot record this undo in ", "rollback of Home Manager": "provenance could not be saved",
 		}},
 		"the record of the preferences": {func(t *testing.T, _ *recoveringHost) { folder(t, filepath.Join(state.StateDir(), "backups")) }, map[string]string{
 			"apply": "Cannot record previous settings.", "rebuild": "Cannot record previous settings.",

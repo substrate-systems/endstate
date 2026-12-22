@@ -763,7 +763,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 	// A file that cannot be read holds back no app.
 	stays := ""
 	if packages && !kept {
-		stays = " Until then, all apps of this run stay installed."
+		stays = " Until then, Endstate removes no apps of this run."
 	}
 	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."+stays),
 		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container."+stays)...)
@@ -799,7 +799,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 			Message: fmt.Sprintf("Endstate no longer writes %s of %s where the run wrote it, so this was not undone. The value stays in the app's settings.", strings.Join(retired[id], ", "), name)})
 	}
 	if packages && kept {
-		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them."})
+		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "Endstate removes no apps of this run, because a preference of this run is kept. Uninstall them yourself if you no longer need them."})
 	}
 	res.Settings = results
 	if flags.DryRun {
@@ -855,7 +855,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 	}
 	g := &provision.Generation{Backend: settingsBackend, RunID: buildRunID("rollback"), Rollback: true, RevertsRunID: header.RunID, Timestamp: time.Now().UTC().Format(time.RFC3339Nano)}
 	if err := provision.Write(g); err != nil {
-		return fail(envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Endstate undid this run, but cannot record that in %s: %v. Check that Endstate can write that folder, then undo again.", provision.Dir(), err)))
+		return fail(envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Endstate cannot record this undo in %s: %v. Check that Endstate can write that folder, then undo again.", provision.Dir(), err)))
 	}
 	res.NewGeneration = g.Number
 	return res, nil

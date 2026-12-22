@@ -39,10 +39,8 @@ func answer(run func(notes *commandNotes) (interface{}, *envelope.Error)) (inter
 }
 
 func (notes *commandNotes) add(warnings ...CommandWarning) {
-	for _, warning := range warnings {
-		if !slices.Contains(notes.warnings, warning) {
-			notes.warnings = append(notes.warnings, warning)
-		}
+	if len(warnings) > 0 { // a restore session outside a command has no notes
+		notes.warnings = append(notes.warnings, warnings...)
 	}
 }
 
@@ -80,7 +78,8 @@ func (notes *commandNotes) recovered(actions []configrestore.GenerationRevertAct
 	for _, action := range actions {
 		if action.Kept {
 			kept = append(kept, keptSettingWarning(action.Target))
-		} else {
+		} else if !slices.Contains(targets, action.Target) {
+			// Two interrupted restores can have written one target.
 			targets = append(targets, action.Target)
 		}
 	}
