@@ -96,7 +96,8 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "org.flameshot.Flameshot", "driver": "flatpak" }
+      "install": { "ref": "org.flameshot.Flameshot", "driver": "flatpak" },
+      "equivalents": { "apt": ["flameshot"], "dnf": ["flameshot"], "pacman": ["flameshot"], "zypper": ["flameshot"] }
     }
   },
 

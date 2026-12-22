@@ -83,6 +83,8 @@ func TestRunningAppRuleNeedsAProcessNameOnEveryTargetOS(t *testing.T) {
 		"no linux name": {[]string{"app64.exe"}, nil, false},
 		"a path":        {[]string{"app64.exe"}, []string{"/usr/bin/app"}, false},
 		"empty name":    {[]string{""}, []string{"app"}, false},
+		"a padded name": {[]string{"app64.exe"}, []string{"app "}, false},
+		"a broken glob": {[]string{"app64.exe"}, []string{"app["}, false},
 	} {
 		target := SettingTarget{File: "app.ini", Format: "ini", Section: "view", Key: "tray"}
 		m := &Module{
@@ -92,6 +94,31 @@ func TestRunningAppRuleNeedsAProcessNameOnEveryTargetOS(t *testing.T) {
 				Type: "boolean", Targets: map[string]SettingTarget{"windows": target, "linux": target},
 			}},
 			PortableSettingsRequireAppClosed: true,
+		}
+		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The older-file rule names a settings file of the module and another file.
+func TestOlderSettingsFileRuleNamesATargetAndAnotherFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file, older string
+		ok          bool
+	}{
+		"a target's file":   {"app/user.ini", "app/global.ini", true},
+		"not a target":      {"app/other.ini", "app/global.ini", false},
+		"the file itself":   {"app/user.ini", "app/user.ini", false},
+		"no older file":     {"app/user.ini", "", false},
+		"outside of home":   {"app/user.ini", "../global.ini", false},
+		"an absolute older": {"app/user.ini", "/etc/global.ini", false},
+	} {
+		m := &Module{
+			PortableSettings: map[string]PortableSettingDef{"tray": {
+				Type: "boolean", Targets: map[string]SettingTarget{"linux": {File: "app/user.ini", Format: "ini", Section: "view", Key: "tray"}},
+			}},
+			PortableSettingsOlderFiles: map[string]string{tc.file: tc.older},
 		}
 		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", name, err)

@@ -6,6 +6,8 @@ package portable
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -115,33 +117,183 @@ func TestINIWordOutsideTheListStaysBehind(t *testing.T) {
 	}
 }
 
-// libobs starts user.ini with a byte order mark on Windows. Apply and undo keep
-// it, so a file that nothing else changed returns byte for byte.
-func TestByteOrderMarkSurvivesApplyAndUndo(t *testing.T) {
+// Undo gives an INI file back byte for byte: a section header that apply added
+// leaves with its keys, and a file that apply created is gone. libobs starts its
+// files with a byte order mark on Windows.
+func TestUndoGivesBackTheINIFileByteForByte(t *testing.T) {
 	catalog := shippedCatalog(t)
-	home := t.TempDir()
-	const name = "AppData/Roaming/obs-studio/user.ini"
-	const before = "\xEF\xBB\xBF[Appearance]\r\nTheme=com.obsproject.Yami.Original\r\n"
-	putSettings(t, home, name, before)
-	apps := []manifest.App{{ID: "app", Refs: map[string]string{"windows": "OBSProject.OBSStudio"}}}
-	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.obs-studio", ID: "appearance.theme", SourceOS: "windows", Value: json.RawMessage(`"com.obsproject.Yami.Acri"`)}
-	r, change := catalog.Inspect(home, "windows", apps, setting)
-	if change == nil {
-		t.Fatalf("no change: %+v", r)
+	const name = ".var/app/com.obsproject.Studio/config/obs-studio/user.ini"
+	path := func(home string) string { return filepath.Join(home, name) }
+	apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "com.obsproject.Studio"}}}
+	var settings []manifest.PortableSetting
+	for _, s := range [][2]string{{"appearance.theme", `"com.obsproject.Yami.Acri"`}, {"tray.show", `true`}, {"snapping.enabled", `false`}} {
+		settings = append(settings, manifest.PortableSetting{AppID: "app", ModuleID: "apps.obs-studio", ID: s[0], SourceOS: "windows", Value: json.RawMessage(s[1])})
 	}
-	for _, step := range []struct {
-		undo bool
-		want string
-	}{
-		{false, "\xEF\xBB\xBF[Appearance]\r\nTheme=com.obsproject.Yami.Acri\r\n"},
-		{true, before},
+	const added = "[Appearance]\nTheme=com.obsproject.Yami.Acri\n[BasicWindow]\nSnappingEnabled=false\nSysTrayEnabled=true\n"
+	undone := func(t *testing.T, home, want string) {
+		t.Helper()
+		if data, err := os.ReadFile(path(home)); err != nil || string(data) != want {
+			t.Fatalf("undone %q (%v)\nwant   %q", data, err, want)
+		}
+	}
+	gone := func(t *testing.T, home string) {
+		t.Helper()
+		if data, err := os.ReadFile(path(home)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("undo left the file that apply created: %q (%v)", data, err)
+		}
+	}
+
+	t.Run("no file", func(t *testing.T) {
+		home := t.TempDir()
+		changes := applyAll(t, catalog, home, apps, settings)
+		if data, err := os.ReadFile(path(home)); err != nil || string(data) != added {
+			t.Fatalf("applied %q (%v)", data, err)
+		}
+		undoAll(t, catalog, home, changes)
+		gone(t, home)
+	})
+	for label, before := range map[string]string{
+		"both sections absent":                                "[General]\nFirstRun=true\n",
+		"one section absent":                                  "[Appearance]\nTheme=com.obsproject.Yami.Grey\n",
+		"sections present and empty":                          "[Appearance]\n[BasicWindow]\n",
+		"an empty section header last, no final line break":   "[Appearance]",
+		"an empty file":                                       "",
+		"a byte order mark":                                   "\xEF\xBB\xBF[Appearance]\r\nTheme=com.obsproject.Yami.Original\r\n",
+		"only a byte order mark":                              "\xEF\xBB\xBF",
+		"CRLF":                                                "[General]\r\nFirstRun=true\r\n",
+		"no final line break":                                 "[General]\nFirstRun=true",
+		"CRLF without a final line break":                     "[General]\r\nFirstRun=true",
+		"CRLF, a section header last without a line break":    "[General]\r\nFirstRun=true\r\n[BasicWindow]",
+		"blank lines at the end":                              "[General]\nFirstRun=true\n\n",
+		"a section with a comment only, then another section": "[BasicWindow]\n; mine\n[General]\nFirstRun=true\n",
 	} {
-		if err := catalog.Execute(home, "windows", *change, step.undo, false); err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(filepath.Join(home, name))
-		if err != nil || string(data) != step.want {
-			t.Fatalf("undo=%v: %q (%v)", step.undo, data, err)
-		}
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			putSettings(t, home, name, before)
+			changes := applyAll(t, catalog, home, apps, settings)
+			for _, obs := range catalog.InspectAll(home, "linux", apps, settings) {
+				if obs.Status != "present" {
+					data, _ := os.ReadFile(path(home))
+					t.Fatalf("%s reads %s after apply: %q", obs.ID, obs.Status, data)
+				}
+			}
+			undoAll(t, catalog, home, changes)
+			undone(t, home, before)
+		})
+	}
+
+	// In a file that changed after apply, only a section that apply added and
+	// that is empty now goes.
+	for label, file := range map[string]struct{ before, edited, undone string }{
+		"keys and sections that the app wrote": {
+			"[General]\nFirstRun=true\n",
+			"[General]\nFirstRun=true\n\n[Appearance]\nTheme=com.obsproject.Yami.Acri\nFontScale=12\n\n[BasicWindow]\nSysTrayEnabled=true\nSnappingEnabled=false\n\n[Other]\nx=1\n",
+			"[General]\nFirstRun=true\n\n[Appearance]\nFontScale=12\n\n[Other]\nx=1\n",
+		},
+		"the person removed the added keys": {
+			"[General]\nFirstRun=true\n",
+			"[General]\nFirstRun=true\n[Appearance]\n[BasicWindow]\n",
+			"[General]\nFirstRun=true\n",
+		},
+		"a section that was there stays": {
+			"[Appearance]\n[BasicWindow]\n",
+			"[Appearance]\n[BasicWindow]\n",
+			"[Appearance]\n[BasicWindow]\n",
+		},
+	} {
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			putSettings(t, home, name, file.before)
+			changes := applyAll(t, catalog, home, apps, settings)
+			putSettings(t, home, name, file.edited)
+			undoAll(t, catalog, home, changes)
+			undone(t, home, file.undone)
+		})
+	}
+	for label, file := range map[string]struct{ edited, undone string }{
+		"the app added a byte order mark and blank lines": {"\xEF\xBB\xBF[Appearance]\nTheme=com.obsproject.Yami.Acri\n\n[BasicWindow]\nSysTrayEnabled=true\nSnappingEnabled=false\n", ""},
+		"the app wrote its own section":                   {added + "[General]\nFirstRun=true\n", "[General]\nFirstRun=true\n"},
+	} {
+		t.Run("created, "+label, func(t *testing.T) {
+			home := t.TempDir()
+			changes := applyAll(t, catalog, home, apps, settings)
+			putSettings(t, home, name, file.edited)
+			undoAll(t, catalog, home, changes)
+			if file.undone == "" {
+				gone(t, home)
+			} else {
+				undone(t, home, file.undone)
+			}
+		})
+	}
+
+	// A run record of an earlier release says only that apply created the file or
+	// which value it replaced.
+	for label, before := range map[string]*string{"a created file": nil, "an existing file": new(string)} {
+		t.Run("record without section data, "+label, func(t *testing.T) {
+			home := t.TempDir()
+			if before != nil {
+				putSettings(t, home, name, "[General]\nFirstRun=true\n")
+			}
+			changes := applyAll(t, catalog, home, apps, settings)
+			for i := range changes {
+				changes[i].SectionAdded, changes[i].OpenEnd = false, false
+			}
+			undoAll(t, catalog, home, changes)
+			if before == nil {
+				gone(t, home)
+			} else {
+				undone(t, home, "[General]\nFirstRun=true\n[Appearance]\n[BasicWindow]\n")
+			}
+		})
+	}
+}
+
+// An app that still has its older settings file would refuse to move it over a
+// new one, and the person's settings in it would be out of sight.
+func TestAppThatWouldStillMigrateGetsNoNewFile(t *testing.T) {
+	catalog := shippedCatalog(t)
+	const folder = ".var/app/com.obsproject.Studio/config/obs-studio/"
+	apps := []manifest.App{{ID: "app", Driver: "flatpak", Installed: true, Refs: map[string]string{"linux": "com.obsproject.Studio"}}}
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.obs-studio", ID: "tray.show", SourceOS: "linux", Value: json.RawMessage("true")}
+	for label, files := range map[string]struct {
+		older, newer bool
+		blocked      bool
+	}{
+		"only the older file": {older: true, blocked: true},
+		"both files":          {older: true, newer: true},
+		"only the new file":   {newer: true},
+		"neither":             {},
+	} {
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			if files.older {
+				putSettings(t, home, folder+"global.ini", "[BasicWindow]\nSysTrayEnabled=true\n")
+			}
+			if files.newer {
+				putSettings(t, home, folder+"user.ini", "[BasicWindow]\nSysTrayEnabled=false\n")
+			}
+			r, change := catalog.Inspect(home, "linux", apps, setting)
+			if files.blocked != (change == nil) || files.blocked != (r.Status == "skipped" && r.Reason == "app_migration_pending") {
+				t.Fatalf("inspect: %+v, change %v", r, change != nil)
+			}
+			values, issues := catalog.Capture(home, "linux", apps, []manifest.PortableSetting{setting})
+			said := 0
+			for _, issue := range issues {
+				if issue.Reason == "app_migration_pending" && issue.ModuleID == "apps.obs-studio" {
+					said++
+				}
+			}
+			if files.blocked && (said != 1 || len(issues) != 1 || len(values) != 1) || !files.blocked && said != 0 {
+				t.Fatalf("capture: %+v, issues %+v", values, issues)
+			}
+		})
+	}
+	// The older file can appear between the check and the write.
+	home := t.TempDir()
+	_, change := catalog.Inspect(home, "linux", apps, setting)
+	putSettings(t, home, folder+"global.ini", "")
+	if err := catalog.Execute(home, "linux", *change, false, false); !IsConflict(err) {
+		t.Fatalf("wrote beside an older file: %v", err)
 	}
 }

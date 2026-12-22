@@ -202,6 +202,34 @@ func TestTransferOmitsHardwareNamesAndKeepsLaterRouteEdits(t *testing.T) {
 	if err != nil || string(after) != "[Audio]\nother=keep\n" {
 		t.Fatalf("undo affected another key: %s (%v)", after, err)
 	}
+
+	// A section that apply added leaves with its two keys.
+	saved := soundRoot
+	t.Cleanup(func() { soundRoot = saved })
+	soundRoot = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(soundRoot, "card0", "pcm0p"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(soundRoot, "card0", "id"), []byte("Original\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const other = "[Other]\nx=1"
+	if err := os.WriteFile(path, []byte(other), 0600); err != nil {
+		t.Fatal(err)
+	}
+	apps[0].PlaybackDevice = "hw:Original,0"
+	r, added := catalog.Inspect(home, "linux", apps, settings[0])
+	if added == nil {
+		t.Fatalf("no change: %+v", r)
+	}
+	for _, undo := range []bool{false, true} {
+		if err := catalog.Execute(home, "linux", *added, undo, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != other {
+		t.Fatalf("undo left %q (%v)", after, err)
+	}
 }
 
 // XDG allows a config root outside HOME; a default handler there must still be

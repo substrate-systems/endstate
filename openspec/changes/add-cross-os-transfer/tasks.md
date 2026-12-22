@@ -42,3 +42,4 @@
 - [x] 9.1 Add the `choice` value type and the editor preferences of VS Code, VSCodium, Cursor and Zed, with unit and command tests.
 - [x] 9.2 Allow a `choice` on INI targets, keep an INI byte order mark, and add the preferences of Flameshot, KeePassXC and OBS Studio, with their Linux package mappings and unit tests.
 - [x] 9.3 Leave a running app that writes its settings file from memory unchanged in apply, plan and undo, with unit and command tests.
+- [x] 9.4 Give INI files back byte for byte on undo, create no settings file beside an older one that the app still moves, and read a Flatpak settings file only from an installed Flatpak, with unit and command tests.

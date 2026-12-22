@@ -141,6 +141,10 @@ Three apps stay out of this lane:
 
 OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
 
+OBS before 31 keeps the same preferences in `global.ini` and moves that file to `user.ini` on its first start of a later version. Its migration stops when `user.ini` is already there, so a `user.ini` that Endstate created would hide the person's settings. The module names the older file under `portableSettingsOlderFiles`, and the engine creates no settings file beside an older one that stands alone. The rule is module data, so another app with the same shape needs no engine change.
+
+A Flatpak settings file is captured only when that Flatpak is installed. A module claim alone is not evidence: capture records some distribution packages as the module's Flatpak app, and a removed Flatpak leaves its files behind.
+
 For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.
 On Linux, retain the previous handler order privately and compare the effective desktop choice after writing.
 On Windows, leave changes to protected defaults in the system UI.

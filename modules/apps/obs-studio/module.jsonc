@@ -66,9 +66,16 @@
   },
 
   "portableSettingsRequireAppClosed": true,
+  // OBS before 31 kept these preferences in global.ini. Its own migration stops
+  // when user.ini is already there, so Endstate does not create user.ini beside a
+  // global.ini that has not been migrated yet.
+  "portableSettingsOlderFiles": {
+    "AppData/Roaming/obs-studio/user.ini": "AppData/Roaming/obs-studio/global.ini",
+    ".var/app/com.obsproject.Studio/config/obs-studio/user.ini": ".var/app/com.obsproject.Studio/config/obs-studio/global.ini"
+  },
   "portableSettings": {
     "appearance.theme": {
-      "type": "choice", "values": ["com.obsproject.Yami.Original", "com.obsproject.Yami.Acri", "com.obsproject.Yami.Grey", "com.obsproject.Yami.Light", "com.obsproject.Yami.Rachni", "com.obsproject.Yami.Classic"],
+      "type": "choice", "values": ["com.obsproject.Yami.Original", "com.obsproject.Yami.Acri", "com.obsproject.Yami.Grey", "com.obsproject.Yami.Light", "com.obsproject.Yami.Rachni", "com.obsproject.Yami.Classic", "com.obsproject.System"],
       "targets": {
         "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Appearance", "key": "Theme" },
         "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Appearance", "key": "Theme" }
@@ -129,7 +136,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.obsproject.Studio", "driver": "flatpak" },
-      "equivalents": { "dnf": ["obs-studio"] },
+      "equivalents": { "apt": ["obs-studio"], "dnf": ["obs-studio"], "pacman": ["obs-studio"], "zypper": ["obs-studio"] },
       "matches": { "exe": ["obs"] }
     }
   },

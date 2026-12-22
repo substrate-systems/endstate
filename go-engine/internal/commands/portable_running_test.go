@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
@@ -150,9 +151,34 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 			t.Fatalf("undo after closing: ok %v, editor %q", ok, text(editor))
 		}
 
-		// Without a process list apply writes, and verify checks the result.
+		// Without a process list apply writes. An undo there cannot tell whether
+		// the app would write over the previous values, so it keeps its record.
 		listError = errors.New("no process list")
 		third := apply(false)
 		check("apply without a process list", third.Settings, third.Warnings, "applied/", "applied/")
+		written, second = text(editor), third
+		unknown := func(step string, dryRun bool, notesWant string, wantOK bool) {
+			t.Helper()
+			held, ok := undo(dryRun)
+			check(step, held.Settings, held.Warnings, "skipped/process_observation_failed", notesWant)
+			said := 0
+			for _, w := range held.Warnings {
+				if w.Code == "process_observation_failed" && w.ModuleID == "apps.editor" && strings.Contains(w.Message, "Editor") {
+					said++
+				}
+			}
+			if said != 1 || ok != wantOK || text(editor) != written {
+				t.Fatalf("%s: ok %v, editor %q, warnings %+v", step, ok, text(editor), held.Warnings)
+			}
+		}
+		unknown("undo preview without a process list", true, "planned/", true)
+		unknown("undo without a process list", false, "reverted/", false)
+
+		listError, running = nil, nil
+		done, ok = undo(false)
+		check("undo with the list back", done.Settings, done.Warnings, "reverted/", "reverted/")
+		if !ok || text(editor) != editorUnwritten {
+			t.Fatalf("undo with the list back: ok %v, editor %q", ok, text(editor))
+		}
 	})
 }

@@ -6,6 +6,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -114,7 +115,25 @@ func (m *Module) validatePortableSettings() error {
 			}
 		}
 	}
+	for file, older := range m.PortableSettingsOlderFiles {
+		_, err := safepath.NormalizePortable(older)
+		if err != nil || older == file || !m.hasSettingsFile(file) {
+			return fmt.Errorf("portableSettingsOlderFiles: %q needs to be a target's file and name another relative path", file)
+		}
+	}
 	return nil
+}
+
+// hasSettingsFile reports whether a preference of the module lives in file.
+func (m *Module) hasSettingsFile(file string) bool {
+	for _, def := range m.PortableSettings {
+		for _, target := range def.Targets {
+			if target.File == file && file != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ProcessNames lists the names the app's process has on goos: matches.exe for
@@ -126,9 +145,25 @@ func (m *Module) ProcessNames(goos string) []string {
 	return m.Platforms[goos].Matches.Exe
 }
 
-// processNames reports a list of at least one basename.
+// processNames reports a list of at least one process pattern.
 func processNames(names []string) bool {
-	return len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return n == "" || strings.ContainsAny(n, `/\:`) })
+	return len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return ValidateProcessPattern(n) != nil })
+}
+
+// ValidateProcessPattern accepts the basename or basename glob of a process.
+func ValidateProcessPattern(pattern string) error {
+	if pattern == "" || pattern != strings.TrimSpace(pattern) || strings.ContainsAny(pattern, `/\:`) || strings.ContainsRune(pattern, '\x00') {
+		return fmt.Errorf("pattern %q must be a basename glob without path syntax", pattern)
+	}
+	for _, character := range pattern {
+		if character < 0x20 {
+			return fmt.Errorf("pattern %q contains a control character", pattern)
+		}
+	}
+	if _, err := path.Match(strings.ToLower(pattern), "process.exe"); err != nil {
+		return fmt.Errorf("invalid basename glob %q: %w", pattern, err)
+	}
+	return nil
 }
 
 var bareWord = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)

@@ -35,7 +35,15 @@ func ReadINIEntry(data []byte, section, key string) (INIEntry, error) {
 	return entry, err
 }
 
-func (e INIEntry) Replace(value *string, undoCreation bool) ([]byte, error) {
+// SectionAbsent reports that the document has no header for the entry's section,
+// so that setting the key adds one.
+func (e INIEntry) SectionAbsent() bool { return e.header < 0 }
+
+// Replace sets the key, or removes it when value is nil. A caller that added the
+// section's header sets dropSection: a removal then takes the header too once the
+// section holds only blank lines. openEnd says that the document had no final
+// line break before the header was added.
+func (e INIEntry) Replace(value *string, dropSection, openEnd bool) ([]byte, error) {
 	if value != nil {
 		if err := ValidateINIValue(*value); err != nil {
 			return nil, err
@@ -47,12 +55,12 @@ func (e INIEntry) Replace(value *string, undoCreation bool) ([]byte, error) {
 		end = "\r"
 	}
 	switch {
-	case value == nil && !e.Found:
-		return e.raw, nil
 	case value == nil:
-		lines = append(lines[:e.line], lines[e.line+1:]...)
-		if undoCreation && len(lines) == 2 && lines[0] == "["+e.section+"]"+end && lines[1] == "" {
-			return nil, nil
+		if e.Found {
+			lines = cutLines(lines, e.line, e.line+1)
+		}
+		if dropSection && e.header >= 0 {
+			lines = dropEmptySection(lines, e.header, openEnd)
 		}
 	case e.Found:
 		suffix := ""
@@ -62,9 +70,16 @@ func (e INIEntry) Replace(value *string, undoCreation bool) ([]byte, error) {
 		lines[e.line] = e.key + "=" + *value + suffix
 	case e.header >= 0:
 		idx := e.header + 1
+		line := e.key + "=" + *value
+		if idx == len(lines) {
+			// The header is the last line and has no line break yet.
+			lines[e.header] += end
+		} else {
+			line += end
+		}
 		lines = append(lines, "")
 		copy(lines[idx+1:], lines[idx:])
-		lines[idx] = e.key + "=" + *value + end
+		lines[idx] = line
 	default:
 		prefix := string(e.raw)
 		if prefix != "" && !strings.HasSuffix(prefix, "\n") {
@@ -73,6 +88,42 @@ func (e INIEntry) Replace(value *string, undoCreation bool) ([]byte, error) {
 		return []byte(prefix + "[" + e.section + "]" + end + "\n" + e.key + "=" + *value + end + "\n"), nil
 	}
 	return []byte(strings.Join(lines, "\n")), nil
+}
+
+// cutLines removes lines[from:to]. When that reaches the end of a document with
+// no final line break, the line before it keeps no carriage return.
+func cutLines(lines []string, from, to int) []string {
+	last := to == len(lines)
+	lines = append(lines[:from], lines[to:]...)
+	if last && len(lines) > 0 {
+		lines[len(lines)-1] = strings.TrimSuffix(lines[len(lines)-1], "\r")
+	}
+	return lines
+}
+
+// dropEmptySection removes the header at lines[header] and the blank lines below
+// it, unless the section still holds something.
+func dropEmptySection(lines []string, header int, openEnd bool) []string {
+	to := header + 1
+	for ; to < len(lines); to++ {
+		line := strings.TrimSpace(lines[to])
+		if strings.HasPrefix(line, "[") {
+			return cutLines(lines, header, to)
+		}
+		if line != "" {
+			return lines
+		}
+	}
+	// The section ends the document. An empty last element is its final line
+	// break, which stays unless the document had none before.
+	if to > header+1 && lines[to-1] == "" {
+		to--
+	}
+	lines = cutLines(lines, header, to)
+	if openEnd && len(lines) > 1 && lines[len(lines)-1] == "" {
+		lines = cutLines(lines, len(lines)-1, len(lines))
+	}
+	return lines
 }
 
 func parseINI(data []byte, interest *INIEntry) (*INI, error) {

@@ -106,7 +106,8 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "org.keepassxc.KeePassXC", "driver": "flatpak" }
+      "install": { "ref": "org.keepassxc.KeePassXC", "driver": "flatpak" },
+      "equivalents": { "apt": ["keepassxc", "keepassxc-full", "keepassxc-minimal"], "dnf": ["keepassxc"], "pacman": ["keepassxc"], "zypper": ["keepassxc"] }
     }
   },
 

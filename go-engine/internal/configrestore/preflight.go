@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // PreflightAppClosure observes process basenames and rejects a declared match.
@@ -33,7 +35,7 @@ func PreflightAppClosure(
 
 	normalized := make([]string, len(patterns))
 	for index, pattern := range patterns {
-		if err := validateProcessPattern(pattern); err != nil {
+		if err := modules.ValidateProcessPattern(pattern); err != nil {
 			return newError(CodeAppClosureConfig, -1, "", fmt.Errorf("process pattern[%d]: %w", index, err))
 		}
 		normalized[index] = strings.ToLower(pattern)
@@ -62,21 +64,6 @@ func PreflightAppClosure(
 				}
 			}
 		}
-	}
-	return nil
-}
-
-func validateProcessPattern(pattern string) error {
-	if pattern == "" || pattern != strings.TrimSpace(pattern) || strings.ContainsAny(pattern, `/\:`) || strings.ContainsRune(pattern, '\x00') {
-		return fmt.Errorf("pattern %q must be a basename glob without path syntax", pattern)
-	}
-	for _, character := range pattern {
-		if character < 0x20 {
-			return fmt.Errorf("pattern %q contains a control character", pattern)
-		}
-	}
-	if _, err := path.Match(strings.ToLower(pattern), "process.exe"); err != nil {
-		return fmt.Errorf("invalid basename glob %q: %w", pattern, err)
 	}
 	return nil
 }

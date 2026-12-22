@@ -6,6 +6,7 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -244,10 +246,18 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 
 	// --- 3c. Flatpak capture lane (Linux-only) ---
+	copies := installedCopies{listing: flags.linuxFlatpakListing}
+	if copies.listing == discovery.SourceNotAvailable {
+		copies.listing = discovery.SourceSucceeded // no Flatpak, so no Flatpak apps
+	}
 	if selection.flatpak && captureGOOSFn() == "linux" {
-		flatpakApps, warning, ferr := captureFlatpakApps(captured, selection.explicit)
+		flatpakApps, installed, warning, ferr := captureFlatpakApps(captured, selection.explicit)
 		if ferr != nil {
 			return nil, ferr
+		}
+		copies.flatpaks, copies.listing = installed, discovery.SourceSucceeded
+		if warning != nil {
+			copies.listing = discovery.SourceFailed
 		}
 		captured = append(captured, flatpakApps...)
 		for _, app := range flatpakApps {
@@ -283,6 +293,10 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			sourceWarnings = append(sourceWarnings, *warning)
 		}
 		inventoryRead = warning == nil
+	}
+
+	if inventoryRead {
+		copies.packages = maps.Clone(sourceInventory) // the merge below adds older entries
 	}
 
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just
@@ -423,7 +437,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
 	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
-	sourceWarnings = append(sourceWarnings, capturePortable(flags, captured, &outManifest, priorSettings)...)
+	sourceWarnings = append(sourceWarnings, capturePortable(flags, captured, &outManifest, priorSettings, copies)...)
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {
@@ -731,15 +745,15 @@ func nixAbsent(rerr *realizer.Error) bool {
 }
 
 // captureFlatpakApps enumerates Flatpak apps as driver:"flatpak" apps keyed by
-// refs.linux. An unavailable Flatpak is a warning, or an error when the
+// refs.linux, and returns every installed ref. An unavailable Flatpak is a warning, or an error when the
 // operator selected the flatpak driver explicitly.
-func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *CommandWarning, *envelope.Error) {
-	fail := func(message string) ([]capturedApp, *CommandWarning, *envelope.Error) {
+func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, map[string]bool, *CommandWarning, *envelope.Error) {
+	fail := func(message string) ([]capturedApp, map[string]bool, *CommandWarning, *envelope.Error) {
 		if explicit {
-			return nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
+			return nil, nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
 		}
 		w := captureSourceUnavailable("flatpak", message)
-		return nil, &w, nil
+		return nil, nil, &w, nil
 	}
 	d, err := newFlatpakDriverFn()
 	if err != nil {
@@ -762,7 +776,9 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 		}
 	}
 	apps := make([]capturedApp, 0, len(pkgs))
+	installed := make(map[string]bool, len(pkgs))
 	for _, pkg := range pkgs {
+		installed[pkg.Ref] = true
 		if capturedRefs[pkg.Ref] {
 			continue // discovery already recorded this program under its catalogue ID
 		}
@@ -781,7 +797,7 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 			Backend:          "flatpak",
 		})
 	}
-	return apps, nil, nil
+	return apps, installed, nil, nil
 }
 
 // captureDistroInventory reads the distribution manager's manual installs

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 )
 
 func shippedCatalog(t *testing.T) Catalog {
@@ -174,8 +175,7 @@ func TestEditorValueOutsideTheListStaysAsItIs(t *testing.T) {
 }
 
 // VS Code is also known by its Nix package, which does not read the Flatpak's
-// files. Only the Flatpak owns them, and capture says so once when no Flatpak
-// copy is there.
+// files. Only the Flatpak owns them.
 func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
 	catalog := shippedCatalog(t)
 	home := t.TempDir()
@@ -188,11 +188,8 @@ func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
 
 	prior := []manifest.PortableSetting{{AppID: "code", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "linux", Value: json.RawMessage("8")}}
 	values, issues := catalog.Capture(home, "linux", []manifest.App{nix}, prior)
-	if len(values) != 1 || string(values[0].Value) != "8" {
-		t.Fatalf("the Nix package read the Flatpak file: %+v", values)
-	}
-	if len(issues) != 1 || issues[0].AppID != "code-nix" || issues[0].ModuleID != "apps.vscode" || issues[0].Reason != "setting_owner_unavailable" {
-		t.Fatalf("want one notice that this copy is not read, got %+v", issues)
+	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != "8" {
+		t.Fatalf("the Nix package read the Flatpak file: %+v, issues %+v", values, issues)
 	}
 	values, issues = catalog.Capture(home, "linux", []manifest.App{nix, flatpak}, nil)
 	if len(issues) != 0 || len(values) != 1 || values[0].AppID != "code" || string(values[0].Value) != "2" {
@@ -219,6 +216,7 @@ func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
 	for name, source := range map[string]struct {
 		app      manifest.App
 		file     string // empty: no settings file
+		zero     bool   // a settings file of zero bytes
 		survives bool
 	}{
 		"value in a form the setting does not carry": {app: zed, file: `{"autosave":{"after_delay":{"milliseconds":500}}}`},
@@ -226,18 +224,70 @@ func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
 		"the key twice":                              {app: zed, file: `{"autosave":"off","autosave":"off"}`},
 		"the person removed the key":                 {app: zed, file: `{}`},
 		"no settings file":                           {app: zed},
+		"a file of zero bytes":                       {app: zed, zero: true},
+		"a file of comments":                         {app: zed, file: "// nothing\n/* here */\n"},
+		"null":                                       {app: zed, file: "null\n"},
+		"an empty list":                              {app: zed, file: "[ ]"},
+		"a list with entries":                        {app: zed, file: `["off"]`, survives: true},
+		"comments before a broken object":            {app: zed, file: "// x\n{", survives: true},
 		"a file that does not parse":                 {app: zed, file: `{"autosave":`, survives: true},
 		"the app is not installed":                   {app: gone, file: `{}`, survives: true},
 		"a package the module does not name":         {app: otherSource, file: `{}`, survives: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
-			if source.file != "" {
+			if source.file != "" || source.zero {
 				putSettings(t, home, "AppData/Roaming/Zed/settings.json", source.file)
 			}
 			values, _ := catalog.Capture(home, "windows", []manifest.App{source.app}, prior)
 			if source.survives != (len(values) == 1) || len(values) > 1 {
 				t.Fatalf("captured %+v, want the earlier value kept: %v", values, source.survives)
+			}
+		})
+	}
+}
+
+// The same holds for the INI and registry formats, and a preference that the
+// catalogue no longer places on this system leaves the capture with a notice.
+func TestEarlierPreferenceInOtherFormats(t *testing.T) {
+	saved := readRegistry
+	t.Cleanup(func() { readRegistry = saved })
+	at := func(os, format string) map[string]modules.SettingTarget {
+		return map[string]modules.SettingTarget{os: {Format: format, File: "app.ini", Section: "GUI", Key: "theme"}}
+	}
+	registry := map[string]modules.SettingTarget{"windows": {Format: "registry-dword", RegistryKey: `HKCU\Software\App`, Key: "theme"}}
+	for name, source := range map[string]struct {
+		targets  map[string]modules.SettingTarget
+		file     string
+		registry error
+		kind     string
+		survives bool
+		reason   string
+	}{
+		"INI word outside the list":      {targets: at("windows", "ini"), file: "[GUI]\ntheme=solarized\n", reason: "setting_unreadable"},
+		"INI file that does not parse":   {targets: at("windows", "ini"), file: "[GUI\n", survives: true, reason: "setting_unreadable"},
+		"registry value of another type": {targets: registry, kind: "REG_SZ", reason: "setting_unreadable"},
+		"registry that cannot be read":   {targets: registry, registry: errors.New("denied"), survives: true, reason: "setting_unreadable"},
+		"no target on this system":       {targets: at("linux", "ini"), reason: "setting_unreadable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			readRegistry = func(string, string) (registryvalue.Value, bool, bool, error) {
+				return registryvalue.Value{Type: source.kind, Data: "1"}, true, true, source.registry
+			}
+			home := t.TempDir()
+			if source.file != "" {
+				putSettings(t, home, "app.ini", source.file)
+			}
+			def := modules.PortableSettingDef{Type: "boolean", Targets: source.targets}
+			catalog := Catalog{"apps.app": {ID: "apps.app", Platforms: map[string]modules.PlatformVariant{"windows": {Class: "exact", Install: &modules.PlatformInstall{Ref: "app"}}}, PortableSettings: map[string]modules.PortableSettingDef{"theme": def}}}
+			apps := []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": "app"}}}
+			prior := []manifest.PortableSetting{{AppID: "app", ModuleID: "apps.app", ID: "theme", SourceOS: "windows", Value: json.RawMessage("true")}}
+			values, issues := catalog.Capture(home, "windows", apps, prior)
+			if source.survives != (len(values) == 1) || len(values) > 1 {
+				t.Fatalf("captured %+v, want the earlier value kept: %v", values, source.survives)
+			}
+			if len(issues) != 1 || issues[0].Reason != source.reason || issues[0].ID != "theme" || issues[0].ModuleID != "apps.app" {
+				t.Fatalf("issues %+v", issues)
 			}
 		})
 	}

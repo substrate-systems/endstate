@@ -74,6 +74,8 @@ type CaptureFlags struct {
 	// linuxFlatpakRefs holds, by app ID, the Flatpak ref of the module that
 	// installs a discovered program, in place of the catalogue's Nix copy.
 	linuxFlatpakRefs map[string]string
+	// linuxFlatpakListing is how discovery's listing of Flatpak apps ended.
+	linuxFlatpakListing discovery.SourceState
 	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
 	// name detected settings even when no portable package was resolved. They
 	// contain identifiers only; live paths remain in linuxConfigFiles.
@@ -1194,7 +1196,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		Apps:         outputApps,
 	}
 
-	warnings = append(warnings, capturePortable(flags, captured, &outManifest, priorSettings)...)
+	warnings = append(warnings, capturePortable(flags, captured, &outManifest, priorSettings, installedCopies{})...)
 	// Write manifest as pretty-printed JSON (JSONC-compatible).
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {

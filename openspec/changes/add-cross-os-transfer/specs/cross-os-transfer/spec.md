@@ -195,15 +195,23 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** a Linux target lies under `.var/app/` and the app comes from another package source
 - **THEN** capture SHALL NOT read the file for that app
 - **AND** apply SHALL report `setting_owner_unavailable`
-- **AND** capture SHALL warn `setting_owner_unavailable` once per module when it finds such a copy and none that reads the file
+- **AND** capture SHALL warn `setting_owner_unavailable` once per module when such a copy is installed and the Flatpak is not, naming the app and what to do
+- **AND** when the Flatpak apps could not be listed, the warning SHALL say that instead
+
+#### Scenario: An app that has yet to move its older settings file
+- **WHEN** a module names an older file for a settings file, the older file is there and the settings file is not
+- **THEN** the engine SHALL NOT create the settings file
+- **AND** apply and capture SHALL report `app_migration_pending` with a warning to start the current version of the app once, close it and run again
 
 #### Scenario: A capture update after the source preference changed
-- **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key or its file is absent or the value lies outside the type
+- **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key or its file is absent, the file holds no settings or the value lies outside the type
 - **THEN** the manifest SHALL drop the earlier value of that preference
+- **AND** it SHALL drop a preference that the module no longer places on this system, with a `setting_unreadable` warning
 
 #### Scenario: A capture update that cannot read a source
 - **WHEN** `capture --update` finds no installed package that reads the file, or cannot open or parse the file
 - **THEN** the manifest SHALL keep the earlier value
+- **AND** a warning about that preference SHALL say that the value is the earlier one
 
 #### Scenario: A person transfers editor preferences
 - **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux
@@ -221,6 +229,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** a preview SHALL report the same
 - **AND** undo SHALL keep the run open, so that the same undo finishes after the app is closed
 - **AND** a process list that cannot be read SHALL NOT block the write
+- **AND** undo SHALL then leave the preferences of that module alone, report `process_observation_failed` and keep the run open
 
 #### Scenario: Apply adds a key to a settings file
 - **WHEN** apply adds a key to a JSONC file whose entries or closing brace sit on their own lines, or to no file or an empty object
@@ -231,6 +240,12 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** nothing else changed a JSONC file since apply and undo reverses every preference of the run
 - **THEN** the file SHALL hold its earlier bytes, including comments, commas, key order, line endings and the spelling of a replaced number
 - **AND** a file that apply created SHALL be removed
+
+#### Scenario: Undo returns an INI settings file
+- **WHEN** nothing else changed an INI file since apply and undo reverses every preference of the run
+- **THEN** the file SHALL hold its earlier bytes, including its byte order mark, line endings and missing final line break
+- **AND** a file that apply created SHALL be removed
+- **AND** in a file that did change, undo SHALL remove a section header only when apply added it and the section is empty
 
 #### Scenario: A capture names a preference that the catalogue lacks
 - **WHEN** the destination catalogue does not declare a captured module or setting ID

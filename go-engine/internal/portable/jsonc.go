@@ -39,9 +39,37 @@ const fileLimit = 8 << 20
 
 var byteOrderMark = []byte("\xEF\xBB\xBF")
 
+// readRegistry reads one value of the current user's registry. Tests replace it.
+var readRegistry = registryvalue.Read
+
 // errUnsupportedValue means that the file was read and holds a value that the
-// setting does not carry.
-var errUnsupportedValue = fmt.Errorf("%w: unsupported setting value", errConflict)
+// setting does not carry. errNoSettings means that it was read and holds no
+// settings at all. Either way an earlier value is no longer the person's.
+var (
+	errUnsupportedValue = fmt.Errorf("%w: unsupported setting value", errConflict)
+	errNoSettings       = fmt.Errorf("%w: the file holds no settings", errConflict)
+)
+
+// holdsNoSettings reports a JSONC file that was emptied: zero bytes, comments,
+// null or an empty list.
+func holdsNoSettings(data []byte) bool {
+	data = bytes.TrimPrefix(data, byteOrderMark)
+	tree, err := hujson.Parse(data)
+	if err != nil {
+		// White space and comments alone parse once a value follows them.
+		tree, err = hujson.Parse(append(bytes.Clone(data), "\nnull"...))
+	}
+	if err != nil {
+		return false
+	}
+	switch value := tree.Value.(type) {
+	case hujson.Literal:
+		return value.Kind() == 'n'
+	case *hujson.Array:
+		return len(value.Elements) == 0
+	}
+	return false
+}
 
 type document struct {
 	route        *playbackRoute
@@ -84,7 +112,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		if target.Format == "registry-dword" {
 			kind = "REG_DWORD"
 		}
-		val, found, _, err := registryvalue.Read(target.RegistryKey, target.Key)
+		val, found, _, err := readRegistry(target.RegistryKey, target.Key)
 		if err != nil {
 			return nil, err
 		}
@@ -150,6 +178,8 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	input := data
 	if data == nil {
 		input = []byte("{\n}\n")
+	} else if holdsNoSettings(data) {
+		return nil, errNoSettings
 	}
 	tree, err := hujson.Parse(input)
 	if err != nil {
@@ -306,7 +336,13 @@ func wholeNumber(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-func (d *document) update(home string, target modules.SettingTarget, value json.RawMessage, removeEmpty bool) error {
+// update writes value, or removes the key when value is nil. undoing is the
+// change that an undo takes back, and nil for an apply.
+func (d *document) update(home string, target modules.SettingTarget, value json.RawMessage, undoing *Change) error {
+	created := undoing != nil && undoing.Created
+	// Apply added the header in a file that it created.
+	dropSection := created || undoing != nil && undoing.SectionAdded
+	openEnd := undoing != nil && undoing.OpenEnd
 	base := home
 	if target.Format == "xdg-default" {
 		var err error
@@ -320,7 +356,7 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	}
 	var data []byte
 	if d.route != nil {
-		edited, err := replaceRoute(d.data, target, value, removeEmpty)
+		edited, err := replaceRoute(d.data, target, value, dropSection, openEnd)
 		if err != nil {
 			return err
 		}
@@ -337,7 +373,7 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 			}
 			text = &v
 		}
-		edited, err := d.ini.Replace(text, removeEmpty)
+		edited, err := d.ini.Replace(text, dropSection, openEnd)
 		if err != nil {
 			return err
 		}
@@ -373,10 +409,16 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	if d.ini == nil && d.route == nil {
 		data = d.tree.Pack()
 	}
-	// An empty object that apply created, in this layout or the one-line layout
-	// that earlier releases wrote, goes with its file.
-	if removeEmpty && (len(data) == 0 || d.ini == nil && (bytes.Equal(data, []byte("{\n}\n")) || bytes.Equal(data, []byte("{}\n")))) {
+	// A file that apply created goes once nothing is left in it: blank lines in
+	// an INI file, or an empty object in this layout or the one-line layout that
+	// earlier releases wrote.
+	blank := d.ini != nil || d.route != nil
+	blank = blank && len(bytes.TrimSpace(bytes.TrimPrefix(data, byteOrderMark))) == 0
+	if created && (blank || len(data) == 0 || bytes.Equal(data, []byte("{\n}\n")) || bytes.Equal(data, []byte("{}\n"))) {
 		return os.Remove(path)
+	}
+	if d.data != nil && bytes.Equal(d.data, data) {
+		return nil
 	}
 	return safepath.AtomicWriteFile(path, data, d.mode.Perm())
 }

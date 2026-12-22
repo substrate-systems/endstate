@@ -79,12 +79,13 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 				running := runningApps{}
 				for _, obs := range available.inspect(mf, catalog, "") {
 					r := obs.Result
-					if obs.Change != nil && running.holds(catalog, hostOSFn(), r.ModuleID) {
+					if obs.Change != nil && running.state(catalog, hostOSFn(), r.ModuleID) == settingAppRunning {
 						r.Status, r.Reason = "skipped", settingAppRunning
 					}
 					p.Settings = append(p.Settings, r)
 				}
-				p.Warnings = append(p.Warnings, running.warnings(catalog, "Its preferences are not written while it runs. Close it before you apply.")...)
+				p.Warnings = append(p.Warnings, running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not written while it runs. Close it before you apply.")...)
+				p.Warnings = append(p.Warnings, olderFileWarnings(catalog, p.Settings)...)
 			}
 		}()
 	}
