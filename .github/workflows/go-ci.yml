@@ -47,12 +47,15 @@ jobs:
           $allPackages = @(go list ./...)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $packages = @($allPackages | Where-Object { $_ -ne $harness })
-          go test -timeout 8m @packages
+          # Every `go test` in this file has -count=1. The tests read files outside
+          # the Go module, such as modules/. The result cache does not see a change
+          # there, so it can answer "ok (cached)" for a module that now fails.
+          go test -count=1 -timeout 8m @packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
           $freshEnginePattern = '^TestRunFreshBuiltEngine'
-          go test -timeout 3m ./internal/validationharness -skip $freshEnginePattern
+          go test -count=1 -timeout 3m ./internal/validationharness -skip $freshEnginePattern
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Each real-engine case gets an independent package deadline in
           # addition to the child engine command's stricter sidecar deadline.
@@ -68,7 +71,7 @@ jobs:
             'TestRunFreshBuiltEngineTrackedSchemaV2'
           )
           foreach ($test in $freshEngineTests) {
-            go test -timeout 3m ./internal/validationharness -run ('^' + $test + '$')
+            go test -count=1 -timeout 3m ./internal/validationharness -run ('^' + $test + '$')
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
@@ -503,7 +506,7 @@ jobs:
       - name: Vet
         run: cd go-engine && go vet ./...
       - name: Test
-        run: cd go-engine && go test ./...
+        run: cd go-engine && go test -count=1 ./...
 
   # Engineering-practices quality check (https://github.com/Artexis10/engineering-practices):
   # fails on Go functions a pull request adds that nothing reaches (deadcode on windows, linux, darwin)
