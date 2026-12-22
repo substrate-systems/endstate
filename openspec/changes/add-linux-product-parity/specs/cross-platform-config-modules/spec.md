@@ -579,7 +579,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 #### Scenario: Another desktop owns the bus name of GNOME Shell or KWin
 - **WHEN** the owner of `org.gnome.Shell` or `org.kde.KWin` answers without stating a GNOME Shell or KWin release
 - **THEN** the engine SHALL treat the session as one in which that desktop does not run
-- **AND** an ordinary capture SHALL say nothing about it
+- **AND** an ordinary capture SHALL treat it as a desktop that does not run
 
 #### Scenario: The desktop release is outside the supported range
 - **WHEN** the running desktop states a release outside the module's version range, on capture, preview, apply or verify
@@ -651,6 +651,7 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** the engine captures or applies a `kwinrc` target
 - **THEN** it SHALL first find the group, key and type in the `config.kcfg/kwin.kcfg` that KWin installs in a system data directory
 - **AND** a key or a description that is not there SHALL be refused as `desktop_schema_unavailable` with its own cause, and nothing is written
+- **AND** a target in a file for which the engine knows no description SHALL be refused with the same reason
 
 #### Scenario: The engine undoes a desktop value
 - **WHEN** revert or recovery writes back a journaled value
@@ -763,4 +764,10 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **WHEN** a GNOME or KDE operation requires a usable user session and none is available
 - **THEN** the desktop-settings lane SHALL report unavailable with remediation
 - **AND** package and independent application-settings capture SHALL continue
-- **AND** an ordinary capture SHALL NOT report a desktop that does not run, while a capture that names a desktop module SHALL report the cause
+- **AND** a capture that names a desktop module SHALL report the cause
+- **AND** an ordinary capture SHALL report no failure for it
+
+#### Scenario: Ordinary capture outside the desktop
+- **WHEN** an ordinary capture runs where no desktop that the catalog serves is running, and GNOME Shell or Plasma is installed
+- **THEN** it SHALL add one `desktop_settings_not_read` warning that a capture from the desktop reads these settings
+- **AND** it SHALL add none when neither is installed, or when one of the two desktops runs

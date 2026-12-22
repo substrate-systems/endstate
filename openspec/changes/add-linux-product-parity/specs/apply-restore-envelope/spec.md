@@ -9,7 +9,7 @@
 - **AND** the outcome is `complete`
 
 #### Scenario: What counts as pending
-- **WHEN** an administrator lock refuses the value, a tool or the store is unavailable, or this process or a running desktop uses another store than the restored one
+- **WHEN** an administrator lock refuses the value, a tool or the store is unavailable, or this process, a running Plasma or the GNOME settings writer uses another store than the restored one
 - **THEN** the set is `pending`, `pendingCount` counts its results and a streaming run emits `skipped` with reason `revert_pending`
 - **AND** the next `revert` starts with that set again
 
@@ -52,4 +52,9 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 #### Scenario: Interrupted restore of a locked setting
 - **WHEN** an interrupted restore changed a desktop setting that a lock now refuses
 - **THEN** `revert` lists it as `pending` and undoes the newest finished restore
-- **AND** an apply skips only a config set that shares a target with it, with reason `recovery_required`, the cause and the next step
+- **AND** no part of an apply writes a target of it: a config set, a module restore, an inline `restore` entry and a Home Manager activation that shares one is left out with `recovery_required`, the cause and the next step
+- **AND** everything that shares no target is applied, and the outcome is `partial`
+
+#### Scenario: Recovery keeps a value that changed since
+- **WHEN** the recovery in an apply, a restore or a revert keeps a desktop setting that changed after the interrupted restore
+- **THEN** that command names the setting and says that it changed after the restore, so it stays as it is

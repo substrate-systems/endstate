@@ -703,10 +703,13 @@ each desktop, with a development build of the changes in `04c6d133` and the back
 and `kreadconfig6` confirmed every state, a second `rebuild` changed nothing, and no other
 key moved. A remote login without a desktop session left the database and the file
 byte-identical. At commit `23c0e887`, the same cycle passed on Plasma 6.8.4 with the
-shipped modules. Open in task 10.16: the shipped modules on GNOME, the undo at rest on
-both, and older GNOME releases.
+shipped modules. On Ubuntu 26.04.1 with GNOME 50.1 and dconf 0.49.0, the full cycle passed
+at commit `74cd9004`, built with only the start of the GNOME module's range lowered to 50;
+so did the undo of a file and the setting over ssh after the session ended, and a value
+that changed in between was kept. The range therefore starts at 50. Open in task 10.16:
+the cycle and the undo at rest of the corrected build, on Plasma and on GNOME.
 
-Promotion is pending task 10.16. The two boolean modules are in `modules/desktop`, a
+Promotion is pending task 10.16, and the merge waits for it. The two boolean modules are in `modules/desktop`, a
 catalog tier beside `modules/windows-settings`, because `--only` reads the first part of a
 module ID as the name of its tier. One production backend routes a GSettings target to
 dconf and a KConfig target to the KConfig backend.
@@ -714,7 +717,13 @@ dconf and a KConfig target to the KConfig backend.
 Who is asked, and who hears about it: an ordinary capture passes over a desktop that does
 not run, another desktop that owns the bus name of GNOME Shell or KWin, and a release
 outside the range, each without a diagnostic. A capture that names the module, apply and
-verify name the cause. After `loginctl terminate-session` KWin keeps running as a user
+verify name the cause. One case is not silent, by a decision of this change: when no
+desktop that the catalog serves runs in the session and GNOME Shell or Plasma is
+installed, as over ssh or from a TTY, an ordinary capture adds one warning,
+`desktop_settings_not_read`. The person uses that desktop and would otherwise miss its
+settings without a word. In a session of one desktop the capture stays silent about the
+other, because the person is not using it. The check for the shell is the lookup of its
+program, which the backends already have for their tools. After `loginctl terminate-session` KWin keeps running as a user
 service, so the engine still finds Plasma; a log-out through Plasma ends it. Only a bus
 that does not exist is no session. A bus that refuses is an error.
 
@@ -725,18 +734,28 @@ schema proves key and type at run time. Plasma stops before the next major. KCon
 any key, so the engine asks the description that KWin installs,
 `config.kcfg/kwin.kcfg`, for the group, key and type before a capture and an apply. A
 distribution that does not install that file gets `desktop_schema_unavailable` with the
-name of the file, and nothing is read or written. No other file has a description listed;
-a module for one adds its entry first. The release is the first thing that the engine asks
+name of the file, and nothing is read or written. A module that names a file without a
+listed description is refused with the same reason, so a new file needs its entry first.
+The release is the first thing that the engine asks
 a desktop, so an unsupported one is skipped before any other proof, command or write.
 
 Undo at rest: a revert happens when the person needs it, often from a console, a remote
 login or another desktop. Neither writer needs the desktop: dconf needs its own D-Bus
 service, and `kwriteconfig6` needs only `HOME`. So revert and recovery require that this
 process, and for GNOME the writer, resolve the scope in the journal, and they keep the
-lock, tool and value checks. They ask for no desktop, no schema and no release. A desktop
-that runs still proves its scope, because it could read another file. Limits: GNOME needs
+lock, tool and value checks. They ask for no desktop, no schema and no release. The proof
+differs per desktop. A Plasma that runs still proves its scope, because KWin could read
+another file than this process; without one, the scope of this process decides. GNOME
+Shell is not asked, whether it runs or not: the environment of the dconf writer, which
+does the write, decides. Limits: GNOME needs
 a session bus on which its writer can start; a lock that only a session's own
 `XDG_CONFIG_DIRS` names is not visible at rest.
+
+An interrupted restore that cannot be undone yet holds its targets. No lane of an apply
+writes there: not a config set, the module restore of an older bundle, an inline `restore`
+entry or a Home Manager activation. The next recovery would take the new value for the
+person's choice, close the run and lose the state from before it. A value that recovery
+itself kept is named by the command that ran it, with the words that revert uses.
 
 A desktop value that is neither the restored nor the earlier one is the person's later
 choice, and so is a value outside the contract. Revert keeps it, says so with the word
@@ -796,8 +815,8 @@ leaves the scope unproven. A symbolic link may be read for capture and verificat
 but is never written; a non-regular file, a file that another user owns, or an
 unreadable or oversized file reports unavailable.
 
-Before each read and write, prove that the session process that reads the target
-file uses the same file. For `kwinrc`, that process owns `org.kde.KWin` on the
+Before each read and write, except an undo without a running Plasma, prove that the
+session process that reads the target file uses the same file. For `kwinrc`, that process owns `org.kde.KWin` on the
 session bus; find the owner without activation and read its user ID and process ID.
 Read its complete initial environment. Upstream installs `kwin_wayland` with a file
 capability, so the kernel refuses that read to the same user; then read the
@@ -1444,6 +1463,6 @@ needs more and unused fields stay unbuilt.
 No unresolved choice blocks the first hermetic engine packets. The following promotion facts remain deliberately evidence-bound downstream nodes rather than implementation-time guesses:
 
 - Snap stays unadvertised or explicitly experimental until its hermetic fixture and real-Ubuntu source-contract gate pass; it does not delay dpkg, Flatpak, desktop, executable, or config discovery.
-- GNOME and KDE start with capabilities dark; the boolean tier of each is promoted (task 10.16), and integer, string and nested values stay dark. Their exact allowlists, supported value types, Plasma/GSettings tooling boundaries, and release ranges are recorded from the implementation fixtures plus current real-session evidence before each tier is promoted.
+- GNOME and KDE start with capabilities dark; the boolean tier of each is ready and its promotion is pending task 10.16, and integer, string and nested values stay dark. Their exact allowlists, supported value types, Plasma/GSettings tooling boundaries, and release ranges are recorded from the implementation fixtures plus current real-session evidence before each tier is promoted.
 - The GUI change launches with AppImage plus deb. It separately decides and proves its advertised CPU architectures and updater/signing matrix; RPM remains a follow-on unless Fedora installed-package support is explicitly added to that change.
 - Real Ubuntu, GNOME, KDE, systemd-user, arm64, and later macOS runners are external acceptance dependencies. Missing evidence keeps only the corresponding capability or architecture dark and never converts a failed gate into a waiver.
