@@ -304,7 +304,8 @@ type ApplyManifestRef struct {
 // person chose (restore left off, an app excluded in the choices) is the
 // requested state, not a gap, so it keeps the run complete. A warning that only
 // advises, such as a PATH note after the packages installed, never lowers it.
-func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
+// leftOut holds the modules of the apps that the choices excluded.
+func applyOutcome(v *ApplyResult, leftOut map[string]bool, dryRun, failed bool) string {
 	outcome := "complete"
 	if dryRun {
 		outcome = "preview"
@@ -321,8 +322,7 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 	}
 	if v.ConfigResultFields != nil {
 		for _, set := range v.ConfigResolutions {
-			// An interrupted restore still owns a target of this set.
-			if set.Reason != nil && *set.Reason == planner.ReasonRecoveryRequired {
+			if !configSetAsRequested(set, leftOut) {
 				outcome = "partial"
 			}
 		}
@@ -337,6 +337,27 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 		outcome = "partial"
 	}
 	return outcome
+}
+
+// configSetAsRequested says whether a config set holds what the person asked for: the
+// run restored it, a preview would, it already matched, or the person left it out.
+func configSetAsRequested(set planner.ConfigResolution, leftOut map[string]bool) bool {
+	switch set.Status {
+	case planner.StatusPlanned, planner.StatusRestored:
+		return true
+	case planner.StatusSkipped:
+		if leftOut[set.ModuleID] {
+			return true
+		}
+		if set.Reason == nil {
+			return false
+		}
+		switch *set.Reason {
+		case planner.ReasonAlreadyUpToDate, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled:
+			return true
+		}
+	}
+	return false
 }
 
 // ApplySummary aggregates outcome counts for the apply run.
@@ -506,7 +527,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Outcome = applyOutcome(v, flags.DryRun, envErr != nil)
+		v.Outcome = applyOutcome(v, placement.leftOutModules(), flags.DryRun, envErr != nil || configRuntime.itemFailed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {

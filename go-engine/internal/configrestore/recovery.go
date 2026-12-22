@@ -697,6 +697,8 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	if aside := g.interruptedAside(ctx, transactionID, plan); aside != nil {
 		return aside, nil
 	}
+	// An interrupted restore may have stopped before it reached every target.
+	untouched := plan.targetsAtPrior(ctx, g.registry)
 	undone := g.undoActions(ctx, plan, nil)
 	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
 		if plan.holdsDesktopValue() {
@@ -708,8 +710,8 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 		return nil, fmt.Errorf("persist recovered terminal record: %w", err)
 	}
 	for _, action := range undone.actions {
-		if action.Kept {
-			g.keptInRecovery = append(g.keptInRecovery, action.Target)
+		if !untouched[action.Target] {
+			g.recovered = append(g.recovered, action)
 		}
 	}
 	return nil, nil

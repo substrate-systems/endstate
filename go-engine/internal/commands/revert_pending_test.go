@@ -440,8 +440,37 @@ func TestRevertNamesAnInterruptedRestoreThatItCannotUndo(t *testing.T) {
 	}
 	f.wantFile(t, target, "before")
 	f.desktop.allow()
-	if last := revertData(t, RevertFlags{}); len(last.Results) != 0 || f.shown() != "absent" {
+	// Recovery changes the setting back, so the revert lists it, though no run is undone.
+	last := revertData(t, RevertFlags{})
+	if f.shown() != "absent" || last.Outcome != "complete" || last.RevertCount != 1 || last.RevertedRestoreRunID != nil ||
+		len(last.Results) != 1 || last.Results[0].Status != "reverted" || last.Results[0].TargetPath != f.desktopTarget.Identity() {
 		t.Fatalf("revert once unlocked = %+v, setting %s", last, f.shown())
+	}
+	if again := revertData(t, RevertFlags{}); again.RevertCount != 0 || len(again.Results) != 0 {
+		t.Fatalf("second revert = %+v", again)
+	}
+}
+
+// Recovery reaches every action of the interrupted set, also those that the restore did
+// not get to. Only what it changed back is a result.
+func TestRevertListsOnlyWhatRecoveryChangedBack(t *testing.T) {
+	f := newPendingRevertFixture(t)
+	copied, target := f.copyAction(t, "settings.json")
+	f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied, f.desktopAction(false)})
+	f.interrupt(t)
+	delete(f.desktop.values, f.desktopTarget.Identity())
+	data := revertData(t, RevertFlags{})
+	if data.RevertCount != 1 || len(data.Results) != 1 || data.Results[0].TargetPath != target || data.Results[0].Action != "reverted" {
+		t.Fatalf("revert data = %+v", data)
+	}
+	f.wantFile(t, target, "before")
+
+	f = newPendingRevertFixture(t)
+	f.restoreRun(t, "apply-interrupted", []configrestore.Action{f.desktopAction(false)})
+	f.interrupt(t)
+	delete(f.desktop.values, f.desktopTarget.Identity())
+	if data := revertData(t, RevertFlags{}); data.RevertCount != 0 || len(data.Results) != 0 {
+		t.Fatalf("nothing was changed back, got %+v", data)
 	}
 }
 

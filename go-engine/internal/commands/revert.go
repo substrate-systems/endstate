@@ -300,9 +300,7 @@ func RunRevert(flags RevertFlags) (data interface{}, envErr *envelope.Error) {
 	// targets wait for them, but they do not count as the newest run.
 	pending := guard.SetAside()
 	pendingItems = pendingRevertItems(pending, false)
-	for _, target := range guard.KeptInRecovery() {
-		results = append(results, restore.RevertResult{Target: target, Action: "kept"})
-	}
+	results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: guard.Recovered()})
 	for index, run := range runs {
 		if standalone {
 			newer, chronologyErr := newerStandaloneLegacyJournal(run, latestJournal)

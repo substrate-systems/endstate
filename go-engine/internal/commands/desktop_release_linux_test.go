@@ -66,14 +66,14 @@ func TestAnUnsupportedReleaseIsSkippedBeforeAnyOtherCheck(t *testing.T) {
 				s.ShellVersion = "46.10"
 				s.MissingCommand["dconf"], s.MissingCommand["gsettings"], s.NoService = true, true, true
 			}},
-		{"Plasma 5 with processes that cannot be read", kdeModuleID, "This computer runs KDE Plasma 5.27.11, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7.", "update Endstate", kdeRepo,
+		{"Plasma 5 with processes that cannot be read", kdeModuleID, "This computer runs KDE Plasma 5.27.11, and Endstate supports this setting on KDE Plasma 6.6 or later, before 7.", "update Endstate", kdeRepo,
 			func(_ *dconftest.Session, s *kconfigtest.Session) {
 				s.KWinSupport, s.ProcessErr = "KWin version: 5.27.11\n", os.ErrPermission
 				s.MissingTool["kwriteconfig5"] = true
 			}},
-		{"Plasma with a locked file", kdeModuleID, "This computer runs KDE Plasma 6.7.5, ", "update Endstate", kdeRepo,
+		{"Plasma with a locked file", kdeModuleID, "This computer runs KDE Plasma 6.5.4, ", "update Endstate", kdeRepo,
 			func(_ *dconftest.Session, s *kconfigtest.Session) {
-				s.KWinSupport = "KWin version: 6.7.5\n"
+				s.KWinSupport = "KWin version: 6.5.4\n"
 				s.WriteSystem("kwinrc", "[Windows][$i]\n")
 			}},
 	} {

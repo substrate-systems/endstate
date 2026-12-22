@@ -1153,6 +1153,27 @@ func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryM
 	return refusal, nil
 }
 
+// targetsAtPrior names the targets that hold their prior state already.
+func (p *generationRevertPlan) targetsAtPrior(ctx context.Context, registry RegistryMutator) map[string]bool {
+	atPrior := make(map[string]bool)
+	for index, action := range p.actions {
+		var class rollbackStateClass
+		var err error
+		switch action.Kind {
+		case ActionDesktopValue:
+			class, err = classifyDesktopState(ctx, action)
+		case ActionRegistrySet:
+			class, err = classifyRegistryRollbackState(ctx, action, registry)
+		default:
+			class, _, err = classifyFilesystemRollbackState(ctx, action)
+		}
+		if err == nil && class == rollbackStatePrior {
+			atPrior[generationActionTarget(p.semanticActions[index])] = true
+		}
+	}
+	return atPrior
+}
+
 // keepReplacedGenerationState copies the current target into the revert backup
 // when the rollback is about to replace or delete it. A target already at its
 // prior state, or absent, has nothing to keep. A target that classification

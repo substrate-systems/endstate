@@ -40,9 +40,10 @@ type Guard struct {
 	boundary         HostBoundary
 	closed           bool
 	// aside holds the interrupted transactions that recovery could not undo, and
-	// keptInRecovery the desktop values that it left because something changed them.
-	aside          []*PendingRevert
-	keptInRecovery []string
+	// recovered the targets that it changed back, with the desktop values that it left
+	// because something changed them.
+	aside     []*PendingRevert
+	recovered []GenerationRevertAction
 	// preview marks a read-only guard from BeginPreviewWithBoundary. It holds
 	// a shared lock at most, so every mutating method refuses it.
 	preview bool

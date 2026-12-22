@@ -123,7 +123,7 @@ func (w kconfigWorkflow) run(t *testing.T, root string) {
 			t.Fatalf("restore items: %+v", got.RestoreItems)
 		}
 		for _, item := range got.RestoreItems {
-			if len(item.Warnings) != 1 || !strings.Contains(item.Warnings[0], w.reader+" next reloads") {
+			if len(item.Warnings) == 0 || !strings.Contains(item.Warnings[0], w.reader+" next reloads") {
 				t.Fatalf("restore item: %+v", item)
 			}
 		}

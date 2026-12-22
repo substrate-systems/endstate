@@ -88,8 +88,8 @@ func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 		{gnomeModuleID, "50.0", ""}, {gnomeModuleID, "50.1", ""}, {gnomeModuleID, "51.2", ""}, {gnomeModuleID, "52.0", ""}, {gnomeModuleID, "60.1", ""},
 		{gnomeModuleID, "49.4", "This computer runs GNOME 49.4, and Endstate supports this setting on GNOME 50 or later. If yours is newer than the supported releases, update Endstate."},
 		{gnomeModuleID, "51.beta", "This computer runs GNOME 51.beta, "},
-		{kdeModuleID, "6.8.0", ""}, {kdeModuleID, "6.8.4", ""}, {kdeModuleID, "6.8.80", ""}, {kdeModuleID, "6.9.0", ""},
-		{kdeModuleID, "6.7.5", "This computer runs KDE Plasma 6.7.5, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7. If yours is newer than the supported releases, update Endstate."},
+		{kdeModuleID, "6.6.0", ""}, {kdeModuleID, "6.6.7", ""}, {kdeModuleID, "6.7.5", ""}, {kdeModuleID, "6.8.0", ""}, {kdeModuleID, "6.8.4", ""}, {kdeModuleID, "6.8.80", ""}, {kdeModuleID, "6.9.0", ""},
+		{kdeModuleID, "6.5.4", "This computer runs KDE Plasma 6.5.4, and Endstate supports this setting on KDE Plasma 6.6 or later, before 7. If yours is newer than the supported releases, update Endstate."},
 		{kdeModuleID, "5.27.11", "This computer runs KDE Plasma 5.27.11, "}, {kdeModuleID, "7.0.0", "This computer runs KDE Plasma 7.0.0, "},
 	} {
 		t.Run(test.module+" on "+test.version, func(t *testing.T) {

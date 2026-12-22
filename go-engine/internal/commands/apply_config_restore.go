@@ -5,9 +5,11 @@ package commands
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 func prepareApplyConfigRestore(
@@ -55,6 +57,7 @@ func executePreparedApplyConfigRestore(
 	if home != nil && execution.HomeManagerBlock.reason == "" {
 		execution.HomeManagerBlock.reason = home.forceBlock
 	}
+	flags.configRestoreRuntime.itemFailed = slices.ContainsFunc(execution.RestoreItems, func(item restore.RestoreResult) bool { return item.Status == "failed" })
 	if !inputs.hasConfigPayloads {
 		return nil, execution.HomeManagerBlock, envErr
 	}

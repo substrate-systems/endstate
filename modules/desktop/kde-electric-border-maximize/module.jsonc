@@ -4,7 +4,8 @@
 // is a window-edge preference only: no account, history, device or window-session
 // state. The module declares no file to capture or restore.
 //
-// The version range starts at the oldest release with a live acceptance run and stops
+// The version range starts at the oldest release with a live acceptance run, Plasma 6.6.7
+// on Ubuntu 26.04.1 at commit 3caa534f with only this range lowered, and stops
 // before the next major, which needs its own writer tool and review. Within the major a
 // desktop upgrade keeps the captured setting, and the engine proves the key and its type
 // in KWin's schema, the file, its owner, its reader and its locks at run time. Lower the start only with a new acceptance run.
@@ -31,7 +32,7 @@
               {
                 "id": "g1",
                 "order": 1,
-                "matches": [{"versionRange": ">=6.8 <7"}],
+                "matches": [{"versionRange": ">=6.6 <7"}],
                 "capture": {
                   "desktopValues": [
                     {

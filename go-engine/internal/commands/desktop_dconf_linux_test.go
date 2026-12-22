@@ -6,6 +6,7 @@ package commands
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf/dconftest"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 const gnomeClockKey = "/org/gnome/desktop/interface/clock-show-date"
@@ -104,6 +106,8 @@ func TestGnomeClockWorkflowOverDconf(t *testing.T) {
 			if len(preview.ConfigResolutions) != 1 || preview.ConfigResolutions[0].Status != planner.StatusPlanned {
 				t.Fatalf("preview: %+v", preview.ConfigResolutions)
 			}
+			// Every session that a captured absence meets here holds its own value.
+			wantRemovalWarning(t, preview.RestoreItems, test.captured == "absent")
 			restore(RestoreFlags{Manifest: extracted})
 			if target.Writes != 0 || clockValue(t, target) != test.prior {
 				t.Fatalf("preview or restore without consent changed the desktop: writes=%d value=%s", target.Writes, clockValue(t, target))
@@ -117,6 +121,8 @@ func TestGnomeClockWorkflowOverDconf(t *testing.T) {
 				}
 				if got := raw.(*ApplyResult); len(got.ConfigResolutions) != 1 || got.ConfigResolutions[0].Status != planner.StatusRestored {
 					t.Fatalf("apply: %+v", got.ConfigResolutions)
+				} else {
+					wantRemovalWarning(t, got.RestoreItems, test.captured == "absent")
 				}
 				if clockValue(t, target) != test.captured {
 					t.Fatalf("apply left %s, want %s", clockValue(t, target), test.captured)
@@ -154,6 +160,18 @@ func TestGnomeClockWorkflowOverDconf(t *testing.T) {
 				t.Fatalf("writes=%d (want one per apply and revert), rejected=%q %q", target.Writes, source.Rejected, target.Rejected)
 			}
 		})
+	}
+}
+
+// wantRemovalWarning checks that an item says when the restore takes the person's own
+// choice away, and only then.
+func wantRemovalWarning(t *testing.T, items []restore.RestoreResult, want bool) {
+	t.Helper()
+	if len(items) != 1 {
+		t.Fatalf("restore items: %+v", items)
+	}
+	if got := slices.Contains(items[0].Warnings, "Your own choice for this setting is removed, and the desktop's default applies."); got != want {
+		t.Fatalf("removal warning = %v, want %v: %+v", got, want, items[0].Warnings)
 	}
 }
 

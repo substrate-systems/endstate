@@ -108,9 +108,20 @@ func (g *Guard) asideInStore(ctx context.Context, root, transactionID string) (b
 // desktop value and cannot be undone now. On a preview it is known after ActiveStoreRuns.
 func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
 
-// KeptInRecovery returns the desktop values that recovery left as they are, because
-// something changed them after the interrupted restore.
-func (g *Guard) KeptInRecovery() []string { return slices.Clone(g.keptInRecovery) }
+// Recovered returns the targets of interrupted restores that recovery changed back, and
+// the desktop values that it kept because something changed them after the restore.
+func (g *Guard) Recovered() []GenerationRevertAction { return slices.Clone(g.recovered) }
+
+// KeptInRecovery returns only the desktop values that recovery kept.
+func (g *Guard) KeptInRecovery() []string {
+	var kept []string
+	for _, action := range g.recovered {
+		if action.Kept {
+			kept = append(kept, action.Target)
+		}
+	}
+	return kept
+}
 
 // isDesktopRefusal reports that the desktop, not an edited target, stops the undo: a
 // lock, a missing tool or its writer refuses, or this is another scope than the one that

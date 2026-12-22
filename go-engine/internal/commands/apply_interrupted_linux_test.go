@@ -141,7 +141,7 @@ func TestNoApplyLaneWritesOverAnInterruptedRestore(t *testing.T) {
 			}
 
 			k.plasma.MissingTool["kwriteconfig6"] = false
-			if data := revertData(t, RevertFlags{}); data.Outcome != "complete" || data.PendingCount != 0 || data.RevertedRestoreRunID != nil {
+			if data := revertData(t, RevertFlags{}); data.Outcome != "complete" || data.PendingCount != 0 || data.RevertedRestoreRunID != nil || data.RevertCount != 1 {
 				t.Fatalf("revert after the refusal = %+v", data)
 			}
 			if got := k.plasma.Content("kwinrc"); got != kdeUserFile("true") {

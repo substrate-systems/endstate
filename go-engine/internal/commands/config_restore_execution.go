@@ -873,6 +873,10 @@ func kdeAppliesLaterWarning(target desktopsettings.Target) string {
 	return "KDE applies this setting when " + reader + " next reloads its configuration or you log in again."
 }
 
+// desktopChoiceRemovedWarning tells the user that the capture held no choice of its own
+// for a setting that this machine has one for. It reads true before and after the write.
+const desktopChoiceRemovedWarning = "Your own choice for this setting is removed, and the desktop's default applies."
+
 // configRestoreResultsForSet projects one config set's outcome onto its
 // concrete restore items. preview is the run's dry-run flag: a preview's prior
 // snapshots live in a disposable root that is deleted after inspection, so a
@@ -921,6 +925,9 @@ func configRestoreResultsForSet(
 		if index < len(prepared) {
 			prior := prepared[index].Prior()
 			item.TargetExistedBefore = prior.Kind != configrestore.StateAbsent
+			if status == "restored" && prepared[index].RemovesDesktopChoice() {
+				item.Warnings = append(item.Warnings, desktopChoiceRemovedWarning)
+			}
 			if outcome.Status != planner.StatusSkipped && !preview {
 				item.BackupPath = prior.BackupPath
 				item.BackupCreated = prior.BackupPath != ""
