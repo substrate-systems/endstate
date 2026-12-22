@@ -706,10 +706,18 @@ byte-identical. At commit `23c0e887`, the same cycle passed on Plasma 6.8.4 with
 shipped modules. On Ubuntu 26.04.1 with GNOME 50.1 and dconf 0.49.0, the full cycle passed
 at commit `74cd9004`, built with only the start of the GNOME module's range lowered to 50;
 so did the undo of a file and the setting over ssh after the session ended, and a value
-that changed in between was kept. The range therefore starts at 50. Open in task 10.16:
-the cycle and the undo at rest of the corrected build, on Plasma and on GNOME.
+that changed in between was kept. The range therefore starts at 50.
 
-Promotion is pending task 10.16, and the merge waits for it. The two boolean modules are in `modules/desktop`, a
+The shipped form passed at commit `9baa9953`, with an ordinary build on Plasma 6.8.4 and
+GNOME 51.2, both on Fedora 45: the full cycle for a captured value and for absence; the undo of a
+file and the setting after the session ended; a value that changed in between, kept by a
+revert and named by an apply whose recovery kept it; and an interrupted restore under an
+administrator lock, which an inline `restore` entry did not overwrite, which stayed pending
+and which was undone at rest once the lock was gone. An ordinary capture gave the
+`desktop_settings_not_read` warning after the session ended and none inside it. The
+interruption was made by removing the final journal record, not by killing a process.
+
+Task 10.16 promotes the two boolean modules. They are in `modules/desktop`, a
 catalog tier beside `modules/windows-settings`, because `--only` reads the first part of a
 module ID as the name of its tier. One production backend routes a GSettings target to
 dconf and a KConfig target to the KConfig backend.
@@ -1463,6 +1471,6 @@ needs more and unused fields stay unbuilt.
 No unresolved choice blocks the first hermetic engine packets. The following promotion facts remain deliberately evidence-bound downstream nodes rather than implementation-time guesses:
 
 - Snap stays unadvertised or explicitly experimental until its hermetic fixture and real-Ubuntu source-contract gate pass; it does not delay dpkg, Flatpak, desktop, executable, or config discovery.
-- GNOME and KDE start with capabilities dark; the boolean tier of each is ready and its promotion is pending task 10.16, and integer, string and nested values stay dark. Their exact allowlists, supported value types, Plasma/GSettings tooling boundaries, and release ranges are recorded from the implementation fixtures plus current real-session evidence before each tier is promoted.
+- GNOME and KDE start with capabilities dark; the boolean tier of each is promoted (task 10.16), and integer, string and nested values stay dark. Their exact allowlists, supported value types, Plasma/GSettings tooling boundaries, and release ranges are recorded from the implementation fixtures plus current real-session evidence before each tier is promoted.
 - The GUI change launches with AppImage plus deb. It separately decides and proves its advertised CPU architectures and updater/signing matrix; RPM remains a follow-on unless Fedora installed-package support is explicitly added to that change.
 - Real Ubuntu, GNOME, KDE, systemd-user, arm64, and later macOS runners are external acceptance dependencies. Missing evidence keeps only the corresponding capability or architecture dark and never converts a failed gate into a waiver.
