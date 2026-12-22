@@ -1,0 +1,144 @@
+## Inventory
+
+What a manifest or bundle can make the engine do. "Filter" is `--restore-filter`, "on
+restore" means only with `--enable-restore`. **New** marks what this change adds.
+
+| A setup can ask for | System | Acts | In `plan` | Limited by |
+|---|---|---|---|---|
+| Package | all | `apply` | yes; `version` and `otherSource` **new** | `--only` |
+| Source inventory, mapped to apps | Linux, macOS | `apply` | yes, as apps | `--only` |
+| File entry, `delete-glob`, with a module name | all | on restore | **new** | filter |
+| `registry-set`, `registry-import` (HKCU only), with a module name | Windows | on restore | **new** | filter |
+| The same entries without a module | as above | on restore | **new** | filter **new** |
+| Entries of a schema 2 legacy lane | all | on restore | **new**, each entry | filter |
+| Config sets (`configCaptures`) | all | on restore | **new** | filter |
+| App and desktop `settings` | all | on restore | yes | filter |
+| `homeManager` | Linux, macOS | on restore | **new** | filter **new** |
+| `verify`, `manual.verifyPath` | all | only reads | - | - |
+| `includes` | all | only reads, on load | - | bundles refuse them; network shares **new** |
+| `manual` address and instructions | all | never; text for the app | no | - |
+| Bundled module definitions | all | never; evidence only | - | - |
+
+Config sets and settings take target and writer from the engine's own catalogue. The
+targets of a legacy lane come from the manifest, so each of its entries is a row of its
+own. `rebuild` acts through `apply`. No manifest reaches the `native` command.
+
+## Decisions
+
+### 1. Rows
+
+`restoreEntries` comes from the manifest and the catalogue alone. A row has:
+
+- `type`: the entry type, `config-set` or `home-manager`;
+- `target`, expanded as the restore expands it, and `source` as written;
+- `pattern` for `delete-glob`; `key`, `valueName`, `valueType` and `data` for `registry-set`;
+- `module`, or `claimedModule` when the setup names one that the catalogue does not confirm;
+- `selected`, on commands that take a filter.
+
+A `home-manager` row also has `runsPrograms`, `replacesActive` and `contentsUnknown`, all
+true: an activation runs a program that the configuration builds, and replaces the active
+configuration. `source` is the flake or the file. The files that `settings` declares get
+rows of their own.
+
+Package rows always hold `ref` and `version`, because `displayName` is text of the setup.
+
+### 2. Standard package sources
+
+| Driver | Standard | Otherwise `otherSource` is |
+|---|---|---|
+| Nix | a plain attribute name (the engine's pin); `nixpkgs#name`; `github:NixOS/nixpkgs/<rev>#name` at a pin of this or an earlier release, whose `narHash`, if given, agrees | the part before `#` |
+| winget | `winget`; `msstore` stays in `source`, and the loader accepts no third one | - |
+| Chocolatey | a plain package id, from the sources that this computer has configured | the reference |
+| Homebrew | a plain name, `homebrew/core/…`, `homebrew/cask/…` | the tap, or the reference |
+| Flatpak | always; the engine passes `flathub` | - |
+
+An unknown form is named, never assumed. That includes another nixpkgs revision, since an
+address does not prove which branch holds it. A save records the revision
+(`realizer.PortableRef`), so `releaseinputs` keeps the earlier pins. A reference that starts
+with `-` fails validation. The value is that of the final reference, after the catalogue
+placed the app.
+
+### 3. The pure package check
+
+`--impure` had two uses: `builtins.currentSystem`, and `getFlake` on references that are
+not locked. Unfree packages do not need it: the check reads their metadata. The install is
+already pure, so a package that needs `--impure` never installed.
+
+The check now runs `nix eval <source>#. --apply <check>` once for each source, with
+`nixSystem()`. Tried with Nix 2.35: this is pure, gives one answer for many packages, and
+accepts a local flake with uncommitted edits, which `getFlake` refuses. Only the release's
+own pin gets the release's `narHash`, never an `ENDSTATE_NIXPKGS_PIN`. It writes no lock
+file. When another source fails, its apps answer `eval_failed` and the rest installs; when
+the pin fails, the install reports it, as now.
+
+A pure evaluation still fetches what a flake declares. So `plan` and a preview may look up
+a package only when its row has no `otherSource`, with import-from-derivation off, and
+answer "not checked" for the others. Being offline or without Nix does not fail them.
+
+### 4. The word `_manifest`
+
+A module id is lowercase and starts with a letter, so an id or its short form never starts
+with `_`. The loader will refuse such an id for schema 1 too, and a test reads the whole
+catalogue. The word needs no quotes in sh, cmd or PowerShell.
+
+A filter that names nothing is an error, like an empty `--only`.
+
+### 5. Which entries a filter selects
+
+Only a filter asks for ownership. Without one, lanes, `--only` and result rows keep the
+name that the entry gives, and everything runs as before. `restoreModulesAvailable` stays.
+
+The name comes from `fromModule`, else from the folder in `source` (`configs/<module>/`).
+With a filter it counts when the catalogue's module has, on this system, an entry with
+
+- the same kind: file write; `delete-glob` with the same pattern; registry key; registry value;
+- the same target, not one inside or above it;
+- a `source` that stays inside the setup, after links in its parent folders are followed.
+
+Targets are compared after the restore's own expansion, with
+`restore.FilesystemTargetIdentity`. Tried: `..`, a variable and the full path are the same;
+another home folder is not; letter case follows the file system; the restore refuses a
+target through a link, as before. A target that is not absolute after expansion is never the
+same. Registry keys compare without case.
+
+An entry that does not count needs `_manifest`. It stays in its lane, so a lane never
+becomes empty. The warning `restore_entries_not_selected` gives the number of entries left
+out and the modules they name. This concerns older saves whose module changed its targets
+since; their registry values without a module name need `_manifest` as well. Without a
+catalogue no name counts.
+
+`verify` follows the same filter. `--only` does not limit entries without a module.
+
+### 6. Home Manager
+
+With a filter without `_manifest`, nothing of `homeManager` is prepared, evaluated,
+activated or verified, in a preview too. Selected config sets that Home Manager places still
+run. An activation holds only what the run gives it, so the engine refuses it when the active
+configuration has files that the new one lacks, and says that `_manifest` keeps both.
+
+A client that shows a setup calls `plan` first, and a preview only with the filter that the
+person chose. A preview without a filter evaluates the configuration, as now.
+
+### 7. Network shares
+
+On Windows, opening `\\server\share` contacts the server. An include from a share fails
+validation, unless the including manifest lies on that share. `plan` and a preview do not
+look up other manifest paths on a share; they answer `network_path_not_checked`.
+
+### 8. Support
+
+`"restoreFilter": { "manifestEntries": "_manifest" }` in `features` stands for this whole
+change. It ships last, after `undo-every-restore`. A client that does not find it asks for
+an update of the engine before it opens a setup from another person.
+
+## What this change expects from `undo-every-restore`
+
+Every target that an entry replaces or deletes gets a copy, also with `backup: false`, and
+`revert` returns it, whether or not the entry has a module.
+
+## Risks
+
+- A script that uses a filter and needs entries without a module has to add `_manifest`.
+  The warning and the release note say so.
+- A manifest that includes a file from a share has to move next to it, or keep a copy.
+- An older engine shows a newer engine's pin as `otherSource`. True, and only text.

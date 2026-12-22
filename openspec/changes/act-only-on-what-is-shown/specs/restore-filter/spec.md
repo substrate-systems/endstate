@@ -1,0 +1,156 @@
+## REMOVED Requirements
+
+### Requirement: RestoreFilter for Per-Module Config Selection
+
+**Reason**: A filter now limits entries without a module too.
+**Migration**: "A restore filter limits everything that a restore writes" replaces it. Add `_manifest` to a filter that has to run those entries.
+
+## ADDED Requirements
+
+### Requirement: A restore filter limits everything that a restore writes
+
+The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs.
+
+#### Scenario: Filter restricts restore to listed modules
+
+- **WHEN** `apply --enable-restore --restore-filter apps.vscode,apps.git` is run
+- **THEN** only restore entries from modules apps.vscode and apps.git are executed
+- **AND** restore entries from other modules are skipped
+
+#### Scenario: No filter restores all modules
+
+- **WHEN** `apply --enable-restore` is run without `--restore-filter`
+- **THEN** all restore entries are executed, with and without a module
+- **AND** an older save whose module has other targets now restores as before
+
+#### Scenario: A filter leaves out entries without a module
+
+- **WHEN** `apply --enable-restore --restore-filter apps.vscode` is run with a manifest that also has inline restore entries
+- **THEN** the inline entries are not executed
+- **AND** the warning `restore_entries_not_selected` gives their number and the modules they name
+
+#### Scenario: The reserved word selects entries without a module
+
+- **WHEN** `apply --enable-restore --restore-filter apps.vscode,_manifest` is run
+- **THEN** the entries of apps.vscode and the inline entries are executed
+- **AND** no unknown-module warning names `_manifest`
+
+#### Scenario: A filter that names nothing
+
+- **WHEN** `--restore-filter` is given without a value, or with only separators
+- **THEN** the command fails with `MANIFEST_VALIDATION_ERROR` and changes nothing
+
+#### Scenario: No module can have the reserved word as its name
+
+- **WHEN** the catalogue loads a module whose id, or its part after `apps.`, starts with `_`
+- **THEN** the module is refused
+
+#### Scenario: restoreModulesAvailable in JSON envelope
+
+- **WHEN** `apply --enable-restore --restore-filter apps.vscode --json` is run
+- **THEN** the envelope data contains `restoreModulesAvailable` listing all modules that had restore entries as enriched objects with `id` and `displayName` fields
+
+#### Scenario: restoreModulesAvailable shows all available modules
+
+- **WHEN** `apply --enable-restore --restore-filter apps.vscode --json` is run with modules apps.vscode and apps.git both having restore entries
+- **THEN** `restoreModulesAvailable` contains objects for both "apps.vscode" and "apps.git" with their respective `id` and `displayName` fields
+- **AND** only apps.vscode restore entries were executed
+
+#### Scenario: RestoreFilter on standalone restore command
+
+- **WHEN** `restore --enable-restore --restore-filter apps.vscode` is run
+- **THEN** only restore entries from module apps.vscode are executed
+- **AND** all other entries are skipped
+
+#### Scenario: Capabilities include restore-filter flag
+
+- **WHEN** `capabilities --json` is run
+- **THEN** commands.apply.flags includes "--restore-filter"
+- **AND** commands.restore.flags includes "--restore-filter"
+
+### Requirement: A filter counts an entry for a module only through the catalogue
+
+With a filter, a restore entry SHALL count for the module that it names only when that module in this engine's catalogue has, on this system, an entry of the same kind with the same target, and the entry's source stays inside the setup. Targets SHALL be compared after the expansion that the restore itself uses. Every other entry SHALL need `_manifest`. The check SHALL apply to each entry of a legacy lane by itself.
+
+#### Scenario: Same target in another spelling
+
+- **WHEN** an entry names apps.demo and writes that module's target, spelled with `..`, an environment variable or the full path
+- **THEN** `--restore-filter apps.demo` executes it
+
+#### Scenario: Another target
+
+- **WHEN** an entry names apps.demo and its target is not one of that module's targets on this system
+- **THEN** `--restore-filter apps.demo` does not execute it
+- **AND** the other entries of the same lane that do count are executed
+
+#### Scenario: Older save without module names
+
+- **WHEN** an entry has no `fromModule` and its source lies in `configs/demo/`
+- **THEN** the entry names apps.demo and the same check applies
+
+#### Scenario: No catalogue
+
+- **WHEN** the catalogue cannot be loaded
+- **THEN** with a filter only `_manifest` selects restore entries
+- **AND** a restore without a filter executes all entries
+
+### Requirement: Results list everything that a restore can write
+
+The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane, each config set and the Home Manager configuration, whether or not the filter selects it. `plan` SHALL build the list without evaluating a package or a configuration.
+
+#### Scenario: Manifest with only inline entries
+
+- **WHEN** `plan` or `apply --dry-run --enable-restore` runs on a manifest with only inline entries
+- **THEN** `restoreEntries` has one row for each of them, without a module
+
+#### Scenario: Preview with a filter keeps all rows
+
+- **WHEN** a preview runs with `--restore-filter apps.vscode`
+- **THEN** rows that the filter leaves out are present with `selected: false`
+
+#### Scenario: Home Manager configuration
+
+- **WHEN** a manifest has `homeManager`
+- **THEN** its row says that an activation runs programs, replaces the active configuration, and that its contents are unknown
+
+### Requirement: A row says what a restore entry does
+
+A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`.
+
+#### Scenario: Registry value
+
+- **WHEN** a manifest has a `registry-set` entry
+- **THEN** its row has the key, the value name, the value type and the data
+
+#### Scenario: Entry whose module has another target
+
+- **WHEN** an entry names apps.demo and the catalogue does not confirm its target
+- **THEN** its row has `claimedModule: "apps.demo"` and no `module`
+
+### Requirement: Manifest paths on a network share
+
+A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share.
+
+#### Scenario: Include from a share
+
+- **WHEN** a local manifest includes a path on a network share
+- **THEN** loading fails with a validation error and the path is not opened
+
+#### Scenario: Manifest on the same share
+
+- **WHEN** a manifest on a share includes a file from that share
+- **THEN** the include loads
+
+#### Scenario: Checked path in a plan
+
+- **WHEN** `manual.verifyPath` names a network share
+- **THEN** `plan` does not open it and answers `network_path_not_checked`
+
+### Requirement: Capabilities give the reserved word
+
+Capabilities SHALL contain the reserved word as `features.restoreFilter.manifestEntries`, once every requirement above holds. Clients SHALL read the word from there.
+
+#### Scenario: Client checks for support
+
+- **WHEN** a client reads `capabilities --json`
+- **THEN** `features.restoreFilter.manifestEntries` is `_manifest`
