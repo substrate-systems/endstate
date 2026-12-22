@@ -41,6 +41,11 @@ var anchorTable = []anchor{
 	{"no space left", envelope.ErrInstallFailed, "store"},
 }
 
+// offline reports Nix's own finding that this host has no connection at all.
+func (p parsedLog) offline() bool {
+	return strings.Contains(p.blob, "you don't have internet access")
+}
+
 // warned reports whether any message carries an anchor of the subcode.
 func (p parsedLog) warned(subcode string) bool {
 	for _, a := range anchorTable {

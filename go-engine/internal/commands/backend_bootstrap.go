@@ -227,8 +227,10 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 			if goos == "linux" && b == bootstrap.BackendNix {
 				consent.warn(setupFailedWarning(consent.NixPrograms, failure, setup))
 			}
-			// A closed window and a waiting update are answers, not defects.
-			if diagnostic != nil && failure != bootstrap.SetupCancelled && failure != bootstrap.SetupBlocked && failure != bootstrap.SetupUpdateStored {
+			// Only a setup that broke is a defect. A closed window, which KDE
+			// reports as a refusal, and a waiting update are answers.
+			broke := failure == bootstrap.SetupFailed || failure == bootstrap.SetupSourcesUnavailable
+			if diagnostic != nil && broke {
 				structuredDetail := &installerDiagnosticBuffer{}
 				if provisionErr := bs.ProvisionError(b); provisionErr != nil {
 					_, _ = structuredDetail.Write([]byte(provisionErr.Error()))

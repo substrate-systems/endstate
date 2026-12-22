@@ -434,7 +434,7 @@ One event covers the **combined** set of backends a run needs and lacks, so the 
 - Emitted only by a mutating apply stage (including `rebuild`'s apply stage), and only when a needed backend is absent and consent has not yet been given. A present/working backend never emits it; `--bootstrap-backends` installs without emitting a request; `--no-bootstrap` skips without emitting a request.
 - The engine never installs a backend without explicit consent; absent a consent decision it defaults to skipping that backend's lane and continuing the run.
 - On Linux, `--bootstrap-backends` without root and without a terminal starts no setup on a host that needs one. The result then has the `backend_setup_manual` warning.
-- A consented setup that fails emits one `error` event with `scope: "engine"` and the tool's output, limited in length. A closed authorization window and a waiting system update emit none. The `backend_setup_*` warning in the result names the outcome (`cli-json-contract.md`).
+- A consented setup that fails emits one `error` event with `scope: "engine"` and the tool's output, limited in length. A setup that was not authorized and a waiting system update emit none. The `backend_setup_*` warning in the result names the outcome (`cli-json-contract.md`).
 
 **Consumer notes:**
 - The GUI renders `message` as the dialog body and may reveal `details` behind a "show details" affordance; on the user's affirmative it re-invokes apply or rebuild with the existing `--bootstrap-backends` flag.

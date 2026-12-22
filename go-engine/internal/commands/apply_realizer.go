@@ -74,6 +74,9 @@ func itemFailureText(failure realizer.ItemFailure, names map[string]string) (rea
 		}
 		return "file_conflict", fmt.Sprintf("Not installed: %s already provides one of its files. Keep only one of the two.", other)
 	}
+	if failure.Err != nil && failure.Err.Subcode == "network" {
+		return "build_failed", "Not installed: its package could not be downloaded or built. Check the internet connection, then try again."
+	}
 	return "build_failed", "Not installed: its package could not be built on this system. Check for an Endstate update, or remove the program from your list."
 }
 
@@ -671,8 +674,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			installGen = res.ToGeneration
 		}
 		if res.Err != nil && res.Advanced {
-			for _, ins := range toAdd {
-				if _, own := res.Failed[ins.ID]; own {
+			for position, ins := range toAdd {
+				if _, own := res.Failed[position]; own {
 					continue
 				}
 				if i, ok := idx[ins.ID]; ok {
@@ -692,8 +695,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			if res.Err.Subcode != "" {
 				msg = fmt.Sprintf("Install failed (%s)", res.Err.Subcode)
 			}
-			for _, ins := range toAdd {
-				if failure, own := res.Failed[ins.ID]; own {
+			for position, ins := range toAdd {
+				if failure, own := res.Failed[position]; own {
 					failItem(ins, failure)
 					continue
 				}
@@ -704,8 +707,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				failedCount++
 			}
 		} else {
-			for _, ins := range toAdd {
-				if failure, own := res.Failed[ins.ID]; own {
+			for position, ins := range toAdd {
+				if failure, own := res.Failed[position]; own {
 					failItem(ins, failure)
 					continue
 				}

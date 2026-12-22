@@ -16,6 +16,7 @@ Apply SHALL compute a single plan over the desired Nix package set and SHALL rea
 #### Scenario: A build fails while one cache is unreachable
 - **WHEN** Nix warns about an unreachable cache, one package cannot be built and the others can
 - **THEN** only that package SHALL be reported `failed` with reason `build_failed`
+- **AND** its message SHALL name the connection as a possible cause
 
 #### Scenario: Two packages provide the same file
 - **WHEN** a package to add provides a file that another package in the profile or in the operation already provides at the same priority
@@ -32,7 +33,7 @@ Apply SHALL compute a single plan over the desired Nix package set and SHALL rea
 - **AND** the prior generation SHALL remain the current generation
 
 #### Scenario: A backend failure is not blamed on a package
-- **WHEN** the operation fails because the daemon, permissions, network or store space fails
+- **WHEN** the operation fails because the daemon, permissions, network or store space fails, or Nix reports that the host has no connection
 - **THEN** the engine SHALL NOT retry with fewer packages
 - **AND** the prior generation SHALL remain the current generation
 

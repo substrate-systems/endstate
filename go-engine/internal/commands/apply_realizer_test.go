@@ -430,9 +430,9 @@ func TestRunApplyRealizer_ReportsOnlyTheExcludedPackagesAsFailed(t *testing.T) {
 	}
 	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, realizeResult: realizer.Result{
 		Advanced: true, FromGeneration: 0, ToGeneration: 1,
-		Failed: map[string]realizer.ItemFailure{
-			"broken":   {Err: cause("build")},
-			"node-new": {Err: cause("collision"), ConflictsWith: "ripgrep"},
+		Failed: map[int]realizer.ItemFailure{
+			1: {Err: cause("build")},
+			2: {Err: cause("collision"), ConflictsWith: "ripgrep"},
 		},
 	}}
 	data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), fr, noopEmitter(), "run-isolate", nil, nil, nil, nil, nil)

@@ -218,7 +218,7 @@ func TestRunApply_Linux_ConsentedSetupSaysHowItEnded(t *testing.T) {
 	}{
 		{"needs a terminal", true, nil, WarningBackendSetupManual, true, false},
 		{"window closed", false, failWith(bootstrap.SetupCancelled), WarningBackendSetupCancelled, false, false},
-		{"not authorized", false, failWith(bootstrap.SetupNotAuthorized), WarningBackendSetupNotAuthorized, true, true},
+		{"not authorized", false, failWith(bootstrap.SetupNotAuthorized), WarningBackendSetupNotAuthorized, true, false},
 		{"update staged", false, failWith(bootstrap.SetupBlocked), WarningBackendSetupBlocked, false, false},
 		{"update stored", false, failWith(bootstrap.SetupUpdateStored), WarningBackendSetupBlocked, false, false},
 		{"repositories unreachable", false, failWith(bootstrap.SetupSourcesUnavailable), WarningBackendSetupFailed, false, true},

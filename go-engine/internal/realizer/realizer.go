@@ -181,9 +181,10 @@ type Result struct {
 	After          Set // installed set after the operation
 	// Err is non-nil on failure, carrying the already-classified engine code.
 	Err *Error
-	// Failed holds, by Installable.ID, the packages excluded because each one
-	// was shown to fail. With a nil Err every other package was added.
-	Failed map[string]ItemFailure
+	// Failed holds, by position in the requested list, the packages excluded
+	// because each one was shown to fail. An app ID is no key: two entries can
+	// share one. With a nil Err every other package was added.
+	Failed map[int]ItemFailure
 }
 
 // ItemFailure is why one package was left out of an otherwise working set.

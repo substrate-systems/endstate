@@ -84,7 +84,7 @@ func TestRealizeLeavesOutOnlyThePackageThatCannotBeBuilt(t *testing.T) {
 	if res.FromGeneration != 0 || res.ToGeneration != 1 {
 		t.Fatalf("want one generation, got %d to %d", res.FromGeneration, res.ToGeneration)
 	}
-	if len(res.Failed) != 1 || res.Failed["broken"].Err == nil || res.Failed["broken"].Err.Subcode != "build" {
+	if len(res.Failed) != 1 || res.Failed[1].Err == nil || res.Failed[1].Err.Subcode != "build" {
 		t.Fatalf("want only the broken package blamed for its build, got %+v", res.Failed)
 	}
 	last := (*calls)[len(*calls)-1]
@@ -119,7 +119,7 @@ func TestRealizeLeavesOutTheRequestedPackageOfAFileConflict(t *testing.T) {
 		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 {
 			t.Fatalf("%s: want the rest added, got %+v %v", tc.name, res, err)
 		}
-		if got := res.Failed[tc.excluded]; got.Err == nil || got.Err.Subcode != "collision" || got.ConflictsWith+got.ConflictsWithInstalled != tc.other {
+		if got := res.Failed[slices.Index(tc.requested, tc.excluded)]; got.Err == nil || got.Err.Subcode != "collision" || got.ConflictsWith+got.ConflictsWithInstalled != tc.other {
 			t.Fatalf("%s: want %s left out for %q, got %+v", tc.name, tc.excluded, tc.other, res.Failed)
 		}
 		if len(*calls) != 2 {
@@ -188,7 +188,7 @@ func TestRealizeReturnsAPackageWhoseConflictIsGone(t *testing.T) {
 			return "", 0
 		})
 		res, err := b.Realize(items)
-		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed["b"].ConflictsWith != "a" {
+		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed[1].ConflictsWith != "a" {
 			t.Fatalf("%s: want only b left out, because of a, got %+v %v", name, res, err)
 		}
 		if last := (*calls)[len(*calls)-1]; !strings.Contains(last, "#p0^") || !strings.Contains(last, "#p2^") || res.ToGeneration != 1 {
@@ -216,32 +216,85 @@ func TestRealizeNamesOnlyInstalledPackagesInAConflict(t *testing.T) {
 	}
 	for id, failure := range res.Failed {
 		if failure.ConflictsWith != "" || failure.ConflictsWithInstalled != "installed" {
-			t.Errorf("%s: blamed on %+v, want the installed package", id, failure)
+			t.Errorf("package %d: blamed on %+v, want the installed package", id, failure)
 		}
 	}
 }
 
-// Nix warns about a cache that it cannot reach and goes on. The warning beside a
-// build error does not make the failure a network failure, unless every package
-// failed.
-func TestRealizeSeparatesAnUnreachableCacheFromABuildFailure(t *testing.T) {
-	const warning = "warning: error: unable to download 'https://cache.example.invalid/nix-cache-info': Could not resolve hostname; retrying in 300 ms"
+// Two profiles can give two different packages one app ID.
+func TestRealizeEndsWhenConflictingPackagesShareAnID(t *testing.T) {
+	outputs := map[string]string{}
+	b, items, calls := isolateBackend(t, []string{"a", "b"}, outputs, func(args []string) (string, int) {
+		if names(args, "p0") && names(args, "p1") {
+			return conflictBetween("a", "b"), 1
+		}
+		return "", 0
+	})
+	items[0].ID, items[1].ID = "node", "node"
+	b.prepared = items
+	res, err := b.Realize(items)
+	if err != nil || res.Err != nil || !res.Advanced || len(*calls) != 2 {
+		t.Fatalf("want two adds, got %d: %+v %v", len(*calls), res, err)
+	}
+	if _, first := res.Failed[0]; first || len(res.Failed) != 1 || res.Failed[1].Err == nil {
+		t.Fatalf("want only the second entry left out, got %+v", res.Failed)
+	}
+}
+
+// Every pair collides, and Nix names the last pair first. Each round learns one
+// pair, so the number of adds stays below the number of pairs.
+func TestRealizeEndsSoonWhenEveryPackageConflicts(t *testing.T) {
+	ids := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	b, items, calls := isolateBackend(t, ids, nil, func(args []string) (string, int) {
+		for later := len(ids) - 1; later > 0; later-- {
+			for earlier := later - 1; earlier >= 0; earlier-- {
+				if names(args, "p"+strconv.Itoa(earlier)) && names(args, "p"+strconv.Itoa(later)) {
+					return conflictBetween(ids[earlier], ids[later]), 1
+				}
+			}
+		}
+		return "", 0
+	})
+	res, err := b.Realize(items)
+	if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != len(ids)-1 {
+		t.Fatalf("want only the first package, got %+v %v", res, err)
+	}
+	if limit := len(ids)*(len(ids)-1)/2 + 1; len(*calls) > limit {
+		t.Errorf("%d adds, want at most %d", len(*calls), limit)
+	}
+	for position, failure := range res.Failed {
+		if failure.ConflictsWith != "a" {
+			t.Errorf("package %d is blamed on %q, which is not installed", position, failure.ConflictsWith)
+		}
+	}
+}
+
+// Nix warns about a cache that it cannot reach and goes on, so the build error
+// decides. The connection stays a possible cause of that one package. Without
+// any connection no package is blamed.
+func TestRealizeSeparatesTheConnectionFromABuildFailure(t *testing.T) {
+	const (
+		unreachable = "warning: error: unable to download 'https://cache.example.invalid/nix-cache-info': Could not resolve hostname; retrying in 300 ms"
+		offline     = "warning: you don't have Internet access; disabling some network-dependent features"
+	)
 	for _, tc := range []struct {
-		name   string
-		broken []string
-		failed int
-	}{{"one broken package", []string{"p1"}, 1}, {"every package", []string{"p0", "p1", "p2"}, 0}} {
-		b, items, _ := isolateBackend(t, []string{"one", "two", "three"}, nil, nil)
+		name, warning string
+		requested     []string
+		blamed        bool
+	}{
+		{"one cache unreachable", unreachable, []string{"one", "broken", "three"}, true},
+		{"one cache unreachable, broken package alone", unreachable, []string{"one", "broken"}, true},
+		{"offline, one package in the store", offline, []string{"one", "broken"}, false},
+	} {
+		b, items, _ := isolateBackend(t, tc.requested, nil, nil)
 		generation := 0
 		b.genFn = func() int { return generation }
 		b.Run = func(args ...string) ([]byte, []byte, int, error) {
 			if args[0] == "profile" && args[1] == "list" {
 				return []byte(`{"version":3,"elements":{}}`), nil, 0, nil
 			}
-			for _, attr := range tc.broken {
-				if names(args, attr) {
-					return nil, mkStderr([]logMsg{{1, warning}, {0, buildFailedMessage}}, nil), 1, nil
-				}
+			if names(args, "p1") {
+				return nil, mkStderr([]logMsg{{1, tc.warning}, {0, buildFailedMessage}}, nil), 1, nil
 			}
 			if args[0] == "profile" {
 				generation++
@@ -249,11 +302,11 @@ func TestRealizeSeparatesAnUnreachableCacheFromABuildFailure(t *testing.T) {
 			return nil, nil, 0, nil
 		}
 		res, err := b.Realize(items)
-		if err != nil || len(res.Failed) != tc.failed || res.Advanced != (tc.failed == 1) {
+		if err != nil || res.Advanced != tc.blamed || (len(res.Failed) == 1) != tc.blamed {
 			t.Fatalf("%s: got %+v %v", tc.name, res, err)
 		}
-		if tc.failed == 0 && (res.Err == nil || res.Err.Subcode != "network") {
-			t.Fatalf("%s: want a network failure, got %+v", tc.name, res.Err)
+		if tc.blamed && res.Failed[1].Err.Subcode != "network" || !tc.blamed && res.Err.Subcode != "network" {
+			t.Errorf("%s: the connection is not named: %+v", tc.name, res)
 		}
 	}
 }

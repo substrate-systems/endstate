@@ -352,50 +352,39 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		return res, nil
 	}
 
-	remaining := toAdd
+	// Each round learns a build failure or a conflict that it did not know, so
+	// the loop ends. The set follows from what is known, in request order: the
+	// first of two conflicting packages stays, and one stays out only while the
+	// package that blocks it is in.
+	known := setKnowledge{failed: map[int]realizer.ItemFailure{}, conflicts: map[[2]int]*realizer.Error{}}
+	var remaining []int
 	for {
-		p, err := b.add(remaining, &res)
+		remaining, res.Failed = known.settle(toAdd)
+		if len(remaining) == 0 {
+			break
+		}
+		items := make([]realizer.Installable, len(remaining))
+		for i, position := range remaining {
+			items[i] = toAdd[position]
+		}
+		res.Err = nil
+		p, err := b.add(items, &res)
 		if err != nil {
 			res.Err = err
 			return res, nil
 		}
-		if res.Err == nil || res.Advanced {
+		if res.Err == nil || res.Advanced || !b.learn(&known, toAdd, remaining, p, res.Err) {
 			break
 		}
-		failed := b.failingItems(remaining, p, res.Err)
-		if len(failed) == 0 {
-			break // no package is shown to be the cause, so the whole set fails
-		}
-		if res.Failed == nil {
-			res.Failed = map[string]realizer.ItemFailure{}
-		}
-		for id, failure := range failed {
-			res.Failed[id] = failure
-			// A package that only this one blocked returns to the set. Only an
-			// earlier package blocks a later one, so this ends.
-			releaseBlocked(res.Failed, id)
-		}
-		var healthy []realizer.Installable
-		for _, item := range toAdd {
-			if _, bad := res.Failed[item.ID]; !bad {
-				healthy = append(healthy, item)
-			}
-		}
-		if len(healthy) == 0 {
-			break
-		}
-		remaining, res.Err = healthy, nil
+	}
+	if !res.Advanced {
+		// Nothing was installed, so only the failures of single packages stand.
+		res.Failed = known.failed
 	}
 
-	if !res.Advanced {
-		// Nothing was installed, so no requested package provides a file yet.
-		for _, item := range toAdd {
-			releaseBlocked(res.Failed, item.ID)
-		}
-	}
 	if res.Advanced {
-		for _, item := range remaining {
-			if err := b.observeOutputs(item.Resolution); err != nil {
+		for _, position := range remaining {
+			if err := b.observeOutputs(toAdd[position].Resolution); err != nil {
 				res.Err = &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "output-provenance", Stage: "commit", Raw: err.Error()}
 				break
 			}
@@ -406,13 +395,34 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 	return res, nil
 }
 
-// releaseBlocked drops each conflict whose cause is the requested package id.
-func releaseBlocked(failed map[string]realizer.ItemFailure, id string) {
-	for blocked, failure := range failed {
-		if failure.ConflictsWith == id {
-			delete(failed, blocked)
+// setKnowledge is what failed adds showed about the requested packages, by
+// position in the request.
+type setKnowledge struct {
+	// failed holds each package that fails whatever else is in the set.
+	failed map[int]realizer.ItemFailure
+	// conflicts holds pairs that cannot be in one profile, the earlier one first.
+	conflicts map[[2]int]*realizer.Error
+}
+
+// settle returns the packages to add and why each other one stays out.
+func (k setKnowledge) settle(items []realizer.Installable) ([]int, map[int]realizer.ItemFailure) {
+	var in []int
+	out := map[int]realizer.ItemFailure{}
+next:
+	for i := range items {
+		if failure, bad := k.failed[i]; bad {
+			out[i] = failure
+			continue
 		}
+		for _, earlier := range in {
+			if err := k.conflicts[[2]int{earlier, i}]; err != nil {
+				out[i] = realizer.ItemFailure{Err: err, ConflictsWith: items[earlier].ID}
+				continue next
+			}
+		}
+		in = append(in, i)
 	}
+	return in, out
 }
 
 // add runs one `nix profile add` over items and records the generation change
@@ -458,87 +468,93 @@ func mutationRef(ins realizer.Installable) (string, error) {
 	return mutation, nil
 }
 
-// failingItems returns the packages that caused a failed add. Only a failure
-// that belongs to a package is searched: a daemon, permission, network or store
-// failure would meet every package, so nothing is blamed and the set fails.
-func (b *Backend) failingItems(items []realizer.Installable, p parsedLog, failure *realizer.Error) map[string]realizer.ItemFailure {
+// learn records which packages of set caused a failed add, and reports whether it
+// found any. Only a failure that belongs to a package is searched: a daemon,
+// permission, network or store failure would meet every package, so nothing is
+// blamed and the set fails.
+func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
+	if p.offline() {
+		failure.Subcode = "network"
+		return false
+	}
 	switch failure.Subcode {
 	case "collision":
-		return conflictingItem(items, p, failure)
+		return known.learnConflict(items, set, p, failure)
 	case "build", "eval", "":
 	default:
-		return nil
+		return false
 	}
 	if failure.Code != envelope.ErrInstallFailed {
-		return nil
+		return false
 	}
-	failed := map[string]realizer.ItemFailure{}
-	for _, item := range items {
-		mutation, err := mutationRef(item)
+	failed := map[int]realizer.ItemFailure{}
+	for _, position := range set {
+		mutation, err := mutationRef(items[position])
 		if err != nil {
-			return nil
+			return false
 		}
 		_, stderr, exit, err := b.Run("build", "--no-link", mutation, "--log-format", "internal-json")
 		if err != nil {
-			return nil
+			return false
 		}
 		if exit == 0 {
 			continue
 		}
-		own := classify(exit, parseInternalJSON(stderr), false)
-		if own.Code != envelope.ErrInstallFailed || own.Subcode == "network" || own.Subcode == "store" {
-			return nil // the backend failed during the search, which proves nothing
+		log := parseInternalJSON(stderr)
+		own := classify(exit, log, false)
+		if own.Code != envelope.ErrInstallFailed || own.Subcode == "network" || own.Subcode == "store" || log.offline() {
+			return false // the backend failed during the search, which proves nothing
 		}
-		if own.Subcode == "" {
+		switch {
+		case log.warned("network"):
+			own.Subcode = "network" // the connection can be the cause of this one
+		case own.Subcode == "":
 			own.Subcode = "build"
 		}
-		failed[item.ID] = realizer.ItemFailure{Err: own}
+		failed[position] = realizer.ItemFailure{Err: own}
 	}
-	if len(failed) == len(items) && p.warned("network") {
-		// Every package failed while Nix could not reach a cache. That points to
-		// the connection, not to each package.
-		failure.Subcode = "network"
-		return nil
+	for position, own := range failed {
+		known.failed[position] = own
 	}
-	return failed
+	return len(failed) > 0
 }
 
 // conflictPaths captures the two files that Nix names in a file conflict.
 var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/nix/store/[^/\s"]+)/.*?from the new package:\s*"?(/nix/store/[^/\s"]+)/`)
 
-// conflictingItem names the package to leave out of a file conflict. Nix orders
+// learnConflict records the package to leave out of a file conflict. Nix orders
 // the two by profile element name, so its "new" package can be the one that is
 // already installed. The installed one stays; of two requested packages the
 // later one is left out.
-func conflictingItem(items []realizer.Installable, p parsedLog, failure *realizer.Error) map[string]realizer.ItemFailure {
+func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
 	paths := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
 	if paths == nil {
-		return nil
+		return false
 	}
 	owner := func(storePath string) int {
-		for i, item := range items {
-			for _, output := range item.Resolution.OutputPaths {
+		for _, position := range set {
+			for _, output := range items[position].Resolution.OutputPaths {
 				if output == storePath {
-					return i
+					return position
 				}
 			}
 		}
 		return -1
 	}
-	excluded, other, otherPath := owner(paths[1]), owner(paths[2]), paths[2]
-	if excluded < other {
-		excluded, other, otherPath = other, excluded, paths[1]
+	later, earlier, earlierPath := owner(paths[1]), owner(paths[2]), paths[2]
+	if later < earlier {
+		later, earlier, earlierPath = earlier, later, paths[1]
 	}
-	if excluded < 0 || excluded == other {
-		return nil
+	switch {
+	case later == earlier: // neither is requested, or one package names both files
+		return false
+	case earlier < 0:
+		_, name, _ := strings.Cut(path.Base(earlierPath), "-")
+		k.failed[later] = realizer.ItemFailure{Err: failure, ConflictsWithInstalled: name}
+	default:
+		k.conflicts[[2]int{earlier, later}] = failure
 	}
-	conflict := realizer.ItemFailure{Err: failure}
-	if other >= 0 {
-		conflict.ConflictsWith = items[other].ID
-	} else {
-		_, conflict.ConflictsWithInstalled, _ = strings.Cut(path.Base(otherPath), "-")
-	}
-	return map[string]realizer.ItemFailure{items[excluded].ID: conflict}
+	return true
 }
 
 func needsPreparation(items []realizer.Installable) bool {

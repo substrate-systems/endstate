@@ -89,7 +89,7 @@ On package-based Fedora, with consent, the engine SHALL install and start Nix in
 - **THEN** the engine SHALL run the step again and start the daemon
 
 #### Scenario: The step cannot succeed
-- **WHEN** Fedora's repositories cannot be reached or a system update is staged or downloaded
+- **WHEN** Fedora's repositories cannot be reached or a system update is staged or downloaded by dnf
 - **THEN** the engine SHALL NOT ask for authorization
 - **AND** it SHALL report `backend_setup_failed` for the repositories and `backend_setup_blocked` for the update
 - **AND** the message SHALL say to restart only when a restart installs the update, and otherwise give the commands that install or discard it
