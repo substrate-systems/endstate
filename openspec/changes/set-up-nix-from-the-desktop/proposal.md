@@ -23,7 +23,9 @@ official installer in a terminal, and the app shows its command.
   need it. It gives the number of programs, and says that the setup happens once
   and needs the administrator password. Where the engine cannot run the setup
   without a terminal, the code is `backend_setup_manual` and the message has the
-  command.
+  command: the official installer through `curl` or `wget`, whichever the host
+  has, or the start of the daemon when Nix is already installed. A run as root
+  needs no terminal and keeps using the official installer.
 - **Use Fedora's own Nix.** The step installs the signed `nix` and `nix-daemon`
   packages from Fedora's own repositories and enables `nix-daemon.service`. It
   does not enable `nix-daemon.socket`, which SELinux stops from listening.
@@ -31,7 +33,7 @@ official installer in a terminal, and the app shows its command.
   the step in one privileged call: directly as root, through `sudo` with a
   terminal, and through `pkexec` without one.
 - **Check first what can be checked without the password.** The engine asks
-  Fedora's repositories for the packages and looks for a staged system update.
+  Fedora's repositories for both packages, without cached answers, and looks for a staged system update.
   When either stops the step, the person sees why and is not asked.
 - **Prove that it works.** Nix counts as present only when its daemon answers. A
   repeated step finishes one that stopped half-way.

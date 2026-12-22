@@ -56,10 +56,28 @@ The engine SHALL set up Nix as a multi-user installation with a background daemo
 - **THEN** Winget SHALL be used directly
 - **AND** only Chocolatey SHALL enter the consent-gated bootstrap flow
 
+### Requirement: Backend bootstrap consent is flag-driven with a streamed consent request
+The engine SHALL use the `--bootstrap-backends` opt-in and `--no-bootstrap` opt-out flags for every supported backend. When neither is given and apply needs absent backends, it SHALL emit one consent-request event for the combined set in plain, product-neutral language, with the exact installer commands in its details, and SHALL visibly skip those lanes instead of installing. Rebuild SHALL propagate the same flags to its apply stage.
+
+#### Scenario: Opt-in flag authorizes installation
+- **WHEN** apply or rebuild runs with `--bootstrap-backends` and a needed backend is absent
+- **THEN** the engine SHALL install and verify that backend before use
+- **AND** the exception is a Linux host whose setup needs a terminal, when the engine is not root and has none
+
+#### Scenario: Opt-out flag forces a skip
+- **WHEN** apply or rebuild runs with `--no-bootstrap` and a needed backend is absent
+- **THEN** it SHALL skip the absent backend's lane and continue without installing
+
+#### Scenario: No flag — combined consent requested and lanes skipped
+- **WHEN** apply needs absent backends and neither flag is given
+- **THEN** it SHALL emit one consent-request event covering the combined set with a plain-language, product-neutral message
+- **AND** the inspectable details SHALL include the exact installer commands
+- **AND** it SHALL default to skipping the absent lanes rather than installing silently
+
 ## ADDED Requirements
 
 ### Requirement: Fedora sets up Nix in one privileged call
-On package-based Fedora, with consent, the engine SHALL install and start Nix in one privileged call: directly when it is already root, through `sudo` when a terminal is attached, and through `pkexec` otherwise. Before the call it SHALL check, without privilege, that Fedora's repositories offer the packages and that no system update is staged. It SHALL NOT read, forward or store a password, and SHALL NOT run a file that the user can write as root.
+On package-based Fedora, with consent, the engine SHALL install and start Nix in one privileged call: directly when it is already root, through `sudo` when a terminal is attached, and through `pkexec` otherwise. Before the call it SHALL check, without privilege, with fresh repository metadata, that Fedora's repositories offer both packages, and that no system update is staged. It SHALL NOT read, forward or store a password, and SHALL NOT run a file that the user can write as root.
 
 #### Scenario: The desktop app starts the setup
 - **WHEN** an apply with `--bootstrap-backends` needs Nix, Nix does not work and no terminal is attached
@@ -107,11 +125,15 @@ When programs need Nix and it does not work on a Linux host, `plan`, `apply --dr
 - **AND** each of those programs SHALL still be listed as skipped with reason `backend_unavailable`
 
 #### Scenario: Preview where the setup needs a terminal
-- **WHEN** the same manifest is previewed on image-based Fedora or another distribution, without a terminal
-- **THEN** the code SHALL be `backend_setup_manual` and the message SHALL give the command
+- **WHEN** the same manifest is previewed on image-based Fedora or another distribution, without root and without a terminal
+- **THEN** the code SHALL be `backend_setup_manual` and the message SHALL give a command that uses a downloader the host has
+
+#### Scenario: Nix is installed there and its daemon is silent
+- **WHEN** a preview runs on such a host with Nix installed and its daemon silent
+- **THEN** the message SHALL give the command that starts the daemon, not the installer
 
 #### Scenario: A consented run where the setup needs a terminal
-- **WHEN** an apply with `--bootstrap-backends` runs there without a terminal
+- **WHEN** an apply with `--bootstrap-backends` runs there without root and without a terminal
 - **THEN** the engine SHALL NOT start the installer
 - **AND** it SHALL add the same `backend_setup_manual` warning and continue the other lanes
 
