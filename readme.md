@@ -187,7 +187,7 @@ If a preference requires local hardware, choose a listed device on the destinati
 The rebuild result includes the run ID at `data.apply.stateRunId`. Check the item results for partial or skipped work.
 Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.
 Replace `--dry-run` with `--confirm` to undo that run.
-This undoes the preferences and the packages. If the rebuild also restored whole files or desktop settings, run `endstate revert` after it to undo those.
+This undoes the preferences and the packages. If the rebuild also restored whole files or desktop settings, run `endstate revert` after it to undo those. To undo more than one run, start with the newest.
 
 ### Inspect an extracted profile
 

@@ -103,8 +103,10 @@ type RollbackHomeResult struct {
 }
 
 // RunRollback reverts the installed package set to a prior Provisioning
-// Generation. It is package-stage only: it never touches config restore,
-// state/backups/, or the revert journal.
+// Generation, and the app preferences of a run with them. What a restore wrote (whole
+// files, registry values, desktop settings) and its backups are for RunRevert. The one
+// exception is a restore that was interrupted: a rollback that writes preferences or
+// activates a Home Manager generation first undoes it, as every command that restores does.
 //
 // Two strategies, both keyed off the recorded Provisioning Generations:
 //   - Native (realizer, e.g. Nix): atomic `nix profile rollback` to the engine

@@ -1273,12 +1273,12 @@ A setting with a pending change that was left alone because restore is off (`res
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
-This undoes the run's app preferences and packages only. Whole files, registry values of a config set and desktop settings are undone by `revert`, which needs no run ID: it undoes the newest restore. After a run that did both, use both commands, the rollback first, because a preference can be in a file that the run also restored.
+This undoes the run's app preferences and packages only. Whole files, registry values of a config set and desktop settings are undone by `revert`, which needs no run ID: it undoes the newest restore. After a run that did both, use both commands. Undo the newest run first, and within one run use `rollback` before `revert`, because a preference can be in a file that the run also restored.
 Undo keeps a preference that changed after apply, and reports it as `kept` with reason `setting_conflict`.
 A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
 It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
 On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
-Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty, or a preference cannot be read; it names the preference, and the same undo works once the cause is fixed.
+Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty; the same undo works once the catalogue loads. A preference that cannot be read, or that an interrupted restore holds, does not refuse it: that preference waits, as described above, and the run stays open.
 Driver rollback may leave dependencies installed.
 
 ### Convergence (`--prune`)

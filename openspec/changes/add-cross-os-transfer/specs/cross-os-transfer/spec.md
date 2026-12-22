@@ -369,7 +369,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** the person edits a managed preference after apply
 - **THEN** verify SHALL report drift and rollback SHALL preserve that edit and the installed package
 - **AND** rollback SHALL revert the run's unchanged preferences, report the kept items and close the run so older generations stay reachable through `rollback --to`
-- **AND** rollback SHALL refuse without changes, naming the preference, only when the catalogue does not load or a preference cannot be read
+- **AND** rollback SHALL refuse without changes when the catalogue does not load; a preference that cannot be read, or that an interrupted restore holds, SHALL wait without stopping the others, and the run stays open
 
 #### Scenario: A generation is still active
 - **WHEN** the user names an older run while a later apply remains outstanding
