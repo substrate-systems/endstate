@@ -664,7 +664,7 @@ behind an accepted header stays dconf's own risk.
 
 Before each read and write, prove the desktop and the writer's namespace. Resolve one
 session bus without autolaunch. A remote login has a bus and can start the writer, so the
-bus proves no session: require an owner of `org.gnome.Shell` first, without activation,
+bus proves no session: require, except for an undo, an owner of `org.gnome.Shell` first, without activation,
 and take the GNOME version from its `ShellVersion` property. Then start `ca.desrt.dconf`
 by name. Read the owner's user
 ID and process ID from the bus and the process's complete initial environment
@@ -689,83 +689,68 @@ on `PATH`, because a build of another prefix can use other modules and schemas. 
 unavailable. Validation mode isolates the
 configuration directory but not the session bus, so this proof is what keeps a
 sandboxed run from writing the user's real database. Load the desktop runtime
-lazily; unrelated reads and old journals need no desktop runtime. An unresolved
-pending desktop mutation retains the existing global mutation stop. The engine
+lazily; unrelated reads and old journals need no desktop runtime. The engine
 stays CGO-free, and the GNOME boundary needs only `dconf` and `gsettings` at runtime. Memory and
 keyfile test backends prove their boundary, never GNOME/dconf promotion.
 
-Acceptance (22 December 2026, GNOME 51.2, dconf 51.0, Wayland): task 10.9 ran in a
-disposable Fedora 45 virtual machine with the profile that Fedora ships.
-`TestDconfInALiveGNOMESession` runs the production backend there. Written values read
-back through `gsettings`, and absence restores the inherited value, also when a system
-database supplies it. A lock on the key, on its directory, or on a directory above that
-refuses the read and the write. `clock-show-date` takes effect at once. This is the
-first proved release; older GNOME releases stay dark, and other distributions are
-unverified.
+Acceptance: `TestDconfInALiveGNOMESession` ran on 22 December 2026 at commit `787c9dd7`,
+on GNOME 51.2 with dconf 51.0 in a disposable Fedora 45 virtual machine with the profile
+that Fedora ships. Written values read back through `gsettings`, and absence restores the
+inherited value, also when a system database supplies it. A lock on the key or on a
+directory above it refuses the read and the write. `clock-show-date` takes effect at once.
+The full CLI cycle (capture, preview, apply, verify, revert) then ran in a real session of
+each desktop, with a development build of the changes in `04c6d133` and the backend on, for a captured value and for captured absence. `gsettings`
+and `kreadconfig6` confirmed every state, a second `rebuild` changed nothing, and no other
+key moved. A remote login without a desktop session left the database and the file
+byte-identical. At commit `23c0e887`, the same cycle passed on Plasma 6.8.4 with the
+shipped modules. Open in task 10.16: the shipped modules on GNOME, the undo at rest on
+both, and older GNOME releases.
 
-Command-line acceptance (22 December 2026, task 10.15): capture, preview, apply with
-`--enable-restore`, verify and revert ran through the CLI in a real session of each
-desktop, on the same virtual machine, for a captured value and for captured absence.
-`gsettings` and `kreadconfig6` confirmed every state, a preview changed nothing, a
-second `rebuild` changed nothing, and no other key of `/org/gnome/desktop/interface/` or
-`kwinrc` moved. Over a remote login without a desktop session, capture, preview, apply and
-verify reported the source unavailable and left the database or file byte-identical. On Plasma an applied
-value was pending: the revert was refused there, kept its journal, and worked after the
-next login. On GNOME that revert had nothing pending, so its refusal is open (task 10.16). After `loginctl terminate-session`,
-KWin and Plasma Shell kept running as user services; the engine then still finds the
-Plasma session, because KWin answers. A log-out through Plasma ends it.
+Promotion is pending task 10.16. The two boolean modules are in `modules/desktop`, a
+catalog tier beside `modules/windows-settings`, because `--only` reads the first part of a
+module ID as the name of its tier. One production backend routes a GSettings target to
+dconf and a KConfig target to the KConfig backend.
 
-The run changed four things. GNOME accepted a remote login as a session, so the engine
-now requires GNOME Shell. A caller's `LD_LIBRARY_PATH`, `PATH` and `XDG_DATA_HOME` reached
-the GNOME commands, so their environment is now closed; the KConfig writer already had
-only `HOME` and `LC_ALL=C`. A command that did not start was reported with its directory,
-which can lie under the home directory; that was the sanitizer debt of task 10.4. KDE
-evidence held only the major version, so the engine now takes the release from KWin.
-
-Promotion: the two boolean modules ship in `modules/desktop`, a catalog tier beside
-`modules/windows-settings`, because `--only` reads the first part of a module ID as the
-name of its tier. One production backend routes a GSettings target to dconf and a
-KConfig target to the KConfig backend. An ordinary capture passes over a desktop that
-does not run without a diagnostic. Another desktop that owns the bus name of GNOME Shell
-or KWin and does not state the release is such a desktop, not a broken one.
+Who is asked, and who hears about it: an ordinary capture passes over a desktop that does
+not run, another desktop that owns the bus name of GNOME Shell or KWin, and a release
+outside the range, each without a diagnostic. A capture that names the module, apply and
+verify name the cause. After `loginctl terminate-session` KWin keeps running as a user
+service, so the engine still finds Plasma; a log-out through Plasma ends it. Only a bus
+that does not exist is no session. A bus that refuses is an error.
 
 Version ranges: the `versionRange` in the module file is the only statement of the
-supported releases. It starts at the oldest release with a live acceptance run. It has no
-upper bound for GNOME and stops before the next major for Plasma, because a tight bound
-would drop a captured setting at the next desktop upgrade, and the engine proves the
-schema, type, path, profile and locks at run time anyway. An upper bound is added when a
-release changes a key. The release is the first thing that the engine asks a desktop, and
-the range decides on it before any other proof, command or write, so an unsupported
-release is skipped and never reported as broken. A downgrade below the range skips the
-setting with the desktop, its release and the supported releases named; it writes nothing,
-and the captured value stays in the profile for a later supported release.
+supported releases. It starts at the oldest release with a live run. For GNOME it has no
+upper bound, because a bound would drop a captured setting at the next upgrade, and the
+schema proves key and type at run time. Plasma stops before the next major. KConfig stores
+any key, so the engine asks the description that KWin installs,
+`config.kcfg/kwin.kcfg`, for the group, key and type before a capture and an apply. A
+distribution that does not install that file gets `desktop_schema_unavailable` with the
+name of the file, and nothing is read or written. No other file has a description listed;
+a module for one adds its entry first. The release is the first thing that the engine asks
+a desktop, so an unsupported one is skipped before any other proof, command or write.
 
-Revert with an unreachable desktop: a restore run mixes application files and desktop
-values, and a revert happens when the person needs it, which can be a remote login or
-another desktop. The first shape checked the whole run and refused it for one unreadable
-value, so the files could not be undone, nor any older run. The rule now separates two
-causes. A value that the person changed after the restore still refuses the run, because
-undoing the rest would hide a decision that is theirs. A desktop that does not run, a
-lock, a value outside the contract or another session's scope is no such decision, so
-that config set stays pending and the others are undone.
+Undo at rest: a revert happens when the person needs it, often from a console, a remote
+login or another desktop. Neither writer needs the desktop: dconf needs its own D-Bus
+service, and `kwriteconfig6` needs only `HOME`. So revert and recovery require that this
+process, and for GNOME the writer, resolve the scope in the journal, and they keep the
+lock, tool and value checks. They ask for no desktop, no schema and no release. A desktop
+that runs still proves its scope, because it could read another file. Limits: GNOME needs
+a session bus on which its writer can start; a lock that only a session's own
+`XDG_CONFIG_DIRS` names is not visible at rest.
 
-The config set is the unit, as it is for apply. The journal stays the authority: a
-pending set gets no revert record, so the next revert finds it active and finishes it.
-Rollback classifies each value first, so a rerun after an interruption or a partial
-revert writes only what is not back yet. The preview asks the backend the question that
-its writer asks, so it names the same pending sets; only a refusal that appears at the
-write itself, such as a linked file, a file over the size limit or a missing write tool,
-can differ. A command that undid what it could succeeds with `outcome` `partial`, the
-word that rollback uses for the same state, because a failure would hide that files
-changed.
+A desktop value that is neither the restored nor the earlier one is the person's later
+choice, and so is a value outside the contract. Revert keeps it, says so with the word
+that rollback uses, and closes the run. An edited file still refuses the whole run,
+because a file holds more than the restored setting; the refusal names it.
 
-A run that is wholly pending must neither be skipped silently nor hide older runs. The
-first live revert stops there and writes `revert-deferred.json` beside the transaction.
-The record says only that a revert stopped there. The next revert that still cannot undo
-the run passes on to the one before it. Order still holds per target: an older change
-whose target a newer pending change also holds waits for it. An interrupted restore is
-another case and keeps its recovery stop, because its state is unknown until a desktop
-can be read.
+Pending is what is left: a lock, a missing tool or an unavailable or different store. The
+config set is the unit, as for apply. A pending set gets no record, so the journal stays
+the authority and the next revert starts with it again. A run with nothing but pending
+sets stays the newest one, and only `--skip-pending` goes past it, because the person
+asked for that change to be undone and not an older one. An older change of a pending
+target waits for the newer one. An interrupted restore follows the same rule: recovery
+sets one aside when it holds a desktop value that cannot be undone, goes on with the
+others, and holds back only a later change of the same targets.
 
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,
@@ -837,8 +822,7 @@ say so. A filesystem target at the KDE file or a parent directory conflicts with
 its values, and distinct keys in one file coexist. A Home Manager activation that
 writes KDE keys outside `home-files` makes no claim, as decision 28 states; task
 10.7 names that residual.
-Both desktop capabilities stayed dark until their separate native session gates
-passed. No new CLI command, manifest version, combined profile, or permission is
+No new CLI command, manifest version, combined profile, or permission is
 introduced by this technical refinement.
 
 ### 24. Reuse schedule state for recoverable user-timer registration
@@ -1395,13 +1379,12 @@ needs more and unused fields stay unbuilt.
   A shipped screen-off module must review `TurnOffDisplayWhenIdle` together with
   `TurnOffDisplayIdleTimeoutSec`, for each power profile, in one generation, so that a
   restore or a revert never leaves one beside a stale value of the other.
-- **Dark until acceptance.** Integer, string and nested modules live in test data until the decision 31
-  acceptance (task 10.14) passes on a live Plasma 6 session. Task 10.9 keeps its own
-  scope, so the boolean GNOME and KDE tiers promote without waiting for decision 31. Acceptance records which settings take effect live and
-  which at the next login, and the result text says so.
+- **Dark until a reviewed module ships.** Integer, string and nested modules live in test
+  data. Their engine side is accepted (below); a shipped module still needs reviewed bounds
+  and, for its file, a description in the schema check of decision 23.
 - **Acceptance (22 December 2026, Plasma 6.8.4, KDE Frameworks 6.33, Wayland).** Task
   10.14 ran in a disposable Fedora 45 virtual machine. `TestKConfigInALivePlasmaSession`
-  runs the production backend there. KWin and PowerDevil own the expected bus names, and
+  ran the production backend there at commit `085fbee8`. KWin and PowerDevil own the expected bus names, and
   every written value reads back through `kreadconfig6` and restores to its prior state,
   including a negative integer, a nested group and integer text for the Double `Timeout`.
   The marker rule, the lock on the target's own group, file and key, and the absent
