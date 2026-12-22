@@ -1311,6 +1311,17 @@ needs more and unused fields stay unbuilt.
   acceptance (task 10.14) passes on a live Plasma 6 session. Task 10.9 keeps its own
   scope, so the boolean GNOME and KDE tiers promote without waiting for decision 31. Acceptance records which settings take effect live and
   which at the next login, and the result text says so.
+- **Acceptance (22 December 2026, Plasma 6.8.4, KDE Frameworks 6.33, Wayland).** Task
+  10.14 ran in a disposable Fedora 45 virtual machine. `TestKConfigInALivePlasmaSession`
+  runs the production backend there. KWin and PowerDevil own the expected bus names, and
+  every written value reads back through `kreadconfig6` and restores to its prior state,
+  including a negative integer, a nested group and integer text for the Double `Timeout`.
+  The marker rule, the lock on the target's own group, file and key, and the absent
+  effect of a lock on an ancestor group hold. Under such an ancestor lock `kwriteconfig6`
+  refuses to create a new group when it gets a bare file name; the engine passes the
+  absolute path and is not affected. A second writer of the same file lost no key.
+  `TerminalApplication` takes effect at once. `BorderlessMaximizedWindows`, `Timeout`,
+  `LockGrace` and the screen-off pair take effect at the next login.
 - **First slice.** `kscreenlockerrc` `[Daemon]` `LockGrace` (a pure integer in one
   group) proves the types, bounds, journal and writer end to end (task 10.10). Task 10.11
   adds nested groups with the per-power-profile screen-off timeout
