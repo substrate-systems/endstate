@@ -117,6 +117,7 @@ Each executable platform variant SHALL explicitly declare either `home-manager` 
 #### Scenario: Explicit flake does not inherit captured module ownership
 - **WHEN** captured placements or typed settings require composition into an explicitly declared Home Manager flake
 - **THEN** their result rows SHALL report skipped with `home_manager_import_required` and a stable module reference in remediation
+- **AND** a set whose live files hold the captured content, in apply after the explicit activation, SHALL report skipped with `already_up_to_date` instead
 - **AND** the engine SHALL NOT edit the flake or label its owner external without observed evidence
 - **AND** an independent explicit activation SHALL NOT make those captured rows successful
 
@@ -768,6 +769,6 @@ Linux desktop modules SHALL operate only on reviewed individual GNOME schema/key
 - **AND** an ordinary capture SHALL report no failure for it
 
 #### Scenario: Ordinary capture outside the desktop
-- **WHEN** an ordinary capture runs where no desktop that the catalog serves is running, and GNOME Shell or Plasma is installed
+- **WHEN** an ordinary capture runs without a graphical session, and GNOME Shell or Plasma is installed
 - **THEN** it SHALL add one `desktop_settings_not_read` warning that a capture from the desktop reads these settings
-- **AND** it SHALL add none when neither is installed, or when one of the two desktops runs
+- **AND** it SHALL add none when neither is installed, or inside any graphical session, also one of another desktop

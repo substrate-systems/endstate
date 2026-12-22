@@ -53,6 +53,8 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **WHEN** an interrupted restore changed a desktop setting that a lock now refuses
 - **THEN** `revert` lists it as `pending` and undoes the newest finished restore
 - **AND** no part of an apply writes a target of it: a config set, a module restore, an inline `restore` entry and a Home Manager activation that shares one is left out with `recovery_required`, the cause and the next step
+- **AND** a Home Manager write that the collision check does not claim, such as an activation block, is the exception
+- **AND** a dry run reports the same, except a refusal that only the write can show
 - **AND** everything that shares no target is applied, and the outcome is `partial`
 
 #### Scenario: Recovery keeps a value that changed since

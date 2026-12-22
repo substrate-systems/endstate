@@ -730,16 +730,18 @@ catalog tier beside `modules/windows-settings`, because `--only` reads the first
 module ID as the name of its tier. One production backend routes a GSettings target to
 dconf and a KConfig target to the KConfig backend.
 
-Who is asked, and who hears about it: an ordinary capture passes over a desktop that does
-not run, another desktop that owns the bus name of GNOME Shell or KWin, and a release
-outside the range, each without a diagnostic. A capture that names the module, apply and
-verify name the cause. One case is not silent, by a decision of this change: when no
-desktop that the catalog serves runs in the session and GNOME Shell or Plasma is
-installed, as over ssh or from a TTY, an ordinary capture adds one warning,
-`desktop_settings_not_read`. The person uses that desktop and would otherwise miss its
-settings without a word. In a session of one desktop the capture stays silent about the
-other, because the person is not using it. The check for the shell is the lookup of its
-program, which the backends already have for their tools. After `loginctl terminate-session` KWin keeps running as a user
+Who is asked, and who hears about it: an ordinary capture passes over a desktop that
+does not run, another desktop that owns the bus name of GNOME Shell or KWin, and a
+release outside the range, each without a diagnostic. A capture that names the module,
+apply and verify name the cause. One case is not silent, by a decision of this change:
+when the process has no graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY`), as
+over ssh or from a TTY, and GNOME Shell or Plasma is installed, an ordinary capture adds
+one warning, `desktop_settings_not_read`. An installed shell does not show which desktop
+the person uses: GDM brings GNOME Shell to a computer whose owner runs Sway or i3. So a
+capture inside any graphical session, where the engine sees which desktop runs, stays
+silent. Outside one it cannot tell, and the warning says only that it did not read them.
+The check for the shell is the lookup of its program, which the backends already have
+for their tools. After `loginctl terminate-session` KWin keeps running as a user
 service, so the engine still finds Plasma; a log-out through Plasma ends it. Only a bus
 that does not exist is no session. A bus that refuses is an error.
 
@@ -768,10 +770,14 @@ a session bus on which its writer can start; a lock that only a session's own
 `XDG_CONFIG_DIRS` names is not visible at rest.
 
 An interrupted restore that cannot be undone yet holds its targets. No lane of an apply
-writes there: not a config set, the module restore of an older bundle, an inline `restore`
-entry or a Home Manager activation. The next recovery would take the new value for the
-person's choice, close the run and lose the state from before it. A value that recovery
-itself kept is named by the command that ran it, with the words that revert uses.
+writes there: not a config set, the module restore of an older bundle, an inline
+`restore` entry or a Home Manager activation. The exception is what an activation writes
+without a claim, listed in decision 28: the check compares claims and cannot see those
+writes. A preview reads the same set-aside restores and reports the same refusals,
+except one that only the write can show, such as a missing writer tool. The next
+recovery would take the new value for the person's choice, close the run and lose the
+state from before it. A value that recovery itself kept is named by the command that ran
+it, with the words that revert uses.
 
 A desktop value that is neither the restored nor the earlier one is the person's later
 choice, and so is a value outside the contract. Revert keeps it, says so with the word
@@ -1217,6 +1223,9 @@ imports without editing the source. Do not silently compose an explicit flake.
 Generate an inspectable import module for those captured sets while preserving
 independent explicit activation. Report them as skipped with
 `home_manager_import_required`, retaining their resolved compatibility value.
+The engine sees when the import is done, because it already compares live files with
+the staged content for `verify`: a set whose files match reports `already_up_to_date`.
+Apply compares after the explicit activation, which decides what the files hold.
 Put the stable module reference in existing per-set remediation, not target
 paths or the explicit flake's ownership action. A private execution field may
 retain that reference through result projection; no public artifact field is needed.
