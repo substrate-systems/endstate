@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rustdesk",
-  "moduleRevision": "cf7a2f6661ed760d6dc4d9730fc05d8755b9213cd77e1515750b3bcdaf8822ac",
+  "moduleRevision": "59def047fafc8f5edcad91b5a5f101e37ca877a938f8b4bf295d4c51b17fdd1c",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

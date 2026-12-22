@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.tixati",
-  "moduleRevision": "0f44f70682891dc41727be829f353f13f2a1bbc40f3f19ec896885a17fbf6c95",
+  "moduleRevision": "a79c849d2886f44054280e8e0ed77c759de9ad0aab638f39c54c61f19c730996",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

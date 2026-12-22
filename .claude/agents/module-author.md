@@ -112,7 +112,7 @@ For directory copy with exclusions:
 
 - Simple app (files + keybindings): `modules/apps/vscode/module.jsonc`
 - Complex app (26 restore entries): `modules/apps/lightroom-classic/module.jsonc`
-- Medium sensitivity: `modules/apps/keepassxc/module.jsonc`
+- Medium sensitivity: `modules/apps/wireshark/module.jsonc`
 - No winget ID (manual install): `modules/apps/lightroom-classic/module.jsonc` (empty `winget: []`)
 
 ## Verification

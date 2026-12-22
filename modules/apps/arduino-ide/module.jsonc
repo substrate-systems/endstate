@@ -1,8 +1,7 @@
 {
   // Config Module: Arduino IDE
-  // Provides verify/restore/capture configuration for Arduino IDE 2.x
-  // Curated module - captures IDE preferences/keymaps and shared CLI config,
-  // excludes the large/regenerable Arduino15 board-package + library cache.
+  // Captures the preferences and key bindings of Arduino IDE 2.x. The Arduino CLI configuration
+  // can hold the login of a proxy and is not captured.
 
   "id": "apps.arduino-ide",
   "displayName": "Arduino IDE",
@@ -16,7 +15,7 @@
 
   "verify": [
     // Arduino IDE 2.x writes its settings here on first run.
-    { "type": "file-exists", "path": "%USERPROFILE%\\.arduinoIDE\\settings.json" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\.arduinoIDE" }
   ],
 
   "restore": [
@@ -35,37 +34,23 @@
       "target": "%USERPROFILE%\\.arduinoIDE\\keymaps.json",
       "backup": true,
       "optional": true
-    },
-    {
-      // Shared Arduino CLI config: board_manager additional_urls, library
-      // settings, network/proxy, sketchbook/data dirs.
-      "type": "copy",
-      "source": "./payload/apps/arduino-ide/arduino-cli.yaml",
-      "target": "%USERPROFILE%\\.arduinoIDE\\arduino-cli.yaml",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
       { "source": "%USERPROFILE%\\.arduinoIDE\\settings.json", "dest": "apps/arduino-ide/settings.json", "optional": true },
-      { "source": "%USERPROFILE%\\.arduinoIDE\\keymaps.json", "dest": "apps/arduino-ide/keymaps.json", "optional": true },
-      { "source": "%USERPROFILE%\\.arduinoIDE\\arduino-cli.yaml", "dest": "apps/arduino-ide/arduino-cli.yaml", "optional": true }
-    ],
-    "excludeGlobs": [
-      // The Arduino15 folder holds downloaded board packages, the library/board
-      // package index, staging downloads, and caches - large and regenerable,
-      // not portable settings. Never capture it.
-      "**\\Arduino15\\**",
-      "**\\staging\\**",
-      "**\\.cache\\**",
-      "**\\Cache\\**",
-      "**\\logs\\**",
-      "**\\*.log",
-      "**\\*.lock"
+      { "source": "%USERPROFILE%\\.arduinoIDE\\keymaps.json", "dest": "apps/arduino-ide/keymaps.json", "optional": true }
     ]
   },
 
-  "notes": "Captures Arduino IDE 2.x user configuration from %USERPROFILE%\\.arduinoIDE\\: settings.json (preferences), keymaps.json (keyboard shortcuts), and arduino-cli.yaml (board manager additional URLs, library/network settings). The %LOCALAPPDATA%\\Arduino15 folder (downloaded board packages, library index, downloads, caches) is excluded as large and regenerable. arduino-cli.yaml may contain a network proxy URL with embedded credentials and machine-specific data/sketchbook directory paths - review before sharing. Confidence: high - %USERPROFILE%\\.arduinoIDE\\{settings.json,keymaps.json,arduino-cli.yaml} confirmed by official Arduino docs/forum and multiple independent sources."
+  "secrets": {
+    "files": [
+      "%USERPROFILE%\\.arduinoIDE\\arduino-cli.yaml"
+    ],
+    "warning": "arduino-cli.yaml can hold a proxy address with its login and the address of a private board index. It is not captured or restored. Set the board manager addresses and the proxy again after a rebuild. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, the variables of a terminal profile (terminal.integrated.profiles.*) and the keys of extensions.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the preferences (settings.json) and key bindings (keymaps.json) of Arduino IDE 2.x from %USERPROFILE%\\.arduinoIDE. arduino-cli.yaml can hold the login of a proxy, so it is not captured: set the board manager addresses and the proxy again on a new PC. Board packages and libraries under %LOCALAPPDATA%\\Arduino15 are not captured. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, the variables of a terminal profile (terminal.integrated.profiles.*) and the keys of extensions."
 }

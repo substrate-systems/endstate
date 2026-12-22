@@ -25,10 +25,10 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	driverName := r.Name()
 	emitter.EmitPhase("verify")
 
-	var unavailable bool
+	unavailable := flags.nixUnavailable
 	var cur realizer.Set
 	for _, app := range mf.Apps {
-		if app.Refs[hostOSFn()] == "" {
+		if unavailable || app.Refs[hostOSFn()] == "" {
 			continue
 		}
 		var err error
@@ -52,7 +52,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 		name := realizerItemName(app)
 		switch {
 		case ref != "":
-			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Name: name}
+			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Driver: driverName, Name: name}
 			if unavailable {
 				item.Status, item.Reason, item.Message = "skip", "backend_unavailable", "The package backend is unavailable."
 				emitter.EmitItem(ref, driverName, "skipped", item.Reason, item.Message, name)
@@ -69,7 +69,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			if verifyPathErr != nil {
 				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
 			}
-			item := VerifyItem{Type: "app", ID: app.ID, Name: name}
+			item := VerifyItem{Type: "app", ID: app.ID, Driver: "manual", Name: name}
 			if exists {
 				item.Status, item.Message = "pass", fmt.Sprintf("Verified at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "present", "", item.Message, name)
@@ -310,23 +310,25 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	emitter.EmitPhase("plan")
 
 	var desired []realizer.Installable
-	nameByID := map[string]string{}
+	// Entries can share an ID or a reference, so only the two together name a row.
+	appByRow := make(map[[2]string]manifest.App, len(mf.Apps))
+	name := func(ins realizer.Installable) string { return realizerItemName(appByRow[[2]string{ins.ID, ins.Ref}]) }
 	for _, app := range mf.Apps {
 		ref := app.Refs[hostOSFn()]
 		if ref == "" {
 			continue
 		}
 		desired = append(desired, realizer.Installable{ID: app.ID, Ref: ref})
-		nameByID[app.ID] = realizerItemName(app)
+		appByRow[[2]string{app.ID, ref}] = app
 	}
 
 	var diff realizer.Diff
 	var perr error
-	if len(desired) != 0 {
+	if len(desired) != 0 && !flags.nixUnavailable {
 		diff, perr = r.Plan(desired)
 	}
 	var unavailable []realizer.Installable
-	if realizer.IsSpawnFailure(perr) && flags.sideLanes.hasApps() {
+	if flags.nixUnavailable || realizer.IsSpawnFailure(perr) && flags.sideLanes.hasApps() {
 		unavailable = desired
 		diff = realizer.Diff{}
 	} else if perr != nil {
@@ -336,13 +338,9 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to plan the package set.")
 	}
 	inventory := readARPInventoryFn()
-	appByID := make(map[string]manifest.App, len(mf.Apps))
-	for _, app := range mf.Apps {
-		appByID[app.ID] = app
-	}
 	var toAdd []realizer.Installable
 	for _, ins := range diff.ToAdd {
-		if appPresent(false, appByID[ins.ID], inventory) {
+		if appPresent(false, appByRow[[2]string{ins.ID, ins.Ref}], inventory) {
 			diff.Present = append(diff.Present, ins)
 			continue
 		}
@@ -353,13 +351,13 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	var actions []planner.PlanAction
 	toInstall, present := 0, 0
 	for _, ins := range diff.Present {
-		actions = append(actions, planner.PlanAction{Type: "app", ID: ins.ID, Ref: ins.Ref, Driver: driverName, CurrentStatus: "present", PlannedAction: "none", DisplayName: nameByID[ins.ID]})
-		emitter.EmitItem(ins.Ref, driverName, "present", "", "none", nameByID[ins.ID])
+		actions = append(actions, planner.PlanAction{Type: "app", ID: ins.ID, Ref: ins.Ref, Driver: driverName, CurrentStatus: "present", PlannedAction: "none", DisplayName: name(ins)})
+		emitter.EmitItem(ins.Ref, driverName, "present", "", "none", name(ins))
 		present++
 	}
 	for _, ins := range diff.ToAdd {
-		actions = append(actions, planner.PlanAction{Type: "app", ID: ins.ID, Ref: ins.Ref, Driver: driverName, CurrentStatus: "missing", PlannedAction: "install", DisplayName: nameByID[ins.ID]})
-		emitter.EmitItem(ins.Ref, driverName, "missing", "", "install", nameByID[ins.ID])
+		actions = append(actions, planner.PlanAction{Type: "app", ID: ins.ID, Ref: ins.Ref, Driver: driverName, CurrentStatus: "missing", PlannedAction: "install", DisplayName: name(ins)})
+		emitter.EmitItem(ins.Ref, driverName, "missing", "", "install", name(ins))
 		toInstall++
 	}
 
@@ -380,8 +378,8 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	actions = append(actions, unsupportedActions...)
 	for _, item := range unavailable {
 		message := "The package backend is unavailable."
-		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: nameByID[item.ID], Message: message})
-		emitter.EmitItem(item.Ref, driverName, "skipped", "backend_unavailable", message, nameByID[item.ID])
+		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name(item), Reason: "backend_unavailable", Message: message})
+		emitter.EmitItem(item.Ref, driverName, "skipped", "backend_unavailable", message, name(item))
 	}
 	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
 

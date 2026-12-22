@@ -1,6 +1,7 @@
 {
   // Config Module: WinSCP
-  // SSH/SCP/SFTP client - captures INI-based config (portable mode)
+  // Install-only: WinSCP.ini of this SSH/SCP/SFTP client holds the saved session passwords,
+  // so nothing is captured or restored.
 
   "id": "apps.winscp",
   "displayName": "WinSCP",
@@ -16,30 +17,19 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\WinSCP\\WinSCP.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/winscp/WinSCP.ini",
-      "target": "%APPDATA%\\WinSCP.ini",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\WinSCP.ini", "dest": "apps/winscp/WinSCP.ini", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log"
-    ]
+    "files": []
   },
 
   "secrets": {
-    "files": [],
-    "warning": "WinSCP.ini may contain saved session passwords if master password is not set. Review before sharing.",
+    "files": [
+      "%APPDATA%\\WinSCP.ini"
+    ],
+    "warning": "WinSCP.ini holds the saved session passwords, which are easy to recover unless a master password is set. It is not captured or restored. Enter the sites again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures WinSCP INI config. WinSCP can store settings in registry or INI file - this module assumes INI mode. May contain saved passwords if master password is not configured. Config at %APPDATA%\\WinSCP.ini."
+  "notes": "Install-only. WinSCP keeps its settings in the registry or in %APPDATA%\\WinSCP.ini, together with the saved sites and their passwords. The passwords are easy to recover unless a master password is set, so the module neither captures nor restores the file. Enter the sites again on a new PC, or move them with the configuration export of WinSCP and keep that file private."
 }

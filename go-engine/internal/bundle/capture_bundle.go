@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,12 +51,17 @@ type CaptureBundleRequest struct {
 	ManifestPath    string
 	OutputPath      string
 	EndstateVersion string
+	// OS is the system that the capture ran on, as its manifest names it. Empty is this one.
+	OS              string
 	Modules         []*modules.Module
 	GenerationPlans []ConfigSetCapturePlan
 	OnStage         func(Stage)
 	// RequireUsefulPayload rejects a settings-only capture when every selected
 	// file was unavailable. It costs an empty capture, never a useful payload.
 	RequireUsefulPayload bool
+	// IncidentalModules names modules whose payload is not useful on its own, such as a
+	// desktop setting that the person did not ask for.
+	IncidentalModules map[string]bool
 	// PreplanningDiagnostics carries deterministic catalog/discovery/generation
 	// refusals that produced no executable collection plan. They are reported
 	// and persisted exactly like collection-time diagnostics.
@@ -361,7 +368,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, err
 	}
-	if request.RequireUsefulPayload && len(configCaptures) == 0 {
+	if request.RequireUsefulPayload && !slices.ContainsFunc(successfulGenerationModules, func(module *modules.Module) bool { return !request.IncidentalModules[module.ID] }) {
 		useful := false
 		for _, module := range legacy.modules {
 			useful = useful || module.Status == LegacyCaptureStatusCaptured && module.FilesCaptured > 0
@@ -452,7 +459,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		ConfigModulesIncluded: nonNilStrings(legacy.included),
 		ConfigModulesSkipped:  nonNilStrings(legacy.skipped),
 		CaptureWarnings:       nonNilStrings(captureWarnings),
-		OS:                    runtime.GOOS,
+		OS:                    cmp.Or(request.OS, runtime.GOOS),
 		Share:                 request.Share,
 		Name:                  request.Name,
 	}

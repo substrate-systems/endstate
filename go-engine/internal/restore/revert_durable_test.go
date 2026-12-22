@@ -37,12 +37,14 @@ func TestRunRevertDurableResumesAfterMutationBeforeCompletion(t *testing.T) {
 	}
 	t.Cleanup(func() { durableRevertCheckpoint = originalCheckpoint })
 
-	if _, err := RunRevertDurable(journal, "", workRoot); err == nil || !strings.Contains(err.Error(), "simulated crash") {
-		t.Fatalf("first revert error = %v", err)
+	// The target changed back before the step that failed, so only this run says so.
+	results, err := RunRevertDurable(journal, "", workRoot)
+	if err == nil || !strings.Contains(err.Error(), "simulated crash") || len(results) != 1 || results[0].Action != "reverted" || results[0].Unchanged {
+		t.Fatalf("first revert = %+v, %v", results, err)
 	}
 	durableRevertCheckpoint = originalCheckpoint
-	results, err := RunRevertDurable(journal, "", workRoot)
-	if err != nil || len(results) != 1 || results[0].Action != "reverted" {
+	results, err = RunRevertDurable(journal, "", workRoot)
+	if err != nil || len(results) != 1 || results[0].Action != "reverted" || !results[0].Unchanged {
 		t.Fatalf("resumed results = %+v, %v", results, err)
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "prior" {
@@ -52,8 +54,8 @@ func TestRunRevertDurableResumesAfterMutationBeforeCompletion(t *testing.T) {
 	if err := os.WriteFile(target, []byte("post-revert-user-edit"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RunRevertDurable(journal, "", workRoot); err != nil {
-		t.Fatalf("completed replay = %v", err)
+	if results, err = RunRevertDurable(journal, "", workRoot); err != nil || len(results) != 1 || !results[0].Unchanged {
+		t.Fatalf("completed replay = %+v, %v", results, err)
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "post-revert-user-edit" {
 		t.Fatalf("completed replay overwrote target = %q, %v", data, err)

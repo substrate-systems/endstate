@@ -105,23 +105,20 @@ func RunRevertDurableWithValidation(
 			results = append(results, RevertResult{Target: entry.TargetPath, Action: "skipped"})
 			continue
 		}
-		if entry.RestoreType == "registry-import" || entry.RestoreType == "registry-set" {
-			result, err := runDurableRegistryRevertEntry(entry, index, workRoot, boundary)
-			if err != nil {
-				return results, err
-			}
-			results = append(results, result)
-			if result.Action != "skipped" {
-				if err := durableRevertCheckpoint("after_entry_completed", index); err != nil {
-					return results, err
-				}
-			}
-			continue
+		run := runDurableFilesystemRevertEntry
+		if durableLegacyRegistryEntry(entry) {
+			run = runDurableRegistryRevertEntry
 		}
-		result, err := runDurableFilesystemRevertEntry(entry, index, workRoot, boundary)
+		_, unchanged := durableLegacyEntryDone(entry, index, workRoot, boundary)
+		result, err := run(entry, index, workRoot, boundary)
 		if err != nil {
+			// The step that failed can come after the target changed back.
+			if action, done := durableLegacyEntryDone(entry, index, workRoot, boundary); done && !unchanged {
+				results = append(results, RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath})
+			}
 			return results, err
 		}
+		result.Unchanged = result.Unchanged || unchanged
 		results = append(results, result)
 		if result.Action != "skipped" {
 			if err := durableRevertCheckpoint("after_entry_completed", index); err != nil {
@@ -130,6 +127,30 @@ func RunRevertDurableWithValidation(
 		}
 	}
 	return results, nil
+}
+
+func durableLegacyRegistryEntry(entry JournalEntry) bool {
+	return entry.RestoreType == "registry-import" || entry.RestoreType == "registry-set"
+}
+
+// durableLegacyEntryDone says whether the target of a prepared entry has its earlier
+// state, and what a revert to that state is called.
+func durableLegacyEntryDone(entry JournalEntry, index int, workRoot string, boundary legacyValidationBoundary) (action string, done bool) {
+	prepared, found, err := readDurableLegacyPrepared(filepath.Join(workRoot, fmt.Sprintf("entry-%06d.json", index)))
+	if err != nil || !found {
+		return "", false
+	}
+	var current durableLegacyRevertState
+	if durableLegacyRegistryEntry(entry) {
+		current, _, err = durableLegacyRegistryStates(entry, workRoot, boundary)
+	} else {
+		current, err = scanDurableLegacyFilesystemState(prepared.Target, boundary)
+	}
+	action = "reverted"
+	if prepared.Desired.Kind == "absent" {
+		action = "deleted"
+	}
+	return action, err == nil && current == prepared.Desired
 }
 
 // prepareDurableLegacyRevertEntries durably records the complete undo plan
@@ -300,7 +321,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if completed, found, err := readDurableLegacyCompletion(completedPath, index, entryDigest); err != nil {
 		return RevertResult{}, err
 	} else if found {
-		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath}, nil
+		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath, Unchanged: true}, nil
 	}
 
 	_, desired, err := durableLegacyRegistryStates(entry, workRoot, boundary)
@@ -375,7 +396,7 @@ func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot str
 	if completed, found, err := readDurableLegacyCompletion(completedPath, index, entryDigest); err != nil {
 		return RevertResult{}, err
 	} else if found {
-		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath}, nil
+		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath, Unchanged: true}, nil
 	}
 
 	desired, desiredSource, mutates, err := durableLegacyDesiredState(entry, boundary)

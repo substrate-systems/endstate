@@ -155,7 +155,7 @@ func TestHomeManagerFrozenFilesApplyVerifyAndRollback(t *testing.T) {
 	}
 	// Rollback must reactivate A without reading the now-changed declaration.
 	backend.prepare = func(string) { t.Fatal("rollback evaluated current inputs") }
-	raw, rollbackErr := runRealizerRollback(RollbackFlags{To: fmt.Sprint(prior.Number), Confirm: true, EnableRestore: true}, backend)
+	raw, rollbackErr := runRealizerRollback(&commandNotes{}, RollbackFlags{To: fmt.Sprint(prior.Number), Confirm: true, EnableRestore: true}, backend)
 	if rollbackErr != nil {
 		t.Fatal(rollbackErr)
 	}
@@ -183,7 +183,7 @@ func TestHomeManagerFrozenFilesApplyVerifyAndRollback(t *testing.T) {
 		t.Fatalf("changed target hid behind active generation: %+v", item)
 	}
 	backend.activate = func(string) {} // Native commitment succeeds without fixing drift.
-	if _, err := runRealizerRollback(RollbackFlags{To: fmt.Sprint(prior.Number), Confirm: true, EnableRestore: true}, backend); err == nil || string(err.Code) != "ROLLBACK_FAILED" {
+	if _, err := runRealizerRollback(&commandNotes{}, RollbackFlags{To: fmt.Sprint(prior.Number), Confirm: true, EnableRestore: true}, backend); err == nil || string(err.Code) != "ROLLBACK_FAILED" {
 		t.Fatalf("rollback mismatch reported success: %+v", err)
 	}
 	history, err = provision.List()
@@ -300,7 +300,7 @@ func TestHomeManagerLegacyRollbackRemainsExplicitlyUnverified(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend := &fakeRealizer{homeRollbackGen: 3}
-	raw, err := runRealizerRollback(RollbackFlags{To: fmt.Sprint(target.Number), Confirm: true, EnableRestore: true}, backend)
+	raw, err := runRealizerRollback(&commandNotes{}, RollbackFlags{To: fmt.Sprint(target.Number), Confirm: true, EnableRestore: true}, backend)
 	if err != nil {
 		t.Fatal(err)
 	}

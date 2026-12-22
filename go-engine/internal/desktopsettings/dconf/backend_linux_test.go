@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf/dconftest"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 var clockTarget = desktopsettings.Target{Schema: "org.gnome.desktop.interface", Path: "/org/gnome/desktop/interface/", Key: "clock-show-date", Type: "boolean"}
@@ -69,7 +71,7 @@ func refusesReadAndWrite(t *testing.T, s *dconftest.Session, scope string, reaso
 func TestGSettingsUserOverrideVersusDefault(t *testing.T) {
 	s := dconftest.New(t)
 	absentWithoutDatabase, err := read(s)
-	if err != nil || absentWithoutDatabase.User.Present {
+	if err != nil || absentWithoutDatabase.User.Present || absentWithoutDatabase.Version != "51.2" {
 		t.Fatalf("missing database: %+v %v", absentWithoutDatabase, err)
 	}
 	s.WriteDatabase(dconftest.ValidHeader())
@@ -253,18 +255,25 @@ func TestDconfRefusesWhenWriterScopeCannotBeProven(t *testing.T) {
 // A missing dependency or session scopes only the desktop lane and says how to fix it.
 func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		change func(*dconftest.Session)
+		name string
+		// noSession says that the refusal means "GNOME does not run here", which an
+		// ordinary capture passes over, and not "GNOME runs but cannot be read".
+		noSession bool
+		change    func(*dconftest.Session)
 	}{
-		{"no dconf command", func(s *dconftest.Session) { s.MissingCommand["dconf"] = true }},
-		{"no gsettings command", func(s *dconftest.Session) { s.MissingCommand["gsettings"] = true }},
-		{"no session bus address", func(s *dconftest.Session) {
+		{"no dconf command", false, func(s *dconftest.Session) { s.MissingCommand["dconf"] = true }},
+		{"no gsettings command", false, func(s *dconftest.Session) { s.MissingCommand["gsettings"] = true }},
+		{"no session bus address", true, func(s *dconftest.Session) {
 			delete(s.Reader, "DBUS_SESSION_BUS_ADDRESS")
 			delete(s.Reader, "XDG_RUNTIME_DIR")
 		}},
-		{"bus refuses connection", func(s *dconftest.Session) { s.NoBus = true }},
-		{"no dconf service to activate", func(s *dconftest.Session) { s.NoService = true }},
-		{"writer without a runtime directory", func(s *dconftest.Session) { delete(s.Writer, "XDG_RUNTIME_DIR") }},
+		{"no session bus", true, func(s *dconftest.Session) { s.NoBus = true }},
+		{"a session bus that does not answer", false, func(s *dconftest.Session) { s.BusErr = context.DeadlineExceeded }},
+		{"a remote login without a GNOME session", true, func(s *dconftest.Session) { s.ShellVersion = "" }},
+		{"another desktop that owns the name of GNOME Shell", true, func(s *dconftest.Session) { s.ShellErr = sessionbus.ErrNotProvided }},
+		{"a GNOME Shell that does not answer", false, func(s *dconftest.Session) { s.ShellErr = context.DeadlineExceeded }},
+		{"no dconf service to activate", false, func(s *dconftest.Session) { s.NoService = true }},
+		{"writer without a runtime directory", false, func(s *dconftest.Session) { delete(s.Writer, "XDG_RUNTIME_DIR") }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := dconftest.New(t)
@@ -277,12 +286,232 @@ func TestDconfReportsMissingRuntimeWithRemediation(t *testing.T) {
 			if refusal.Remediation == "" {
 				t.Fatalf("no remediation: %v", err)
 			}
+			if errors.Is(err, desktopsettings.ErrNoSession) != test.noSession {
+				t.Fatalf("no session = %v, want %v: %v", !test.noSession, test.noSession, err)
+			}
+			if test.noSession && s.Starts != 0 {
+				t.Fatal("started the dconf writer without a GNOME session")
+			}
 		})
 	}
 }
 
-// Reads are exact only under the fallback profile, so any other source stops the lane.
-func TestDconfRefusesEveryProfileSource(t *testing.T) {
+// The version range of a module decides before any other proof, so the release must
+// not depend on one: no command runs, no service starts, no profile is read.
+func TestDconfStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {
+	s := dconftest.New(t)
+	s.ShellVersion, s.NoService, s.ProcessErr = "46.10", true, os.ErrPermission
+	s.MissingCommand["dconf"], s.MissingCommand["gsettings"] = true, true
+	s.Reader["DCONF_PROFILE"] = "custom"
+	writeSystemProfile(t, s, "service-db:keyfile/user\n")
+	version, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget)
+	if err != nil || version != "46.10" || s.Starts != 0 || len(s.Rejected) != 0 {
+		t.Fatalf("Release = %q, %v after %d starts", version, err, s.Starts)
+	}
+	// A range compares numbers, so a pre-release counts as its major.
+	s.ShellVersion = "51.rc"
+	if version, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); err != nil || version != "51" {
+		t.Fatalf("pre-release = %q, %v", version, err)
+	}
+	s.ShellErr = sessionbus.ErrNotProvided
+	if _, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); !errors.Is(err, desktopsettings.ErrNoSession) {
+		t.Fatalf("another desktop was taken for GNOME: %v", err)
+	}
+	s.ShellVersion, s.ShellErr, s.EmptyVersion = "", nil, true
+	if _, err := desktopsettings.Release(context.Background(), dconf.New(s.Host()), clockTarget); !errors.Is(err, desktopsettings.ErrNoSession) {
+		t.Fatalf("an owner with an empty version was taken for GNOME: %v", err)
+	}
+}
+
+// Undo needs no GNOME session: dconf reads the database file and the bus starts its
+// writer. The writer's scope and an administrator lock still decide.
+func TestDconfUndoesAValueWithoutAGnomeSession(t *testing.T) {
+	s := dconftest.New(t)
+	scope := mustScope(t, s)
+	if err := write(s, scope, boolean(true, true)); err != nil {
+		t.Fatal(err)
+	}
+	s.ShellVersion, s.Schemas, s.KeyTypes = "", nil, nil
+	s.MissingCommand["gsettings"] = true
+	undo := desktopsettings.Undo(dconf.New(s.Host()))
+	if observed, err := undo.Read(context.Background(), clockTarget); err != nil || observed.Scope != scope || !observed.User.Equal(boolean(true, true)) {
+		t.Fatalf("read at rest: %+v %v", observed, err)
+	}
+	if err := undo.Write(context.Background(), clockTarget, scope, boolean(false, false)); err != nil || s.Values[clockKey] != "" {
+		t.Fatalf("undo at rest: %v, value %q", err, s.Values[clockKey])
+	}
+	for name, test := range map[string]struct {
+		change func(*dconftest.Session)
+		reason dconf.Reason
+	}{
+		"administrator lock": {func(s *dconftest.Session) {
+			writeSystemProfile(t, s, distributionProfile)
+			s.Locks = []string{clockKey}
+		}, dconf.ReasonProfileUnsupported},
+		"writer with another configuration directory": {func(s *dconftest.Session) {
+			s.Writer["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "elsewhere")
+		}, dconf.ReasonScopeUnproven},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := dconftest.New(t)
+			scope := mustScope(t, s)
+			s.ShellVersion = ""
+			test.change(s)
+			refused(t, s, desktopsettings.Undo(dconf.New(s.Host())).Write(context.Background(), clockTarget, scope, boolean(true, true)), test.reason)
+		})
+	}
+}
+
+// A dconf from elsewhere can look for the system databases under another prefix, so
+// its empty list of locks proves nothing. Without a system database there is none.
+func TestDconfRefusesAForeignCommandUnderSystemDatabases(t *testing.T) {
+	s := dconftest.New(t)
+	s.ToolDir = "/opt/other/bin"
+	scope := mustScope(t, s)
+	writeSystemProfile(t, s, "user-db:user\n")
+	if _, err := read(s); err != nil {
+		t.Fatalf("refused a profile without a system database: %v", err)
+	}
+	writeSystemProfile(t, s, distributionProfile)
+	refusesReadAndWrite(t, s, scope, dconf.ReasonScopeUnproven)
+}
+
+func writeSystemProfile(t *testing.T, s *dconftest.Session, content string) {
+	t.Helper()
+	if err := os.WriteFile(s.SystemProfile, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// distributionProfile is the shape that a distribution ships in /etc.
+const distributionProfile = "# system databases\n\nuser-db:user\nsystem-db:local\n  system-db:site # per site\nsystem-db:distro\n"
+
+// A value from a system database is inheritance. Reading it as the user's would
+// make capture pin it and revert write it instead of resetting.
+func TestDconfReadsOnlyTheUserEntryUnderADistributionProfile(t *testing.T) {
+	s := dconftest.New(t)
+	writeSystemProfile(t, s, distributionProfile)
+	s.Defaults[clockKey] = "true"
+	inherited, err := read(s)
+	if err != nil || inherited.User.Present {
+		t.Fatalf("system default read as a user value: %+v %v", inherited, err)
+	}
+	for _, want := range []desktopsettings.Value{boolean(true, true), boolean(true, false), boolean(false, false)} {
+		if err := write(s, inherited.Scope, want); err != nil {
+			t.Fatal(err)
+		}
+		if observed, err := read(s); err != nil || !observed.User.Equal(want) {
+			t.Fatalf("wrote %+v, read %+v %v", want, observed.User, err)
+		}
+	}
+	if left, err := os.ReadDir(s.Runtime); err != nil || len(left) != 0 {
+		t.Fatalf("files left in the runtime directory: %v %v", left, err)
+	}
+}
+
+// Without the user database an empty read says nothing. Taking it as absence
+// would make a rollback reset the value that the user had.
+func TestDconfRefusesAnEmptyReadWhenDconfCannotOpenTheUserDatabase(t *testing.T) {
+	s := dconftest.New(t)
+	s.Values[clockKey] = "true"
+	s.NamedProfileDenied = true
+	_, err := read(s)
+	refused(t, s, err, dconf.ReasonScopeUnproven)
+}
+
+// dconf refuses a write to a locked key and hides the user's entry, so the
+// engine must stop before it and say who can change that.
+func TestDconfRefusesASettingThatTheAdministratorLocked(t *testing.T) {
+	for _, test := range []struct {
+		lock   string
+		refuse bool
+	}{
+		{clockKey, true},
+		{clockTarget.Path, true},
+		{"/org/gnome/desktop/", true},
+		{clockKey + "-format", false},
+		{clockTarget.Path + "clock/", false},
+		{"/org/gnome/login-screen/enable-smartcard-authentication", false},
+	} {
+		t.Run(test.lock, func(t *testing.T) {
+			s := dconftest.New(t)
+			writeSystemProfile(t, s, distributionProfile)
+			scope := mustScope(t, s)
+			s.Locks = []string{"/org/example/first", test.lock}
+			if !test.refuse {
+				if err := write(s, scope, boolean(true, false)); err != nil || s.Values[clockKey] != "false" {
+					t.Fatalf("a lock elsewhere stopped the write: %v %v", err, s.Values)
+				}
+				return
+			}
+			refusesReadAndWrite(t, s, scope, dconf.ReasonProfileUnsupported)
+			_, err := read(s)
+			var refusal *dconf.Error
+			if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, "administrator locked") || refusal.Remediation == "" {
+				t.Fatalf("refusal does not name the lock and a next step: %v", err)
+			}
+		})
+	}
+}
+
+// Any other shape can change which database the session writes, so it stops the lane.
+func TestDconfRefusesASystemProfileOfAnotherShape(t *testing.T) {
+	content := func(text string) func(*testing.T, *dconftest.Session) {
+		return func(t *testing.T, s *dconftest.Session) { writeSystemProfile(t, s, text) }
+	}
+	for _, test := range []struct {
+		name  string
+		place func(*testing.T, *dconftest.Session)
+	}{
+		{"empty", content("")},
+		{"comments only", content("# user-db:user\n")},
+		{"no user database", content("system-db:local\n")},
+		{"user database not first", content("system-db:local\nuser-db:user\n")},
+		{"another user database", content("user-db:work\nsystem-db:local\n")},
+		{"second user database", content("user-db:user\nuser-db:work\n")},
+		{"service database", content("user-db:user\nservice-db:keyfile/user\n")},
+		{"file database", content("user-db:user\nfile-db:/opt/defaults\n")},
+		{"unknown line", content("user-db:user\nlocal\n")},
+		{"system database without a name", content("user-db:user\nsystem-db:\n")},
+		{"system database outside the directory", content("user-db:user\nsystem-db:../site\n")},
+		// dconf keeps a vertical tab, so this names a user database "user\v".
+		{"white space that dconf keeps", content("user-db:user\v\n")},
+		{"oversized", content("user-db:user\n" + strings.Repeat("#", 1<<20))},
+		{"directory", func(t *testing.T, s *dconftest.Session) {
+			if err := os.Mkdir(s.SystemProfile, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"symbolic link", func(t *testing.T, s *dconftest.Session) {
+			real := filepath.Join(t.TempDir(), "profile")
+			if err := os.WriteFile(real, []byte(distributionProfile), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, s.SystemProfile); err != nil {
+				t.Skipf("symbolic links unavailable: %v", err)
+			}
+		}},
+		{"unreadable", func(t *testing.T, s *dconftest.Session) {
+			if os.Geteuid() == 0 {
+				t.Skip("root reads any file")
+			}
+			writeSystemProfile(t, s, distributionProfile)
+			if err := os.Chmod(s.SystemProfile, 0); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := dconftest.New(t)
+			scope := mustScope(t, s)
+			test.place(t, s)
+			refusesReadAndWrite(t, s, scope, dconf.ReasonProfileUnsupported)
+		})
+	}
+}
+
+// Every profile that takes precedence over the system one stops the lane, whatever it holds.
+func TestDconfRefusesEveryOtherProfileSource(t *testing.T) {
 	touch := func(path string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -296,7 +525,6 @@ func TestDconfRefusesEveryProfileSource(t *testing.T) {
 		change func(*dconftest.Session)
 		reason dconf.Reason
 	}{
-		{"system profile", func(s *dconftest.Session) { touch(s.SystemProfile) }, dconf.ReasonProfileUnsupported},
 		{"per-user runtime profile", func(s *dconftest.Session) { touch(filepath.Join(s.RuntimeProfileDir, "4242")) }, dconf.ReasonProfileUnsupported},
 		{"profile in the runtime directory", func(s *dconftest.Session) { touch(filepath.Join(s.Runtime, "dconf", "profile")) }, dconf.ReasonProfileUnsupported},
 		{"profile named by this process", func(s *dconftest.Session) { s.Reader["DCONF_PROFILE"] = "work" }, dconf.ReasonProfileUnsupported},
@@ -309,10 +537,6 @@ func TestDconfRefusesEveryProfileSource(t *testing.T) {
 		{"relative data directory", func(s *dconftest.Session) { s.Writer["XDG_DATA_DIRS"] = "share:" + s.DataDir }, dconf.ReasonScopeUnproven},
 		// GLib keeps the empty entry from a stray colon, and dconf then reads ./dconf/profile/user.
 		{"empty data directory entry", func(s *dconftest.Session) { s.Writer["XDG_DATA_DIRS"] = s.DataDir + ":" }, dconf.ReasonScopeUnproven},
-		{"default value reported by dconf", func(s *dconftest.Session) { s.Defaults[clockKey] = "true" }, dconf.ReasonProfileUnsupported},
-		{"locks reported by dconf", func(s *dconftest.Session) {
-			s.Locks["/org/gnome/desktop/interface/"] = "/org/gnome/desktop/interface/clock-show-date\n"
-		}, dconf.ReasonProfileUnsupported},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := dconftest.New(t)
@@ -362,19 +586,45 @@ func TestDconfRefusesTargetThatCommandsWouldReadAsAnOption(t *testing.T) {
 	}
 }
 
-// An AppImage-style environment must not change what the commands report.
+// An AppImage-style environment must not change what the commands load or report.
+// Each command gets a closed environment, so no loader, module or schema variable
+// of this process reaches it, whatever its name.
 func TestDconfPinsChildEnvironmentToTheSessionsView(t *testing.T) {
 	s := dconftest.New(t)
 	sessionDirs := s.DataDir
 	s.SchemaDataDirs = &sessionDirs
 	// An empty and a relative entry are harmless here: the commands never see this value.
 	s.Reader["XDG_DATA_DIRS"] = "/tmp/.mount_endstate/usr/share::share:" + s.DataDir
-	s.Reader["G_MESSAGES_DEBUG"] = "all"
-	s.Reader["GSETTINGS_SCHEMA_DIR"] = "/tmp/.mount_endstate/schemas"
+	for _, name := range []string{
+		"G_MESSAGES_DEBUG", "GSETTINGS_SCHEMA_DIR", "GSETTINGS_BACKEND", "GIO_EXTRA_MODULES", "GIO_MODULE_DIR",
+		"XDG_DATA_HOME", "PATH", "LD_LIBRARY_PATH", "LD_PRELOAD",
+	} {
+		s.Reader[name] = "/tmp/.mount_endstate/" + name
+	}
+	s.Writer["XDG_DATA_HOME"] = "/session/data"
 	s.Values[clockKey] = "true"
-	observed, err := read(s)
+	want := []string{
+		"DBUS_SESSION_BUS_ADDRESS=" + s.BusAddress(), "HOME=" + s.Home, "LC_ALL=C", "XDG_CONFIG_HOME=" + filepath.Join(s.Home, ".config"),
+		"XDG_DATA_DIRS=" + sessionDirs, "XDG_DATA_HOME=/session/data", "XDG_RUNTIME_DIR=" + s.Runtime,
+	}
+	host, commands := s.Host(), 0
+	run := host.Run
+	host.Run = func(ctx context.Context, argv, env []string) (dconf.Output, error) {
+		commands++
+		got := slices.DeleteFunc(slices.Clone(env), func(entry string) bool { return strings.HasPrefix(entry, "DCONF_PROFILE=") })
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q ran with\n%q, want\n%q", argv, got, want)
+		}
+		return run(ctx, argv, env)
+	}
+	backend := dconf.New(host)
+	observed, err := backend.Read(context.Background(), clockTarget)
 	if err != nil || !observed.User.Equal(boolean(true, true)) {
-		t.Fatalf("ambient GLib settings leaked into the commands: %+v %v", observed, err)
+		t.Fatalf("the ambient environment changed the read: %+v %v", observed, err)
+	}
+	if err := backend.Write(context.Background(), clockTarget, observed.Scope, boolean(true, false)); err != nil || commands == 0 {
+		t.Fatalf("write after %d commands: %v", commands, err)
 	}
 }
 

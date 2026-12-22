@@ -1,7 +1,7 @@
 {
   // Config Module: Motrix
-  // Provides verify/capture configuration for Motrix (Electron-based download manager)
-  // Capture-only module - no shipped payload; restore[] is empty
+  // Install-only: the preferences of Motrix (download manager) can hold the RPC secret and proxy
+  // logins, so nothing is captured or restored.
 
   "id": "apps.motrix",
   "displayName": "Motrix",
@@ -18,44 +18,21 @@
     { "type": "file-exists", "path": "%APPDATA%\\Motrix\\preferences.json" }
   ],
 
-  // Capture-only: no payload is shipped with this module, so restore is empty.
-  // Run a capture pass first to populate payload/apps/motrix/ before restoring.
   "restore": [],
 
   "capture": {
-    "files": [
-      // Primary user preferences (download directory, concurrency, UI language, proxy, appearance)
-      { "source": "%APPDATA%\\Motrix\\preferences.json", "dest": "apps/motrix/preferences.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Application log files - large, runtime-only
-      "**\\logs\\**",
-      "**\\*.log",
-      // Electron session / GPU cache - binary, machine-specific
-      "**\\Cache\\**",
-      "**\\GPUCache\\**",
-      "**\\Code Cache\\**",
-      "**\\Session Storage\\**",
-      "**\\Local Storage\\**",
-      "**\\IndexedDB\\**",
-      "**\\blob_storage\\**",
-      // Download session / resume state - runtime, machine-specific
-      "**\\*.session",
-      "**\\*.aria2",
-      // Crash reports
-      "**\\Crashpad\\**",
-      "**\\crash-dumps\\**",
-      // Lock files
-      "**\\*.lock",
-      "**\\SingletonLock"
-    ]
+    "files": []
   },
 
   "secrets": {
-    "files": [],
-    "warning": "Motrix relays downloads through aria2c; if a proxy with credentials or tracker auth tokens are embedded in preferences.json, review the file before sharing. No standalone credential store is written to %APPDATA%\\Motrix\\.",
+    "files": [
+      "%APPDATA%\\Motrix\\preferences.json",
+      "%APPDATA%\\Motrix\\system.json",
+      "%APPDATA%\\Motrix\\user.json"
+    ],
+    "warning": "The preference files of Motrix can hold the RPC secret and a proxy address with its password. None of this is captured or restored. Set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Motrix user preferences (preferences.json) from %APPDATA%\\Motrix\\. Excludes Electron runtime caches, logs, session/resume state, and crash reports. Confidence: high - Motrix uses electron-store which defaults to app.getPath('userData') = %APPDATA%\\Motrix\\ on Windows."
+  "notes": "Install-only. Motrix keeps its preferences in JSON files under %APPDATA%\\Motrix, together with the RPC secret and proxy logins, so the module neither captures nor restores them. Set the options again on a new PC."
 }

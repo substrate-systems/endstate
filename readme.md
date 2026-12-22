@@ -182,10 +182,12 @@ Overwritten files are backed up first and can be undone with `endstate revert`. 
 6. Replace `--dry-run` with `--confirm` to install, restore supported preferences and verify the result.
 
 Omit `--choices choices.json` for exact matches only. Endstate leaves unsupported settings and source-specific files behind.
+For VS Code, VSCodium, Cursor and Zed, the supported preferences cover indentation, line wrapping, line numbers, font size, format on save and auto save, among others; each editor's module under `modules/apps/` lists them all. Flameshot, KeePassXC and OBS Studio also carry a few preferences from Windows to Linux, such as theme, tray and capture behaviour. While OBS Studio runs, Endstate leaves its preferences unchanged and tells you to close it, because OBS Studio writes its settings back from memory. On Linux the preferences go to the copy of the app that is installed: the Flatpak, or else the distribution's own package. Endstate does not read or change the preferences of a snap, a program in a Nix profile or a vendor's own copy: it installs the Flatpak beside it, puts the preferences there and tells you. To keep only the app that you have, set `"skip": true` for it in the choices. OBS Studio needs version 31 or later for its preferences.
 If a preference requires local hardware, choose a listed device on the destination.
 The rebuild result includes the run ID at `data.apply.stateRunId`. Check the item results for partial or skipped work.
 Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.
 Replace `--dry-run` with `--confirm` to undo that run.
+This undoes the preferences and the packages. If the rebuild also restored whole files or desktop settings, run `endstate revert` after it to undo those. To undo more than one run, start with the newest.
 
 ### Inspect an extracted profile
 
@@ -228,7 +230,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `restore` | Restore configuration files from manifest (requires `-EnableRestore`) |
 | `export-config` | Export config files from system to export folder (inverse of restore) |
 | `validate-export` | Validate export integrity before restore |
-| `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything) |
+| `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything). A desktop setting that you changed after the restore stays as it is. One that cannot be undone now, such as a locked one, stays pending for a later revert; `--skip-pending` goes past it to the restore before |
 | `verify` | Check current state against manifest without modifying |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `report` | Show history of previous runs and their outcomes |

@@ -91,6 +91,10 @@ type RebuildResult struct {
 // command error: a rebuild whose post-install verification reports drift still
 // returns a success envelope (precedent: schedule run).
 func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRebuild(notes, flags) })
+}
+
+func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope.Error) {
 	// --- 1. Validate the input (read-only checks; no side effects) ---
 	from := strings.TrimSpace(flags.From)
 	if from == "" {
@@ -182,56 +186,37 @@ func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
 	}
 	applyFlags := rebuildApplyFlags(flags, manifestPath)
 	applyFlags.bundleOS = sourceOS
-	applyResult, applyErr := RunApply(applyFlags)
+	applyResult, applyErr := runApply(notes, applyFlags)
+	result := &RebuildResult{From: from, Bundle: bundleInfo, DryRun: flags.DryRun, Restore: restoreState, Apply: applyResult}
+	if applied, ok := applyResult.(*ApplyResult); ok {
+		result.ConfigResultFields = applied.ConfigResultFields
+	}
 	if applyErr != nil {
-		var configFields *ConfigResultFields
-		if applied, ok := applyResult.(*ApplyResult); ok {
-			configFields = applied.ConfigResultFields
-		}
-		return &RebuildResult{
-			From: from, Bundle: bundleInfo, DryRun: flags.DryRun, Restore: restoreState,
-			Apply: applyResult, ConfigResultFields: configFields,
-		}, applyErr
+		return result, applyErr
 	}
 
 	// --- 5. Verify (skipped on dry-run) ---
 	// Verify is a superset of apply's Phase 3: it re-detects apps and dispatches
 	// the manifest's verify[] block and version-drift checks. Its per-item
 	// failures are data (summary.fail), not an envelope error.
-	var verifyResult interface{}
-	if !flags.DryRun {
-		var restored []registryValueIdentity
-		if applied, ok := applyResult.(*ApplyResult); ok && applied.ConfigResultFields != nil {
-			restored = restoredRegistryValues(applied.RestoreItems)
-		}
-		vr, verifyErr := RunVerify(VerifyFlags{Choices: flags.Choices, bundleOS: sourceOS, Only: flags.Only,
-			Manifest:               manifestPath,
-			Events:                 flags.Events,
-			restoredRegistryValues: restored,
-			RestoreFilter:          flags.RestoreFilter,
-			restoreTargets:         append([]string(nil), flags.RestoreTargets...),
-			NoRestore:              flags.NoRestore,
-		})
-		if verifyErr != nil {
-			return nil, verifyErr
-		}
-		verifyResult = vr
+	if flags.DryRun {
+		return result, nil
 	}
-	var configFields *ConfigResultFields
-	if applied, ok := applyResult.(*ApplyResult); ok {
-		configFields = applied.ConfigResultFields
+	var restored []registryValueIdentity
+	if result.ConfigResultFields != nil {
+		restored = restoredRegistryValues(result.RestoreItems)
 	}
-
-	// --- 6. Assemble — success even when apply/verify summaries carry failures ---
-	return &RebuildResult{
-		From:               from,
-		Bundle:             bundleInfo,
-		DryRun:             flags.DryRun,
-		Restore:            restoreState,
-		Apply:              applyResult,
-		Verify:             verifyResult,
-		ConfigResultFields: configFields,
-	}, nil
+	var verifyErr *envelope.Error
+	// A verify that cannot run leaves what the apply did, so the result keeps it.
+	result.Verify, verifyErr = RunVerify(VerifyFlags{Choices: flags.Choices, bundleOS: sourceOS, Only: flags.Only,
+		Manifest:               manifestPath,
+		Events:                 flags.Events,
+		restoredRegistryValues: restored,
+		RestoreFilter:          flags.RestoreFilter,
+		restoreTargets:         append([]string(nil), flags.RestoreTargets...),
+		NoRestore:              flags.NoRestore,
+	})
+	return result, verifyErr
 }
 
 var extractRebuildBundleFn = bundle.ExtractBundle

@@ -412,12 +412,25 @@ type App struct {
 
 	// Installed, InstalledVersion, and Backend are runtime detection evidence.
 	// They must never turn an unpinned manifest into a pinned declaration.
-	AllowUnfree      bool   `json:"-"`
-	PlaybackDevice   string `json:"-"`
-	Substitute       bool   `json:"-"`
-	Installed        bool   `json:"-"`
-	InstalledVersion string `json:"-"`
-	Backend          string `json:"-"`
+	AllowUnfree    bool   `json:"-"`
+	PlaybackDevice string `json:"-"`
+	Substitute     bool   `json:"-"`
+	// ChoiceKey names the app in a choices file when Refs no longer show it.
+	ChoiceKey        string        `json:"-"`
+	Copy             InstalledCopy `json:"-"`
+	Installed        bool          `json:"-"`
+	InstalledVersion string        `json:"-"`
+	Backend          string        `json:"-"`
+}
+
+// InstalledCopy is which copy of an app this computer has. That copy alone
+// decides where the app keeps its settings.
+type InstalledCopy struct {
+	// Package is the distribution package, such as "dnf:code", that provides the
+	// app. It is empty for the package that the app's Driver and Refs name.
+	Package string
+	Version string // of that copy, as its package manager writes it
+	Name    string // of a copy with a Package, or why it is not known, for a message
 }
 
 // InstallFingerprint is the stable Windows ARP identity observed at capture

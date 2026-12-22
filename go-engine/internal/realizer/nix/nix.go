@@ -16,10 +16,13 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -149,11 +152,8 @@ func nixArgs(args []string) []string {
 // nixBin resolves the nix binary: ENDSTATE_NIX_BIN, else PATH, else the
 // Determinate default install location.
 func nixBin() string {
-	if p := os.Getenv("ENDSTATE_NIX_BIN"); p != "" {
+	if p := bootstrap.NixBinary(); p != "" {
 		return p
-	}
-	if _, err := exec.LookPath("nix"); err == nil {
-		return "nix"
 	}
 	return "/nix/var/nix/profiles/default/bin/nix"
 }
@@ -306,9 +306,11 @@ func isPresent(set realizer.Set, ref string) bool {
 }
 
 // Realize adds the given installables in one `nix profile add`, an atomic
-// generation switch. It receives only the to-add set. On any failure the prior
-// generation is left intact (spike-confirmed) and Result.Err carries the
-// classified engine code.
+// generation switch. It receives only the to-add set. A failed add leaves the
+// prior generation intact (spike-confirmed). When the failure belongs to single
+// packages, Realize leaves exactly those out, lists them in Result.Failed and
+// adds the rest, so a run still makes at most one generation. Otherwise
+// Result.Err carries the classified engine code for the whole set.
 func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error) {
 	res := realizer.Result{FromGeneration: -1, ToGeneration: -1}
 	if len(toAdd) == 0 {
@@ -350,44 +352,39 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		return res, nil
 	}
 
-	before := b.gen()
-	res.FromGeneration = before
-
-	args := []string{"profile", "add", "--profile", b.Profile}
-	for _, ins := range toAdd {
-		r := ins.Resolution
-		source := strings.TrimPrefix(r.WrapperURL, "path:")
-		if !storePath(source) || !strings.HasPrefix(r.AttrPath, "packages."+nixSystem()+".p") || len(r.Outputs) == 0 {
-			res.Err = unresolved(fmt.Errorf("invalid prepared native identity"))
+	// Each round learns a build failure or a conflict that it did not know, so
+	// the loop ends. The set follows from what is known, in request order: the
+	// first of two conflicting packages stays, and one stays out only while the
+	// package that blocks it is in.
+	known := setKnowledge{failed: map[int]realizer.ItemFailure{}, conflicts: map[[2]int]*realizer.Error{}}
+	var remaining []int
+	for {
+		remaining, res.Failed = known.settle(toAdd)
+		if len(remaining) == 0 {
+			break
+		}
+		items := make([]realizer.Installable, len(remaining))
+		for i, position := range remaining {
+			items[i] = toAdd[position]
+		}
+		res.Err = nil
+		p, err := b.add(items, &res)
+		if err != nil {
+			res.Err = err
 			return res, nil
 		}
-		_, attr, _ := strings.Cut(r.AttrPath, "packages."+nixSystem()+".")
-		mutation := r.WrapperURL + "#" + attr + "^" + strings.Join(r.Outputs, ",")
-		if mutation != r.MutationRef {
-			res.Err = unresolved(fmt.Errorf("prepared mutation reference changed"))
-			return res, nil
+		if res.Err == nil || res.Advanced || !b.learn(&known, toAdd, remaining, p, res.Err) {
+			break
 		}
-		args = append(args, mutation)
 	}
-	args = append(args, "--log-format", "internal-json")
-
-	_, stderr, exit, err := b.Run(args...)
-	p := parseInternalJSON(stderr)
-	if err != nil { // spawn failure
-		res.Err = classify(-1, p, false)
-		return res, nil
-	}
-
-	after := b.gen()
-	res.ToGeneration = after
-	res.Advanced = after > before
-	if exit != 0 || !res.Advanced {
-		res.Err = classify(exit, p, res.Advanced)
+	if !res.Advanced {
+		// Nothing was installed, so only the failures of single packages stand.
+		res.Failed = known.failed
 	}
 
 	if res.Advanced {
-		for _, item := range toAdd {
-			if err := b.observeOutputs(item.Resolution); err != nil {
+		for _, position := range remaining {
+			if err := b.observeOutputs(toAdd[position].Resolution); err != nil {
 				res.Err = &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "output-provenance", Stage: "commit", Raw: err.Error()}
 				break
 			}
@@ -396,6 +393,169 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 	cur, _ := b.Current()
 	res.After = cur
 	return res, nil
+}
+
+// setKnowledge is what failed adds showed about the requested packages, by
+// position in the request.
+type setKnowledge struct {
+	// failed holds each package that fails whatever else is in the set.
+	failed map[int]realizer.ItemFailure
+	// conflicts holds pairs that cannot be in one profile, the earlier one first.
+	conflicts map[[2]int]*realizer.Error
+}
+
+// settle returns the packages to add and why each other one stays out.
+func (k setKnowledge) settle(items []realizer.Installable) ([]int, map[int]realizer.ItemFailure) {
+	var in []int
+	out := map[int]realizer.ItemFailure{}
+next:
+	for i := range items {
+		if failure, bad := k.failed[i]; bad {
+			out[i] = failure
+			continue
+		}
+		for _, earlier := range in {
+			if err := k.conflicts[[2]int{earlier, i}]; err != nil {
+				out[i] = realizer.ItemFailure{Err: err, ConflictsWith: items[earlier].Ref}
+				continue next
+			}
+		}
+		in = append(in, i)
+	}
+	return in, out
+}
+
+// add runs one `nix profile add` over items and records the generation change
+// and the classified failure in res. It returns an error only when an item has
+// no usable prepared identity.
+func (b *Backend) add(items []realizer.Installable, res *realizer.Result) (parsedLog, *realizer.Error) {
+	args := []string{"profile", "add", "--profile", b.Profile}
+	for _, ins := range items {
+		mutation, err := mutationRef(ins)
+		if err != nil {
+			return parsedLog{}, unresolved(err)
+		}
+		args = append(args, mutation)
+	}
+	before := b.gen()
+	res.FromGeneration = before
+	_, stderr, exit, err := b.Run(append(args, "--log-format", "internal-json")...)
+	p := parseInternalJSON(stderr)
+	if err != nil { // spawn failure
+		res.Err = classify(-1, p, false)
+		return p, nil
+	}
+	after := b.gen()
+	res.ToGeneration = after
+	res.Advanced = after > before
+	if exit != 0 || !res.Advanced {
+		res.Err = classify(exit, p, res.Advanced)
+	}
+	return p, nil
+}
+
+func mutationRef(ins realizer.Installable) (string, error) {
+	r := ins.Resolution
+	source := strings.TrimPrefix(r.WrapperURL, "path:")
+	if !storePath(source) || !strings.HasPrefix(r.AttrPath, "packages."+nixSystem()+".p") || len(r.Outputs) == 0 {
+		return "", fmt.Errorf("invalid prepared native identity")
+	}
+	_, attr, _ := strings.Cut(r.AttrPath, "packages."+nixSystem()+".")
+	mutation := r.WrapperURL + "#" + attr + "^" + strings.Join(r.Outputs, ",")
+	if mutation != r.MutationRef {
+		return "", fmt.Errorf("prepared mutation reference changed")
+	}
+	return mutation, nil
+}
+
+// learn records which packages of set caused a failed add, and reports whether it
+// found any. Only a failure that belongs to a package is searched: a daemon,
+// permission, network or store failure would meet every package, so nothing is
+// blamed and the set fails.
+func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
+	if failure.Subcode == "collision" { // needs no connection
+		return known.learnConflict(items, set, p, failure)
+	}
+	if p.offline() && failure.Code == envelope.ErrInstallFailed && failure.Subcode != "store" {
+		failure.Subcode = "network"
+		return false
+	}
+	switch failure.Subcode {
+	case "build", "eval", "":
+	default:
+		return false
+	}
+	if failure.Code != envelope.ErrInstallFailed {
+		return false
+	}
+	failed := map[int]realizer.ItemFailure{}
+	for _, position := range set {
+		mutation, err := mutationRef(items[position])
+		if err != nil {
+			return false
+		}
+		_, stderr, exit, err := b.Run("build", "--no-link", mutation, "--log-format", "internal-json")
+		if err != nil {
+			return false
+		}
+		if exit == 0 {
+			continue
+		}
+		log := parseInternalJSON(stderr)
+		own := classify(exit, log, false)
+		if own.Code != envelope.ErrInstallFailed || own.Subcode == "network" || own.Subcode == "store" || log.offline() {
+			return false // the backend failed during the search, which proves nothing
+		}
+		switch {
+		case log.warned("network"):
+			own.Subcode = "network" // the connection can be the cause of this one
+		case own.Subcode == "":
+			own.Subcode = "build"
+		}
+		failed[position] = realizer.ItemFailure{Err: own}
+	}
+	for position, own := range failed {
+		known.failed[position] = own
+	}
+	return len(failed) > 0
+}
+
+// conflictPaths captures the two files that Nix names in a file conflict.
+var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/nix/store/[^/\s"]+)/.*?from the new package:\s*"?(/nix/store/[^/\s"]+)/`)
+
+// learnConflict records the package to leave out of a file conflict. Nix orders
+// the two by profile element name, so its "new" package can be the one that is
+// already installed. The installed one stays; of two requested packages the
+// later one is left out.
+func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
+	paths := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
+	if paths == nil {
+		return false
+	}
+	owner := func(storePath string) int {
+		for _, position := range set {
+			for _, output := range items[position].Resolution.OutputPaths {
+				if output == storePath {
+					return position
+				}
+			}
+		}
+		return -1
+	}
+	later, earlier, earlierPath := owner(paths[1]), owner(paths[2]), paths[2]
+	if later < earlier {
+		later, earlier, earlierPath = earlier, later, paths[1]
+	}
+	switch {
+	case later == earlier: // neither is requested, or one package names both files
+		return false
+	case earlier < 0:
+		_, name, _ := strings.Cut(path.Base(earlierPath), "-")
+		k.failed[later] = realizer.ItemFailure{Err: failure, ConflictsWithInstalled: name}
+	default:
+		k.conflicts[[2]int{earlier, later}] = failure
+	}
+	return true
 }
 
 func needsPreparation(items []realizer.Installable) bool {

@@ -61,5 +61,5 @@ func (s *session) proveCascade() error {
 
 func (s *session) lockedBy(file string) error {
 	return refuse(desktopsettings.ReasonProfileUnsupported, "KDE ignores the user value of "+s.target.Identity()+" because "+file+" locks or localizes it").
-		Fix("remove the lock or leave this setting unmanaged")
+		Fix("remove the lock").Or("leave this setting unmanaged")
 }

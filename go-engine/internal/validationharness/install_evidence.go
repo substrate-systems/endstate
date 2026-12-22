@@ -34,7 +34,11 @@ func validateInstallApplyEvidence(raw []byte, events []map[string]any, runtime *
 		return fail(CodeEnvelopeContract, "apply", "summary", "install dry-run summary is not one already-present no-install action")
 	}
 	var actions []map[string]json.RawMessage
-	if json.Unmarshal(data["actions"], &actions) != nil || len(actions) != 1 || !exactRawFields(actions[0], "id", "ref", "driver", "source", "name", "status", "reason", "message", "manual") {
+	actionFields := []string{"id", "ref", "driver", "name", "status", "reason", "message", "manual"}
+	if runtime.Inventory.Source != "" {
+		actionFields = append(actionFields, "source") // Chocolatey names no source
+	}
+	if json.Unmarshal(data["actions"], &actions) != nil || len(actions) != 1 || !exactRawFields(actions[0], actionFields...) {
 		return fail(CodeEnvelopeContract, "apply", "actions", "install dry-run action multiset is not exact")
 	}
 	var action struct {
@@ -48,9 +52,13 @@ func validateInstallApplyEvidence(raw []byte, events []map[string]any, runtime *
 		return fail(CodeEnvelopeContract, "apply", "actions", "install dry-run action is not the selected already-present package")
 	}
 	var packageOwners map[string][]string
-	packageKey := strings.ToLower(runtime.Inventory.Driver) + ":" + runtime.Inventory.Ref
-	if json.Unmarshal(data["packageModuleMap"], &packageOwners) != nil || len(packageOwners) != 1 || len(packageOwners[packageKey]) != 1 || packageOwners[packageKey][0] != runtime.InstallPlan.ModuleID {
+	if json.Unmarshal(data["packageModuleMap"], &packageOwners) != nil || len(packageOwners) != len(runtime.InstallPlan.PackageKeys) {
 		return fail(CodeEnvelopeContract, "apply", "packageModuleMap", "package ownership is not exactly the production module")
+	}
+	for _, key := range runtime.InstallPlan.PackageKeys {
+		if owners := packageOwners[key]; len(owners) != 1 || owners[0] != runtime.InstallPlan.ModuleID {
+			return fail(CodeEnvelopeContract, "apply", "packageModuleMap", "package ownership is not exactly the production module")
+		}
 	}
 	return validateInstallEventEvidence(events, runtime, "plan", false)
 }

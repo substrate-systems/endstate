@@ -73,15 +73,103 @@
       "%APPDATA%\\Code\\User\\globalStorage\\state.vscdb",
       "%APPDATA%\\Code\\User\\globalStorage\\state.vscdb.backup"
     ],
-    "warning": "VS Code state databases may contain extension tokens and session data. These MUST NOT be auto-restored.",
+    "warning": "VS Code state databases may contain extension tokens and session data. These MUST NOT be auto-restored. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
     "restorer": "warn-only"
+  },
+
+  "portableSettings": {
+    "editor.tabSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.tabSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.tabSize" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.tabSize" }
+      }
+    },
+    "editor.insertSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.insertSpaces" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.insertSpaces" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.insertSpaces" }
+      }
+    },
+    "editor.wordWrap": {
+      "type": "choice",
+      "values": ["off", "on", "wordWrapColumn", "bounded"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.wordWrap" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.wordWrap" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.wordWrap" }
+      }
+    },
+    "editor.minimap.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.minimap.enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.minimap.enabled" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.minimap.enabled" }
+      }
+    },
+    "editor.formatOnSave": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.formatOnSave" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.formatOnSave" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.formatOnSave" }
+      }
+    },
+    "editor.lineNumbers": {
+      "type": "choice",
+      "values": ["off", "on", "relative", "interval"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.lineNumbers" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.lineNumbers" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.lineNumbers" }
+      }
+    },
+    "editor.fontSize": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.fontSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.fontSize" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.fontSize" }
+      }
+    },
+    "editor.renderWhitespace": {
+      "type": "choice",
+      "values": ["none", "boundary", "selection", "trailing", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "editor.renderWhitespace" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "editor.renderWhitespace" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "editor.renderWhitespace" }
+      }
+    },
+    "files.autoSave": {
+      "type": "choice",
+      "values": ["off", "afterDelay", "onFocusChange", "onWindowChange"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Code/User/settings.json", "key": "files.autoSave" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.visualstudio.code/config/Code/User/settings.json", "key": "files.autoSave" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Code/User/settings.json", "key": "files.autoSave" }
+      }
+    }
   },
 
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled; a vendor-installed VS Code is not detected, so the Flatpak copy installs beside it",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
       "install": { "ref": "com.visualstudio.code", "driver": "flatpak" },
+      // packages.microsoft.com and the VS Code Linux setup page name the package
+      // "code". On Arch the vendor's build is an AUR package: "code" there is
+      // Code - OSS, which has another configuration directory.
+      "equivalents": { "apt": ["code"], "dnf": ["code"], "pacman": ["visual-studio-code-bin"], "zypper": ["code"] },
+      "otherCopies": { "snap": "code", "nix": "code" },
       "restore": [
         {
           "type": "copy",
@@ -115,7 +203,7 @@
     }
   },
 
-  "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). Extension list is captured via extensions.json manifest; to reinstall on a fresh machine: code --install-extension <id> for each line from `code --list-extensions`. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\.",
+  "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). Extension list is captured via extensions.json manifest; to reinstall on a fresh machine: code --install-extension <id> for each line from `code --list-extensions`. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
 
   "curation": {
     "seed": {

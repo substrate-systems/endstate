@@ -167,6 +167,33 @@ func TestDestinationChoicesCannotCrossSourcesOrInstallUnlistedRefs(t *testing.T)
 	}
 }
 
+func TestSkippedAppWithoutACapturedNameIsStillNamed(t *testing.T) {
+	apps := []manifest.App{
+		{ID: "microsoft-office", Refs: map[string]string{"windows": "Microsoft.Office"}},
+		{ID: "obsidian-obsidian", Refs: map[string]string{"windows": "Obsidian.Obsidian"}},
+		{ID: "example-unknown", Refs: map[string]string{"windows": "Example.Unknown"}},
+		{ID: "example-named", DisplayName: "Captured Name", Refs: map[string]string{"windows": "Example.Named"}},
+		{ID: "example-two", Refs: map[string]string{"windows": "Example.Two", "darwin": "two"}},
+	}
+	got := ResolveAppsForHost(resolveCatalog(), apps, nil, "linux")
+	names := map[string]string{}
+	for _, skipped := range got.Skipped {
+		names[skipped.AppID] = skipped.Name
+	}
+	want := map[string]string{
+		"microsoft-office":  "Office",          // no Linux build: its module's name
+		"obsidian-obsidian": "Obsidian",        // waits for consent: its module's name
+		"example-unknown":   "Example.Unknown", // no module: its package reference
+		"example-named":     "Captured Name",   // the captured name wins
+		"example-two":       "",                // two references: no guess
+	}
+	for id, name := range want {
+		if got, skipped := names[id]; !skipped || got != name {
+			t.Errorf("%s = %q (skipped %v), want %q", id, got, skipped, name)
+		}
+	}
+}
+
 func TestLossyApprovalCannotGrantNonFreeConsent(t *testing.T) {
 	catalog := resolveCatalog()
 	def := catalog["apps.obsidian"].Platforms["linux"]
@@ -200,5 +227,22 @@ func TestSkippedInventoryPackageIsExcludedByChoice(t *testing.T) {
 	}
 	if len(got.Skipped) != 1 || got.Skipped[0].Reason != ReasonExcluded || got.Skipped[0].SourceID != InventoryIdentity("dnf", "ripgrep") {
 		t.Fatalf("skipped = %+v, want the package excluded by choice", got.Skipped)
+	}
+}
+
+// An app that is there already is not installed, so nobody has to consent to its
+// licence. Nothing else about the row changes.
+func TestInstalledAppNeedsNoNonFreeConsent(t *testing.T) {
+	catalog := resolveCatalog()
+	def := catalog["apps.obsidian"].Platforms["linux"]
+	def.Class, def.Note = ClassExact, ""
+	def.Install = &PlatformInstall{Ref: "example", RequiresUnfree: true}
+	catalog["apps.obsidian"].Platforms["linux"] = def
+	apps := []manifest.App{{ID: "notes", Refs: map[string]string{"windows": "Obsidian.Obsidian"}}}
+	for _, installed := range []bool{false, true} {
+		got := ResolveWithPreferences(catalog, apps, nil, "linux", Preferences{Installed: func(app manifest.App) bool { return installed && app.Refs["linux"] == "example" }})
+		if installed && (len(got.Apps) != 1 || got.Apps[0].AllowUnfree) || !installed && (len(got.Skipped) != 1 || got.Skipped[0].Mapping().Reason != ReasonNeedsUnfree) {
+			t.Errorf("installed %v: %+v", installed, got)
+		}
 	}
 }

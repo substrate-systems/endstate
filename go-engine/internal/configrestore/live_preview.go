@@ -39,7 +39,7 @@ func BeginPreviewWithBoundary(
 	configRoot := filepath.Join(stateDir, "config-restore")
 	storeRoot := filepath.Join(configRoot, "v1")
 	guard := &Guard{
-		desktop: desktopsettings.Backend(ctx), preview: true, registry: registry, boundary: boundary,
+		desktop: desktopsettings.Backend(ctx), holdsRecords: holdsRecords(ctx), preview: true, registry: registry, boundary: boundary,
 		storeRoot: storeRoot, transactions: filepath.Join(storeRoot, "transactions"),
 		legacyMembers: filepath.Join(storeRoot, "legacy-members"), legacyReverts: filepath.Join(storeRoot, "legacy-reverts"),
 		legacyRevertWork: filepath.Join(storeRoot, "legacy-revert-work"),

@@ -87,6 +87,11 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 - **THEN** the plan SHALL skip it with reason `consent_required` or `unfree_consent_required` and name the module once
 - **AND** it SHALL install the module's package once the choices give `allowLossy` or `allowUnfree` for any package that the module claims
 
+#### Scenario: An unfree app that is already installed needs no consent
+- **WHEN** a module's install needs unfree consent and the host's package manager lists a distribution package of the app as installed
+- **THEN** plan and apply SHALL report the app `present` without `allowUnfree` in the choices
+- **AND** they SHALL ask for the consent when the package manager gives no answer
+
 #### Scenario: A package with only a counterpart offers it
 - **WHEN** a `sourceInventory` package or app has no install on the host and `catalog/alternatives.json` lists counterparts for it
 - **THEN** the plan SHALL skip it with reason `unsupported_on_<os>`, list the counterparts as `mapping.suggestions` and give a note
@@ -123,6 +128,10 @@ A module MAY declare `platforms.<os>` for `windows`, `linux` or `darwin`, with `
 - **WHEN** a module declares `winget` or `chocolatey` outside `windows`, `brew` outside `darwin`, `flatpak` outside `linux`, or a registry entry under another OS
 - **THEN** catalogue validation SHALL fail and name the module
 
+#### Scenario: A module names the copies that Endstate does not manage
+- **WHEN** a module declares `otherCopies` outside `linux`, without any of `snap`, `nix` and `folder`, with a slash in `snap` or `nix`, or with a `folder` that is not a path below the home directory
+- **THEN** catalogue validation SHALL fail and name the module
+
 ### Requirement: Install claims are unique and decide the class
 
 An app's class SHALL come only from matched modules that declare `install`. Catalogue loading SHALL report an error diagnostic for two modules that declare `install` and claim the same source identity with different install refs for one OS. Apply SHALL skip such an app with reason `conflicting_install_claim` and SHALL NOT pick a winner. Validation SHALL require a Flatpak module's restore targets to sit under `~/.var/app/<ref>/`.
@@ -153,7 +162,7 @@ It SHALL keep the administrator transaction separate from ordinary user setup.
 ### Requirement: A foreign capture transfers only supported preferences
 
 The engine SHALL ignore foreign paths, payloads, manual operations and executable checks.
-The destination catalogue SHALL constrain the owner, type, range and local address of each portable preference.
+The destination catalogue SHALL constrain the owner, type, range or listed words, and local address of each portable preference.
 A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged packages.
 
 #### Scenario: A person creates a portable transfer
@@ -168,6 +177,181 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 #### Scenario: A destination preference differs
 - **WHEN** apply changes a supported preference with restore enabled
 - **THEN** the engine SHALL save the prior value or absence, change the selected preference and check the new value
+
+#### Scenario: A preference takes a word from a closed list
+- **WHEN** a module declares a preference of type `choice` with `values`
+- **THEN** capture, apply, verify and undo SHALL accept only a JSON string that spells one of those words exactly
+- **AND** catalogue validation SHALL reject an empty list, a repeated word, a word over 30 bytes, a word with a quote, a backslash, a slash, `<`, `>`, `&` or a byte outside printable ASCII, a `choice` on a target that is neither JSONC nor INI, and `values` on any other type
+- **AND** for an INI target it SHALL also reject a word with any character other than ASCII letters, digits, `.`, `_` and `-`
+- **AND** an INI file SHALL hold the word without quotes
+
+#### Scenario: An INI file starts with a byte order mark
+- **WHEN** an INI settings file starts with a UTF-8 byte order mark
+- **THEN** the engine SHALL read the file
+- **AND** apply and undo SHALL keep the mark
+
+#### Scenario: A value outside the declared type
+- **WHEN** a settings file holds a word that the module does not list, or a value of another JSON type such as the object form of a setting that also takes a word
+- **THEN** capture and apply SHALL report `setting_unreadable` for that key alone and SHALL NOT change it
+- **AND** a capture that carries a value outside the local module's definition SHALL report `invalid_setting` and SHALL NOT write it
+
+#### Scenario: An integer written as a float
+- **WHEN** a JSONC file holds an integer preference with a fraction of zeros, such as `16.0`
+- **THEN** the engine SHALL read it as `16`
+- **AND** a value with any other fraction SHALL report `setting_unreadable`
+
+#### Scenario: Capture reads the installed copy of an app
+- **WHEN** a Linux target lies under `.var/app/<app>/config/` and capture finds the app
+- **THEN** capture SHALL read that file when the Flatpak is the only copy that the module names
+- **AND** it SHALL read the same path below the person's configuration directory when only a distribution package that the module names is installed, or the module's Nix package
+- **AND** when both are installed it SHALL read the copy that has a settings file, and the Flatpak when both or neither have one
+- **AND** when both have a settings file it SHALL warn `two_copies_installed` and name the copy whose preferences stay behind
+- **AND** it SHALL read neither file when only another package or source provides the app, or when the Flatpak apps could not be listed
+- **AND** when the question about the distribution's packages fails and no Flatpak is found, it SHALL read neither file and the warning SHALL give the tool's message
+- **AND** when that question fails and the Flatpak is installed, it SHALL read the Flatpak's file and warn `host_check_unavailable`
+
+#### Scenario: Apply writes to the installed copy of an app
+- **WHEN** a Linux target lies under `.var/app/<app>/config/`
+- **THEN** plan, apply and verify SHALL use that file when the Flatpak is installed or the run installs it
+- **AND** they SHALL use the same path below the person's configuration directory when the app is provided only by a distribution package that the module names, and apply SHALL NOT install the Flatpak beside it
+- **AND** the names in the destination's module SHALL count, whatever system or distribution the capture comes from
+- **AND** when the Flatpak and another copy are installed and the run writes a preference, plan and apply SHALL warn `two_copies_installed` once for the app and name the copy that keeps its own values
+- **AND** undo SHALL use the file that apply wrote, whichever copy is installed by then
+- **AND** a whole-file restore entry of a capture without a source OS SHALL follow the same rule
+
+#### Scenario: The app is there as a copy that Endstate does not manage
+- **WHEN** the Flatpak is not installed and the host has a snap, a program in a Nix profile or a vendor's folder that `otherCopies` names
+- **THEN** apply SHALL install the Flatpak, write the preferences there and leave the other copy and its files alone
+- **AND** apply SHALL warn `two_copies_installed` once for the app and name the other copy
+- **AND** plan and a dry run SHALL give that warning as what will happen, with the `skip` choice that leaves the app out
+
+#### Scenario: The host has a package that the module does not name
+- **WHEN** the Flatpak is not installed and the host has a package that the transfer names for the app and the module does not
+- **THEN** plan, apply and verify SHALL report the app `present` with reason `host_provided`
+- **AND** plan and apply SHALL warn `other_copy_installed` with the name of the package
+- **AND** apply SHALL install nothing and write no preference and no whole file of the app
+
+#### Scenario: The app is still missing after the install step
+- **WHEN** Flatpak is missing on the system or the install of the Flatpak failed, and the app is not there
+- **THEN** apply SHALL write no preference of the app
+- **AND** whole files of an app that its module installs as a Flatpak SHALL stay out with reason `target_not_detected`
+- **AND** no warning SHALL say that preferences were written
+
+#### Scenario: A bundle has whole files of an app that is not in the run
+- **WHEN** a capture without a source OS has whole files of an app that its module installs as a Flatpak, and the bundle does not list the app or it is not placed
+- **THEN** apply SHALL look for the Flatpak and for the distribution packages that the module names, and SHALL write the files to the copy that is there
+- **AND** without such a copy the files SHALL stay out with reason `target_not_detected`
+- **AND** when the choices skip the app or `--only` leaves it out, the files SHALL stay out with reason `restore_filtered`, whatever copy is there
+- **AND** a dry run SHALL report the same
+
+#### Scenario: Windows lists an app without a package
+- **WHEN** a Windows capture finds an app's name in the list of installed software and no package identity that the module names
+- **THEN** capture SHALL read no preference of the app and SHALL warn `app_identity_unavailable` once for the app
+- **AND** a capture with `--only` SHALL NOT warn about apps that the person did not choose
+
+#### Scenario: The installed app is older than its settings file
+- **WHEN** a module names the first version that reads the settings file and the installed version is older
+- **THEN** capture, plan and apply SHALL leave the preferences of the app alone with reason `app_version_unsupported`
+- **AND** the warning SHALL name the installed version and the version that the preferences need, and for a distribution package also the Flatpak
+- **AND** an installed version without a number SHALL count as new enough
+
+#### Scenario: A preference that does not live in the Flatpak's directory
+- **WHEN** a preference is a default URL handler, or its file is in the person's configuration directory
+- **THEN** capture SHALL read it for any installed copy of the app that has a package identity
+
+#### Scenario: Capture leaves a preference unread
+- **WHEN** an app is installed and capture does not read its preferences, or `--update` keeps a value that this capture did not read
+- **THEN** capture SHALL warn once per module and cause
+- **AND** the warning SHALL name the app, the cause, whether the transfer keeps the earlier value and what to do
+
+#### Scenario: An app that has yet to move its older settings file
+- **WHEN** a module names an older file for a settings file, the older file is there, the settings file is not, and the app will still move it
+- **THEN** the engine SHALL NOT create the settings file
+- **AND** apply and capture SHALL report `app_migration_pending` with a warning to start the current version of the app once, close it and run again
+- **AND** when the module names a number in the older file, the app counts as still to move it only while that number is above zero and below the module's bound
+- **AND** an older file that has to be read for that number and cannot be read SHALL report `setting_unreadable`
+
+#### Scenario: A distribution copy that has never started
+- **WHEN** a module names an older file, a distribution package of a version that reads the settings file provides the app, and neither file is there
+- **THEN** apply SHALL create the settings file
+
+#### Scenario: A capture update after the source preference changed
+- **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key is absent, the file holds no settings or the value lies outside the type
+- **THEN** the manifest SHALL drop the earlier value of that preference
+- **AND** it SHALL drop a preference that the module no longer places on this system, with a `setting_unavailable` warning that names the app and the preference
+
+#### Scenario: A capture update that cannot read a source
+- **WHEN** `capture --update` finds no installed copy whose file it can place, finds no settings file, cannot open or parse the file, or cannot load the settings catalogue
+- **THEN** the manifest SHALL keep the earlier value
+- **AND** a warning SHALL say that the value is the earlier one
+
+#### Scenario: Undo finds a settings file that does not parse
+- **WHEN** undo cannot open or parse a settings file that apply changed
+- **THEN** it SHALL leave the preferences of that app alone and name the app and the preference
+- **AND** it SHALL undo the preferences of the other apps and remove the run's packages
+- **AND** it SHALL keep the run open, so that the same undo finishes once the file can be read
+
+#### Scenario: Undo runs under another configuration directory
+- **WHEN** the undo record shows that `XDG_CONFIG_HOME` was another directory when apply wrote the file
+- **THEN** undo SHALL leave the preferences of that app alone, report `settings_file_moved` and keep the run open
+- **AND** it SHALL NOT report that the person changed the value
+
+#### Scenario: The catalogue no longer names the place that apply wrote
+- **WHEN** a later catalogue places a preference elsewhere or no longer has it
+- **THEN** undo SHALL keep the value, report `setting_target_changed` and close the run
+- **AND** it SHALL say that the value and the run's apps stay
+- **AND** it SHALL close the run of a record from v2.36.0 or earlier in the same way when it does not find the file, because that record does not name the configuration directory
+
+#### Scenario: An interrupted restore holds the file of a preference
+- **WHEN** apply or undo reaches a preference whose file or registry value an interrupted restore of desktop settings and files still holds
+- **THEN** it SHALL leave that preference alone, report `recovery_required` and name the app, the preference, the cause and the next step
+- **AND** apply SHALL write the other preferences, and its outcome SHALL be `partial`
+- **AND** undo SHALL undo the other preferences, keep the package of that app and keep the run open, so that the same undo finishes after the interrupted restore is undone
+- **AND** a preview SHALL report the same
+
+#### Scenario: Undo runs again after it left a run open
+- **WHEN** an undo gave back a preference, left the run open and runs again
+- **THEN** the later undo SHALL leave that preference alone, also when the person has set the carried value themselves
+- **AND** it SHALL NOT list that preference
+
+#### Scenario: A person transfers editor preferences
+- **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux
+- **THEN** it SHALL carry the preferences that the editor's module declares and no other key
+- **AND** apply SHALL keep the destination file's comments, trailing commas and other keys
+
+#### Scenario: A person transfers desktop app preferences
+- **WHEN** a transfer moves Flameshot, KeePassXC or OBS Studio between Windows and Linux
+- **THEN** it SHALL carry the preferences that the app's module declares and no other key
+- **AND** it SHALL carry no path, recent file, window geometry, account, key or network setting
+
+#### Scenario: An app that writes its file from memory is running
+- **WHEN** a module requires its app to be closed and the app runs during apply or undo
+- **THEN** no preference of that module SHALL be written, each preference left alone SHALL report `app_running`, and a warning SHALL say to close the app and run again
+- **AND** a preview SHALL report the same
+- **AND** undo SHALL keep the run open, so that the same undo finishes after the app is closed
+- **AND** when the process list cannot be read, apply and undo SHALL do the same with reason `process_observation_failed`
+- **AND** that warning SHALL give a next step other than closing the app
+
+#### Scenario: Apply adds a key to a settings file
+- **WHEN** apply adds a key to a JSONC file whose entries or closing brace sit on their own lines, or to no file or an empty object
+- **THEN** the key SHALL go on its own line with the file's indentation and line ending
+- **AND** a file written on one line SHALL stay on one line
+
+#### Scenario: Undo returns the settings file
+- **WHEN** nothing else changed a JSONC file since apply and undo reverses every preference of the run
+- **THEN** the file SHALL hold its earlier bytes, including comments, commas, key order, line endings and the spelling of a replaced number
+- **AND** a file that apply created SHALL be removed
+
+#### Scenario: Undo returns an INI settings file
+- **WHEN** nothing else changed an INI file since apply and undo reverses every preference of the run
+- **THEN** the file SHALL hold its earlier bytes, including its byte order mark, line endings and missing final line break
+- **AND** a file that apply created SHALL be removed
+- **AND** in a file that did change, undo SHALL remove a section header only when apply added it and the section is empty
+
+#### Scenario: A capture names a preference that the catalogue lacks
+- **WHEN** the destination catalogue does not declare a captured module or setting ID
+- **THEN** apply and verify SHALL report that preference as skipped with `setting_unavailable`
+- **AND** they SHALL process the other preferences and apps
 
 #### Scenario: A person transfers a default URL handler
 - **WHEN** a supported app explicitly owns a URL scheme
@@ -185,7 +369,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** the person edits a managed preference after apply
 - **THEN** verify SHALL report drift and rollback SHALL preserve that edit and the installed package
 - **AND** rollback SHALL revert the run's unchanged preferences, report the kept items and close the run so older generations stay reachable through `rollback --to`
-- **AND** rollback SHALL refuse without changes, naming the preference, only when the catalogue does not load or a preference cannot be read
+- **AND** rollback SHALL refuse without changes when the catalogue does not load; a preference that cannot be read, or that an interrupted restore holds, SHALL wait without stopping the others, and the run stays open
 
 #### Scenario: A generation is still active
 - **WHEN** the user names an older run while a later apply remains outstanding

@@ -1,6 +1,7 @@
 {
   // Config Module: Flow Launcher
-  // Keystroke launcher for Windows - plugins, themes, hotkeys
+  // Captures the custom themes of Flow Launcher. The settings folder also holds the settings of
+  // every plugin, with their API keys, and is not captured.
 
   "id": "apps.flow-launcher",
   "displayName": "Flow Launcher",
@@ -19,13 +20,6 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/flow-launcher/Settings",
-      "target": "%APPDATA%\\FlowLauncher\\Settings",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/flow-launcher/Themes",
       "target": "%APPDATA%\\FlowLauncher\\Themes",
       "backup": true,
@@ -35,7 +29,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\FlowLauncher\\Settings", "dest": "apps/flow-launcher/Settings", "optional": true },
       { "source": "%APPDATA%\\FlowLauncher\\Themes", "dest": "apps/flow-launcher/Themes", "optional": true }
     ],
     "excludeGlobs": [
@@ -46,5 +39,13 @@
     ]
   },
 
-  "notes": "Captures Flow Launcher settings (hotkey, search sources, plugin config) and custom themes. Plugin binaries excluded - reinstalled via plugin manager. Config at %APPDATA%\\FlowLauncher\\."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\FlowLauncher\\Settings"
+    ],
+    "warning": "The Settings folder can hold the password of a proxy, and it holds the settings of every plugin, which can include API keys. None of this is captured or restored. Set the options and the plugins again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the custom themes of Flow Launcher from %APPDATA%\\FlowLauncher\\Themes. The Settings folder can hold a proxy password and the API keys of plugins, so it is not captured: set the options, the hotkey and the plugins again on a new PC. Plugins are not captured."
 }

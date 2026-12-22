@@ -41,11 +41,18 @@ func readBuiltHomeLeaves(resolution *realizer.InputResolution) (*builtHomeLeaves
 	if resolution == nil || len(resolution.Outputs) != 1 {
 		return nil, fmt.Errorf("generated Home Manager activation has no single built output")
 	}
+	return readHomeLeaves(resolution.OutputPaths[resolution.Outputs[0]])
+}
+
+func readHomeLeaves(output string) (*builtHomeLeaves, error) {
+	if output == "" {
+		return nil, fmt.Errorf("no built Home Manager activation is recorded")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil || !filepath.IsAbs(home) {
 		return nil, fmt.Errorf("the home directory that activation inherits is unavailable")
 	}
-	dirs, err := nix.ReadHomeFiles(resolution.OutputPaths[resolution.Outputs[0]], homeStoreRoot, homeEntryLimit)
+	dirs, err := nix.ReadHomeFiles(output, homeStoreRoot, homeEntryLimit)
 	if err != nil {
 		return nil, err
 	}

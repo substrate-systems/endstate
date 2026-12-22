@@ -42,7 +42,8 @@ another writer. An absent optional source adds no placement or content check.
 Apply composes captured placements with explicit settings or a configuration
 wrapper. It preserves the original declaration. An explicit flake remains
 independent: captured sets require a generated import module and remain skipped
-with `home_manager_import_required`. Remediation carries its stable module
+with `home_manager_import_required` until the live files hold the captured
+content, which reports `already_up_to_date`. Remediation carries its stable module
 reference; `resolvedTargets` contains only actual target paths.
 
 Standalone restore cannot activate Home Manager. It skips those sets with
@@ -208,7 +209,7 @@ Each selected schema-v2 config set is a separate transaction. After staging and 
 
 A journal-intent failure occurs before target mutation. A commit, validation, or completion-record failure after mutation triggers immediate rollback from the same intent. Successful rollback marks the intent `rolled_back`; incomplete rollback blocks all later config-set mutation in that run.
 
-Before any later restore-capable mutation, the engine scans for `pending` intents and attempts idempotent rollback. If recovery cannot prove complete restoration, the new run fails with `recovery_required` before new config mutation.
+Before any later restore-capable mutation, the engine scans for `pending` intents and attempts idempotent rollback. If recovery cannot prove complete restoration, the new run fails with `recovery_required` before new config mutation. A transaction that holds a desktop value and cannot be undone now is the exception: only a config set or an app preference that shares a target with it is skipped with `recovery_required`. A desktop value that changed after the interrupted restore stays as it is, and a config set of the same command that would write it is skipped with `setting_conflict`. App preferences, and a command whose only configuration is a Home Manager generation, wait for any other transaction, and for a record that cannot be used, only where it holds one of their targets too; see "Interrupted restore" in `cli-json-contract.md`.
 
 ---
 

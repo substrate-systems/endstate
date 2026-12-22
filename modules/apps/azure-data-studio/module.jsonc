@@ -70,9 +70,9 @@
       "%APPDATA%\\azuredatastudio\\User\\globalStorage\\state.vscdb",
       "%APPDATA%\\azuredatastudio\\User\\globalStorage\\state.vscdb.backup"
     ],
-    "warning": "Azure Data Studio state databases may contain extension tokens and session data. These MUST NOT be auto-restored. Connection passwords are stored in the OS credential store (not in settings.json) and are not captured; re-authenticate after restore.",
+    "warning": "Azure Data Studio state databases may contain extension tokens and session data. These MUST NOT be auto-restored. Connection passwords are stored in the OS credential store (not in settings.json) and are not captured; re-authenticate after restore. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.* and the keys of extensions.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Azure Data Studio user configuration (settings.json, keybindings.json, snippets) from %APPDATA%\\azuredatastudio\\User\\. settings.json also includes saved connection profiles (datasource.connections / connectionGroups); connection passwords live in the OS credential store, not in files, so none are captured. Extension state databases (state.vscdb) and Cache/GPUCache/logs directories are excluded. Confidence: high - settings/keybindings/snippets paths confirmed by official Microsoft Learn docs and multiple community sources; layout mirrors VS Code (ADS fork)."
+  "notes": "Captures Azure Data Studio user configuration (settings.json, keybindings.json, snippets) from %APPDATA%\\azuredatastudio\\User\\. settings.json also includes saved connection profiles (datasource.connections / connectionGroups); connection passwords live in the OS credential store, not in files, so none are captured. Extension state databases (state.vscdb) and Cache/GPUCache/logs directories are excluded. Confidence: high - settings/keybindings/snippets paths confirmed by official Microsoft Learn docs and multiple community sources; layout mirrors VS Code (ADS fork). settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.* and the keys of extensions."
 }

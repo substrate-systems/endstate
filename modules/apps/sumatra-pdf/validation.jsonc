@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.sumatra-pdf",
-  "moduleRevision": "160ba57c362c0e2147095033c9469e6868d3ddfcfd6168c6a643573cc5677421",
+  "moduleRevision": "8c3d6b411df23ac7f02028712e1602a11707e36bcca6c79712a3b4528ab75080",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

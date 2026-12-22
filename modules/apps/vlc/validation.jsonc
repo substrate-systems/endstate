@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.vlc",
-  "moduleRevision": "6600e082f0e7e29c6e5dca5d4df2a1aca17a890aa1d89200d73b4b736ce85588",
+  "moduleRevision": "cd210682f466097ff6395c0f8c86c4bf9dd22807b0f5e22d7f1f5ac021ae186c",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

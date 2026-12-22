@@ -47,6 +47,8 @@ func resolvePlatformMapping(plan PlanSet, current pinnedCompatibilityModule, tar
 		reason := ReasonUnknownGeneration
 		if modules.GenerationMatchCode(err) == modules.GenerationAmbiguous {
 			reason = ReasonAmbiguousGeneration
+		} else {
+			explainUnservedDesktop(&plan, &set, target)
 		}
 		return finishCompatibility(plan, ResolutionUnknown, reason, StatusSkipped)
 	}

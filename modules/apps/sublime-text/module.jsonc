@@ -1,7 +1,7 @@
 {
   // Config Module: Sublime Text 4
-  // Provides verify/restore/capture configuration for Sublime Text
-  // Curated module - captures user settings, keybindings, snippets, and packages list
+  // Captures the preferences and the key and mouse bindings of Sublime Text as named files. The
+  // settings of packages can hold logins and are not captured.
 
   "id": "apps.sublime-text",
   "displayName": "Sublime Text 4",
@@ -14,14 +14,28 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Sublime Text\\Packages\\User\\Preferences.sublime-settings" }
+    { "type": "file-exists", "path": "%APPDATA%\\Sublime Text" }
   ],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/sublime-text/User",
-      "target": "%APPDATA%\\Sublime Text\\Packages\\User",
+      "source": "./payload/apps/sublime-text/Preferences.sublime-settings",
+      "target": "%APPDATA%\\Sublime Text\\Packages\\User\\Preferences.sublime-settings",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/sublime-text/Default (Windows).sublime-keymap",
+      "target": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-keymap",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/sublime-text/Default (Windows).sublime-mousemap",
+      "target": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-mousemap",
       "backup": true,
       "optional": true
     }
@@ -29,31 +43,24 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Sublime Text\\Packages\\User", "dest": "apps/sublime-text/User", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\Index\\**",
-      "**\\Local\\**",
-      "**\\Log\\**",
-      "**\\*.log",
-      "**\\*.cache",
-      "**\\*.last-run",
-      "**\\oscrypto-ca-bundle.crt",
-      "**\\Package Control.last-run"
+      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Preferences.sublime-settings", "dest": "apps/sublime-text/Preferences.sublime-settings", "optional": true },
+      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-keymap", "dest": "apps/sublime-text/Default (Windows).sublime-keymap", "optional": true },
+      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-mousemap", "dest": "apps/sublime-text/Default (Windows).sublime-mousemap", "optional": true }
     ]
   },
 
   "secrets": {
     "files": [
+      "%APPDATA%\\Sublime Text\\Packages\\User\\Package Control.sublime-settings",
       "%APPDATA%\\Sublime Text\\Packages\\User\\SFTPBrowser.sublime-settings",
-      "%APPDATA%\\Sublime Text\\Packages\\User\\SFTP.sublime-settings"
+      "%APPDATA%\\Sublime Text\\Packages\\User\\SFTP.sublime-settings",
+      "%APPDATA%\\Sublime Text\\Packages\\User\\sftp_servers"
     ],
-    "warning": "SFTP plugin settings may contain server credentials. Review before restoring.",
+    "warning": "Package Control settings can hold the login of a proxy or of a private repository, and the SFTP plugin keeps its servers with their passwords in Packages\\User. None of this is captured or restored. Install the packages and enter the servers again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Sublime Text Packages/User/ directory which contains all user customization: settings, keybindings, snippets, macros, and Package Control preferences. The User/ directory is the canonical portable config. Index and Cache excluded.",
+  "notes": "Captures the preferences (Preferences.sublime-settings) and the key and mouse bindings of Sublime Text from %APPDATA%\\Sublime Text\\Packages\\User. Every package keeps its own settings in that folder, and they can hold logins, so no other file is captured: install the packages, set them and add the snippets and macros again on a new PC.",
 
   "curation": {
     "seed": {

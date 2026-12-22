@@ -54,6 +54,12 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 		"verify of an optional payload": `{"linux": {"class": "exact", "install": {"ref": "x"},
 			"restore": [{"type": "copy", "source": "./payload/apps/x/a", "target": "~/.xrc", "optional": true}],
 			"verify": [{"type": "file-exists", "path": "~/.xrc"}]}}`,
+		"other copies off linux":        `{"darwin": {"class": "exact", "install": {"ref": "x"}, "otherCopies": {"nix": "x"}}}`,
+		"other copies without a name":   `{"linux": {"class": "exact", "install": {"ref": "x"}, "otherCopies": {}}}`,
+		"a snap that is a path":         `{"linux": {"class": "exact", "install": {"ref": "x"}, "otherCopies": {"snap": "../x"}}}`,
+		"a Nix program that is a path":  `{"linux": {"class": "exact", "install": {"ref": "x"}, "otherCopies": {"nix": "/usr/bin/x"}}}`,
+		"a copy's folder outside HOME":  `{"linux": {"class": "exact", "install": {"ref": "x"}, "otherCopies": {"folder": "../x"}}}`,
+		"a copy's folder from the root": `{"linux": {"class": "exact", "install": {"ref": "x"}, "otherCopies": {"folder": "/opt/x"}}}`,
 	}
 	for name, platforms := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -80,6 +86,15 @@ func TestValidatePlatforms_FlatpakTargetInsideSandboxIsValid(t *testing.T) {
 	catalog, diagnostics, err := GetCatalogWithDiagnostics(writeTierModules(t, map[string]string{"x": body}))
 	if err != nil || len(diagnostics) != 0 || catalog["apps.x"] == nil {
 		t.Fatalf("err=%v diagnostics=%+v; want the module to load", err, diagnostics)
+	}
+}
+
+func TestValidatePlatforms_AcceptsTheNamesOfOtherCopies(t *testing.T) {
+	root := writeTierModules(t, map[string]string{"x": `{"id": "apps.x", "displayName": "X", "matches": {"winget": ["X.X"]}, "platforms": {"linux": {
+		"class": "exact", "install": {"ref": "x"}, "otherCopies": {"snap": "x", "nix": "x-editor", "folder": ".local/x.app"}}}}`})
+	catalog, diagnostics, err := GetCatalogWithDiagnostics(root)
+	if err != nil || len(diagnostics) != 0 || *catalog["apps.x"].PlatformFor(PlatformLinux).OtherCopies != (OtherCopies{Snap: "x", Nix: "x-editor", Folder: ".local/x.app"}) {
+		t.Fatalf("error %v, diagnostics %+v", err, diagnostics)
 	}
 }
 

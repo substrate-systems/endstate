@@ -1,24 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.claude-desktop",
-  "moduleRevision": "6ea5fa26c743821d391686495adb6096e3590e9e4a21f5fd71af51a11a052cd0",
+  "moduleRevision": "6165c85fa2af49f59b9dc7d1d7beaac32fd8c6e35bd9f81ab1024585128e95a9",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "fixture": {
-          "type": "declarative",
-          "path": "modules/apps/claude-desktop/validation-fixtures/capture-contract-v1.jsonc",
-          "sha256": "3c6f4fcde4819ea57498b0e4ec3aa9143922e1b0a3945c29d059b8d93a97e39e"
-        },
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "non-restorable-inventory",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the Claude Desktop extensions installation inventory, which has no executable restore contract and is intentionally inventory-only."
-        }
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

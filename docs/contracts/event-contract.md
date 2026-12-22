@@ -174,12 +174,17 @@ Tracks progress of individual items (apps, configs, etc.).
 - `reason` (string | null, required): Optional reason code:
   - `"already_installed"`
   - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
+  - `"revert_pending"` - `revert` leaves this desktop setting as the restore wrote it, because it cannot be undone now. Emitted with status `skipped`; `message` names the cause and the next step
+  - `"setting_conflict"` - the undo of a restore, by `revert` or by the recovery that `apply` and `restore` begin with, keeps this desktop setting, because it changed after that restore. Emitted with status `skipped`; `message` says so. Also emitted with status `failed` for a Home Manager activation that `apply` leaves out, because it would write a setting that the recovery of the same command kept; `message` names the cause and the next step
+  - `"recovery_required"` - `apply` leaves out the Home Manager activation, because it would write a target of an interrupted restore that cannot be undone yet. Emitted with status `failed`; `message` names the cause and the next step
   - `"filtered"`
   - `"filtered_runtime"`
   - `"filtered_store"`
   - `"sensitive_excluded"`
   - `"detected"`
   - `"install_failed"`
+  - `"build_failed"` - The Nix package could not be built on this system. It is left out and the other packages are installed
+  - `"file_conflict"` - Another package already provides one of its files. It is left out and the other packages are installed; `message` names the other package
   - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)
@@ -425,12 +430,14 @@ One event covers the **combined** set of backends a run needs and lacks, so the 
 **Fields:**
 - `backends` (array of string, required): Internal identifiers of the absent backends needing consent (e.g. `"brew"`, `"nix"`). Structured metadata the GUI maps back to the run — not user-facing copy.
 - `message` (string, required): The plain-language, product-neutral consent ask. Names no backend product.
-- `details` (array of string, optional): The exact installer commands the privileged step would run, one per backend — the inspectable "what will run" affordance. Omitted when empty.
+- `details` (array of string, optional): The exact installer commands the privileged step would run, one per backend — the inspectable "what will run" affordance. Omitted when empty. On Linux the `nix` entry is the command for this host: Fedora's own packages, the official installer, or the start of a stopped daemon. Where the engine cannot run the setup without a terminal, it is the command that the person can run.
 
 **Guarantees:**
 - At most ONE consent event per run, covering the combined set of absent needed backends (combined consent).
 - Emitted only by a mutating apply stage (including `rebuild`'s apply stage), and only when a needed backend is absent and consent has not yet been given. A present/working backend never emits it; `--bootstrap-backends` installs without emitting a request; `--no-bootstrap` skips without emitting a request.
 - The engine never installs a backend without explicit consent; absent a consent decision it defaults to skipping that backend's lane and continuing the run.
+- On Linux, `--bootstrap-backends` without root and without a terminal starts no setup on a host that needs one. The result then has the `backend_setup_manual` warning.
+- A consented setup that fails emits one `error` event with `scope: "engine"` and the tool's output, limited in length. A setup that was not authorized and a waiting system update emit none. The `backend_setup_*` warning in the result names the outcome (`cli-json-contract.md`).
 
 **Consumer notes:**
 - The GUI renders `message` as the dialog body and may reveal `details` behind a "show details" affordance; on the user's affirmative it re-invokes apply or rebuild with the existing `--bootstrap-backends` flag.
@@ -498,13 +505,15 @@ Reports the engine's final compatibility/target decision for one captured config
 
 A desktop generation uses the existing `config-resolution`, `restore-item`,
 and `config-migration` events. Its portable instance evidence uses
-`type: "desktop"`, `backend: "gsettings"`, and `platform: "linux"`.
+`type: "desktop"`, `backend: "gsettings"` or `backend: "kconfig"`, and `platform: "linux"`,
+with the release that the running desktop states as its version.
 A `restore-item` uses `restorer: "desktop-value"` and the case-sensitive target
 identity `gsettings:<backing-directory><key>` or `kconfig:<file>[<group>]<key>`.
 The identity of a KDE target in a nested group adds one `[<subgroup>]` per segment before the key,
 as in `kconfig:<file>[<group>][<subgroup>]<key>`. An integer or string KDE target has the same
 shape; its `min`, `max`, and `format` appear in no event.
-Events omit the private runtime scope and effective defaults. Native desktop availability remains unadvertised.
+Events omit the private runtime scope and effective defaults. `features.desktopSettings` in
+`capabilities` advertises desktop support.
 A desktop refusal keeps the stable `config-resolution` reason; its cause appears
 only in engine-authored message or detail text, which is not a machine reason.
 

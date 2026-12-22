@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -111,12 +112,21 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 			if detector.Desktop == nil {
 				return nil, fmt.Errorf("desktop detector requires target")
 			}
-			observed, err := desktopsettings.Read(context.Background(), options.Desktop, *detector.Desktop)
+			// The range decides on the release first. A desktop outside it is not served,
+			// whatever else it lacks, so nothing more is asked of it.
+			version, err := desktopsettings.Release(context.Background(), options.Desktop, *detector.Desktop)
 			if err != nil {
 				return nil, err
 			}
+			if version == "" || mod.servesVersion(NewVersionEvidence(version)) {
+				observed, err := desktopsettings.Read(context.Background(), options.Desktop, *detector.Desktop)
+				if err != nil {
+					return nil, err
+				}
+				version = observed.Version
+			}
 			locator := detector.Desktop.Identity()
-			accumulateInstance(accumulators, ConfigInstance{ID: StableInstanceID(mod.ID, detector.ID, locator), ModuleID: mod.ID, DetectorID: detector.ID, CanonicalLocator: locator, Evidence: InstanceEvidence{Type: "desktop", Backend: detector.Desktop.Backend(), Platform: mod.Platform}, Version: NewVersionEvidence(observed.Version)})
+			accumulateInstance(accumulators, ConfigInstance{ID: StableInstanceID(mod.ID, detector.ID, locator), ModuleID: mod.ID, DetectorID: detector.ID, CanonicalLocator: locator, Evidence: InstanceEvidence{Type: "desktop", Backend: detector.Desktop.Backend(), Platform: mod.Platform}, Version: NewVersionEvidence(version)})
 		case "package":
 			for _, evidence := range packages {
 				instance, err := packageInstance(mod.ID, detector.ID, evidence)
@@ -188,6 +198,18 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 		return instances[left].CanonicalLocator < instances[right].CanonicalLocator
 	})
 	return instances, nil
+}
+
+// servesVersion reports whether a config set of the module has a generation for the
+// version. A module without sets, or a selector that cannot be evaluated, decides
+// nothing here, so the caller goes on and reports what it finds.
+func (mod *Module) servesVersion(version VersionEvidence) bool {
+	for index := range mod.Config.Sets {
+		if _, err := SelectGeneration(&mod.Config.Sets[index], version); GenerationMatchCode(err) != GenerationUnknown {
+			return true
+		}
+	}
+	return len(mod.Config.Sets) == 0
 }
 
 func packageInstance(moduleID, detectorID string, evidence PackageEvidence) (ConfigInstance, error) {
@@ -346,6 +368,12 @@ func IsGenerationCaptureEligible(mod *Module) bool {
 		}
 	}
 	return false
+}
+
+// ReadsDesktop reports whether the module takes its instances from the running
+// desktop session, so no application or file on the machine reveals it.
+func (m *Module) ReadsDesktop() bool {
+	return m.Config != nil && slices.ContainsFunc(m.Config.InstanceDetectors, func(detector InstanceDetectorDef) bool { return detector.Type == "desktop" })
 }
 
 // ExpandInstancePath expands the allowlisted instance placeholders and

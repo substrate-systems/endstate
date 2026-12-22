@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.remote-desktop-manager",
-  "moduleRevision": "55675252b37eb48cb7701a839c6d40887e5753901c31a6eccdda73f3e0d4e122",
+  "moduleRevision": "b44fa86a1fd086c65e16cff7b178773547d38312f71046ce43c9ea9b26bba790",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

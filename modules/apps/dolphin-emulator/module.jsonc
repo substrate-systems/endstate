@@ -1,8 +1,9 @@
 {
   // Config Module: Dolphin (GameCube/Wii emulator)
-  // Provides verify/restore/capture configuration for Dolphin Emulator
-  // Captures INI configuration, per-game settings, controller profiles, and GUI themes.
-  // Excludes save states, memory cards, Wii NAND, BIOS, dumps, shader caches, and logs.
+  // Captures the graphics, hotkey and controller settings, per-game settings, controller profiles
+  // and GUI themes of Dolphin. The main settings hold the netplay password and are not captured,
+  // and neither are the RetroAchievements login, save states, memory cards, Wii NAND, BIOS, dumps
+  // and caches.
 
   "id": "apps.dolphin-emulator",
   "displayName": "Dolphin",
@@ -14,21 +15,79 @@
     "uninstallDisplayName": ["^Dolphin\\b"]
   },
 
-  "verify": [
-    // Dolphin's default user dir is %APPDATA%\Dolphin Emulator on 5.0-18242+;
-    // older installs (and backward-compat) use %USERPROFILE%\Documents\Dolphin Emulator.
-    { "type": "file-exists", "path": "%APPDATA%\\Dolphin Emulator\\Config\\Dolphin.ini" }
-  ],
+  // No check: the program can run from any folder, and the settings lie in one of two folders.
+  "verify": [],
 
   "restore": [
-    // --- New default location (%APPDATA%, Dolphin 5.0-18242 and newer) ---
     {
       "type": "copy",
-      "source": "./payload/apps/dolphin-emulator/appdata-Config",
-      "target": "%APPDATA%\\Dolphin Emulator\\Config",
+      "source": "./payload/apps/dolphin-emulator/appdata-GFX.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\GFX.ini",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\Logs\\**", "**\\*.log"]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-GCPadNew.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\GCPadNew.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-GCKeyNew.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\GCKeyNew.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-WiimoteNew.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\WiimoteNew.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-Hotkeys.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\Hotkeys.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-FreeLook.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\FreeLook.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-FreeLookController.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\FreeLookController.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-DSUClient.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\DSUClient.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-Logger.ini",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\Logger.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/appdata-Profiles",
+      "target": "%APPDATA%\\Dolphin Emulator\\Config\\Profiles",
+      "backup": true,
+      "optional": true
     },
     {
       "type": "copy",
@@ -51,15 +110,75 @@
       "backup": true,
       "optional": true
     },
-
-    // --- Legacy location (%USERPROFILE%\Documents, pre-5.0-18242 / backward-compat) ---
     {
       "type": "copy",
-      "source": "./payload/apps/dolphin-emulator/documents-Config",
-      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config",
+      "source": "./payload/apps/dolphin-emulator/documents-GFX.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GFX.ini",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\Logs\\**", "**\\*.log"]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-GCPadNew.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GCPadNew.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-GCKeyNew.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GCKeyNew.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-WiimoteNew.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\WiimoteNew.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-Hotkeys.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Hotkeys.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-FreeLook.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\FreeLook.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-FreeLookController.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\FreeLookController.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-DSUClient.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\DSUClient.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-Logger.ini",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Logger.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/dolphin-emulator/documents-Profiles",
+      "target": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Profiles",
+      "backup": true,
+      "optional": true
     },
     {
       "type": "copy",
@@ -86,16 +205,29 @@
 
   "capture": {
     "files": [
-      // --- New default location (%APPDATA%) ---
-      // Config holds Dolphin.ini, GFX.ini, DSP.ini, GameSettings.ini, Logger.ini, GBA.ini,
-      // hotkeys, and Profiles\GCPad + Profiles\Wiimote controller profiles.
-      { "source": "%APPDATA%\\Dolphin Emulator\\Config", "dest": "apps/dolphin-emulator/appdata-Config", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\GFX.ini", "dest": "apps/dolphin-emulator/appdata-GFX.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\GCPadNew.ini", "dest": "apps/dolphin-emulator/appdata-GCPadNew.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\GCKeyNew.ini", "dest": "apps/dolphin-emulator/appdata-GCKeyNew.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\WiimoteNew.ini", "dest": "apps/dolphin-emulator/appdata-WiimoteNew.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\Hotkeys.ini", "dest": "apps/dolphin-emulator/appdata-Hotkeys.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\FreeLook.ini", "dest": "apps/dolphin-emulator/appdata-FreeLook.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\FreeLookController.ini", "dest": "apps/dolphin-emulator/appdata-FreeLookController.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\DSUClient.ini", "dest": "apps/dolphin-emulator/appdata-DSUClient.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\Logger.ini", "dest": "apps/dolphin-emulator/appdata-Logger.ini", "optional": true },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Config\\Profiles", "dest": "apps/dolphin-emulator/appdata-Profiles", "optional": true },
       { "source": "%APPDATA%\\Dolphin Emulator\\GameSettings", "dest": "apps/dolphin-emulator/appdata-GameSettings", "optional": true },
       { "source": "%APPDATA%\\Dolphin Emulator\\Styles", "dest": "apps/dolphin-emulator/appdata-Styles", "optional": true },
       { "source": "%APPDATA%\\Dolphin Emulator\\Themes", "dest": "apps/dolphin-emulator/appdata-Themes", "optional": true },
-
-      // --- Legacy location (%USERPROFILE%\Documents) ---
-      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config", "dest": "apps/dolphin-emulator/documents-Config", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GFX.ini", "dest": "apps/dolphin-emulator/documents-GFX.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GCPadNew.ini", "dest": "apps/dolphin-emulator/documents-GCPadNew.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GCKeyNew.ini", "dest": "apps/dolphin-emulator/documents-GCKeyNew.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\WiimoteNew.ini", "dest": "apps/dolphin-emulator/documents-WiimoteNew.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Hotkeys.ini", "dest": "apps/dolphin-emulator/documents-Hotkeys.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\FreeLook.ini", "dest": "apps/dolphin-emulator/documents-FreeLook.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\FreeLookController.ini", "dest": "apps/dolphin-emulator/documents-FreeLookController.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\DSUClient.ini", "dest": "apps/dolphin-emulator/documents-DSUClient.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Logger.ini", "dest": "apps/dolphin-emulator/documents-Logger.ini", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Profiles", "dest": "apps/dolphin-emulator/documents-Profiles", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\GameSettings", "dest": "apps/dolphin-emulator/documents-GameSettings", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Styles", "dest": "apps/dolphin-emulator/documents-Styles", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Themes", "dest": "apps/dolphin-emulator/documents-Themes", "optional": true }
@@ -118,5 +250,16 @@
     ]
   },
 
-  "notes": "Captures Dolphin's INI configuration (Dolphin.ini, GFX.ini, DSP.ini, GameSettings.ini, hotkeys), per-game settings, controller profiles (Config\\Profiles\\GCPad and Config\\Profiles\\Wiimote), and GUI Styles/Themes. Covers both the modern %APPDATA%\\Dolphin Emulator location (Dolphin 5.0-18242+) and the legacy %USERPROFILE%\\Documents\\Dolphin Emulator location. Excludes caches, logs, dumps, screenshots, compiled shaders, save states, memory cards (GC), Wii NAND, and GBA BIOS/saves as these are large user data rather than portable settings. Custom textures (Load) and ResourcePacks are excluded as they can be very large and game-specific. Confidence: high - default locations, Config file names, and Profiles paths confirmed by official Dolphin docs, the upstream GitHub PR #10708 that changed the default to AppData, and community wikis."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Dolphin Emulator\\Config\\Dolphin.ini",
+      "%APPDATA%\\Dolphin Emulator\\Config\\RetroAchievements.ini",
+      "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Dolphin.ini",
+      "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\RetroAchievements.ini"
+    ],
+    "warning": "Dolphin.ini can hold the password of the netplay session list, and RetroAchievements.ini holds the sign-in token of RetroAchievements. Neither is captured or restored. Set the main options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures these settings of Dolphin: graphics (GFX.ini), controllers (GCPadNew.ini, GCKeyNew.ini, WiimoteNew.ini, DSUClient.ini), hotkeys, free look with its key bindings, logging, controller profiles, per-game settings and GUI styles and themes, from %APPDATA%\\Dolphin Emulator and from the older Documents\\Dolphin Emulator location. Dolphin.ini can hold the netplay password and RetroAchievements.ini holds a sign-in token, so neither is captured: set the main options and sign in again on a new PC. Caches, dumps, screenshots, shaders, save states, memory cards, Wii NAND, GBA files, custom textures and resource packs are not captured."
 }

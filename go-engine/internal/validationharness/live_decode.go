@@ -319,7 +319,7 @@ func validateLiveRevert(output liveCommandOutput, definition LiveDefinition, exp
 		return failure
 	}
 	// The key set is the command's own RevertData, which the contract documents.
-	data, err := liveObject(envelope.Data, "dryRun", "revertedRestoreRunId", "revertCount", "skipCount", "failCount", "backupLocation", "results", "journalUsed")
+	data, err := liveObject(envelope.Data, "dryRun", "outcome", "revertedRestoreRunId", "revertCount", "skipCount", "failCount", "pendingCount", "keptCount", "backupLocation", "results", "journalUsed")
 	if err != nil {
 		return liveDecodeFailure(phase, "data")
 	}
@@ -616,7 +616,7 @@ func liveResolutionReason(value *planner.ResolutionReason) bool {
 		planner.ReasonTargetDetectionFailed, planner.ReasonStagingValidationFailed, planner.ReasonBackupFailed,
 		planner.ReasonJournalIntentFailed, planner.ReasonCommitFailed, planner.ReasonTargetValidationFailed,
 		planner.ReasonJournalCompletionFailed, planner.ReasonSettingsStrategyUnavailable, planner.ReasonHomeManagerImportRequired,
-		planner.ReasonDesktopChangeRefused, planner.ReasonAlreadyUpToDate:
+		planner.ReasonDesktopChangeRefused, planner.ReasonSettingConflict, planner.ReasonAlreadyUpToDate:
 		return true
 	default:
 		return false

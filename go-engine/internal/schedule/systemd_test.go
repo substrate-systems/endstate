@@ -182,3 +182,22 @@ func TestSystemdUnitDirIgnoresRelativeXDGConfigHome(t *testing.T) {
 		t.Fatalf("unit dir = %q, want %q", got, want)
 	}
 }
+
+// Right after a login the bus answers before systemd has joined it. A host
+// without a running user manager must not wait.
+func TestSystemdWaitsOnlyForAManagerThatIsStarting(t *testing.T) {
+	for _, running := range []bool{true, false} {
+		runtimeDir := t.TempDir()
+		if running {
+			if err := os.MkdirAll(filepath.Join(runtimeDir, "systemd", "private"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		manager := newSessionManager([]string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/example", "XDG_RUNTIME_DIR=" + runtimeDir})
+		asked := 0
+		owned, err := manager.awaitManager(context.Background(), func() (bool, error) { asked++; return asked == 3, nil })
+		if err != nil || owned != running || !running && asked != 1 {
+			t.Errorf("running=%v: owned=%v err=%v after %d questions", running, owned, err, asked)
+		}
+	}
+}

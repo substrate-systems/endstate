@@ -81,8 +81,9 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 	emitter.EmitDiscoverySources(result.Sources)
 	flatpakAvailable := false
 	for _, source := range result.Sources {
-		if source.ID == (discovery.FlatpakAdapter{}).ID() && source.State == discovery.SourceSucceeded {
-			flatpakAvailable = true
+		if source.ID == (discovery.FlatpakAdapter{}).ID() {
+			flags.linuxFlatpakListing = source.State
+			flatpakAvailable = source.State == discovery.SourceSucceeded
 		}
 		if source.State == discovery.SourceFailed {
 			flags.incompleteInventory = true
@@ -155,6 +156,7 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 			flags.linuxSettingsApps[candidate.ID] = true
 		}
 	}
+	selectDesktopModules(flags)
 	if !flags.Sanitize {
 		flags.linuxConfigFiles = make([]bundle.SettingsFileCapturePlan, 0, len(result.SettingsFiles))
 		for _, plan := range result.SettingsFiles {
@@ -195,6 +197,7 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 		}
 		elements[intent.ID] = element
 	}
+	flags.linuxFlatpakRefs = modules.LinuxFlatpakRefs(hostCatalog(nil, resolveRepoRootFn()), flags.linuxEquivalents)
 	var home realizer.HomeObservation
 	homeErr := fmt.Errorf("the backend cannot observe Home Manager ownership")
 	if reader, ok := r.(realizer.HomeObserver); ok {
@@ -211,4 +214,32 @@ func runCaptureLinux(flags CaptureFlags, r realizer.Realizer, emitter *events.Em
 	}
 	raw.(*CaptureResult).Discovery = &result
 	return raw, nil
+}
+
+// incidentalDesktopModules lists the planned desktop modules that --only does not name.
+// Their values travel with a setup and never make one on their own.
+func incidentalDesktopModules(flags CaptureFlags, plans []bundle.ConfigSetCapturePlan) map[string]bool {
+	named, incidental := parseOnlyIDs(flags.Only), map[string]bool{}
+	for _, plan := range plans {
+		if plan.Module != nil && plan.Module.ReadsDesktop() && !slices.Contains(named, plan.Module.ID) {
+			incidental[plan.Module.ID] = true
+		}
+	}
+	return incidental
+}
+
+// selectDesktopModules admits a desktop module that --only names. Discovery finds
+// applications and files, so it never lists a desktop value; the module's own
+// detector decides whether this machine has one, and names the cause if not.
+func selectDesktopModules(flags CaptureFlags) {
+	only := parseOnlyIDs(flags.Only)
+	if len(only) == 0 || flags.Sanitize || flags.Portable {
+		return
+	}
+	catalog := hostCatalog(nil, resolveRepoRootFn())
+	for _, id := range only {
+		if mod := modules.ProjectModuleForPlatform(catalog[id], "linux"); mod != nil && mod.ReadsDesktop() {
+			flags.linuxSettingsModules[id] = true
+		}
+	}
 }

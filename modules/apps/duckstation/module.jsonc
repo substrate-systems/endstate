@@ -1,13 +1,11 @@
 {
   // Config Module: DuckStation
-  // Provides verify/restore/capture configuration for DuckStation (PlayStation 1 emulator)
-  // Curated module - captures emulator settings + input/per-game profiles; excludes BIOS, saves, caches
+  // Captures the controller profiles, per-game settings and cheats of DuckStation (PlayStation 1
+  // emulator). The main settings hold the RetroAchievements login and are not captured, and
+  // neither are BIOS images, saves and caches.
 
   "id": "apps.duckstation",
   "displayName": "DuckStation",
-  // medium: settings.ini may embed a RetroAchievements [Cheevos] login token (Token=...)
-  // when the user has enabled achievements; the engine captures settings.ini whole and
-  // cannot strip a single INI section, so the captured file can carry that credential.
   "sensitivity": "medium",
 
   "matches": {
@@ -20,20 +18,13 @@
     ]
   },
 
-  "verify": [
-    // Newer installs use %LOCALAPPDATA%\DuckStation; older installs use Documents\DuckStation.
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\DuckStation\\settings.ini" }
-  ],
+  // No check: the winget package has the command DuckStation, the installer has only
+  // duckstation-qt-x64-ReleaseLTCG.exe, and the data lies in one of two folders. No command or
+  // path is there after every correct restore.
+  "verify": [],
 
   "restore": [
     // --- Newer install location: %LOCALAPPDATA%\DuckStation ---
-    {
-      "type": "merge-ini",
-      "source": "./payload/apps/duckstation/settings.ini",
-      "target": "%LOCALAPPDATA%\\DuckStation\\settings.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/duckstation/inputprofiles",
@@ -57,13 +48,6 @@
     },
 
     // --- Legacy install location: %USERPROFILE%\Documents\DuckStation ---
-    {
-      "type": "merge-ini",
-      "source": "./payload/apps/duckstation/settings-docs.ini",
-      "target": "%USERPROFILE%\\Documents\\DuckStation\\settings.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/duckstation/inputprofiles-docs",
@@ -90,13 +74,11 @@
   "capture": {
     "files": [
       // --- Newer install location: %LOCALAPPDATA%\DuckStation ---
-      { "source": "%LOCALAPPDATA%\\DuckStation\\settings.ini", "dest": "apps/duckstation/settings.ini", "optional": true },
       { "source": "%LOCALAPPDATA%\\DuckStation\\inputprofiles", "dest": "apps/duckstation/inputprofiles", "optional": true },
       { "source": "%LOCALAPPDATA%\\DuckStation\\gamesettings", "dest": "apps/duckstation/gamesettings", "optional": true },
       { "source": "%LOCALAPPDATA%\\DuckStation\\cheats", "dest": "apps/duckstation/cheats", "optional": true },
 
       // --- Legacy install location: %USERPROFILE%\Documents\DuckStation ---
-      { "source": "%USERPROFILE%\\Documents\\DuckStation\\settings.ini", "dest": "apps/duckstation/settings-docs.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\DuckStation\\inputprofiles", "dest": "apps/duckstation/inputprofiles-docs", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\DuckStation\\gamesettings", "dest": "apps/duckstation/gamesettings-docs", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\DuckStation\\cheats", "dest": "apps/duckstation/cheats-docs", "optional": true }
@@ -122,12 +104,14 @@
 
   "secrets": {
     "files": [
+      "%LOCALAPPDATA%\\DuckStation\\settings.ini",
       "%LOCALAPPDATA%\\DuckStation\\bios",
+      "%USERPROFILE%\\Documents\\DuckStation\\settings.ini",
       "%USERPROFILE%\\Documents\\DuckStation\\bios"
     ],
-    "warning": "DuckStation requires copyrighted PlayStation BIOS images (e.g. scph*.bin) which are NOT distributable. The bios directory is excluded from capture and MUST NOT be restored; supply your own dumped BIOS. Also note: settings.ini may contain a RetroAchievements login token in its [Cheevos] section (Token=) if achievements were enabled - review/redact before sharing a captured bundle.",
+    "warning": "settings.ini holds the login token of RetroAchievements. The bios folder holds copyrighted PlayStation BIOS images. None of this is captured or restored. Set the options, sign in and supply your own BIOS image again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures DuckStation emulator settings (settings.ini), controller input profiles (inputprofiles), per-game overrides (gamesettings), and cheats from both the modern %LOCALAPPDATA%\\DuckStation location and the legacy Documents\\DuckStation location. Excludes copyrighted BIOS images, memory card/save-state game data, and regenerable caches/shaders/dumps/covers/textures/screenshots. Confidence: high - directory layout confirmed by the official DuckStation README, the Scoop emulators manifest persist list, and community documentation."
+  "notes": "Captures the controller profiles (inputprofiles), per-game settings (gamesettings) and cheats of DuckStation from %LOCALAPPDATA%\\DuckStation and from the older Documents\\DuckStation location. settings.ini holds the login token of RetroAchievements, so it is not captured: set the options and sign in again on a new PC. BIOS images, memory cards, save states and caches are not captured."
 }

@@ -20,6 +20,9 @@ import (
 // preserving a card index that can change after a reboot.
 var alsaID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
+// soundRoot is where the kernel lists sound cards. Tests replace it.
+var soundRoot = "/proc/asound"
+
 func playbackDevices(root string) ([]string, error) {
 	if _, err := os.ReadDir(root); os.IsNotExist(err) {
 		return nil, nil
@@ -93,7 +96,7 @@ func selectedRoute(t modules.SettingTarget, device string) json.RawMessage {
 	return playbackRoute{Device: &value, Output: &t.ActivateValue}.encode()
 }
 
-func replaceRoute(data []byte, t modules.SettingTarget, value json.RawMessage, removeEmpty bool) ([]byte, error) {
+func replaceRoute(data []byte, t modules.SettingTarget, value json.RawMessage, dropSection, openEnd bool) ([]byte, error) {
 	var route playbackRoute
 	if err := json.Unmarshal(value, &route); err != nil {
 		return nil, err
@@ -106,7 +109,7 @@ func replaceRoute(data []byte, t modules.SettingTarget, value json.RawMessage, r
 		if err != nil {
 			return nil, err
 		}
-		data, err = entry.Replace(pair.value, removeEmpty)
+		data, err = entry.Replace(pair.value, dropSection, openEnd)
 		if err != nil {
 			return nil, err
 		}

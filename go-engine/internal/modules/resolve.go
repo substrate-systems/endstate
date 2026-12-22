@@ -4,6 +4,8 @@
 package modules
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -84,6 +86,9 @@ type HostApps struct {
 	// installed by name and are not unmapped: the programs that need them bring
 	// their own.
 	Dependencies []string
+	// LeftOut holds the modules that only apps and packages excluded by the choices
+	// match, so their settings are left out with them.
+	LeftOut map[string]bool
 }
 
 // ResolveAppsForHost places apps, and sourceInventory packages when inventory
@@ -100,6 +105,15 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inventory map[string][]string, goos string, prefs Preferences) HostApps {
 	byIdentity := indexInstallClaims(catalog)
 	var out HostApps
+	out.LeftOut = map[string]bool{}
+	kept := map[string]bool{}
+	mark := func(set map[string]bool, identities []string) {
+		for _, identity := range identities {
+			for _, mod := range byIdentity[identity] {
+				set[mod.ID] = true
+			}
+		}
+	}
 	hostPackages := map[string]string{} // host package identity -> app ID
 	claim := func(app manifest.App) (string, bool) {
 		key := PackageIdentity(goos, app.Driver, app.Refs[goos])
@@ -129,10 +143,14 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			resolution.Reason = ReasonExcluded
 			if choice.conflicting {
 				resolution.Reason = ReasonConflictingChoices
+				mark(kept, ids)
+			} else {
+				mark(out.LeftOut, ids)
 			}
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
+		mark(kept, ids)
 		if strings.TrimSpace(app.Refs[goos]) != "" {
 			app.PlaybackDevice = choice.PlaybackDevice
 			claim(app)
@@ -144,6 +162,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			continue
 		}
 
+		choice = dropPromotedAlternative(choice, options, byIdentity, ids, goos)
 		if choice.Alternative != "" {
 			selected := false
 			for _, option := range options {
@@ -174,7 +193,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			continue
 		}
 		target := hostApp(app, mod, goos)
-		fillResolution(&resolution, mod, target, goos)
+		prefs.fillResolution(&resolution, mod, target, goos)
 		if resolution.Class == ClassLossy && !choice.AllowLossy {
 			resolution.Reason = ReasonNeedsConsent
 			out.Skipped = append(out.Skipped, resolution)
@@ -185,7 +204,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
-		target.PlaybackDevice = choice.PlaybackDevice
+		target.PlaybackDevice, target.ChoiceKey = choice.PlaybackDevice, ids[0]
 		target.AllowUnfree = resolution.RequiresUnfree && choice.AllowUnfree
 		mapped = append(mapped, mappedApp{app: target, resolution: resolution})
 	}
@@ -234,9 +253,12 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				// A package the person chose to skip is shown as skipped by choice,
 				// not reported as a package with no install here.
 				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: ReasonExcluded})
+				mark(out.LeftOut, []string{identity})
 				continue
 			}
+			mark(kept, []string{identity})
 			options := prefs.Alternatives[identity]
+			choice = dropPromotedAlternative(choice, options, byIdentity, []string{identity}, goos)
 			if choice.Alternative != "" {
 				selected := false
 				for _, option := range options {
@@ -290,13 +312,13 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				}
 				continue
 			}
-			target := hostApp(manifest.App{ID: moduleDirID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
+			target := hostApp(manifest.App{ID: InventoryAppID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
 			// The same package already present under another app is that app.
 			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken {
 				continue
 			}
 			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity}
-			fillResolution(&resolution, mod, target, goos)
+			prefs.fillResolution(&resolution, mod, target, goos)
 			if resolution.RequiresUnfree && !consented[mod.ID].unfree {
 				resolution.Reason = ReasonNeedsUnfree
 			} else if resolution.Class == ClassLossy && !consented[mod.ID].lossy {
@@ -311,11 +333,34 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			claim(target)
 			target.AllowUnfree = resolution.RequiresUnfree && consented[mod.ID].unfree
+			target.ChoiceKey = identity
 			out.Apps = append(out.Apps, target)
 			out.Mapped = append(out.Mapped, resolution)
 		}
 	}
+	maps.DeleteFunc(out.LeftOut, func(moduleID string, _ bool) bool { return kept[moduleID] })
+	nameSkipped(catalog, out.Skipped)
 	return out
+}
+
+// nameSkipped gives a skipped app a name to show when its capture recorded
+// none (a sanitized capture leaves names out): the name of the module that
+// knows it, else its captured package reference. An app with several captured
+// references keeps no name, since picking one would be a guess.
+func nameSkipped(catalog map[string]*Module, skipped []AppResolution) {
+	for i := range skipped {
+		r := &skipped[i]
+		if r.Name != "" {
+			continue
+		}
+		if mod := catalog[r.ModuleID]; mod != nil && mod.DisplayName != "" {
+			r.Name = mod.DisplayName
+			continue
+		}
+		if _, ref, ok := strings.Cut(r.SourceID, ":"); ok {
+			r.Name = ref
+		}
+	}
 }
 
 // substitute gives an app the install of an alternative the person chose, and
@@ -352,10 +397,35 @@ func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool)
 	return manifest.App{ID: entry.ID, DisplayName: entry.DisplayName, Refs: map[string]string{goos: entry.Nix.Attribute}, Equivalents: equivalents}, true
 }
 
-func fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
+// LinuxFlatpakRefs returns, by key, the Flatpak ref that the one module claiming
+// a set of distribution packages installs on Linux. A capture that finds such a
+// program records this ref, so the package catalogue's Nix copy never overrides
+// the module: a Nix copy of a graphical program may miss the host's graphics
+// drivers. A module's administrator-only package is not returned, because a
+// manifest cannot select a host transaction.
+func LinuxFlatpakRefs(catalog map[string]*Module, packages map[string]map[string][]string) map[string]string {
+	byIdentity := indexInstallClaims(catalog)
+	refs := map[string]string{}
+	for key, equivalents := range packages {
+		var identities []string
+		for _, manager := range distro.Managers() {
+			for _, name := range equivalents[string(manager)] {
+				identities = append(identities, InventoryIdentity(string(manager), name))
+			}
+		}
+		if mod, _ := pickInstaller(byIdentity, identities, PlatformLinux); mod != nil {
+			if install := hostPlatform(mod, PlatformLinux).Install; install.Driver == "flatpak" {
+				refs[key] = install.Ref
+			}
+		}
+	}
+	return refs
+}
+
+func (prefs Preferences) fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
 	p := hostPlatform(mod, goos)
 	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note
-	resolution.RequiresUnfree = p.Install.RequiresUnfree
+	resolution.RequiresUnfree = p.Install.RequiresUnfree && (prefs.Installed == nil || !prefs.Installed(target))
 	resolution.Ref, resolution.Driver = target.Refs[goos], target.Driver
 }
 
@@ -404,6 +474,18 @@ func hostPlatform(mod *Module, goos string) *PlatformVariant {
 	}
 	fallback.Install = &PlatformInstall{Ref: mod.windowsMatches().Winget[0], Driver: "winget"}
 	return &fallback
+}
+
+// dropPromotedAlternative clears a saved choice of a suggestion that has since
+// become the app's own module, so the module's mapping answers it.
+func dropPromotedAlternative(choice Choice, options []Alternative, byIdentity map[string][]*Module, identities []string, goos string) Choice {
+	if choice.Alternative == "" || slices.ContainsFunc(options, func(o Alternative) bool { return o.ID == choice.Alternative }) {
+		return choice
+	}
+	if mod, _ := pickInstaller(byIdentity, identities, goos); mod != nil && mod.ID == "apps."+choice.Alternative {
+		choice.Alternative = ""
+	}
+	return choice
 }
 
 // pickInstaller returns the one module that installs an app on goos, or the
@@ -503,7 +585,15 @@ func appIdentities(app manifest.App) []string {
 	return ids
 }
 
-func moduleDirID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
+// Owns reports whether m names a package of app on any system.
+func (m *Module) Owns(app manifest.App) bool {
+	names := m.SourceIdentities()
+	return slices.ContainsFunc(appIdentities(app), func(id string) bool { return slices.Contains(names, id) })
+}
+
+// InventoryAppID is the ID of the app that a source inventory package gets from
+// its module. Capture names the preferences of such a package's app by it.
+func InventoryAppID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
 
 func (r AppResolution) Mapping() *PlatformMapping {
 	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" {

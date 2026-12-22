@@ -2,9 +2,10 @@
   // Config Module: FileBot
   // Provides verify/restore/capture configuration for FileBot (media file renamer)
   // Live settings are stored via the Java Preferences API, which maps to the
-  // Windows Registry under HKCU\Software\JavaSoft\Prefs\net\filebot. The
-  // %APPDATA%\FileBot folder holds a portable preferences backup (XML) plus
-  // the license blob (sensitive, excluded) and logs (excluded).
+  // Windows Registry under HKCU\Software\JavaSoft\Prefs\net\filebot. That key also
+  // holds the OpenSubtitles login, so only its ui subkey is captured. The
+  // %APPDATA%\FileBot folder holds a copy of all preferences (with that login), the
+  // license blob and logs, and is not captured.
 
   "id": "apps.filebot",
   "displayName": "FileBot",
@@ -25,31 +26,20 @@
 
   "restore": [
     {
-      // Live settings: format presets, format history, and all preferences.
-      // Stored via Java Preferences API -> HKCU\Software\JavaSoft\Prefs\net\filebot.
+      // Interface settings, format presets and format history.
+      // Stored via Java Preferences API -> HKCU\Software\JavaSoft\Prefs\net\filebot\ui.
       "type": "registry-import",
-      "source": "./payload/apps/filebot/JavaPrefs.reg",
-      "target": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Portable preferences export auto-written by FileBot; human-readable XML
-      // snapshot of the same settings, useful for cross-machine / Store migration.
-      "type": "copy",
-      "source": "./payload/apps/filebot/preferences.backup.xml",
-      "target": "%APPDATA%\\FileBot\\preferences.backup.xml",
+      "source": "./payload/apps/filebot/JavaPrefsUi.reg",
+      "target": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot\\ui",
       "backup": true,
       "optional": true
     }
   ],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\FileBot\\preferences.backup.xml", "dest": "apps/filebot/preferences.backup.xml", "optional": true }
-    ],
+    "files": [],
     "registryKeys": [
-      { "key": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot", "dest": "apps/filebot/JavaPrefs.reg", "optional": true }
+      { "key": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot\\ui", "dest": "apps/filebot/JavaPrefsUi.reg", "optional": true }
     ],
     "excludeGlobs": [
       // License / activation blob - never capture (handled in sensitive block)
@@ -67,11 +57,12 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\FileBot\\license.txt"
+      "%APPDATA%\\FileBot\\license.txt",
+      "%APPDATA%\\FileBot\\preferences.backup.xml"
     ],
-    "warning": "license.txt is FileBot's purchased license/activation blob tied to your account. It MUST NOT be auto-restored - reinstall your license via FileBot's activation after restore.",
+    "warning": "The FileBot preferences hold the OpenSubtitles login, both in the registry and in preferences.backup.xml, and license.txt is the purchased license of your account. None of them is captured or restored. Sign in to OpenSubtitles and activate the license again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures FileBot's live settings (format presets, format history, preferences) from the Java Preferences registry key HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot, plus the portable preferences.backup.xml in %APPDATA%\\FileBot. Excludes license.txt (sensitive activation blob), logs, history, and caches. Note: the Microsoft Store build mirrors the registry under a per-package container and stores data under %LOCALAPPDATA%\\Packages\\PointPlanck.FileBot_*; the registry/AppData paths here apply to the classic desktop install. Confidence: high - registry path and AppData layout confirmed by FileBot's official forum (developer responses) across multiple independent threads."
+  "notes": "Captures FileBot's interface settings, format presets and format history from the Java Preferences registry key HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot\\ui. The values directly under net\\filebot and the copy in %APPDATA%\\FileBot\\preferences.backup.xml hold the OpenSubtitles login and are not captured. Excludes license.txt (activation blob), logs, history, and caches. Note: the Microsoft Store build mirrors the registry under a per-package container and stores data under %LOCALAPPDATA%\\Packages\\PointPlanck.FileBot_*; the registry/AppData paths here apply to the classic desktop install. Confidence: high - registry path and AppData layout confirmed by FileBot's official forum (developer responses) across multiple independent threads."
 }

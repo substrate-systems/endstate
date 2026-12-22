@@ -25,6 +25,7 @@ type InstallContractPlan struct {
 	ModuleRevision    string
 	ScenarioID        string
 	Inventory         validationmode.Inventory
+	PackageKeys       []string // every package that the module owns, as the engine names it
 	Verifiers         []modules.VerifyDef
 	CommandExecutable string
 	ManifestPath      string
@@ -52,12 +53,16 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 		return reject("operations", "install contract cannot claim configuration operations")
 	}
 
-	packageReferences := len(mod.Matches.Winget) + len(mod.Matches.Chocolatey)
-	if packageReferences != 1 {
-		return reject("matches", "install contract requires exactly one Winget or Chocolatey package reference")
+	// Several IDs of one package manager are alternatives for the same app, and
+	// validationInventory installs the first. IDs of two managers are ambiguous.
+	packageReferences := append(append([]string(nil), mod.Matches.Winget...), mod.Matches.Chocolatey...)
+	if len(packageReferences) == 0 || len(mod.Matches.Winget) != 0 && len(mod.Matches.Chocolatey) != 0 {
+		return reject("matches", "install contract requires package references of exactly one package manager")
 	}
-	if len(mod.Matches.Winget) == 1 && strings.TrimSpace(mod.Matches.Winget[0]) != mod.Matches.Winget[0] || len(mod.Matches.Chocolatey) == 1 && strings.TrimSpace(mod.Matches.Chocolatey[0]) != mod.Matches.Chocolatey[0] {
-		return reject("matches", "install package reference must be non-empty and canonical")
+	for _, reference := range packageReferences {
+		if reference == "" || strings.TrimSpace(reference) != reference {
+			return reject("matches", "install package reference must be non-empty and canonical")
+		}
 	}
 	inventory := validationInventory(mod)
 	if inventory.Driver != "winget" && inventory.Driver != "chocolatey" || inventory.Ref == "" || inventory.AppID == "" || inventory.InitialState != "present" {
@@ -67,6 +72,13 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 	if len(mod.Verify) != 1 {
 		return reject("verify", "install contract requires exactly one production verifier")
 	}
+	packageKeys := make([]string, len(packageReferences))
+	for index, reference := range packageReferences {
+		if inventory.Driver == "chocolatey" {
+			reference = strings.ToLower(reference)
+		}
+		packageKeys[index] = inventory.Driver + ":" + reference
+	}
 	command, failure := compileInstallVerifier(mod.Verify[0])
 	if failure != nil {
 		return reject(failure.coordinate, failure.detail)
@@ -74,7 +86,7 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 
 	return &InstallContractPlan{
 		ModuleID: mod.ID, ModuleRevision: mod.Revision, ScenarioID: scenario.ID,
-		Inventory: inventory, Verifiers: append([]modules.VerifyDef(nil), mod.Verify...), CommandExecutable: command,
+		Inventory: inventory, PackageKeys: packageKeys, Verifiers: append([]modules.VerifyDef(nil), mod.Verify...), CommandExecutable: command,
 	}, nil
 }
 

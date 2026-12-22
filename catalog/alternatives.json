@@ -200,12 +200,6 @@
       "note": "The distribution's own SSH server. It needs an administrator transaction, and Endstate never starts it: run `sudo systemctl enable --now sshd` yourself."
     },
     {
-      "id": "tailscale", "name": "Tailscale", "platform": "linux",
-      "from": ["apt:tailscale", "winget:Tailscale.Tailscale"],
-      "install": {"driver": "packagekit", "ref": "tailscale"},
-      "note": "The distribution's own Tailscale. It needs an administrator transaction, and Endstate never starts the service: run `sudo systemctl enable --now tailscaled` and `sudo tailscale up` yourself."
-    },
-    {
       "id": "gsmartcontrol", "name": "GSmartControl", "platform": "linux",
       "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools"],
       "install": {"driver": "packagekit", "ref": "gsmartcontrol"},

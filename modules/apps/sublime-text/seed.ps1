@@ -10,10 +10,9 @@
     Configures:
     - Preferences.sublime-settings (user settings)
     - Default (Windows).sublime-keymap (keybindings)
-    - Package Control.sublime-settings (installed packages list)
-    - Sample snippet
 
     DOES NOT configure:
+    - Package Control settings and snippets, which the module does not capture
     - License key
     - SFTP/server credentials
 
@@ -107,55 +106,11 @@ $keymap | Set-Content -Path $keymapPath -Encoding UTF8
 Write-Pass "Keybindings written to: $keymapPath"
 
 # ============================================================================
-# PACKAGE CONTROL
-# ============================================================================
-Write-Step "Writing Package Control.sublime-settings..."
-
-$pkgCtrlPath = Join-Path $userDir "Package Control.sublime-settings"
-$pkgCtrl = @'
-{
-    "bootstrapped": true,
-    "installed_packages": [
-        "A File Icon",
-        "BracketHighlighter",
-        "Emmet",
-        "GitGutter",
-        "LSP",
-        "Package Control",
-        "SideBarEnhancements",
-        "SublimeLinter",
-        "Terminus"
-    ]
-}
-'@
-$pkgCtrl | Set-Content -Path $pkgCtrlPath -Encoding UTF8
-Write-Pass "Package Control settings written to: $pkgCtrlPath"
-
-# ============================================================================
-# SAMPLE SNIPPET
-# ============================================================================
-Write-Step "Writing sample snippet..."
-
-$snippetPath = Join-Path $userDir "todo-comment.sublime-snippet"
-$snippet = @'
-<snippet>
-    <content><![CDATA[
-// TODO: ${1:description}
-]]></content>
-    <tabTrigger>todo</tabTrigger>
-    <scope>source</scope>
-    <description>TODO comment</description>
-</snippet>
-'@
-$snippet | Set-Content -Path $snippetPath -Encoding UTF8
-Write-Pass "Snippet written to: $snippetPath"
-
-# ============================================================================
 # POST-SEED DIAGNOSTIC
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($prefsPath, $keymapPath, $pkgCtrlPath, $snippetPath)
+$seededFiles = @($prefsPath, $keymapPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

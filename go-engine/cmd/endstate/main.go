@@ -38,12 +38,12 @@ Commands:
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
   restore         Restore configuration files
-  revert          Revert last restore operation
+  revert          Undo the last restore: whole files, registry values and desktop settings
   export-config   Export configuration files from system
   validate-export Validate export completeness
   report          Retrieve run history
   generations     List provisioning generations
-  rollback        Roll back packages to a prior generation (native-rollback backends)
+  rollback        Undo a run's packages and app preferences, or return to a generation
   doctor          Run diagnostics
   bootstrap       Bootstrap Endstate installation
   backup          Endstate Cloud commands (login, logout, status, ...)
@@ -61,7 +61,8 @@ Per-command flags:
                        Alias: --profile <path> (apply, verify, plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
   --dry-run            Preview changes without applying them (apply, restore, revert)
-  --enable-restore     Enable restore operations during apply, and home-manager config rollback (opt-in)
+  --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
+                       home-manager configuration during rollback (opt-in)
   --out <path>         Output file path (capture)
   --name <name>        Manifest name (capture)
   --profile <name>     Profile name for output (capture)
@@ -134,6 +135,7 @@ type parsedArgs struct {
 	bundle             string
 	bundleMissingValue bool
 	dryRun             bool
+	skipPending        bool
 	enableRestore      bool
 	export             string   // --export <path>
 	restoreFilter      string   // --restore-filter <expr>
@@ -266,6 +268,8 @@ func parseArgs(args []string) parsedArgs {
 			p.helpRequested = true
 		case "--dry-run":
 			p.dryRun = true
+		case "--skip-pending":
+			p.skipPending = true
 		case "--enable-restore":
 			p.enableRestore = true
 		case "--portable":
@@ -513,7 +517,7 @@ func commandUsage(cmd string) string {
 	case "restore":
 		return "Usage: endstate restore [--manifest <path>] [--enable-restore] [--dry-run] [--export <path>] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--json] [--events jsonl]\n\nRestore configuration files. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence.\n"
 	case "revert":
-		return "Usage: endstate revert [--dry-run] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything.\n"
+		return "Usage: endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything. A desktop setting that cannot be undone now stays pending; with --skip-pending, revert goes on to the restore before it. Packages and app preferences of a run are undone by 'endstate rollback --run-id <id> --enable-restore'.\n"
 	case "export-config":
 		return "Usage: endstate export-config [--manifest <path>] [--export <path>] [--dry-run] [--json] [--events jsonl]\n\nExport configuration files from system to portable directory.\n"
 	case "validate-export":
@@ -521,7 +525,7 @@ func commandUsage(cmd string) string {
 	case "report":
 		return "Usage: endstate report [--latest] [--last <n>] [--run-id <id>] [--json]\n\nRetrieve run history.\n"
 	case "rollback":
-		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore (and --to), ALSO reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Requires --confirm; use --dry-run to preview without changing anything.\n"
+		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Requires --confirm; use --dry-run to preview without changing anything.\n"
 	case "doctor":
 		return "Usage: endstate doctor [--json]\n\nRun system diagnostics.\n"
 	case "profile":
@@ -1052,8 +1056,9 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 
 	case "revert":
 		return commands.RunRevert(commands.RevertFlags{
-			Events: p.events,
-			DryRun: p.dryRun,
+			Events:      p.events,
+			DryRun:      p.dryRun,
+			SkipPending: p.skipPending,
 		})
 
 	case "export-config":

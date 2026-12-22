@@ -103,8 +103,10 @@ type RollbackHomeResult struct {
 }
 
 // RunRollback reverts the installed package set to a prior Provisioning
-// Generation. It is package-stage only: it never touches config restore,
-// state/backups/, or the revert journal.
+// Generation, and the app preferences of a run with them. What a restore wrote (whole
+// files, registry values, desktop settings) and its backups are for RunRevert. The one
+// exception is a restore that was interrupted: a rollback that writes preferences or
+// activates a Home Manager generation first undoes it, as every command that restores does.
 //
 // Two strategies, both keyed off the recorded Provisioning Generations:
 //   - Native (realizer, e.g. Nix): atomic `nix profile rollback` to the engine
@@ -119,6 +121,10 @@ type RollbackHomeResult struct {
 // drivers it needs. This lets a named backend roll back independently of the
 // platform default.
 func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRollback(notes, flags) })
+}
+
+func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelope.Error) {
 	if flags.RunID != "" && flags.To != "" {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Choose either a run or a generation.")
 	}
@@ -133,9 +139,9 @@ func RunRollback(flags RollbackFlags) (interface{}, *envelope.Error) {
 		return nil, err
 	}
 	if flags.selection.target == nil {
-		return undoSettings(flags, flags.selection.pending)
+		return undoSettings(notes, flags, flags.selection.pending)
 	}
-	return rollbackPackages(flags)
+	return rollbackPackages(notes, flags)
 }
 
 type rollbackSelection struct {
@@ -266,9 +272,9 @@ func rollbackRecords(backend string, records []provision.PackageRecord, refs []s
 	return records
 }
 
-func rollbackPackages(flags RollbackFlags) (interface{}, *envelope.Error) {
+func rollbackPackages(notes *commandNotes, flags RollbackFlags) (interface{}, *envelope.Error) {
 	if r, rerr := newRealizerFn(); rerr == nil {
-		return runRealizerRollback(flags, r)
+		return runRealizerRollback(notes, flags, r)
 	}
 	return runDriverRollback(flags, nil, nil)
 }
@@ -276,7 +282,7 @@ func rollbackPackages(flags RollbackFlags) (interface{}, *envelope.Error) {
 // runRealizerRollback performs a native, atomic rollback via a realizer that
 // advertises native rollback (Nix). The target is identified by engine
 // generation number and mapped to the backend-native anchor.
-func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result interface{}, resultErr *envelope.Error) {
+func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Realizer) (result interface{}, resultErr *envelope.Error) {
 	// Native rollback capability is checked only after history routing decides a
 	// native package lane is selected. Brew-only runs do not require it.
 	rb, hasNativeRollbacker := r.(provision.Rollbacker)
@@ -424,6 +430,11 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	}
 
 	if flags.DryRun {
+		if homeRef != nil {
+			if _, heldErr := guardHomeRollback(notes, homeRef, true, ""); heldErr != nil {
+				return nil, heldErr
+			}
+		}
 		res := &RollbackResult{
 			DryRun:           true,
 			Backend:          realizerRollbackBackend(r.Name(), hasPackageTarget, sideLanes),
@@ -459,6 +470,14 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 	}
 
 	rollbackRunID := buildRunID("rollback")
+	if homeRef != nil {
+		// Checked before the packages change, like every other refusal of the config part.
+		release, heldErr := guardHomeRollback(notes, homeRef, false, rollbackRunID)
+		defer release()
+		if heldErr != nil {
+			return nil, heldErr
+		}
+	}
 	nativeCommitted := false
 	var newHomeRef *provision.HomeGenRef
 	defer func() {
@@ -470,6 +489,20 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		if nativeCommitted && readErr == nil {
 			native = strconv.Itoa(cur.Generation)
 		}
+		retry := ""
+		if nativeCommitted && resultErr != nil && result == nil {
+			// The profile was switched before the configuration failed. fromNative and
+			// native are empty when the profile could not be read.
+			if fromNative != "" && native != "" && fromNative != native {
+				resultErr.Message += " Before that, this command switched the package profile."
+			}
+			if native != "" {
+				// Without this read the history has no generation, and a second run is refused.
+				retry = " If you can fix the cause, run the same rollback again to finish it."
+			}
+			result = &RollbackResult{Backend: r.Name(), TargetGeneration: targetGen, FromNative: fromNative, ToNative: native,
+				RemovedRefs: nativeRefs, RemovedPackages: namedRollbackPackages(nativeRefs, flags.selection.pending), Partial: true}
+		}
 		partial := resultErr != nil
 		if payload, ok := result.(*RollbackResult); ok && payload != nil {
 			partial = partial || payload.Partial
@@ -480,8 +513,15 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 		}
 		number, err := appendRollbackGeneration(rollbackRunID, r.Name(), cur, native, newHomeRef, partial, flags.reverting, boundary)
 		if err != nil {
-			resultErr = provenanceWriteError(err)
+			unsaved := provenanceWriteError(err)
+			if resultErr != nil {
+				unsaved.Message = resultErr.Message + " " + unsaved.Message + retry
+			}
+			resultErr = unsaved
 			return
+		}
+		if resultErr != nil {
+			resultErr.Message += retry
 		}
 		if payload, ok := result.(*RollbackResult); ok && number > payload.NewGeneration {
 			payload.NewGeneration = number
@@ -653,15 +693,12 @@ func runRealizerRollback(flags RollbackFlags, r realizer.Realizer) (result inter
 				res.NewGeneration = laneGen
 			}
 		}
-		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
-			return nil, envelope.NewError(envelope.ErrRollbackFailed,
-				"Rollback failed: no packages could be uninstalled.").
-				WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
-				WithRemediation("Another installed package may depend on them; inspect the failed packages.")
-		}
 		res.RemovedRefs = append(res.RemovedRefs, removed...)
 		res.FailedRefs = failed
 		res.Partial = len(failed) > 0
+		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
+			return res, noPackageUninstalled(failed)
+		}
 		res.Warning = untrackedDepsWarning
 	}
 	if len(res.RemovedRefs) > 0 {
@@ -1028,7 +1065,8 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 				res, uerr = groupUninstaller.Uninstall(pkg.Ref)
 			}
 			if uerr != nil {
-				if len(groups) == 1 && group.backend == "winget" {
+				// What went before winget did is still recorded and listed below.
+				if len(groups) == 1 && group.backend == "winget" && len(groupRemoved) == 0 {
 					return nil, wingetRollbackUnavailable(uerr)
 				}
 				groupFailed = append(groupFailed, pkg.Ref)
@@ -1059,13 +1097,10 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	}
 
 	// Every targeted uninstall failed → a top-level failure.
+	var envErr *envelope.Error
 	if len(removed) == 0 {
-		return nil, envelope.NewError(envelope.ErrRollbackFailed,
-			"Rollback failed: no packages could be uninstalled.").
-			WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
-			WithRemediation("Another installed package may depend on them; inspect the failed packages.")
+		envErr = noPackageUninstalled(failed)
 	}
-
 	return &RollbackResult{
 		DryRun:           false,
 		Backend:          backend,
@@ -1075,7 +1110,13 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		Partial:          len(failed) > 0,
 		NewGeneration:    newGen,
 		Warning:          untrackedDepsWarning,
-	}, nil
+	}, envErr
+}
+
+func noPackageUninstalled(failed []string) *envelope.Error {
+	return envelope.NewError(envelope.ErrRollbackFailed, "Rollback failed: no packages could be uninstalled.").
+		WithDetail(map[string]string{"failed": strings.Join(failed, ", ")}).
+		WithRemediation("Another installed package may depend on them; inspect the failed packages.")
 }
 
 // groupRollbackGenerations groups selected generations by their authoritative

@@ -4,6 +4,8 @@
 package planner
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -105,7 +107,7 @@ func (r *CompatibilityResolver) DiscoverTargets(
 		Platform:            pinned.platform,
 		ID:                  moduleID,
 		Revision:            pinned.revision,
-		Config:              &modules.ConfigDef{InstanceDetectors: declarations},
+		Config:              &modules.ConfigDef{InstanceDetectors: declarations, Sets: slices.Collect(maps.Values(pinned.sets))},
 	}
 	instances, err := modules.DiscoverInstances(
 		module,
@@ -233,6 +235,8 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 		reason := ReasonUnknownGeneration
 		if modules.GenerationMatchCode(err) == modules.GenerationAmbiguous {
 			reason = ReasonAmbiguousGeneration
+		} else {
+			explainUnservedDesktop(&plan, &set, target)
 		}
 		return finishCompatibility(plan, ResolutionUnknown, reason, StatusSkipped)
 	}
@@ -258,6 +262,14 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 	plan.Resolution.MigrationPath = path
 	plan.MigrationEdges = edges
 	return plan
+}
+
+// explainUnservedDesktop gives a set whose desktop has another release the desktop's
+// own cause and remedy: the general words name an application and its version.
+func explainUnservedDesktop(plan *PlanSet, set *modules.ConfigSetDef, target TargetInstance) {
+	if target.Evidence.Type == "desktop" {
+		plan.CauseDetail, plan.ExecutionRemediation = modules.UnservedDesktop(set, target.Evidence.Backend, target.RawVersion)
+	}
 }
 
 func targetVersionEvidence(target TargetInstance) modules.VersionEvidence {

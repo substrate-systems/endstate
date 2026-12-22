@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
+	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 )
 
 var target = desktopsettings.Target{File: "kwinrc", Group: "Windows", Key: "ElectricBorderMaximize", Type: "boolean"}
@@ -85,8 +86,8 @@ func TestKConfigReadReportsTheUserValueAndAScopeWithoutAPID(t *testing.T) {
 	if err != nil || !observed.User.Equal(boolean(true, false)) {
 		t.Fatalf("observed %+v, %v", observed, err)
 	}
-	if want := fmt.Sprintf("kconfig:user;uid=%d;config=%s", s.UID, s.Config); observed.Scope != want || observed.Version != "6" {
-		t.Fatalf("scope %q version %q, want %q and 6", observed.Scope, observed.Version, want)
+	if want := fmt.Sprintf("kconfig:user;uid=%d;config=%s", s.UID, s.Config); observed.Scope != want || observed.Version != "6.8.4" {
+		t.Fatalf("scope %q version %q, want %q and 6.8.4", observed.Scope, observed.Version, want)
 	}
 }
 
@@ -282,7 +283,12 @@ func TestKConfigSessionProofRefusals(t *testing.T) {
 		{"truncated environment", func(s *kconfigtest.Session) { s.TruncatedEnviron = true }, desktopsettings.ReasonScopeUnproven},
 		{"process unreadable", func(s *kconfigtest.Session) { s.ProcessErr = errors.New("gone") }, desktopsettings.ReasonScopeUnproven},
 		{"no session version", func(s *kconfigtest.Session) { delete(s.KWin, "KDE_SESSION_VERSION") }, desktopsettings.ReasonRuntimeUnavailable},
-		{"unsupported session version", func(s *kconfigtest.Session) { s.KWin["KDE_SESSION_VERSION"] = "4" }, desktopsettings.ReasonRuntimeUnavailable},
+		{"unsupported Plasma major", func(s *kconfigtest.Session) {
+			s.KWin["KDE_SESSION_VERSION"], s.KWinSupport = "7", "KWin version: 7.0.1\n"
+		}, desktopsettings.ReasonProfileUnsupported},
+		{"KWin does not state its version", func(s *kconfigtest.Session) { s.KWinSupport = "KWin Support Information:\n" }, desktopsettings.ReasonScopeUnproven},
+		{"KWin states a version that is no number", func(s *kconfigtest.Session) { s.KWinSupport = "KWin version: 6.8-git\n" }, desktopsettings.ReasonScopeUnproven},
+		{"KWin is of another major than the session", func(s *kconfigtest.Session) { s.KWinSupport = "KWin version: 5.27.11\n" }, desktopsettings.ReasonScopeUnproven},
 		{"HOME relative for KWin", func(s *kconfigtest.Session) { s.KWin["HOME"] = "home" }, desktopsettings.ReasonScopeUnproven},
 		{"KWin uses another configuration directory", func(s *kconfigtest.Session) {
 			s.KWin["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "validation-config")
@@ -293,6 +299,12 @@ func TestKConfigSessionProofRefusals(t *testing.T) {
 			scope := scopeOf(t, s)
 			test.change(s)
 			refusesReadAndWrite(t, s, scope, test.reason)
+			// Every runtime refusal here means that Plasma does not run for this
+			// user. An ordinary capture passes over that and reports the others.
+			_, err := kconfig.New(s.Host()).Read(context.Background(), target)
+			if noSession := errors.Is(err, desktopsettings.ErrNoSession); noSession != (test.reason == desktopsettings.ReasonRuntimeUnavailable) {
+				t.Fatalf("no session = %v for %v", noSession, err)
+			}
 		})
 	}
 	t.Run("a file with no reviewed reader", func(t *testing.T) {
@@ -310,6 +322,219 @@ func TestKConfigSessionProofRefusals(t *testing.T) {
 	})
 }
 
+// KWin also runs outside Plasma, and another window manager runs without it. Neither
+// is a Plasma session, whichever program reads the file.
+func TestKConfigOutsidePlasmaIsNoSession(t *testing.T) {
+	power := desktopsettings.Target{File: "powerdevilrc", Group: "BatteryManagement", Key: "PausePlayersOnSuspend", Type: "boolean"}
+	for _, test := range []struct {
+		name   string
+		target desktopsettings.Target
+		change func(*kconfigtest.Session)
+	}{
+		{"KWin in the session of another desktop", target, func(s *kconfigtest.Session) { s.NoPlasmaShell = true; delete(s.KWin, "KDE_SESSION_VERSION") }},
+		{"a window manager that answers for KWin", target, func(s *kconfigtest.Session) { s.KWinErr = sessionbus.ErrNotProvided }},
+		{"PowerDevil without KWin", power, func(s *kconfigtest.Session) { s.NoKWin = true }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			test.change(s)
+			backend := kconfig.New(s.Host())
+			_, err := backend.Read(context.Background(), test.target)
+			refused(t, s, err, desktopsettings.ReasonRuntimeUnavailable)
+			if _, released := desktopsettings.Release(context.Background(), backend, test.target); !errors.Is(err, desktopsettings.ErrNoSession) || !errors.Is(released, desktopsettings.ErrNoSession) {
+				t.Fatalf("taken for a Plasma session: %v, %v", err, released)
+			}
+		})
+	}
+}
+
+// A bus that exists and fails is a broken session, which a capture must not pass over.
+func TestKConfigReportsAFailingSessionBus(t *testing.T) {
+	s := kconfigtest.New(t)
+	s.BusErr = errors.New("permission denied")
+	_, err := read(s)
+	refused(t, s, err, desktopsettings.ReasonRuntimeUnavailable)
+	if errors.Is(err, desktopsettings.ErrNoSession) || !strings.Contains(err.Error(), "permission denied") {
+		t.Fatalf("a failing bus was taken for no session: %v", err)
+	}
+}
+
+// KConfig stores any key, so only KWin's own description tells whether the installed
+// release has the setting. Without the proof apply would report a value that KWin
+// never reads.
+func TestKConfigRequiresTheSettingInTheInstalledSchema(t *testing.T) {
+	schema := func(group, entry string) string {
+		return `<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"><group name="` + group + `">` + entry + `</group></kcfg>`
+	}
+	for name, test := range map[string]struct {
+		schema string
+		cause  string
+	}{
+		"key gone":        {schema("Windows", `<entry name="Other" type="Bool"/>`), "has no setting"},
+		"key renamed":     {schema("Windows", `<entry name="ElectricBorderMaximize" key="Other" type="Bool"/>`), "has no setting"},
+		"another group":   {schema("Edges", `<entry name="ElectricBorderMaximize" type="Bool"/>`), "has no setting"},
+		"another type":    {schema("Windows", `<entry name="ElectricBorderMaximize" type="Int"/>`), "as Int, not as boolean"},
+		"no description":  {"", "is not installed"},
+		"not a KCFG file": {"[Windows]\n<", "cannot read config.kcfg/kwin.kcfg"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			scope := scopeOf(t, s)
+			if s.WriteSchema(test.schema); test.schema == "" {
+				if err := os.Remove(filepath.Join(s.DataDir, "config.kcfg", "kwin.kcfg")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			refusesReadAndWrite(t, s, scope, desktopsettings.ReasonSchemaUnavailable)
+			if _, err := read(s); !strings.Contains(err.Error(), test.cause) {
+				t.Fatalf("cause: %v", err)
+			}
+			// The journal holds the setting, so an undo asks for no description.
+			if _, err := desktopsettings.Undo(kconfig.New(s.Host())).Read(context.Background(), target); err != nil {
+				t.Fatalf("undo: %v", err)
+			}
+		})
+	}
+	s := kconfigtest.New(t)
+	s.KWin["XDG_DATA_DIRS"] = "relative:" + filepath.Join(s.Home, "none") + ":" + s.DataDir
+	if _, err := read(s); err != nil {
+		t.Fatalf("the reader's data directories: %v", err)
+	}
+	s.KWin["XDG_DATA_DIRS"] = filepath.Join(s.Home, "none")
+	refusesReadAndWrite(t, s, "", desktopsettings.ReasonSchemaUnavailable)
+}
+
+// A module can name a file that Endstate knows no description for. Without one nothing
+// tells whether the installed release has the setting, so the target is refused.
+func TestKConfigRefusesAFileWithoutADeclaredDescription(t *testing.T) {
+	undeclared := desktopsettings.Target{File: "kscreenlockerrc", Group: "Daemon", Key: "Autolock", Type: "boolean"}
+	s := kconfigtest.New(t)
+	host := s.Host()
+	delete(host.Schemas, undeclared.File)
+	backend := kconfig.New(host)
+	_, readErr := backend.Read(context.Background(), undeclared)
+	refused(t, s, readErr, desktopsettings.ReasonSchemaUnavailable)
+	refused(t, s, backend.Write(context.Background(), undeclared, scopeOf(t, s), boolean(true, true)), desktopsettings.ReasonSchemaUnavailable)
+	if !strings.Contains(readErr.Error(), "kscreenlockerrc") {
+		t.Fatalf("cause: %v", readErr)
+	}
+}
+
+// Undo needs neither KWin nor a bus. A session that runs keeps its proof, and without
+// one the scope and the locks that this process sees still decide.
+func TestKConfigUndoesAValueWithoutAPlasmaSession(t *testing.T) {
+	for name, change := range map[string]func(*kconfigtest.Session){
+		"no session bus":          func(s *kconfigtest.Session) { s.NoBus = true },
+		"no KWin":                 func(s *kconfigtest.Session) { s.NoReader = true },
+		"KWin of another desktop": func(s *kconfigtest.Session) { delete(s.KWin, "KDE_SESSION_VERSION") },
+		"a newer Plasma that runs": func(s *kconfigtest.Session) {
+			s.KWin["KDE_SESSION_VERSION"], s.KWinSupport = "7", "KWin version: 7.0.1\n"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			scope := scopeOf(t, s)
+			s.Write("kwinrc", "[Windows]\n"+entry+"=false\nOther=1\n")
+			change(s)
+			undo := desktopsettings.Undo(kconfig.New(s.Host()))
+			observed, err := undo.Read(context.Background(), target)
+			if err != nil || observed.Scope != scope || !observed.User.Equal(boolean(true, false)) {
+				t.Fatalf("read: %+v %v", observed, err)
+			}
+			if err := undo.Write(context.Background(), target, scope, boolean(false, false)); err != nil || s.Content("kwinrc") != "[Windows]\nOther=1\n" {
+				t.Fatalf("undo: %v, file %q", err, s.Content("kwinrc"))
+			}
+		})
+	}
+	for name, test := range map[string]struct {
+		change func(*kconfigtest.Session)
+		reason desktopsettings.Reason
+	}{
+		"administrator lock":                  {func(s *kconfigtest.Session) { s.NoBus = true; s.WriteSystem("kwinrc", "[Windows][$i]\n") }, desktopsettings.ReasonProfileUnsupported},
+		"missing tool":                        {func(s *kconfigtest.Session) { s.NoBus = true; s.MissingTool["kwriteconfig6"] = true }, desktopsettings.ReasonRuntimeUnavailable},
+		"running KWin with another directory": {func(s *kconfigtest.Session) { s.KWin["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "elsewhere") }, desktopsettings.ReasonScopeUnproven},
+		"running KWin that does not answer":   {func(s *kconfigtest.Session) { s.KWinErr = context.DeadlineExceeded }, desktopsettings.ReasonScopeUnproven},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := kconfigtest.New(t)
+			scope := scopeOf(t, s)
+			test.change(s)
+			refused(t, s, desktopsettings.Undo(kconfig.New(s.Host())).Write(context.Background(), target, scope, boolean(true, false)), test.reason)
+		})
+	}
+	// Another configuration directory is another scope than the journal recorded.
+	s := kconfigtest.New(t)
+	scope := scopeOf(t, s)
+	s.NoBus = true
+	s.Reader["XDG_CONFIG_HOME"] = filepath.Join(s.Home, "elsewhere")
+	if err := desktopsettings.Undo(kconfig.New(s.Host())).Write(context.Background(), target, scope, boolean(true, false)); !errors.Is(err, desktopsettings.ErrConflict) || len(s.Execs) != 0 {
+		t.Fatalf("changed scope: %v", err)
+	}
+}
+
+// Each refusal of an undo names the cause and a step that can work, and none asks for
+// a login, because an undo needs no session.
+func TestKConfigUndoRefusalsNameTheirStep(t *testing.T) {
+	link := func(s *kconfigtest.Session, to string) {
+		if err := os.Remove(s.Path("kwinrc")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(to, s.Path("kwinrc")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, test := range map[string]struct {
+		change       func(*kconfigtest.Session)
+		detail, step string
+	}{
+		"link": {func(s *kconfigtest.Session) { s.Write("dotfile", "[Windows]\n"); link(s, s.Path("dotfile")) },
+			"kwinrc is a link", "put a copy of the linked file in the place of the link"},
+		"broken link": {func(s *kconfigtest.Session) { link(s, s.Path("missing")) }, "kwinrc is a link that cannot be followed", "correct or remove the link"},
+		"unreadable": {func(s *kconfigtest.Session) {
+			if err := os.Chmod(s.Path("kwinrc"), 0); err != nil {
+				t.Fatal(err)
+			}
+		}, "this user cannot read kwinrc", "allow this user to read the file"},
+		"too large": {func(s *kconfigtest.Session) { s.Write("kwinrc", strings.Repeat("#\n", 1<<20)) }, "kwinrc is larger than 1 MiB", "make the file smaller"},
+		"KWin without a release": {func(s *kconfigtest.Session) { s.KWinSupport = "KWin version: 6.8-git\n" },
+			"KWin did not state a release version", "log out of Plasma, then run the command from a text login or over ssh"},
+		"lock": {func(s *kconfigtest.Session) { s.WriteSystem("kwinrc", "[Windows][$i]\n") }, "locks or localizes it", "remove the lock"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if name == "unreadable" && os.Getuid() == 0 {
+				t.Skip("root reads every file")
+			}
+			s := kconfigtest.New(t)
+			s.Write("kwinrc", "[Windows]\nElectricBorderMaximize=true\n")
+			scope := scopeOf(t, s)
+			test.change(s)
+			err := desktopsettings.Undo(kconfig.New(s.Host())).Write(context.Background(), target, scope, boolean(false, false))
+			var refusal *desktopsettings.Error
+			if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, test.detail) || refusal.Remediation != test.step || len(s.Execs) != 0 {
+				t.Fatalf("refusal = %+v (%v), want %q and %q", refusal, err, test.detail, test.step)
+			}
+		})
+	}
+}
+
+// The version range of a module decides before any other proof, so a Plasma session
+// states its release even when its files or its processes cannot be inspected.
+func TestKConfigStatesTheReleaseWithoutAnyOtherProof(t *testing.T) {
+	s := kconfigtest.New(t)
+	s.KWinSupport = "KWin version: 5.27.11\n"
+	s.ProcessErr = errors.New("gone")
+	s.MissingTool["kwriteconfig6"], s.MissingTool["kwriteconfig5"] = true, true
+	delete(s.Reader, "HOME")
+	version, err := desktopsettings.Release(context.Background(), kconfig.New(s.Host()), target)
+	if err != nil || version != "5.27.11" || len(s.Execs) != 0 {
+		t.Fatalf("Release = %q, %v", version, err)
+	}
+	s.KWinErr = context.DeadlineExceeded
+	if _, err := desktopsettings.Release(context.Background(), kconfig.New(s.Host()), target); err == nil || errors.Is(err, desktopsettings.ErrNoSession) {
+		t.Fatalf("a KWin that does not answer must be a failure, not another desktop: %v", err)
+	}
+}
+
 // KWin carries a file capability, so the kernel refuses its environment to its
 // own user and the engine reads the parent's. That stand-in is unsafe when the
 // parent is the systemd user manager, whose copy can be stale.
@@ -318,7 +543,7 @@ func TestKConfigReadsTheParentEnvironmentWhenKWinsIsRefused(t *testing.T) {
 	s.EnvironDenied = true
 	scope := scopeOf(t, s)
 	observed, err := read(s)
-	if err != nil || observed.Version != "6" {
+	if err != nil || observed.Version != "6.8.4" {
 		t.Fatalf("parent fallback: %+v %v", observed, err)
 	}
 
@@ -437,7 +662,7 @@ func writeInteger(s *kconfigtest.Session, scope string, value desktopsettings.Va
 func TestKConfigScreenLockerFileUsesTheKWinSessionProof(t *testing.T) {
 	s := kconfigtest.New(t)
 	s.Write("kscreenlockerrc", "[Daemon]\nLockGrace=300\n")
-	if observed, err := readInteger(s); err != nil || !observed.User.Equal(integerValue(300)) || observed.Version != "6" {
+	if observed, err := readInteger(s); err != nil || !observed.User.Equal(integerValue(300)) || observed.Version != "6.8.4" {
 		t.Fatalf("read through the KWin proof: %+v %v", observed, err)
 	}
 	for _, test := range []struct {

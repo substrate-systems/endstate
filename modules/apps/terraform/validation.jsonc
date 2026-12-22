@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.terraform",
-  "moduleRevision": "89174c5327724ffd2fc036202690909d372d7dadcc95e702fc6373aa9183beb4",
+  "moduleRevision": "0eeb2252d6e90bf1502974af0e69f0b2bd03b752d72b8b3650ddb719ca55347a",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

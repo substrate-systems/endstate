@@ -1,8 +1,7 @@
 {
   // Config Module: Adobe Acrobat Reader
-  // Provides verify/capture/restore configuration for Adobe Acrobat Reader (DC / 64-bit)
-  // Preferences are split between HKCU registry and %APPDATA%\Adobe\Acrobat\DC
-  // Excludes Document Cloud account tokens and cached sign-in
+  // Captures the general preferences (registry) and the custom stamps of Adobe Acrobat Reader
+  // (DC / 64-bit). Digital IDs, trust settings, scripts and the Adobe sign-in are not captured.
 
   "id": "apps.acrobat-reader",
   "displayName": "Adobe Acrobat Reader",
@@ -14,9 +13,9 @@
     "uninstallDisplayName": ["^Adobe Acrobat Reader", "^Adobe Acrobat \\(64-bit\\)"]
   },
 
-  "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral" }
-  ],
+  // No check: the 32-bit Reader has another program name and install folder than the 64-bit one,
+  // and a capture can hold only the preferences or only the stamps.
+  "verify": [],
 
   "restore": [
     {
@@ -30,46 +29,31 @@
     {
       // Custom stamps (.pdf), JavaScripts, and other file-based customizations
       "type": "copy",
-      "source": "./payload/apps/acrobat-reader/DC",
-      "target": "%APPDATA%\\Adobe\\Acrobat\\DC",
+      "source": "./payload/apps/acrobat-reader/Stamps",
+      "target": "%APPDATA%\\Adobe\\Acrobat\\DC\\Stamps",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\Cache\\**",
-        "**\\SharedDataEvents*",
-        "**\\UserCache.bin",
-        "**\\*.log"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Adobe\\Acrobat\\DC", "dest": "apps/acrobat-reader/DC", "optional": true }
+      { "source": "%APPDATA%\\Adobe\\Acrobat\\DC\\Stamps", "dest": "apps/acrobat-reader/Stamps", "optional": true }
     ],
     "registryKeys": [
       { "key": "HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral", "dest": "apps/acrobat-reader/AVGeneral.reg", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\SharedDataEvents*",
-      "**\\UserCache.bin",
-      "**\\ReaderMessages*",
-      "**\\*.log",
-      "**\\Synchronizer\\**",
-      "**\\SOAP\\**",
-      "**\\Security\\CRLCache\\**"
     ]
   },
 
   "secrets": {
     "files": [
       "HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\Adobe Cloud",
-      "%APPDATA%\\Adobe\\Acrobat\\DC\\Security\\addressbook.acrodata"
+      "%APPDATA%\\Adobe\\Acrobat\\DC\\Security",
+      "%APPDATA%\\Adobe\\Acrobat\\DC\\JavaScripts"
     ],
-    "warning": "Adobe Document Cloud sign-in tokens and cached account credentials MUST NOT be auto-restored. Sign in to Adobe again after restore.",
+    "warning": "The Security folder holds the digital IDs with their private key (.pfx, .p12) and the trusted identities, a script in JavaScripts can hold a login, and Adobe Document Cloud keeps its sign-in tokens. None of this is captured or restored. Sign in to Adobe and import the digital IDs again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Acrobat Reader general preferences from HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral plus file-based customizations in %APPDATA%\\Adobe\\Acrobat\\DC (custom stamps, JavaScripts, security policies). Document Cloud account tokens, sync state, caches, and CRL cache are excluded. Confidence: medium - registry preference key and AppData\\DC folder confirmed by Adobe community sources, but exact subfolder set worth keeping varies by Reader build."
+  "notes": "Captures the general preferences of Acrobat Reader (HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral) and the custom stamps (%APPDATA%\\Adobe\\Acrobat\\DC\\Stamps). The Security folder holds digital IDs with their private key, so it is not captured, and neither are scripts and the Adobe sign-in: import the digital IDs and sign in again on a new PC. Caches and sync state are not captured."
 }

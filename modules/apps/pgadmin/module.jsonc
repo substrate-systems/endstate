@@ -1,8 +1,8 @@
 {
   // Config Module: pgAdmin 4
   // Provides verify/restore/capture configuration for pgAdmin 4 (PostgreSQL admin tool)
-  // Curated module - captures the SQLite config DB (server tree, preferences, SQL history)
-  // and desktop runtime config; excludes sessions, logs, storage, and OAuth credential caches
+  // Captures the settings of the desktop window only. The configuration database (pgadmin4.db)
+  // holds the saved server passwords and the SQL history and is not captured.
 
   "id": "apps.pgadmin",
   "displayName": "pgAdmin 4",
@@ -15,20 +15,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\pgadmin\\pgadmin4.db" }
+    { "type": "file-exists", "path": "%APPDATA%\\pgadmin" }
   ],
 
   "restore": [
-    {
-      // SQLite config DB: server definitions/tree, preferences, SQL query history.
-      // Also holds saved server passwords ENCRYPTED with the master password (which is
-      // never written to disk), so the blobs are inert without it.
-      "type": "copy",
-      "source": "./payload/apps/pgadmin/pgadmin4.db",
-      "target": "%APPDATA%\\pgadmin\\pgadmin4.db",
-      "backup": true,
-      "optional": true
-    },
     {
       // Desktop runtime settings (fixed port, port number, connection timeout, window geometry)
       "type": "copy",
@@ -41,7 +31,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\pgadmin\\pgadmin4.db", "dest": "apps/pgadmin/pgadmin4.db", "optional": true },
       { "source": "%APPDATA%\\pgadmin\\runtime_config.json", "dest": "apps/pgadmin/runtime_config.json", "optional": true }
     ],
     "excludeGlobs": [
@@ -57,12 +46,13 @@
 
   "secrets": {
     "files": [
+      "%APPDATA%\\pgadmin\\pgadmin4.db*",
       "%APPDATA%\\pgadmin\\azurecredentialcache",
       "%APPDATA%\\pgadmin\\sessions"
     ],
-    "warning": "The Azure credential cache contains cached OAuth tokens and the sessions directory contains session databases; neither must be auto-restored. Note that pgadmin4.db may contain saved server passwords encrypted with the master password (never stored on disk); they are inert without it, but treat the DB as credential-adjacent.",
+    "warning": "pgadmin4.db holds the saved server passwords. pgAdmin encrypts them with a master password, but without one it uses a value from the same database, so the file must be kept private. The database also holds the SQL history. The Azure credential cache holds sign-in tokens, and the sessions folder holds login sessions. None of this is captured or restored. Add the servers and set the preferences again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the pgAdmin 4 desktop config DB at %APPDATA%\\pgadmin\\pgadmin4.db (server tree/definitions, preferences, SQL history) plus runtime_config.json. Excludes sessions, logs, the user storage area, and the Azure OAuth credential cache. Saved server passwords inside pgadmin4.db are encrypted with the in-memory-only master password, so re-enter it after restore. Confidence: high - data dir %APPDATA%\\pgadmin and SQLITE_PATH/SESSION_DB_PATH/STORAGE_DIR/AZURE_CREDENTIAL_CACHE_DIR layout confirmed by official pgAdmin desktop deployment docs and config.py."
+  "notes": "Captures the settings of the pgAdmin 4 desktop window from %APPDATA%\\pgadmin\\runtime_config.json: port, timeout, window position and last folder. The configuration database (pgadmin4.db) holds the server list, the preferences and the SQL history together with the saved server passwords, so it is not captured: add the servers and set the preferences again on a new PC. Sessions, logs, the storage area of the user and the Azure credential cache are not captured. Confidence: high - the folder and the file names are in the desktop deployment documentation of pgAdmin."
 }

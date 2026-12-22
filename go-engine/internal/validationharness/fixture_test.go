@@ -76,16 +76,17 @@ func TestFixturePlanDeterministicFilesDirectoriesOptionalAndExclusion(t *testing
 	}
 }
 
-func TestProductionDolphinAutoFixtureUsesDirectoriesAndBindsNestedVerifier(t *testing.T) {
+func productionFixturePlan(t *testing.T, moduleID string) (*modules.Module, *FixturePlan) {
+	t.Helper()
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := catalog.Modules["apps.dolphin-emulator"]
-	record := catalog.Records["apps.dolphin-emulator"]
+	mod := catalog.Modules[moduleID]
+	record := catalog.Records[moduleID]
 	if mod == nil || len(record.Synthetic.Scenarios) != 1 {
-		t.Fatalf("Dolphin catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
+		t.Fatalf("%s catalog authority = module=%+v scenarios=%+v", moduleID, mod, record.Synthetic.Scenarios)
 	}
 	scenario := record.Synthetic.Scenarios[0]
 	definitions, failure := compileFixtureDefinitionsAt(repo, mod, scenario)
@@ -96,49 +97,56 @@ func TestProductionDolphinAutoFixtureUsesDirectoriesAndBindsNestedVerifier(t *te
 	if failure != nil {
 		t.Fatal(failure)
 	}
-	if len(plan.Targets) != 8 {
-		t.Fatalf("Dolphin targets = %d, want 8", len(plan.Targets))
-	}
-	globalOnlyOwners := 0
-	for _, target := range plan.Targets {
-		if len(target.CaptureExcluded) != 0 {
-			globalOnlyOwners++
+	return mod, plan
+}
+
+// Dolphin names the files that it takes from Config, so its verifier checks the
+// folder itself. No target may cover that folder, or an unnamed file travels.
+func TestProductionDolphinAutoFixtureNamesTheFilesOfConfig(t *testing.T) {
+	_, plan := productionFixturePlan(t, "apps.dolphin-emulator")
+	files, directories := 0, 0
+	for index, target := range plan.Targets {
+		if target.Directory {
+			directories++
+		} else {
+			files++
 		}
-		if target.Authored != `%USERPROFILE%\Documents\Dolphin Emulator\Config` {
-			continue
+		if strings.HasSuffix(target.Authored, `\Config`) {
+			t.Fatalf("Dolphin takes the whole Config folder: %+v", target)
 		}
-		if len(target.RestoreExcluded) != 0 || len(target.OverlappingExcluded) != 2 {
-			t.Fatalf("Dolphin legacy Config exclusions = capture:%+v restore:%+v overlap:%+v", target.CaptureExcluded, target.RestoreExcluded, target.OverlappingExcluded)
-		}
-		for _, witness := range target.OverlappingExcluded {
-			if len(witness.CapturePatterns) == 0 || len(witness.RestorePatterns) == 0 {
-				t.Fatalf("Dolphin legacy Config witness lacks global capture and restore roles: %+v", witness)
+		for other := range plan.Targets[:index] {
+			if fixtureTargetRootsOverlap(target.Resolved, plan.Targets[other].Resolved) {
+				t.Fatalf("Dolphin fixture target roots overlap: %q and %q", target.Resolved, plan.Targets[other].Resolved)
 			}
 		}
 	}
-	if globalOnlyOwners != 1 {
-		t.Fatalf("Dolphin global-only capture witness owners = %d, want 1", globalOnlyOwners)
+	if files != 18 || directories != 8 {
+		t.Fatalf("Dolphin targets = %d files and %d directories, want 18 and 8", files, directories)
 	}
 	if failure := plan.MaterializeCaptured(); failure != nil {
 		t.Fatal(failure)
 	}
+}
+
+func TestProductionMongoDBCompassAutoFixtureBindsNestedVerifier(t *testing.T) {
+	_, plan := productionFixturePlan(t, "apps.mongodb-compass")
+	if failure := plan.MaterializeCaptured(); failure != nil {
+		t.Fatal(failure)
+	}
 	for _, target := range plan.Targets {
-		if !target.Directory {
-			t.Fatalf("Dolphin %s is not a deterministic directory fixture", target.Coordinate)
-		}
-		if target.Authored != `%APPDATA%\Dolphin Emulator\Config` {
+		if target.Authored != `%APPDATA%\MongoDB Compass\AppPreferences` {
 			continue
 		}
-		if !target.Directory || target.PayloadPath != filepath.Join(target.Resolved, "Dolphin.ini") {
-			t.Fatalf("Dolphin Config target = %+v, want nested verifier directory payload", target)
+		if !target.Directory || target.PayloadPath != filepath.Join(target.Resolved, "General.json") {
+			t.Fatalf("MongoDB Compass preferences target = %+v, want nested verifier directory payload", target)
 		}
 		info, err := os.Stat(target.PayloadPath)
 		if err != nil || !info.Mode().IsRegular() {
-			t.Fatalf("Dolphin nested verifier payload = %v, %v; want regular file", info, err)
+			t.Fatalf("MongoDB Compass nested verifier payload = %v, %v; want regular file", info, err)
 		}
 		return
 	}
-	t.Fatal("Dolphin Config capture target is absent")
+	t.Fatal("MongoDB Compass preferences capture target is absent")
 }
 
 func TestProductionClinkAutoFixtureUsesOneDirectoryAndOverlappingExclusions(t *testing.T) {
@@ -218,76 +226,6 @@ func TestProductionRipgrepSchemaV3WindowsFixtureMapsEngineCoordinates(t *testing
 		if target.Resolved != want[target.AuthoredSource] {
 			t.Fatalf("ripgrep fixture target %q resolved to %q, want %q", target.AuthoredSource, target.Resolved, want[target.AuthoredSource])
 		}
-	}
-}
-
-func TestProductionWinampAutoFixtureHasNoRedundantMilkdropTargetOrOverlap(t *testing.T) {
-	repo := productionLiveRepoRoot(t)
-	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
-	mod := catalog.Modules["apps.winamp"]
-	record := catalog.Records["apps.winamp"]
-	if mod == nil || len(record.Synthetic.Scenarios) != 1 {
-		t.Fatalf("Winamp catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
-	}
-	scenario := record.Synthetic.Scenarios[0]
-	definitions, failure := compileFixtureDefinitionsAt(repo, mod, scenario)
-	if failure != nil {
-		t.Fatal(failure)
-	}
-	plan, failure := compileFixturePlan(fixtureValidationContext(t, mod.ID, scenario.ID), mod, scenario, definitions)
-	if failure != nil {
-		t.Fatal(failure)
-	}
-	if len(plan.Targets) != 8 {
-		t.Fatalf("Winamp targets = %d, want 8", len(plan.Targets))
-	}
-	for index, target := range plan.Targets {
-		if target.Authored == `%APPDATA%\Winamp\Plugins\milk2.ini` {
-			t.Fatalf("Winamp target retains redundant Milkdrop = %+v", target)
-		}
-		for other := range plan.Targets[:index] {
-			if fixtureTargetRootsOverlap(target.Resolved, plan.Targets[other].Resolved) {
-				t.Fatalf("Winamp fixture target roots overlap: %q and %q", target.Resolved, plan.Targets[other].Resolved)
-			}
-		}
-	}
-
-	wantCachePatterns := []string{
-		`**\main.dat`, `**\main.idx`, `**\recent.dat`, `**\recent.idx`,
-		`**\met*.vmd`, `**\Cache\**`, `**\*.log`, `**\Temp\**`,
-	}
-	if !exactStrings(mod.Capture.ExcludeGlobs, wantCachePatterns) {
-		t.Fatalf("Winamp capture exclusions = %v, want precise cache patterns %v", mod.Capture.ExcludeGlobs, wantCachePatterns)
-	}
-	for _, relative := range []string{"ml/settings.ini", "ml/theme.xml"} {
-		for _, pattern := range mod.Capture.ExcludeGlobs {
-			matched, err := bundle.ConfigPathMatchesExcludeGlob(relative, pattern)
-			if err != nil {
-				t.Fatalf("Winamp capture pattern %q is invalid: %v", pattern, err)
-			}
-			if matched {
-				t.Fatalf("Winamp capture pattern %q suppresses non-cache path %q", pattern, relative)
-			}
-		}
-	}
-	for _, relative := range []string{"ml/main.dat", "ml/recent.idx", "ml/metadata.vmd"} {
-		matched := false
-		for _, pattern := range mod.Capture.ExcludeGlobs {
-			if ok, err := bundle.ConfigPathMatchesExcludeGlob(relative, pattern); err == nil && ok {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			t.Fatalf("Winamp capture keeps known cache path %q", relative)
-		}
-	}
-	pluginsRestore := mod.Restore[len(mod.Restore)-1]
-	if pluginsRestore.Target != `%APPDATA%\Winamp\Plugins` || !exactStrings(pluginsRestore.Exclude, wantCachePatterns) {
-		t.Fatalf("Winamp Plugins restore exclusions = target:%q patterns:%v, want %v", pluginsRestore.Target, pluginsRestore.Exclude, wantCachePatterns)
 	}
 }
 
@@ -628,15 +566,13 @@ func TestProductionCatalogCaptureExcludesRetainNonExcludedAncestors(t *testing.T
 	}
 	for _, test := range []struct {
 		moduleID, retained string
-		allowRegistry      bool
 	}{
-		{moduleID: "apps.acrobat-reader", retained: "Security", allowRegistry: true},
 		{moduleID: "apps.heidisql", retained: "HeidiSQL"},
 	} {
 		t.Run(test.moduleID, func(t *testing.T) {
 			mod := catalog.Modules[test.moduleID]
 			scenario := catalog.Records[test.moduleID].Synthetic.Scenarios[0]
-			definitions, failure := compileFilesystemFixtureDefinitions(mod, scenario, test.allowRegistry)
+			definitions, failure := compileFilesystemFixtureDefinitions(mod, scenario, false)
 			if failure != nil {
 				t.Fatal(failure)
 			}

@@ -5,7 +5,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,5 +30,56 @@ func TestNixMappingsRefusesEmptyAdvertisedCatalog(t *testing.T) {
 	}
 	if code == 0 || !strings.Contains(stdout.String(), "empty package catalog") {
 		t.Fatalf("empty advertised catalog was not identified: exit=%d result=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestPrebuiltProblemsNamesWhatThePublicCacheLacks(t *testing.T) {
+	const evidence = `{"mappings":[
+		{"attribute":"cached","status":"available","free":true,"outPaths":["/nix/store/a-cached","/nix/store/b-cached-man"]},
+		{"attribute":"halfcached","status":"available","free":true,"outPaths":["/nix/store/c-half","/nix/store/d-half-man"]},
+		{"attribute":"sourceonly","status":"available","free":true,"outPaths":["/nix/store/e-source"]},
+		{"attribute":"stale","status":"available","free":true,"outPaths":["/nix/store/f-stale"]},
+		{"attribute":"unfree","status":"available","free":false,"outPaths":["/nix/store/g-unfree"]},
+		{"attribute":"elsewhere","status":"unavailable"}]}`
+	const exceptions = `{"sourceonly":"small script","stale":"was not cached","gone":"left the catalogue"}`
+	cached := map[string]bool{"/nix/store/a-cached": true, "/nix/store/b-cached-man": true, "/nix/store/c-half": true, "/nix/store/f-stale": true}
+	var asked []string
+	problems, err := prebuiltProblems([]byte(evidence), []byte(exceptions), func(storePath string) (bool, error) {
+		asked = append(asked, storePath)
+		return cached[storePath], nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 3 || !strings.HasPrefix(problems[0], "gone:") || !strings.HasPrefix(problems[1], "halfcached:") || !strings.HasPrefix(problems[2], "stale:") {
+		t.Fatalf("want gone, halfcached and stale named, got %q", problems)
+	}
+	if strings.Contains(strings.Join(asked, " "), "unfree") {
+		t.Fatalf("an unfree package was required from the public cache: %v", asked)
+	}
+	// A cache that does not answer says nothing about the package.
+	if _, err := prebuiltProblems([]byte(evidence), []byte(exceptions), func(string) (bool, error) { return false, errors.New("offline") }); err == nil {
+		t.Fatal("an unanswered path was accepted")
+	}
+}
+
+func TestCachedAtTellsAMissingCopyFromAFailedRequest(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/served.narinfo":
+		case "/missing.narinfo":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer server.Close()
+	for storePath, want := range map[string]bool{"/nix/store/served-tool-1.0": true, "/nix/store/missing-tool-1.0": false} {
+		if got, err := cachedAt(context.Background(), server.URL, storePath); err != nil || got != want {
+			t.Errorf("%s: got %v, %v; want %v", storePath, got, err, want)
+		}
+	}
+	if _, err := cachedAt(context.Background(), server.URL, "/nix/store/broken-tool-1.0"); err == nil {
+		t.Error("a failed request was read as an answer")
 	}
 }

@@ -129,7 +129,7 @@ func TestProvisioningReviewRecordsHomeRollbackCommitBeforeFailure(t *testing.T) 
 		}
 		return nil, []byte("installPackages failed after writeBoundary"), 1, nil
 	}
-	_, err := runRealizerRollback(RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
+	_, err := runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", Confirm: true, EnableRestore: true}, f.backend)
 	if err == nil {
 		t.Fatal("failed settings rollback was reported as successful")
 	}
@@ -418,7 +418,7 @@ func TestProvisioningReviewRollbackRetryWithoutMatchingHistoryKeepsOnlyObservedI
 	if err := provision.Write(target); err != nil {
 		t.Fatal(err)
 	}
-	_, failure := runRealizerRollback(RollbackFlags{To: "1", EnableRestore: true, Confirm: true}, f.backend)
+	_, failure := runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", EnableRestore: true, Confirm: true}, f.backend)
 	if failure == nil {
 		t.Fatal("failed rollback retry was reported as complete")
 	}
@@ -468,7 +468,7 @@ func TestProvisioningReviewCaptureUpdateAfterUnknownSourceRollbackOmitsUnprovedD
 		}
 		return nil, nil, 0, nil
 	}
-	if _, failure := runRealizerRollback(RollbackFlags{To: "1", EnableRestore: true, Confirm: true}, f.backend); failure != nil {
+	if _, failure := runRealizerRollback(&commandNotes{}, RollbackFlags{To: "1", EnableRestore: true, Confirm: true}, f.backend); failure != nil {
 		t.Fatal(failure)
 	}
 	gens, err := provision.List()

@@ -1,7 +1,8 @@
 {
   // Config Module: Directory Opus
-  // Provides verify/restore/capture configuration for Directory Opus (file manager)
-  // Curated module - captures toolbars, menus, hotkeys, and preferences
+  // Captures the toolbar list, hotkeys, colours and similar settings of Directory Opus (file
+  // manager) as named files. The main preferences, the FTP sites and the network folders can hold
+  // passwords and are not captured.
 
   "id": "apps.directory-opus",
   "displayName": "Directory Opus",
@@ -20,8 +21,106 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/directory-opus/ConfigFiles",
-      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles",
+      "source": "./payload/apps/directory-opus/colorgroups.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\colorgroups.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/customcolors.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\customcolors.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/docks.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\docks.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/foldercolors.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\foldercolors.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/global_hotkeys.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\global_hotkeys.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/hotkeys.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\hotkeys.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/iconsets.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\iconsets.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/lister_hotkeys.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\lister_hotkeys.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/tree_hotkeys.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\tree_hotkeys.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/viewer_hotkeys.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\viewer_hotkeys.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/regexsel.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\regexsel.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/sounds.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\sounds.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/toolbars.oxc",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\toolbars.oxc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/tabcolors.xml",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\tabcolors.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/directory-opus/musicgenres.xml",
+      "target": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\musicgenres.xml",
       "backup": true,
       "optional": true
     }
@@ -29,27 +128,38 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles", "dest": "apps/directory-opus/ConfigFiles", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\MRU\\**",
-      "**\\State Data\\**"
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\colorgroups.oxc", "dest": "apps/directory-opus/colorgroups.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\customcolors.oxc", "dest": "apps/directory-opus/customcolors.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\docks.oxc", "dest": "apps/directory-opus/docks.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\foldercolors.oxc", "dest": "apps/directory-opus/foldercolors.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\global_hotkeys.oxc", "dest": "apps/directory-opus/global_hotkeys.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\hotkeys.oxc", "dest": "apps/directory-opus/hotkeys.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\iconsets.oxc", "dest": "apps/directory-opus/iconsets.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\lister_hotkeys.oxc", "dest": "apps/directory-opus/lister_hotkeys.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\tree_hotkeys.oxc", "dest": "apps/directory-opus/tree_hotkeys.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\viewer_hotkeys.oxc", "dest": "apps/directory-opus/viewer_hotkeys.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\regexsel.oxc", "dest": "apps/directory-opus/regexsel.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\sounds.oxc", "dest": "apps/directory-opus/sounds.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\toolbars.oxc", "dest": "apps/directory-opus/toolbars.oxc", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\tabcolors.xml", "dest": "apps/directory-opus/tabcolors.xml", "optional": true },
+      { "source": "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\musicgenres.xml", "dest": "apps/directory-opus/musicgenres.xml", "optional": true }
     ]
   },
 
   "secrets": {
     "files": [
       "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\dopus.cert",
-      "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\license*"
+      "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\license*",
+      "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\prefs.oxc",
+      "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\networkfolders.oxc",
+      "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\ftp.oxc",
+      "%APPDATA%\\GPSoftware\\Directory Opus\\ConfigFiles\\ftpdef.oxc"
     ],
-    "warning": "Directory Opus license certificate MUST NOT be captured or restored.",
+    "warning": "The FTP address book (ftp.oxc, ftpdef.oxc) holds the saved site passwords, networkfolders.oxc the login of a network folder, and prefs.oxc can hold the login of a proxy. dopus.cert is the license. None of this is captured or restored. Set the options and enter the sites and the license again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Directory Opus ConfigFiles/ directory which contains toolbars (.dop), menus, hotkeys, and preferences as .oxc XML files. License certificate excluded. MRU (most recently used) and state data excluded (volatile). Config at %APPDATA%\\GPSoftware\\Directory Opus\\.",
+  "notes": "Captures named files of the ConfigFiles folder of Directory Opus: the list of toolbars, the hotkeys, colours, icon sets, sounds, saved selection patterns and docks. The main preferences (prefs.oxc), the FTP address book, the network folders and the license can hold passwords or keys, so they are not captured: set the options and enter the sites and the license again on a new PC. Not captured and not reviewed: the folder formats (the folder Formats), the folder aliases (folderaliases.oxc) and any file that is not named here. Config at %APPDATA%\\GPSoftware\\Directory Opus.",
 
   "curation": {
     "seed": {

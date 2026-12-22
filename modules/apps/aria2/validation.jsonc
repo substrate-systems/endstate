@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.aria2",
-  "moduleRevision": "3eee40f75009050a9322a3d03d48fe1860ac6a3c6fe814a166bc0663d80b0460",
+  "moduleRevision": "abb53a88a39248e54e29a5f2e684b73dd62fbc6c04b38d243133757977cf6b5e",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

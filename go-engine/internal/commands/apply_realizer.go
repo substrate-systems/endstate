@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,6 +34,23 @@ type realizerEntry struct {
 	isNix    bool
 	isManual bool
 	name     string
+	row      int // position of the entry's action
+}
+
+// uniqueRefs keeps one item per package reference: two profiles can name the
+// same package, and adding it twice would install it twice.
+func uniqueRefs(items []realizer.Installable) []realizer.Installable {
+	at := map[string]int{}
+	var unique []realizer.Installable
+	for _, item := range items {
+		if i, seen := at[item.Ref]; seen {
+			unique[i].AllowUnfree = unique[i].AllowUnfree || item.AllowUnfree
+			continue
+		}
+		at[item.Ref] = len(unique)
+		unique = append(unique, item)
+	}
+	return unique
 }
 
 // realizerItemName returns a stable display name for a realizer item.
@@ -62,6 +80,23 @@ func realizerEnvelopeError(rerr *realizer.Error) *envelope.Error {
 	return envelope.NewError(rerr.Code, msg).
 		WithDetail(map[string]string{"subcode": rerr.Subcode, "stage": rerr.Stage, "raw": rerr.Raw}).
 		WithRemediation(rem)
+}
+
+// itemFailureText gives the reason and the plain message for one package that
+// the backend left out. It never carries raw backend text.
+// names holds the display name of each requested package by reference.
+func itemFailureText(failure realizer.ItemFailure, own string, names map[string]string) (reason, message string) {
+	if failure.Err != nil && failure.Err.Subcode == "collision" {
+		other := names[failure.ConflictsWith]
+		if other == "" || other == own { // two entries can share one name
+			other = failure.ConflictsWith + failure.ConflictsWithInstalled
+		}
+		return "file_conflict", fmt.Sprintf("Not installed: %s already provides one of its files. Keep only one of the two.", other)
+	}
+	if failure.Err != nil && failure.Err.Subcode == "network" {
+		return "build_failed", "Not installed: its package could not be downloaded or built. Check the internet connection, then try again."
+	}
+	return "build_failed", "Not installed: its package could not be built on this system. Check for an Endstate update, or remove the program from your list."
 }
 
 // leafAttr returns the trailing attribute of an installable ref (after the last
@@ -183,17 +218,21 @@ func resolveHomeFlake(flags ApplyFlags, mf *manifest.Manifest) (flake string, ge
 }
 
 type preparedHomeManager struct {
-	flake                    string
-	generated                bool
-	ownershipAction          *HomeManagerOwnershipAction
-	previousHome             *provision.HomeGenRef
-	resolution               *realizer.InputResolution
-	flatTargets              []string
-	dconfKeys                []string
-	fileExpectations         *provision.HomeFileExpectations
-	prepareCaptured          func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
-	capturedStages           []*migration.StageResult
-	capturedFiles            map[string]*provision.HomeFileExpectations
+	flake            string
+	generated        bool
+	ownershipAction  *HomeManagerOwnershipAction
+	previousHome     *provision.HomeGenRef
+	resolution       *realizer.InputResolution
+	flatTargets      []string
+	dconfKeys        []string
+	fileExpectations *provision.HomeFileExpectations
+	prepareCaptured  func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
+	capturedStages   []*migration.StageResult
+	capturedFiles    map[string]*provision.HomeFileExpectations
+	// capturedInPlace compares the live files of a captured set with its staged content, as verify does.
+	capturedInPlace map[string]func() bool
+	// importRef is the generated module that the owning configuration has to import.
+	importRef                string
 	capturedPreparationError error
 	forceBlock               planner.ResolutionReason
 	// explicitProjected and definedOutside come from the explicit configuration's
@@ -349,13 +388,15 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	var entries []realizerEntry
 	var desired []realizer.Installable
+	// The package reference identifies a package. An app ID does not: two included
+	// profiles can use one ID for different packages, or two IDs for one package.
 	names := map[string]string{}
 	for _, app := range mf.Apps {
 		ref := app.Refs[hostOSFn()] // STRICT: no fallback to a non-host (e.g. winget) ref
 		name := realizerItemName(app)
-		names[app.ID] = name
 		switch {
 		case ref != "":
+			names[ref] = name
 			ins := realizer.Installable{ID: app.ID, Ref: ref, AllowUnfree: app.AllowUnfree}
 			entries = append(entries, realizerEntry{app: app, ins: ins, isNix: true, name: name})
 			desired = append(desired, ins)
@@ -390,15 +431,16 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}()
 	}
 
-	present := map[string]bool{} // app.ID -> already present
+	present := map[string]bool{} // package reference -> already present
 	for _, ins := range diff.Present {
-		present[ins.ID] = true
+		present[ins.Ref] = true
 	}
 
 	actions := make([]ApplyAction, 0, len(entries))
-	idx := map[string]int{}
+	rows := map[string][]int{} // package reference -> its actions
 	presentCount, toInstallCount := 0, 0
-	for _, e := range entries {
+	for position, e := range entries {
+		entries[position].row = len(actions)
 		switch {
 		case e.isManual:
 			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
@@ -416,12 +458,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
 				toInstallCount++
 			}
-			idx[e.app.ID] = len(actions)
 			actions = append(actions, a)
 		case e.isNix:
 			ref := e.ins.Ref
 			a := ApplyAction{ID: e.app.ID, Ref: stringPtr(ref), Driver: driverName, Name: e.name, Resolution: e.ins.Resolution}
-			if present[e.app.ID] {
+			if present[ref] {
 				a.Status, a.Reason = "present", "already_installed"
 				// Best-effort: parse the installed version from the current set.
 				if el, ok := installedElement(curSet, e.ins); ok {
@@ -435,7 +476,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				emitter.EmitItem(ref, driverName, "to_install", "missing", "Will be installed", e.name)
 				toInstallCount++
 			}
-			idx[e.app.ID] = len(actions)
+			rows[ref] = append(rows[ref], len(actions))
 			actions = append(actions, a)
 		}
 	}
@@ -461,7 +502,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		return nil, configSessionErr
 	}
 	var configFields *ConfigResultFields
-	var homeBlocked planner.ResolutionReason
+	var homeBlocked configRestoreBlock
 	preparedHome, homePreparationErr := prepareApplyHomeManager(flags, mf, r, configSession)
 	if homePreparationErr != nil {
 		return nil, homePreparationErr
@@ -471,7 +512,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	if flags.DryRun {
 		var configErr *envelope.Error
 		configFields, homeBlocked, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, preparedHome,
+			context.Background(), flags, runID, emitter, configSession, preparedHome, slices.Concat(actions, brew.laneActions()),
 		)
 		var previewWarnings []CommandWarning
 		if preparedHome != nil && preparedHome.ownershipAction == nil && preparedHome.checkIncomplete {
@@ -506,8 +547,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			emitter.EmitPhase("config")
 			if preparedHome.ownershipAction != nil {
 				emitter.EmitItem(preparedHome.flake, driverName, "action_required", "external_home_manager", preparedHome.ownershipAction.Message, "home-manager")
-			} else if homeBlocked != "" {
-				emitter.EmitItem(preparedHome.flake, driverName, "failed", homeBlocked.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			} else if homeBlocked.reason != "" {
+				emitter.EmitItem(preparedHome.flake, driverName, "failed", homeBlocked.reason.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
 			} else {
 				emitter.EmitItem(preparedHome.flake, driverName, "would_configure", "dry_run", "Would activate home-manager configuration", "home-manager")
 			}
@@ -544,12 +585,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		if !e.isManual {
 			continue
 		}
-		if actions[idx[e.app.ID]].Status == "present" {
+		if actions[e.row].Status == "present" {
 			successCount++
 		} else {
-			actions[idx[e.app.ID]].Status = "skipped"
-			actions[idx[e.app.ID]].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[idx[e.app.ID]].Message, e.name)
+			actions[e.row].Status = "skipped"
+			actions[e.row].Reason = "manual_required"
+			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[e.row].Message, e.name)
 			skippedCount++
 		}
 	}
@@ -590,17 +631,18 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					homeRef.ActivationFailed = true
 				}
 			}
-			if current, ok := result.(*ApplyResult); ok {
-				current.ConfigResultFields = configFields
-			} else if resultErr != nil && configSession.lastExecution != nil {
-				// The summary counts brew and unsupported apps, so the list names them too.
-				lateActions := append(append(append([]ApplyAction{}, actions...), brew.laneActions()...), unsupportedActions...)
-				result = &ApplyResult{
-					Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Actions: lateActions,
-					Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
-					ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
-					ConfigResultFields: configFields,
-				}
+		}
+		if current, ok := result.(*ApplyResult); ok {
+			current.ConfigResultFields = configFields
+		} else if resultErr != nil && configSession != nil && configSession.lastExecution != nil {
+			// The config step ran, so the result names what it restored. The summary counts
+			// brew and unsupported apps, so the list names them too.
+			lateActions := append(append(append([]ApplyAction{}, actions...), brew.laneActions()...), unsupportedActions...)
+			result = &ApplyResult{
+				Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Actions: lateActions,
+				Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
+				ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
+				Pruned: removed, ConfigResultFields: configFields,
 			}
 		}
 		var persistErr error
@@ -614,15 +656,15 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			resultErr = provenanceWriteError(persistErr)
 		}
 	}()
-	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, diff.ToAdd)
+	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, uniqueRefs(diff.ToAdd))
 	for _, ins := range unavailable {
 		reason := ins.reason
 		msg := fmt.Sprintf("Not installable from Nix on this host (%s)", reason)
-		emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, names[ins.ID])
-		if i, ok := idx[ins.ID]; ok {
+		for _, i := range rows[ins.Ref] {
+			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 			actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
+			failedCount++
 		}
-		failedCount++
 	}
 	if len(toAdd) > 0 {
 		// Resolve only the installable subset. Missing attributes must not
@@ -634,15 +676,27 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				return nil, inputResolutionError(err)
 			}
 			for _, ins := range toAdd {
-				actions[idx[ins.ID]].Resolution = ins.Resolution
+				for _, i := range rows[ins.Ref] {
+					actions[i].Resolution = ins.Resolution
+				}
 			}
 		}
 		for _, ins := range toAdd {
-			emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), names[ins.ID])
+			for _, i := range rows[ins.Ref] {
+				emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
+			}
 		}
 		res, realizeErr := r.Realize(toAdd)
 		if realizeErr != nil {
 			return nil, inputResolutionError(realizeErr)
+		}
+		failItem := func(ins realizer.Installable, failure realizer.ItemFailure) {
+			reason, msg := itemFailureText(failure, names[ins.Ref], names)
+			for _, i := range rows[ins.Ref] {
+				emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
+				actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
+				failedCount++
+			}
 		}
 		if res.Advanced {
 			preparationCommitted = true
@@ -650,8 +704,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			installGen = res.ToGeneration
 		}
 		if res.Err != nil && res.Advanced {
-			for _, ins := range toAdd {
-				if i, ok := idx[ins.ID]; ok {
+			for position, ins := range toAdd {
+				if _, own := res.Failed[position]; own {
+					continue
+				}
+				for _, i := range rows[ins.Ref] {
 					actions[i].Status = "installed"
 				}
 			}
@@ -662,30 +719,39 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				// Whole-run infra failure: top-level error, stream truncates here.
 				return nil, realizerEnvelopeError(res.Err)
 			}
-			// Atomic install failure: nothing was installed; every to-add fails.
+			// Nothing was installed. A package shown to be a cause keeps its own
+			// reason; the others failed with the set.
 			msg := "Install failed"
 			if res.Err.Subcode != "" {
 				msg = fmt.Sprintf("Install failed (%s)", res.Err.Subcode)
 			}
-			for _, ins := range toAdd {
-				emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, names[ins.ID])
-				if i, ok := idx[ins.ID]; ok {
-					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
+			for position, ins := range toAdd {
+				if failure, own := res.Failed[position]; own {
+					failItem(ins, failure)
+					continue
 				}
-				failedCount++
+				for _, i := range rows[ins.Ref] {
+					emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, actions[i].Name)
+					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
+					failedCount++
+				}
 			}
 		} else {
-			for _, ins := range toAdd {
-				emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", names[ins.ID])
-				if i, ok := idx[ins.ID]; ok {
+			for position, ins := range toAdd {
+				if failure, own := res.Failed[position]; own {
+					failItem(ins, failure)
+					continue
+				}
+				for _, i := range rows[ins.Ref] {
+					emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", actions[i].Name)
 					actions[i].Status, actions[i].Reason = "installed", ""
 					// Best-effort: parse the installed version from the post-realize set.
 					if el, ok := installedElement(res.After, ins); ok {
 						actions[i].Resolution = el.Resolution
 						actions[i].Version = nix.StorePathVersion(el.Name, el.StorePaths)
 					}
+					successCount++
 				}
-				successCount++
 			}
 		}
 	}
@@ -747,7 +813,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 	var configErr *envelope.Error
 	configFields, homeBlocked, configErr = executePreparedApplyConfigRestore(
-		context.Background(), flags, runID, emitter, configSession, preparedHome,
+		context.Background(), flags, runID, emitter, configSession, preparedHome, slices.Concat(actions, brew.laneActions()),
 	)
 	if configErr != nil {
 
@@ -826,9 +892,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				Flake: flake, Generated: generated, Activated: false,
 				OwnershipAction: preparedHome.ownershipAction,
 			}
-		} else if homeBlocked != "" {
+		} else if homeBlocked.reason != "" {
 			emitter.EmitPhase("config")
-			emitter.EmitItem(flake, driverName, "failed", homeBlocked.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			emitter.EmitItem(flake, driverName, "failed", homeBlocked.reason.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
 			emitter.EmitSummary("config", 1, 0, 0, 1)
 			homeResult = &ApplyHomeManager{Flake: flake, Generated: generated, Activated: false}
 		} else {
@@ -893,6 +959,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	actions = append(actions, brewActions...)
 	actions = append(actions, unsupportedActions...)
 
+	blockErr := homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
+	if cause, _ := homeBlocked.leaves(); cause != "" {
+		blockErr.Message += " " + packagesOnlyNote
+	}
 	return &ApplyResult{
 		DryRun:                  false,
 		Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
@@ -905,26 +975,32 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		HomeManager:             homeResult,
 		ConfigResultFields:      configFields,
 		Warnings:                availabilityWarnings,
-	}, homeManagerBlockError(homeBlocked, preparedHome.blockDiagnostic())
+	}, blockErr
 }
 
 // homeManagerBlockMessage and homeManagerBlockError report why the selected Home
 // Manager activation did not run: a known overlap, or a built tree that could not
 // be checked. Both name the stable reason; the raw read error stays in error.detail.
-func homeManagerBlockMessage(reason planner.ResolutionReason) string {
-	if reason == planner.ReasonTargetDetectionFailed {
+func homeManagerBlockMessage(block configRestoreBlock) string {
+	if cause, remediation := block.leaves(); cause != "" {
+		return cause + " " + remediation
+	}
+	if block.reason == planner.ReasonTargetDetectionFailed {
 		return "Home-manager targets could not be checked against another selected settings writer"
 	}
 	return "Home-manager targets overlap another selected settings writer"
 }
 
-func homeManagerBlockError(reason planner.ResolutionReason, diagnostic string) *envelope.Error {
-	if reason == "" {
+func homeManagerBlockError(block configRestoreBlock, diagnostic string) *envelope.Error {
+	if block.reason == "" {
 		return nil
 	}
 	message := "Selected settings writers have overlapping targets."
-	detail := map[string]string{"reason": reason.String()}
-	if reason == planner.ReasonTargetDetectionFailed {
+	detail := map[string]string{"reason": block.reason.String()}
+	if cause, remediation := block.leaves(); cause != "" {
+		return envelope.NewError(envelope.ErrRestoreFailed, cause).WithDetail(detail).WithRemediation(remediation)
+	}
+	if block.reason == planner.ReasonTargetDetectionFailed {
 		message = "The Home Manager activation could not be checked against other selected settings writers."
 		if diagnostic != "" {
 			detail["diagnostic"] = diagnostic
@@ -1071,7 +1147,7 @@ func filterUnavailable(r realizer.Realizer, toAdd []realizer.Installable) ([]rea
 	var keep []realizer.Installable
 	var dropped []unavailableInstallable
 	for _, ins := range toAdd {
-		if reason, bad := reasons[ins.ID]; bad {
+		if reason, bad := reasons[ins.Ref]; bad {
 			dropped = append(dropped, unavailableInstallable{Installable: ins, reason: reason})
 		} else {
 			keep = append(keep, ins)

@@ -1,8 +1,9 @@
 {
   // Config Module: PCSX2
   // Provides verify/restore/capture configuration for the PCSX2 PlayStation 2 emulator
-  // Curated module - captures emulator settings, controller profiles, and per-game configs
-  // Excludes memory cards, BIOS, save states, caches, logs, and downloaded artwork
+  // Captures the controller profiles, the settings of single games, cheats, patches and the game
+  // titles. The global settings (inis\PCSX2.ini) can hold a RetroAchievements token and are not
+  // captured.
 
   "id": "apps.pcsx2",
   "displayName": "PCSX2",
@@ -15,17 +16,15 @@
   },
 
   "verify": [
-    // Main settings file lives in the inis folder of the PCSX2 data directory
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\PCSX2\\inis\\PCSX2.ini" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\PCSX2" }
   ],
 
   "restore": [
     {
-      // Main settings: graphics, audio, system, folder paths, hotkeys
-      // (RetroAchievements token in secrets.ini is excluded as sensitive)
+      // Titles and regions that a person gave to games in the list
       "type": "copy",
-      "source": "./payload/apps/pcsx2/inis",
-      "target": "%USERPROFILE%\\Documents\\PCSX2\\inis",
+      "source": "./payload/apps/pcsx2/custom_properties.ini",
+      "target": "%USERPROFILE%\\Documents\\PCSX2\\inis\\custom_properties.ini",
       "backup": true,
       "optional": true
     },
@@ -65,17 +64,13 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\Documents\\PCSX2\\inis", "dest": "apps/pcsx2/inis", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\PCSX2\\inis\\custom_properties.ini", "dest": "apps/pcsx2/custom_properties.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\PCSX2\\inputprofiles", "dest": "apps/pcsx2/inputprofiles", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\PCSX2\\gamesettings", "dest": "apps/pcsx2/gamesettings", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\PCSX2\\cheats", "dest": "apps/pcsx2/cheats", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\PCSX2\\patches", "dest": "apps/pcsx2/patches", "optional": true }
     ],
     "excludeGlobs": [
-      // RetroAchievements session token (credential) - lives in inis/secrets.ini
-      // on modern PCSX2; never capture it. (Older builds stored it in PCSX2.ini's
-      // [Achievements] section, which migrates out to secrets.ini on next boot.)
-      "**\\secrets.ini",
       // Auto-generated caches, logs, and shader/gamelist data
       "**\\cache\\**",
       "**\\logs\\**",
@@ -99,11 +94,12 @@
   "secrets": {
     "files": [
       "%USERPROFILE%\\Documents\\PCSX2\\bios",
+      "%USERPROFILE%\\Documents\\PCSX2\\inis\\PCSX2.ini",
       "%USERPROFILE%\\Documents\\PCSX2\\inis\\secrets.ini"
     ],
-    "warning": "PCSX2 requires a PS2 BIOS dump which is copyrighted and machine/console-specific. BIOS files MUST NOT be captured or auto-restored; users must re-dump their own BIOS. inis\\secrets.ini holds the RetroAchievements session token and is excluded from capture.",
+    "warning": "PCSX2 requires a PS2 BIOS dump which is copyrighted and machine/console-specific. BIOS files MUST NOT be captured or auto-restored; users must re-dump their own BIOS. The RetroAchievements login token is in inis\\PCSX2.ini up to version 2.4.0 and in inis\\secrets.ini in newer versions. Neither file is captured or restored. Sign in to RetroAchievements and set the global options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures PCSX2 emulator settings from %USERPROFILE%\\Documents\\PCSX2: inis (PCSX2.ini, GS.ini, controller ini), inputprofiles, gamesettings, cheats, and patches. Excludes memory cards/save states, BIOS dumps (copyrighted), downloaded covers, custom textures, screenshots, videos, caches, and logs. Settings are file-based (no registry); portable installs store the same folders next to the executable instead. Confidence: high - folder layout confirmed by official PCSX2 docs (Documents folder as central location) plus EmuDeck wiki and PCSX2 forums."
+  "notes": "Captures these items of PCSX2 from %USERPROFILE%\\Documents\\PCSX2: the controller profiles (inputprofiles), the settings of single games (gamesettings), cheats, patches and the titles that a person gave to games (inis\\custom_properties.ini). The global settings (inis\\PCSX2.ini) hold the RetroAchievements token up to version 2.4.0, so they are not captured: set graphics, sound, folders and hotkeys again on a new PC. Excludes memory cards, save states, BIOS dumps (copyrighted), downloaded covers, custom textures, screenshots, videos, caches and logs. Portable installs store the same folders next to the program, and those are not captured. Confidence: high - folder layout confirmed by the official PCSX2 documentation."
 }

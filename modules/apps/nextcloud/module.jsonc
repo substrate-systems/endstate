@@ -1,9 +1,9 @@
 {
   // Config Module: Nextcloud Desktop Client
   // Provides verify/restore/capture configuration for the Nextcloud sync client
-  // Curated module - captures account/sync config + global ignore list, excludes
-  // sync journal databases and logs. Credentials live in Windows Credential
-  // Manager (QtKeychain), NOT in nextcloud.cfg, so no secrets are captured.
+  // Captures the global ignore list. The configuration file (nextcloud.cfg) can hold the link of
+  // a public share and the password of a client certificate and is not captured. The account
+  // passwords are in the Windows Credential Manager.
 
   "id": "apps.nextcloud",
   "displayName": "Nextcloud Desktop Client",
@@ -16,19 +16,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Nextcloud\\nextcloud.cfg" }
+    { "type": "file-exists", "path": "%APPDATA%\\Nextcloud" }
   ],
 
   "restore": [
-    {
-      // Main client config (INI): accounts, server URLs, per-folder sync
-      // mappings, general preferences. Password is NOT here.
-      "type": "copy",
-      "source": "./payload/apps/nextcloud/nextcloud.cfg",
-      "target": "%APPDATA%\\Nextcloud\\nextcloud.cfg",
-      "backup": true,
-      "optional": true
-    },
     {
       // User-editable global sync ignore list
       "type": "copy",
@@ -41,7 +32,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Nextcloud\\nextcloud.cfg", "dest": "apps/nextcloud/nextcloud.cfg", "optional": true },
       { "source": "%APPDATA%\\Nextcloud\\sync-exclude.lst", "dest": "apps/nextcloud/sync-exclude.lst", "optional": true }
     ],
     "excludeGlobs": [
@@ -59,10 +49,12 @@
   },
 
   "secrets": {
-    "files": [],
-    "warning": "Nextcloud stores sync passwords and E2E credentials in the Windows Credential Manager, not in nextcloud.cfg. These are not captured; re-authenticate after restore. nextcloud.cfg does contain your username and server URL.",
+    "files": [
+      "%APPDATA%\\Nextcloud\\nextcloud.cfg"
+    ],
+    "warning": "nextcloud.cfg can hold the link of a public share that was added as an account, which opens the share without a login, the password of a client certificate and, from an older version, the proxy password. It is not captured or restored. The account passwords are in the Windows Credential Manager and are not captured either. Sign in and choose the synced folders again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the Nextcloud desktop client config (nextcloud.cfg: accounts, server URLs, per-folder sync mappings, preferences) and the global sync-exclude.lst ignore list from %APPDATA%\\Nextcloud. Sync journal databases (._sync_*.db) and logs are excluded; passwords live in Windows Credential Manager and are never captured, so re-login is required after restore. Confidence: high - config path and credential storage confirmed by official Nextcloud admin manual and multiple community sources."
+  "notes": "Captures the global ignore list (sync-exclude.lst) of the Nextcloud desktop client from %APPDATA%\\Nextcloud. The configuration file (nextcloud.cfg) holds the accounts, the synced folders and the preferences together with share links and the password of a client certificate, so it is not captured: sign in and choose the synced folders again on a new PC. Sync databases and logs are not captured. Confidence: high - config path confirmed by the Nextcloud administration manual."
 }

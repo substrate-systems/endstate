@@ -541,8 +541,8 @@ func TestCompositeFixturePlanAtCompilesSafeRegistryCatalogPlans(t *testing.T) {
 		fileTargets += len(plan.Targets)
 		valueTargets += plan.OperationCount() - len(plan.RegistryTargets) - len(plan.Targets)
 	}
-	if accepted != 33 || registryTargets != 33 || fileTargets != 29 || valueTargets != 11 {
-		t.Fatalf("registry catalog = %d modules, %d registry targets, %d file targets, %d value targets; want 33, 33, 29, 11", accepted, registryTargets, fileTargets, valueTargets)
+	if accepted != 32 || registryTargets != 49 || fileTargets != 27 || valueTargets != 11 {
+		t.Fatalf("registry catalog = %d modules, %d registry targets, %d file targets, %d value targets; want 32, 49, 27, 11", accepted, registryTargets, fileTargets, valueTargets)
 	}
 	wantRejected := map[string]struct {
 		coordinate string

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.kopia",
-  "moduleRevision": "51942616b9e78e85c5a325a608bd34d316bccafa2a7b2dba12ce45df7e745bcb",
+  "moduleRevision": "721ace7be47ce2870f867d40c0821d255dab021e1f56abfa6c691c76c79b5aaa",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

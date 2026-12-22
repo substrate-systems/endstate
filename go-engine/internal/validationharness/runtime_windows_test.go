@@ -61,7 +61,7 @@ func TestRunFreshBuiltEngineTrackedSchemaV1FileMerges(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
-	rows := []string{"apps.beekeeper-studio", "apps.copyq", "apps.core-temp", "apps.crystaldiskinfo", "apps.drawio-desktop", "apps.duckstation", "apps.files", "apps.flameshot", "apps.mkvtoolnix", "apps.nomacs", "apps.pip", "apps.smplayer", "apps.wiztree"}
+	rows := []string{"apps.beekeeper-studio", "apps.copyq", "apps.core-temp", "apps.crystaldiskinfo", "apps.drawio-desktop", "apps.files", "apps.flameshot", "apps.mkvtoolnix", "apps.nomacs", "apps.pip", "apps.smplayer", "apps.wiztree"}
 	targets := map[string]int{}
 	total := 0
 	for _, moduleID := range rows {
@@ -80,8 +80,8 @@ func TestRunFreshBuiltEngineTrackedSchemaV1FileMerges(t *testing.T) {
 		targets[moduleID] = len(definitions.Entries)
 		total += len(definitions.Entries)
 	}
-	if total != 32 {
-		t.Fatalf("merge target total = %d, want 32", total)
+	if total != 19 {
+		t.Fatalf("merge target total = %d, want 19", total)
 	}
 	for _, moduleID := range rows {
 		moduleID := moduleID
@@ -136,7 +136,7 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := make([]string, 0, 33)
+	rows := make([]string, 0, 32)
 	validationRoot := filepath.Join(t.TempDir(), "endstate-validation-registry-contract")
 	for moduleID, mod := range catalog.Modules {
 		if mod.Capture == nil || len(mod.Capture.RegistryKeys) == 0 && len(mod.Capture.RegistryValues) == 0 {
@@ -171,8 +171,8 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 		rows = append(rows, moduleID)
 	}
 	sort.Strings(rows)
-	if len(rows) != 33 {
-		t.Fatalf("safe registry rows = %d, want 33 (%v)", len(rows), rows)
+	if len(rows) != 32 {
+		t.Fatalf("safe registry rows = %d, want 32 (%v)", len(rows), rows)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
 	for _, moduleID := range rows {

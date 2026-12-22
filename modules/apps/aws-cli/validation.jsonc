@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.aws-cli",
-  "moduleRevision": "50a7d14106b39ee28a4c399ce68c40d8052387390eb7aeb89c430670a536cf86",
+  "moduleRevision": "edf52b701e9c03d03bbdb6cf1156989bcf108438a391210ca424b78dcdd1c8e7",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

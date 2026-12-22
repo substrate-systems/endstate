@@ -9,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -172,7 +174,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		if ver == "" {
 			ver = nix.StorePathVersion(el.Name, el.StorePaths)
 		}
-		captured = append(captured, capturedApp{
+		app := capturedApp{
 			ID:               id,
 			Refs:             map[string]string{goos: ref},
 			Name:             name,
@@ -181,8 +183,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			InstalledVersion: ver,
 			Backend:          driverName,
 			Equivalents:      flags.linuxEquivalents[id],
-		})
-		emitter.EmitItem(ref, driverName, "present", "detected", fmt.Sprintf("Detected %s", name), name)
+		}
+		backend := driverName
+		if flatpakRef := flags.linuxFlatpakRefs[id]; flatpakRef != "" {
+			ref, backend = flatpakRef, "flatpak"
+			app.Refs, app.Driver, app.Backend = map[string]string{goos: ref}, backend, backend
+		}
+		captured = append(captured, app)
+		emitter.EmitItem(ref, backend, "present", "detected", fmt.Sprintf("Detected %s", name), name)
 	}
 
 	// --- 3b. Brew capture lane (darwin-only) ---
@@ -238,10 +246,18 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 
 	// --- 3c. Flatpak capture lane (Linux-only) ---
+	copies := installedCopies{listing: flags.linuxFlatpakListing}
+	if copies.listing == discovery.SourceNotAvailable {
+		copies.listing = discovery.SourceSucceeded // no Flatpak, so no Flatpak apps
+	}
 	if selection.flatpak && captureGOOSFn() == "linux" {
-		flatpakApps, warning, ferr := captureFlatpakApps(captured, selection.explicit)
+		flatpakApps, installed, warning, ferr := captureFlatpakApps(captured, selection.explicit)
 		if ferr != nil {
 			return nil, ferr
+		}
+		copies.flatpaks, copies.listing = installed, discovery.SourceSucceeded
+		if warning != nil {
+			copies.listing = discovery.SourceFailed
 		}
 		captured = append(captured, flatpakApps...)
 		for _, app := range flatpakApps {
@@ -417,7 +433,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
 	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
-	sourceWarnings = append(sourceWarnings, capturePortable(flags, captured, &outManifest, priorSettings)...)
+	sourceWarnings = append(sourceWarnings, capturePortable(flags, captured, &outManifest, priorSettings, copies)...)
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {
@@ -450,17 +466,31 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 	// A capture that holds distribution packages is useful on its own: a move to
 	// another Linux host installs each package through a catalogue equivalent.
-	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && (preparedCapture == nil || len(preparedCapture.Planning.GenerationPlans) == 0) {
+	// A desktop setting is not, unless the person named it: every desktop has one, and
+	// it can be the inherited default, so it would hide that nothing was found.
+	plans := 0
+	var incidental map[string]bool
+	if preparedCapture != nil {
+		plans, incidental = len(preparedCapture.Planning.GenerationPlans), incidentalDesktopModules(flags, preparedCapture.Planning.GenerationPlans)
+	}
+	useful := preparedCapture != nil && slices.ContainsFunc(preparedCapture.Planning.GenerationPlans, func(plan bundle.ConfigSetCapturePlan) bool { return !incidental[plan.Module.ID] })
+	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && !useful {
 		counts := *flags.linuxDiscoveryCounts
-		return nil, envelope.NewError(
-			envelope.ErrCaptureFailed,
-			fmt.Sprintf(
-				"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
-				counts.Discovered,
-				counts.Unresolved,
-				counts.Ignored,
-			),
-		).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
+		message := fmt.Sprintf(
+			"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
+			counts.Discovered,
+			counts.Unresolved,
+			counts.Ignored,
+		)
+		if plans != 0 {
+			message += " A desktop setting alone is no setup; name its module with --only to capture it."
+		}
+		if flags.Only != "" && preparedCapture != nil {
+			for _, diagnostic := range preparedCapture.Planning.PreplanningDiagnostics {
+				message += fmt.Sprintf(" %s: %s.", diagnostic.ModuleID, strings.TrimSuffix(diagnostic.Detail, "."))
+			}
+		}
+		return nil, envelope.NewError(envelope.ErrCaptureFailed, message).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
 	}
 	if dir := filepath.Dir(outputPath); dir != "" && dir != "." {
 		if mkdirErr := os.MkdirAll(dir, 0755); mkdirErr != nil {
@@ -725,15 +755,16 @@ func nixAbsent(rerr *realizer.Error) bool {
 }
 
 // captureFlatpakApps enumerates Flatpak apps as driver:"flatpak" apps keyed by
-// refs.linux. An unavailable Flatpak is a warning, or an error when the
-// operator selected the flatpak driver explicitly.
-func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *CommandWarning, *envelope.Error) {
-	fail := func(message string) ([]capturedApp, *CommandWarning, *envelope.Error) {
+// refs.linux, and returns every installed ref with its version. An unavailable
+// Flatpak is a warning, or an error when the operator selected the flatpak
+// driver explicitly.
+func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
+	fail := func(message string) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
 		if explicit {
-			return nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
+			return nil, nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
 		}
 		w := captureSourceUnavailable("flatpak", message)
-		return nil, &w, nil
+		return nil, nil, &w, nil
 	}
 	d, err := newFlatpakDriverFn()
 	if err != nil {
@@ -748,11 +779,20 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 		return fail("Listing Flatpak apps failed: " + err.Error())
 	}
 	usedIDs := make(map[string]bool, len(captured)+len(pkgs))
+	capturedRefs := map[string]bool{}
 	for _, app := range captured {
 		usedIDs[strings.ToLower(app.ID)] = true
+		if app.Driver == "flatpak" {
+			capturedRefs[app.Refs["linux"]] = true
+		}
 	}
 	apps := make([]capturedApp, 0, len(pkgs))
+	installed := make(map[string]string, len(pkgs))
 	for _, pkg := range pkgs {
+		installed[pkg.Ref] = pkg.Version
+		if capturedRefs[pkg.Ref] {
+			continue // discovery already recorded this program under its catalogue ID
+		}
 		name := pkg.DisplayName
 		if name == "" {
 			name = pkg.Ref
@@ -768,7 +808,7 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, *
 			Backend:          "flatpak",
 		})
 	}
-	return apps, nil, nil
+	return apps, installed, nil, nil
 }
 
 // captureDistroInventory reads the distribution manager's manual installs
