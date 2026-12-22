@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.37.0](https://github.com/substrate-systems/endstate/compare/v2.36.0...v2.37.0) (2026-12-22)
+
+
+### Features
+
+* **engine:** set up Nix on Fedora and keep stored logins out of saves ([#286](https://github.com/substrate-systems/endstate/issues/286)) ([e247131](https://github.com/substrate-systems/endstate/commit/e247131fb581fe1b29f5c7915d1c570722319502))
+
 ## [2.36.0](https://github.com/substrate-systems/endstate/compare/v2.35.8...v2.36.0) (2026-12-21)
 
 
