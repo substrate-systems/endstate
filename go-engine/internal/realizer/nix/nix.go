@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -151,11 +152,8 @@ func nixArgs(args []string) []string {
 // nixBin resolves the nix binary: ENDSTATE_NIX_BIN, else PATH, else the
 // Determinate default install location.
 func nixBin() string {
-	if p := os.Getenv("ENDSTATE_NIX_BIN"); p != "" {
+	if p := bootstrap.NixBinary(); p != "" {
 		return p
-	}
-	if _, err := exec.LookPath("nix"); err == nil {
-		return "nix"
 	}
 	return "/nix/var/nix/profiles/default/bin/nix"
 }
@@ -371,11 +369,15 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		if res.Failed == nil {
 			res.Failed = map[string]realizer.ItemFailure{}
 		}
+		for id, failure := range failed {
+			res.Failed[id] = failure
+			// A package that only this one blocked returns to the set. Only an
+			// earlier package blocks a later one, so this ends.
+			releaseBlocked(res.Failed, id)
+		}
 		var healthy []realizer.Installable
-		for _, item := range remaining {
-			if failure, bad := failed[item.ID]; bad {
-				res.Failed[item.ID] = failure
-			} else {
+		for _, item := range toAdd {
+			if _, bad := res.Failed[item.ID]; !bad {
 				healthy = append(healthy, item)
 			}
 		}
@@ -385,6 +387,12 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		remaining, res.Err = healthy, nil
 	}
 
+	if !res.Advanced {
+		// Nothing was installed, so no requested package provides a file yet.
+		for _, item := range toAdd {
+			releaseBlocked(res.Failed, item.ID)
+		}
+	}
 	if res.Advanced {
 		for _, item := range remaining {
 			if err := b.observeOutputs(item.Resolution); err != nil {
@@ -396,6 +404,15 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 	cur, _ := b.Current()
 	res.After = cur
 	return res, nil
+}
+
+// releaseBlocked drops each conflict whose cause is the requested package id.
+func releaseBlocked(failed map[string]realizer.ItemFailure, id string) {
+	for blocked, failure := range failed {
+		if failure.ConflictsWith == id {
+			delete(failed, blocked)
+		}
+	}
 }
 
 // add runs one `nix profile add` over items and records the generation change
@@ -477,6 +494,12 @@ func (b *Backend) failingItems(items []realizer.Installable, p parsedLog, failur
 		}
 		failed[item.ID] = realizer.ItemFailure{Err: own}
 	}
+	if len(failed) == len(items) && p.warned("network") {
+		// Every package failed while Nix could not reach a cache. That points to
+		// the connection, not to each package.
+		failure.Subcode = "network"
+		return nil
+	}
 	return failed
 }
 
@@ -513,7 +536,7 @@ func conflictingItem(items []realizer.Installable, p parsedLog, failure *realize
 	if other >= 0 {
 		conflict.ConflictsWith = items[other].ID
 	} else {
-		_, conflict.ConflictsWith, _ = strings.Cut(path.Base(otherPath), "-")
+		_, conflict.ConflictsWithInstalled, _ = strings.Cut(path.Base(otherPath), "-")
 	}
 	return map[string]realizer.ItemFailure{items[excluded].ID: conflict}
 }

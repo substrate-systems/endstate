@@ -40,6 +40,7 @@ type nixEvent struct {
 // parsedLog is the structured view of a nix invocation's internal-json stderr.
 type parsedLog struct {
 	errorMsgs   []string    // level<=1 text, ANSI-stripped (raw -> error.detail only)
+	errors      string      // lowercased level 0 msgs: what ended the command
 	startedActs map[int]int // ActivityType -> count
 	blob        string      // lowercased concat of level<=1 msgs (for anchor matching)
 }
@@ -56,7 +57,7 @@ func (p parsedLog) sawDownload() bool {
 // internal-json` stderr. Lines that are not `@nix {...}` are ignored.
 func parseInternalJSON(stderr []byte) parsedLog {
 	p := parsedLog{startedActs: map[int]int{}}
-	var sb strings.Builder
+	var sb, errs strings.Builder
 	sc := bufio.NewScanner(strings.NewReader(string(stderr)))
 	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
 	for sc.Scan() {
@@ -78,15 +79,18 @@ func parseInternalJSON(stderr []byte) parsedLog {
 				txt = stripANSI(strings.TrimSpace(txt))
 				if txt != "" {
 					p.errorMsgs = append(p.errorMsgs, txt)
-					sb.WriteString(strings.ToLower(withoutBuildLog(txt)))
-					sb.WriteByte('\n')
+					line := strings.ToLower(withoutBuildLog(txt)) + "\n"
+					sb.WriteString(line)
+					if ev.Level == 0 {
+						errs.WriteString(line)
+					}
 				}
 			}
 		case "start":
 			p.startedActs[ev.Type]++
 		}
 	}
-	p.blob = sb.String()
+	p.blob, p.errors = sb.String(), errs.String()
 	return p
 }
 

@@ -308,12 +308,19 @@ func realVerify(b Backend) (bool, error) {
 	return true, nil
 }
 
+// NixBinary returns the Nix client that the engine runs, or "" without one. The
+// presence check and the package backend share it, so they cannot disagree.
+func NixBinary() string { return resolveBin(BackendNix) }
+
 // resolveBin returns a runnable path for a backend's binary: PATH first, then the
 // known default locations (a just-installed backend may not be on PATH yet).
 func resolveBin(b Backend) string {
 	bin := binaryName(b)
 	if bin == "" {
 		return ""
+	}
+	if p := os.Getenv("ENDSTATE_NIX_BIN"); b == BackendNix && p != "" {
+		return p
 	}
 	if p, err := exec.LookPath(bin); err == nil {
 		return p

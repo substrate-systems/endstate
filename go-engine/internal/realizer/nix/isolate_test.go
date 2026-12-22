@@ -119,7 +119,7 @@ func TestRealizeLeavesOutTheRequestedPackageOfAFileConflict(t *testing.T) {
 		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 {
 			t.Fatalf("%s: want the rest added, got %+v %v", tc.name, res, err)
 		}
-		if got := res.Failed[tc.excluded]; got.Err == nil || got.Err.Subcode != "collision" || got.ConflictsWith != tc.other {
+		if got := res.Failed[tc.excluded]; got.Err == nil || got.Err.Subcode != "collision" || got.ConflictsWith+got.ConflictsWithInstalled != tc.other {
 			t.Fatalf("%s: want %s left out for %q, got %+v", tc.name, tc.excluded, tc.other, res.Failed)
 		}
 		if len(*calls) != 2 {
@@ -165,5 +165,95 @@ func TestRealizeReportsEachPackageWhenAllFailToBuild(t *testing.T) {
 	res, err := b.Realize(items)
 	if err != nil || res.Err == nil || res.Advanced || len(res.Failed) != 2 || len(*calls) != 3 {
 		t.Fatalf("want both packages named after one add and two builds, got %+v calls=%v err=%v", res, *calls, err)
+	}
+}
+
+// conflictBetween is Nix's message for two packages, by ID.
+func conflictBetween(existing, added string) string {
+	return strings.NewReplacer("q25n2pi3aa9dgk2map29cn9qqkyjhbrl-nodejs-22.23.2", "hash-"+existing,
+		"l07gdbxylzfl8pbx9pxy6fyg95w4hjwy-nodejs-24.19.0", "hash-"+added).Replace(collisionMessage)
+}
+
+// b collides with a, and c only with b. Without b, c has no conflict left. Nix
+// reports the pairs in either order.
+func TestRealizeReturnsAPackageWhoseConflictIsGone(t *testing.T) {
+	for name, order := range map[string][][2]string{"b and c first": {{"b", "c"}, {"a", "b"}}, "a and b first": {{"a", "b"}, {"b", "c"}}} {
+		attrs := map[string]string{"a": "p0", "b": "p1", "c": "p2"}
+		b, items, calls := isolateBackend(t, []string{"a", "b", "c"}, nil, func(args []string) (string, int) {
+			for _, pair := range order {
+				if names(args, attrs[pair[0]]) && names(args, attrs[pair[1]]) {
+					return conflictBetween(pair[0], pair[1]), 1
+				}
+			}
+			return "", 0
+		})
+		res, err := b.Realize(items)
+		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed["b"].ConflictsWith != "a" {
+			t.Fatalf("%s: want only b left out, because of a, got %+v %v", name, res, err)
+		}
+		if last := (*calls)[len(*calls)-1]; !strings.Contains(last, "#p0^") || !strings.Contains(last, "#p2^") || res.ToGeneration != 1 {
+			t.Fatalf("%s: want a and c in one generation, got %q", name, last)
+		}
+	}
+}
+
+// Both requested packages collide with an installed one, and with each other.
+func TestRealizeNamesOnlyInstalledPackagesInAConflict(t *testing.T) {
+	b, items, _ := isolateBackend(t, []string{"a", "b", "tool"}, nil, func(args []string) (string, int) {
+		switch {
+		case names(args, "p0") && names(args, "p1"):
+			return conflictBetween("a", "b"), 1
+		case names(args, "p0"):
+			return conflictBetween("installed", "a"), 1
+		case names(args, "p1"):
+			return conflictBetween("installed", "b"), 1
+		}
+		return "", 0
+	})
+	res, err := b.Realize(items)
+	if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 2 {
+		t.Fatalf("want both left out and the tool added, got %+v %v", res, err)
+	}
+	for id, failure := range res.Failed {
+		if failure.ConflictsWith != "" || failure.ConflictsWithInstalled != "installed" {
+			t.Errorf("%s: blamed on %+v, want the installed package", id, failure)
+		}
+	}
+}
+
+// Nix warns about a cache that it cannot reach and goes on. The warning beside a
+// build error does not make the failure a network failure, unless every package
+// failed.
+func TestRealizeSeparatesAnUnreachableCacheFromABuildFailure(t *testing.T) {
+	const warning = "warning: error: unable to download 'https://cache.example.invalid/nix-cache-info': Could not resolve hostname; retrying in 300 ms"
+	for _, tc := range []struct {
+		name   string
+		broken []string
+		failed int
+	}{{"one broken package", []string{"p1"}, 1}, {"every package", []string{"p0", "p1", "p2"}, 0}} {
+		b, items, _ := isolateBackend(t, []string{"one", "two", "three"}, nil, nil)
+		generation := 0
+		b.genFn = func() int { return generation }
+		b.Run = func(args ...string) ([]byte, []byte, int, error) {
+			if args[0] == "profile" && args[1] == "list" {
+				return []byte(`{"version":3,"elements":{}}`), nil, 0, nil
+			}
+			for _, attr := range tc.broken {
+				if names(args, attr) {
+					return nil, mkStderr([]logMsg{{1, warning}, {0, buildFailedMessage}}, nil), 1, nil
+				}
+			}
+			if args[0] == "profile" {
+				generation++
+			}
+			return nil, nil, 0, nil
+		}
+		res, err := b.Realize(items)
+		if err != nil || len(res.Failed) != tc.failed || res.Advanced != (tc.failed == 1) {
+			t.Fatalf("%s: got %+v %v", tc.name, res, err)
+		}
+		if tc.failed == 0 && (res.Err == nil || res.Err.Subcode != "network") {
+			t.Fatalf("%s: want a network failure, got %+v", tc.name, res.Err)
+		}
 	}
 }

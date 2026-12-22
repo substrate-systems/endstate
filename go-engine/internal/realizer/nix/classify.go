@@ -41,6 +41,16 @@ var anchorTable = []anchor{
 	{"no space left", envelope.ErrInstallFailed, "store"},
 }
 
+// warned reports whether any message carries an anchor of the subcode.
+func (p parsedLog) warned(subcode string) bool {
+	for _, a := range anchorTable {
+		if a.subcode == subcode && strings.Contains(p.blob, a.needle) {
+			return true
+		}
+	}
+	return false
+}
+
 // classify maps a nix invocation outcome to an engine error. It is the SINGLE
 // source of the error code:
 //   - exitCode < 0  -> spawn failure (nix missing/unrunnable) -> REALIZER_UNAVAILABLE
@@ -58,9 +68,13 @@ func classify(exitCode int, p parsedLog, generationAdvanced bool) *realizer.Erro
 		return nil
 	}
 
-	for _, a := range anchorTable {
-		if strings.Contains(p.blob, a.needle) {
-			return &realizer.Error{Code: a.code, Subcode: a.subcode, Stage: stageOf(p, generationAdvanced), Raw: raw}
+	// The errors decide before the warnings: Nix warns about each cache that it
+	// cannot reach and goes on, so a warning beside a build error is no cause.
+	for _, text := range []string{p.errors, p.blob} {
+		for _, a := range anchorTable {
+			if strings.Contains(text, a.needle) {
+				return &realizer.Error{Code: a.code, Subcode: a.subcode, Stage: stageOf(p, generationAdvanced), Raw: raw}
+			}
 		}
 	}
 

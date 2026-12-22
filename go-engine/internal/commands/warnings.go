@@ -134,18 +134,21 @@ func setupFailedWarning(programs int, failure bootstrap.SetupFailure, setup boot
 	switch failure {
 	case bootstrap.SetupCancelled:
 		return CommandWarning{Code: WarningBackendSetupCancelled,
-			Message: "The one-time setup was cancelled, so " + skipped + "."}
+			Message: "The one-time setup was cancelled, so " + skipped + ". To finish it, apply again and enter the administrator password."}
 	case bootstrap.SetupNotAuthorized:
 		return CommandWarning{Code: WarningBackendSetupNotAuthorized,
 			Message: fmt.Sprintf("The one-time setup was not authorized, so %s. Run this command in a terminal, then try again: `%s`", skipped, setup.TerminalCommand)}
 	case bootstrap.SetupBlocked:
 		return CommandWarning{Code: WarningBackendSetupBlocked,
 			Message: "A system update waits for a restart, so the one-time setup did not start and " + skipped + ". Restart to finish the update, then try again."}
+	case bootstrap.SetupUpdateStored:
+		return CommandWarning{Code: WarningBackendSetupBlocked,
+			Message: "A downloaded system update waits, so the one-time setup did not start and " + skipped + ". Run `sudo dnf5 offline reboot` in a terminal to install the update, or `sudo dnf5 offline clean` to discard it, then try again."}
 	case bootstrap.SetupSourcesUnavailable:
 		return CommandWarning{Code: WarningBackendSetupFailed,
-			Message: "The system's package repositories could not provide the one-time setup, so " + skipped + ". Check the internet connection, then try again."}
+			Message: "The system's package repositories could not provide the one-time setup, so " + skipped + ". Check the internet connection and that the standard Fedora repositories are enabled, then try again."}
 	default:
 		return CommandWarning{Code: WarningBackendSetupFailed,
-			Message: "The one-time setup did not finish, so " + skipped + "."}
+			Message: fmt.Sprintf("The one-time setup did not finish, so %s. Run this command in a terminal to see the cause, then try again: `%s`", skipped, setup.TerminalCommand)}
 	}
 }

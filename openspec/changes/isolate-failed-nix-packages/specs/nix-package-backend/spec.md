@@ -13,11 +13,16 @@ Apply SHALL compute a single plan over the desired Nix package set and SHALL rea
 - **THEN** that package SHALL be reported `failed` with reason `build_failed`
 - **AND** the other packages SHALL be installed in one generation switch and reported `installed`
 
+#### Scenario: A build fails while one cache is unreachable
+- **WHEN** Nix warns about an unreachable cache, one package cannot be built and the others can
+- **THEN** only that package SHALL be reported `failed` with reason `build_failed`
+
 #### Scenario: Two packages provide the same file
 - **WHEN** a package to add provides a file that another package in the profile or in the operation already provides at the same priority
 - **THEN** the package to add SHALL be reported `failed` with reason `file_conflict`, and of two packages to add the later requested one
 - **AND** a package already in the profile SHALL stay installed
 - **AND** its message SHALL name the other package when the engine can identify it
+- **AND** a package that only an excluded package blocked SHALL return to the operation
 - **AND** the remaining packages SHALL be installed in one generation switch
 
 #### Scenario: Any failure leaves the prior generation intact

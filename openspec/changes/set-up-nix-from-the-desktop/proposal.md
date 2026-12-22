@@ -35,7 +35,8 @@ official installer in a terminal, and the app shows its command.
 - **Check first what can be checked without the password.** The engine asks
   Fedora's repositories for both packages, without cached answers, and looks for a staged system update.
   When either stops the step, the person sees why and is not asked.
-- **Prove that it works.** Nix counts as present only when its daemon answers. A
+- **Prove that it works.** Nix counts as present only when the store that
+  the engine uses answers, so a single-user Nix without a daemon still works. A
   repeated step finishes one that stopped half-way.
 - **Say how it ended.** Apply adds one warning with its own code when the setup
   did not succeed: `backend_setup_cancelled`, `backend_setup_not_authorized`,

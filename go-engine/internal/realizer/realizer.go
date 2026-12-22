@@ -189,9 +189,11 @@ type Result struct {
 // ItemFailure is why one package was left out of an otherwise working set.
 type ItemFailure struct {
 	Err *Error
-	// ConflictsWith is the ID of the requested package that already provides the
-	// same file, or the installed element's store name. Empty for other causes.
-	ConflictsWith string
+	// ConflictsWith is the ID of the requested package that provides the same
+	// file. ConflictsWithInstalled is the store name of a package that was
+	// installed before. A conflict has at most one of them.
+	ConflictsWith          string
+	ConflictsWithInstalled string
 }
 
 // Error is a classified realizer failure. Raw carries the backend's raw text and

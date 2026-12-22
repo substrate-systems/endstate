@@ -1,6 +1,6 @@
 ## 1. Setup step
 
-- [x] 1.1 Treat Nix on Linux as present only when its daemon answers, with a short retry after a setup
+- [x] 1.1 Treat Nix on Linux as present only when its store answers, with a short retry after a setup
 - [x] 1.2 Add the Fedora step: unprivileged checks, one fixed command with absolute paths, safe to repeat, shown in the consent details
 - [x] 1.3 Run it as root, through `sudo` or through `pkexec`, and tell a closed window, a missing authorization and a failed step apart
 - [x] 1.4 Add the six warning codes to plan, dry run, verify and apply, with contract text

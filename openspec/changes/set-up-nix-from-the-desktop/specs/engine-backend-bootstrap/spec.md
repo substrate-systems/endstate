@@ -89,9 +89,10 @@ On package-based Fedora, with consent, the engine SHALL install and start Nix in
 - **THEN** the engine SHALL run the step again and start the daemon
 
 #### Scenario: The step cannot succeed
-- **WHEN** Fedora's repositories cannot be reached or a system update is staged
+- **WHEN** Fedora's repositories cannot be reached or a system update is staged or downloaded
 - **THEN** the engine SHALL NOT ask for authorization
-- **AND** it SHALL report `backend_setup_failed` for the repositories and `backend_setup_blocked` for the staged update
+- **AND** it SHALL report `backend_setup_failed` for the repositories and `backend_setup_blocked` for the update
+- **AND** the message SHALL say to restart only when a restart installs the update, and otherwise give the commands that install or discard it
 
 ### Requirement: A setup that did not succeed says how it ended
 When a consented setup on Linux does not end with a working backend, apply SHALL skip the programs that depend on it, continue the other lanes, and add one warning whose code names the outcome.
@@ -109,8 +110,12 @@ When a consented setup on Linux does not end with a working backend, apply SHALL
 - **WHEN** the authorized step fails, or the daemon does not answer after it
 - **THEN** the code SHALL be `backend_setup_failed`
 
-### Requirement: Nix counts as present on Linux only when its daemon answers
-On Linux the engine SHALL treat Nix as present only when a request to its daemon succeeds, both before a run and after a setup. A request that fails only because the daemon is still starting SHALL be retried for a short bounded time after a setup.
+### Requirement: Nix counts as present on Linux only when its store answers
+On Linux the engine SHALL treat Nix as present only when a request succeeds to the store that its own installs use, through the daemon or directly, both before a run and after a setup. A host without the system store directory SHALL count as having no Nix. A request that fails only because the daemon is still starting SHALL be retried for a short bounded time after a setup.
+
+#### Scenario: A single-user installation has no daemon
+- **WHEN** Nix can use its store directly and no daemon runs
+- **THEN** the engine SHALL report Nix as present and SHALL NOT ask for a setup
 
 #### Scenario: Nix is installed and its daemon is silent
 - **WHEN** a read-only command needs Nix and the daemon does not answer

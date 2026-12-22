@@ -25,8 +25,11 @@ const (
 	SetupCancelled SetupFailure = "cancelled"
 	// SetupNotAuthorized: authorization was refused or could not be requested.
 	SetupNotAuthorized SetupFailure = "not_authorized"
-	// SetupBlocked: a staged system update has to finish first.
+	// SetupBlocked: a system update that the next restart installs comes first.
 	SetupBlocked SetupFailure = "blocked"
+	// SetupUpdateStored: dnf holds a downloaded update that a normal restart
+	// does not install.
+	SetupUpdateStored SetupFailure = "update_stored"
 	// SetupSourcesUnavailable: the distribution's repositories do not offer the
 	// packages, or cannot be reached. Nobody was asked for authorization.
 	SetupSourcesUnavailable SetupFailure = "sources_unavailable"
@@ -63,6 +66,9 @@ const (
 	// distroNixPath is where a distribution package puts Nix. The official
 	// installer never writes there.
 	distroNixPath = "/usr/bin/nix"
+	// nixStateDir exists on every host with a usable store. Without it Nix falls
+	// back to a store in the home directory, whose programs do not start.
+	nixStateDir = "/nix/var/nix"
 	// ostreeMarker exists on a system that boots from an image.
 	ostreeMarker = "/run/ostree-booted"
 
@@ -71,7 +77,7 @@ const (
 	// must never return those itself.
 	stepFailedExit = 3
 
-	daemonProbeTimeout = 15 * time.Second
+	storeProbeTimeout  = 15 * time.Second
 	sourceCheckTimeout = 5 * time.Minute
 )
 
@@ -236,9 +242,12 @@ func privilegedFailure(program string, err error) SetupFailure {
 // checkFedoraPackages stops a step that cannot succeed before anyone is asked
 // for a password. It runs without privilege.
 func (h *linuxNixHost) checkFedoraPackages(stderr io.Writer) error {
-	// A package transaction invalidates an update that waits for a restart.
-	if h.exists("/system-update") || h.exists("/etc/system-update") || h.dirHasFiles("/usr/lib/sysimage/libdnf5/offline") {
+	// A package transaction invalidates an update that waits.
+	if h.exists("/system-update") || h.exists("/etc/system-update") {
 		return &SetupError{Failure: SetupBlocked, Err: errors.New("a system update waits for a restart")}
+	}
+	if h.dirHasFiles("/usr/lib/sysimage/libdnf5/offline") {
+		return &SetupError{Failure: SetupUpdateStored, Err: errors.New("dnf holds a downloaded system update")}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sourceCheckTimeout)
 	defer cancel()
@@ -263,16 +272,17 @@ func (h *linuxNixHost) checkFedoraPackages(stderr io.Writer) error {
 	return nil
 }
 
-// present reports whether the Nix daemon answers. The client alone proves
+// present reports whether the store that the engine uses answers, through the
+// daemon or directly on a single-user installation. The client alone proves
 // nothing: it runs while the daemon is stopped, and every install then fails.
 func (h *linuxNixHost) present() (bool, error) {
 	bin := h.nixBin()
-	if bin == "" {
+	if bin == "" || !h.exists(nixStateDir) {
 		return false, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), daemonProbeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), storeProbeTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "store", "info", "--store", "daemon", "--extra-experimental-features", "nix-command")
+	cmd := exec.CommandContext(ctx, bin, "store", "info", "--extra-experimental-features", "nix-command")
 	cmd.WaitDelay = time.Second
 	if err := h.run(cmd); err != nil {
 		return false, err
@@ -283,7 +293,7 @@ func (h *linuxNixHost) present() (bool, error) {
 // verify is present with a short wait for a daemon that is still starting.
 func (h *linuxNixHost) verify() (bool, error) {
 	const attempts, pause = 20, 500 * time.Millisecond
-	deadline := time.Now().Add(daemonProbeTimeout)
+	deadline := time.Now().Add(storeProbeTimeout)
 	for attempt := 1; ; attempt++ {
 		ok, err := h.present()
 		if ok || h.nixBin() == "" || attempt == attempts || time.Now().After(deadline) {

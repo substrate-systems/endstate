@@ -228,7 +228,7 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 				consent.warn(setupFailedWarning(consent.NixPrograms, failure, setup))
 			}
 			// A closed window and a waiting update are answers, not defects.
-			if diagnostic != nil && failure != bootstrap.SetupCancelled && failure != bootstrap.SetupBlocked {
+			if diagnostic != nil && failure != bootstrap.SetupCancelled && failure != bootstrap.SetupBlocked && failure != bootstrap.SetupUpdateStored {
 				structuredDetail := &installerDiagnosticBuffer{}
 				if provisionErr := bs.ProvisionError(b); provisionErr != nil {
 					_, _ = structuredDetail.Write([]byte(provisionErr.Error()))

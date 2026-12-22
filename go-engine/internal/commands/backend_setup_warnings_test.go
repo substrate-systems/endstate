@@ -220,9 +220,10 @@ func TestRunApply_Linux_ConsentedSetupSaysHowItEnded(t *testing.T) {
 		{"window closed", false, failWith(bootstrap.SetupCancelled), WarningBackendSetupCancelled, false, false},
 		{"not authorized", false, failWith(bootstrap.SetupNotAuthorized), WarningBackendSetupNotAuthorized, true, true},
 		{"update staged", false, failWith(bootstrap.SetupBlocked), WarningBackendSetupBlocked, false, false},
+		{"update stored", false, failWith(bootstrap.SetupUpdateStored), WarningBackendSetupBlocked, false, false},
 		{"repositories unreachable", false, failWith(bootstrap.SetupSourcesUnavailable), WarningBackendSetupFailed, false, true},
-		{"step failed", false, failWith(bootstrap.SetupFailed), WarningBackendSetupFailed, false, true},
-		{"daemon silent after the step", false, nil, WarningBackendSetupFailed, false, true},
+		{"step failed", false, failWith(bootstrap.SetupFailed), WarningBackendSetupFailed, true, true},
+		{"daemon silent after the step", false, nil, WarningBackendSetupFailed, true, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			bs := bootstrapperWithoutNix(t, test.needsTerminal)

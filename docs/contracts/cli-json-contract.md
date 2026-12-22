@@ -169,7 +169,7 @@ The defined warning codes are:
 - `backend_setup_manual` (`plan`, `apply`, `verify`; Linux): the same, on a host where this process cannot run the setup. The message ends with the command for a terminal. Additive in schema `1.0`.
 - `backend_setup_cancelled` (`apply`; Linux): the person closed the authorization window. Additive in schema `1.0`.
 - `backend_setup_not_authorized` (`apply`; Linux): authorization was refused, or nothing on the host could ask for it. The message ends with the command for a terminal. Additive in schema `1.0`.
-- `backend_setup_blocked` (`apply`; Linux): a system update waits for a restart. The engine asked for no authorization. Additive in schema `1.0`.
+- `backend_setup_blocked` (`apply`; Linux): a staged or downloaded system update comes first; the message says how to finish it. The engine asked for no authorization. Additive in schema `1.0`.
 - `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 
@@ -685,7 +685,7 @@ Package items returned by plan, apply, and verify include the resolved lowercase
 
 #### One-Time Backend Setup on Linux
 
-On Linux the `nix` backend counts as present only when its daemon answers. An installed Nix with a stopped daemon counts as absent.
+On Linux the `nix` backend counts as present only when the store that the engine uses answers, through the daemon or directly on a single-user installation. An installed Nix with a stopped daemon counts as absent.
 
 When programs need the backend and it is absent, `plan`, `apply --dry-run` and `verify` succeed. They list each of those programs as skipped with the reason `backend_unavailable` (`plan` has it in the additive `actions[].reason`) and add one `backend_setup_required` or `backend_setup_manual` warning. The warning has `driver: "nix"`. Its message gives the number of programs, says that the setup happens once and needs the administrator password, and names no backend product outside a command. When no selected program needs the backend, the result has no such warning.
 

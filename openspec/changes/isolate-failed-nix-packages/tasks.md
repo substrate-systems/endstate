@@ -8,4 +8,4 @@
 ## 2. Prebuilt copies
 
 - [x] 2.1 Check every advertised package against the public cache in the catalogue CI job, with a listed exception for each package it cannot serve
-- [ ] 2.2 Resolve each package that has no prebuilt copy
+- [x] 2.2 Resolve each package that has no prebuilt copy

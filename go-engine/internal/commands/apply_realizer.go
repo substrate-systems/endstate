@@ -70,11 +70,11 @@ func itemFailureText(failure realizer.ItemFailure, names map[string]string) (rea
 	if failure.Err != nil && failure.Err.Subcode == "collision" {
 		other := names[failure.ConflictsWith]
 		if other == "" {
-			other = failure.ConflictsWith
+			other = failure.ConflictsWith + failure.ConflictsWithInstalled
 		}
-		return "file_conflict", fmt.Sprintf("Not installed: %s already provides one of its files.", other)
+		return "file_conflict", fmt.Sprintf("Not installed: %s already provides one of its files. Keep only one of the two.", other)
 	}
-	return "build_failed", "Not installed: its package could not be built on this system."
+	return "build_failed", "Not installed: its package could not be built on this system. Check for an Endstate update, or remove the program from your list."
 }
 
 // leafAttr returns the trailing attribute of an installable ref (after the last

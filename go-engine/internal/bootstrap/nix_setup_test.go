@@ -48,7 +48,7 @@ type fakeNixHost struct {
 }
 
 func newFakeNixHost() *fakeNixHost {
-	f := &fakeNixHost{paths: map[string]bool{}, offered: "nix\nnix-daemon\n"}
+	f := &fakeNixHost{paths: map[string]bool{nixStateDir: true}, offered: "nix\nnix-daemon\n"}
 	f.linuxNixHost = &linuxNixHost{
 		isRoot:      func() bool { return false },
 		hasTerminal: func() bool { return false },
@@ -164,7 +164,7 @@ func TestFedoraSetup_AsksNobodyWhenItCannotSucceed(t *testing.T) {
 		{"repositories unreachable", func(f *fakeNixHost) { f.sourceErr = errors.New("offline") }, SetupSourcesUnavailable},
 		{"package not offered", func(f *fakeNixHost) { f.offered = "nix\n" }, SetupSourcesUnavailable},
 		{"update triggered", func(f *fakeNixHost) { f.paths["/system-update"] = true }, SetupBlocked},
-		{"update stored by dnf", func(f *fakeNixHost) { f.paths["/usr/lib/sysimage/libdnf5/offline"] = true }, SetupBlocked},
+		{"update stored by dnf", func(f *fakeNixHost) { f.paths["/usr/lib/sysimage/libdnf5/offline"] = true }, SetupUpdateStored},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFakeNixHost()
@@ -289,15 +289,49 @@ func TestOtherLinux_StartsASilentDaemonInsteadOfInstalling(t *testing.T) {
 	}
 }
 
-func TestNixPresence_NeedsAnAnswerFromTheDaemon(t *testing.T) {
+// A single-user Nix has no daemon and works, so the probe asks the store that
+// the engine uses and never names the daemon.
+func TestNixPresence_AcceptsAStoreWithoutADaemon(t *testing.T) {
+	f := newFakeNixHost()
+	f.nixBin = func() string { return "/home/person/.nix-profile/bin/nix" }
+	f.run = func(cmd *exec.Cmd) error {
+		if strings.Contains(strings.Join(cmd.Args, " "), "daemon") {
+			return errors.New("cannot connect to socket")
+		}
+		return nil
+	}
+	if ok, err := f.present(); !ok || err != nil {
+		t.Errorf("present = %v, %v on a working single-user installation", ok, err)
+	}
+}
+
+// Without the state directory Nix answers from a store in the home directory,
+// whose programs do not start.
+func TestNixPresence_RejectsTheHomeFallbackStore(t *testing.T) {
+	f := newFakeNixHost()
+	f.nixBin = func() string { return distroNixPath }
+	delete(f.paths, nixStateDir)
+	if ok, _ := f.present(); ok {
+		t.Error("a host without a store counts as present")
+	}
+}
+
+func TestNixBinary_HonoursTheOverride(t *testing.T) {
+	t.Setenv("ENDSTATE_NIX_BIN", "/example/nix")
+	if got := NixBinary(); got != "/example/nix" {
+		t.Errorf("NixBinary() = %q, want the override", got)
+	}
+}
+
+func TestNixPresence_NeedsAnAnswerFromTheStore(t *testing.T) {
 	f := newFakeNixHost()
 	f.nixBin = func() string { return distroNixPath }
 	f.stepErr = errors.New("cannot connect to socket")
 	if ok, _ := f.present(); ok {
 		t.Error("an installed Nix with a silent daemon counts as present")
 	}
-	if len(f.calls) != 1 || !strings.Contains(f.calls[0], "--store daemon") {
-		t.Errorf("probe = %q, want a request to the daemon", f.calls)
+	if len(f.calls) != 1 || !strings.Contains(f.calls[0], "store info") {
+		t.Errorf("probe = %q, want a request to the store", f.calls)
 	}
 	f.stepErr = nil
 	if ok, err := f.present(); !ok || err != nil {
