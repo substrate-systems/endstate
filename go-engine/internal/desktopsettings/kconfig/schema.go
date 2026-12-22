@@ -17,12 +17,13 @@ import (
 
 // schemas names the KConfigXT description that the reader of a file installs. KConfig
 // itself stores any key, so only this file tells whether the installed reader has the
-// setting. A file without an entry has no description that Endstate checks: a module
-// that sets a key of another file adds its entry here first.
+// setting. A target in a file without an entry is refused, so a module that sets a key
+// of another file adds the entry first.
 var schemas = map[string]string{"kwinrc": "kwin.kcfg"}
 
-// schemaTypes maps a target type to the KConfigXT types that store the same text.
-var schemaTypes = map[string][]string{"boolean": {"bool"}, "integer": {"int", "uint"}, "string": {"string"}}
+// schemaTypes maps a target type to the KConfigXT type that stores the same text. A type
+// without an entry matches none.
+var schemaTypes = map[string]string{"boolean": "bool"}
 
 type schemaFile struct {
 	Groups []struct {
@@ -38,8 +39,11 @@ type schemaFile struct {
 // proveSchema requires that the installed reader describes the group, the key and the
 // type of the target. dataDirs is the reader's XDG_DATA_DIRS.
 func (s *session) proveSchema(dataDirs string) error {
-	name, listed := schemas[s.target.File]
+	name, listed := s.host.Schemas[s.target.File]
 	if !listed {
+		return refuse(desktopsettings.ReasonSchemaUnavailable, "Endstate knows no description of the settings in "+s.target.File).Fix("update Endstate")
+	}
+	if name == "" {
 		return nil
 	}
 	label := "config.kcfg/" + name
@@ -68,7 +72,7 @@ func (s *session) proveSchema(dataDirs string) error {
 			if key != s.target.Key {
 				continue
 			}
-			if !slices.Contains(schemaTypes[s.target.Type], strings.ToLower(entry.Type)) {
+			if schemaTypes[s.target.Type] != strings.ToLower(entry.Type) {
 				return refuse(desktopsettings.ReasonSchemaUnavailable, "the installed release stores "+s.target.Identity()+" as "+entry.Type+", not as "+s.target.Type)
 			}
 			return nil

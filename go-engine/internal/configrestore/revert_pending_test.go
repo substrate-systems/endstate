@@ -219,9 +219,7 @@ func TestInterruptedDesktopRestoreHoldsOnlyItsTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same := &MaterializedSet{Actions: []Action{{Kind: ActionCopy, Target: file}}}
-	other := &MaterializedSet{Actions: []Action{{Kind: ActionCopy, Target: file + ".other"}}}
-	if guard.SetAsideFor(same) == nil || guard.SetAsideFor(other) != nil {
+	if aside := guard.SetAside(); len(aside) != 1 || len(aside[0].Actions()) != 2 || aside[0].Actions()[0].Target != file {
 		t.Fatalf("set aside = %+v", guard.SetAside())
 	}
 	if err := guard.Close(); err != nil {

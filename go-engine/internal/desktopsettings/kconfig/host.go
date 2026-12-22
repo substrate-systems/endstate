@@ -38,6 +38,9 @@ type Host struct {
 	// SystemDataDirs are the directories Qt reads when XDG_DATA_DIRS leaves no
 	// usable entry.
 	SystemDataDirs []string
+	// Schemas names the KConfigXT description of each file that a target can be in. An
+	// empty name states that the reader installs none, so nothing is checked.
+	Schemas map[string]string
 }
 
 // The command, process and credential types are shared with every desktop
@@ -92,5 +95,6 @@ func systemHost() Host {
 		SystemKderc:     "/etc/kde5rc",
 		SystemConfigDir: "/etc/xdg",
 		SystemDataDirs:  []string{"/usr/local/share", "/usr/share"},
+		Schemas:         schemas,
 	}
 }

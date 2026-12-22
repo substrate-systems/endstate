@@ -181,6 +181,8 @@ func (s *Session) Host() kconfig.Host {
 		// An empty XDG_CONFIG_DIRS means the same directory the session already uses.
 		SystemConfigDir: s.SystemDir,
 		SystemDataDirs:  []string{s.DataDir},
+		// No shipped module reaches the other files, and their descriptions are not reviewed.
+		Schemas: map[string]string{"kwinrc": "kwin.kcfg", "kscreenlockerrc": "", "powerdevilrc": "", "kdeglobals": ""},
 	}
 }
 

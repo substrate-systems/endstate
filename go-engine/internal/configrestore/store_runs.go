@@ -456,7 +456,7 @@ type generationRevertPlan struct {
 }
 
 func (g *Guard) newGenerationRevertPlan(intent *JournalIntent) (*generationRevertPlan, error) {
-	plan := &generationRevertPlan{semanticActions: intent.Actions(), lineage: intent.Lineage()}
+	plan := &generationRevertPlan{semanticActions: intent.Actions(), lineage: intent.Lineage(), kept: make(map[int]bool)}
 	var err error
 	plan.actions, err = resolveJournalActionsForHostIO(plan.semanticActions, g.boundary)
 	return plan, err
@@ -492,7 +492,6 @@ type undoneActions struct {
 // verifies the result. replaced, when set, keeps a copy of what an action replaces.
 func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, replaced *restore.RevertBackup) undoneActions {
 	undone := undoneActions{actions: make([]GenerationRevertAction, 0, len(plan.actions)), refused: make(map[int]bool)}
-	kept := make(map[int]bool)
 	failed := func(index int, step string, err error) {
 		err = plan.named(step, index, err)
 		if isDesktopRefusal(err) {
@@ -511,15 +510,15 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 			}
 		}
 		keptParent, err := rollbackTransactionAction(ctx, action, g.registry)
-		kept[index] = err != nil && plan.keepsValue(index, err)
-		if err != nil && !kept[index] {
+		plan.kept[index] = err != nil && plan.keepsValue(index, err)
+		if err != nil && !plan.kept[index] {
 			failed(index, "revert", err)
 			continue
 		}
-		undone.actions = append(undone.actions, plan.undoneAction(index, keptParent, kept[index]))
+		undone.actions = append(undone.actions, plan.undoneAction(index, keptParent, plan.kept[index]))
 	}
 	for index, action := range plan.actions {
-		if undone.refused[index] || kept[index] {
+		if undone.refused[index] || plan.kept[index] {
 			continue
 		}
 		if err := verifyRolledBackActionState(ctx, action, g.registry); err != nil {
@@ -1122,7 +1121,7 @@ func generationActionTarget(action JournalAction) string {
 // refusal is the desktop's reason why it cannot undo a value now. The check then
 // goes on, because an edited file in the same member still refuses the revert.
 func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryMutator, gone map[string]struct{}) (refusal, err error) {
-	p.keptParents, p.kept = make([]string, len(p.actions)), make(map[int]bool)
+	p.keptParents = make([]string, len(p.actions))
 	for index := len(p.actions) - 1; index >= 0; index-- {
 		action := p.actions[index]
 		var err error

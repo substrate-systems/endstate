@@ -404,6 +404,22 @@ func TestKConfigRequiresTheSettingInTheInstalledSchema(t *testing.T) {
 	refusesReadAndWrite(t, s, "", desktopsettings.ReasonSchemaUnavailable)
 }
 
+// A module can name a file that Endstate knows no description for. Without one nothing
+// tells whether the installed release has the setting, so the target is refused.
+func TestKConfigRefusesAFileWithoutADeclaredDescription(t *testing.T) {
+	undeclared := desktopsettings.Target{File: "kscreenlockerrc", Group: "Daemon", Key: "Autolock", Type: "boolean"}
+	s := kconfigtest.New(t)
+	host := s.Host()
+	delete(host.Schemas, undeclared.File)
+	backend := kconfig.New(host)
+	_, readErr := backend.Read(context.Background(), undeclared)
+	refused(t, s, readErr, desktopsettings.ReasonSchemaUnavailable)
+	refused(t, s, backend.Write(context.Background(), undeclared, scopeOf(t, s), boolean(true, true)), desktopsettings.ReasonSchemaUnavailable)
+	if !strings.Contains(readErr.Error(), "kscreenlockerrc") {
+		t.Fatalf("cause: %v", readErr)
+	}
+}
+
 // Undo needs neither KWin nor a bus. A session that runs keeps its proof, and without
 // one the scope and the locks that this process sees still decide.
 func TestKConfigUndoesAValueWithoutAPlasmaSession(t *testing.T) {

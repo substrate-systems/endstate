@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func TestAnUnsupportedReleaseIsSkippedBeforeAnyOtherCheck(t *testing.T) {
 		repo                        func(*testing.T) string
 		change                      func(*dconftest.Session, *kconfigtest.Session)
 	}{
-		{"GNOME without its commands", gnomeModuleID, "This computer runs GNOME 46.10, and Endstate supports this setting on GNOME 51 or later.", "update Endstate", gnomeRepo,
+		{"GNOME without its commands", gnomeModuleID, "This computer runs GNOME 46.10, and Endstate supports this setting on GNOME 50 or later.", "update Endstate", gnomeRepo,
 			func(s *dconftest.Session, _ *kconfigtest.Session) {
 				s.ShellVersion = "46.10"
 				s.MissingCommand["dconf"], s.MissingCommand["gsettings"], s.NoService = true, true, true
@@ -138,6 +139,57 @@ func TestAnOrdinaryCaptureIsSilentOnAnotherDesktop(t *testing.T) {
 			result := ordinaryCapture(t, root)
 			if len(result.CaptureWarnings) != 0 || result.ConfigCapture != nil && len(result.ConfigCapture.Diagnostics) != 0 || gnome.Starts != 0 {
 				t.Fatalf("reported a desktop that does not run: %+v %+v", result.CaptureWarnings, result.ConfigCapture)
+			}
+		})
+	}
+}
+
+// A capture over ssh or from a TTY reaches no desktop session, so it cannot read the
+// settings of the desktop that the person uses on that computer. It says so once. In the
+// session of one desktop, the other one is not worth a word.
+func TestACaptureOutsideTheDesktopSaysOnceThatItReadNoSettings(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		installed []string
+		session   func(*dconftest.Session, *kconfigtest.Session)
+		warnings  int
+	}{
+		{"no session of an installed desktop", []string{"gnome-shell"}, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+			gnome.ShellVersion, plasma.NoBus = "", true
+		}, 1},
+		{"no session of two installed desktops", []string{"gnome-shell", "plasmashell"}, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+			gnome.ShellVersion, plasma.NoBus = "", true
+		}, 1},
+		{"no desktop installed", nil, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+			gnome.ShellVersion, plasma.NoBus = "", true
+		}, 0},
+		{"a GNOME session with Plasma installed", []string{"gnome-shell", "plasmashell"}, func(_ *dconftest.Session, plasma *kconfigtest.Session) {
+			plasma.NoBus = true
+		}, 0},
+		{"a Plasma session with GNOME installed", []string{"gnome-shell", "plasmashell"}, func(gnome *dconftest.Session, _ *kconfigtest.Session) {
+			gnome.ShellVersion = ""
+		}, 0},
+		{"a session of a release that no module serves", []string{"gnome-shell", "plasmashell"}, func(gnome *dconftest.Session, plasma *kconfigtest.Session) {
+			gnome.ShellVersion, plasma.NoBus = "46.2", true
+		}, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := gnomeRepo(t)
+			if err := os.CopyFS(filepath.Join(root, "modules"), os.DirFS(filepath.Join(kdeRepo(t), "modules"))); err != nil {
+				t.Fatal(err)
+			}
+			resolveRepoRootFn = func() string { return root }
+			desktopShellInstalledFn = func(name string) bool { return slices.Contains(test.installed, name) }
+			gnome, plasma := dconftest.New(t), kconfigtest.New(t)
+			test.session(gnome, plasma)
+			useBothDesktops(gnome, plasma)
+			result := ordinaryCapture(t, root)
+			warnings := slices.DeleteFunc(slices.Clone(result.Warnings), func(w CommandWarning) bool { return w.Code != "desktop_settings_not_read" })
+			if len(warnings) != test.warnings || test.warnings > 0 && !strings.Contains(warnings[0].Message, "desktop") {
+				t.Fatalf("warnings = %+v", result.Warnings)
+			}
+			if result.ConfigCapture != nil && len(result.ConfigCapture.Diagnostics) != 0 {
+				t.Fatalf("diagnostics = %+v", result.ConfigCapture.Diagnostics)
 			}
 		})
 	}

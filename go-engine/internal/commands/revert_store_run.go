@@ -182,34 +182,33 @@ func pendingRevertItems(pending []*configrestore.PendingRevert, older bool) []Re
 }
 
 // describePendingRevert says why a change is not undone and what the person does next.
-// Any command recovers an interrupted restore, and only revert undoes a finished one.
 func describePendingRevert(held *configrestore.PendingRevert) (reason, remediation string) {
 	if held.Waits() {
 		return "This waits for a newer change of the same target that is not undone yet.",
 			"Finish the newer change first, then run revert again."
 	}
-	command, prefix := "run revert", ""
-	if held.Interrupted {
-		command, prefix = "run the command", "An earlier restore was interrupted, and its changes stay for now. "
-	}
 	if target, step := changedTargetStep(held.Cause); target != "" {
-		return sanitizeConfigRestoreRefusal(prefix + target + " changed after the restore."), sanitizeConfigRestoreRefusal(step + ", then " + command + " again.")
-	}
-	cause, step := "it does not let the value change now", command+" from the "+held.Desktop+" session that the settings were restored in"
-	var refusal *desktopsettings.Error
-	if errors.As(held.Cause, &refusal) {
-		cause = refusal.Detail
-		if refusal.Remediation != "" {
-			step = refusal.Remediation
+		reason, remediation = target+" changed after the restore.", step+"."
+	} else {
+		cause, step := "it does not let the value change now", "run the command from the "+held.Desktop+" session that the settings were restored in"
+		var refusal *desktopsettings.Error
+		if errors.As(held.Cause, &refusal) {
+			cause = refusal.Detail
+			if refusal.Remediation != "" {
+				step = refusal.Remediation
+			}
+		} else if errors.Is(held.Cause, desktopsettings.ErrConflict) {
+			cause = "this session keeps its settings in another place than the session that was restored"
 		}
-	} else if errors.Is(held.Cause, desktopsettings.ErrConflict) {
-		cause = "this session keeps its settings in another place than the session that was restored"
+		reason, remediation = held.Desktop+" cannot undo this setting now: "+cause+".", capitalized(step)+"."
 	}
-	step = capitalized(strings.Replace(step, "run the command from", command+" from", 1)) + "."
-	if !strings.HasPrefix(step, capitalized(command)) {
-		step += " Then " + command + " again."
+	if !strings.HasPrefix(remediation, "Run the command") {
+		remediation += " Then run the command again."
 	}
-	return sanitizeConfigRestoreRefusal(prefix + held.Desktop + " cannot undo this setting now: " + cause + "."), sanitizeConfigRestoreRefusal(step)
+	if held.Interrupted {
+		reason = "An earlier restore was interrupted, and its changes stay for now. " + reason
+	}
+	return sanitizeConfigRestoreRefusal(reason), sanitizeConfigRestoreRefusal(remediation)
 }
 
 func capitalized(text string) string { return strings.ToUpper(text[:1]) + text[1:] }

@@ -260,7 +260,7 @@ func TestRevertUndoesTheFilesAndLeavesTheDesktopSettingPending(t *testing.T) {
 			last := data.Results[1]
 			if last.Status != "pending" || last.TargetPath != f.desktopTarget.Identity() || last.RestoreRunID != "apply-mixed" ||
 				last.ModuleID != "apps.example" || last.ConfigSetID != "preferences" ||
-				!strings.HasPrefix(last.Reason, "GNOME cannot undo this setting now: ") || !strings.Contains(last.Remediation, "un revert") {
+				!strings.HasPrefix(last.Reason, "GNOME cannot undo this setting now: ") || !strings.Contains(last.Remediation, "un the command") {
 				t.Fatalf("pending item = %+v", last)
 			}
 			f.wantFile(t, target, "before")
@@ -534,8 +534,8 @@ func TestPendingRevertEventNamesTheCauseAndTheNextStep(t *testing.T) {
 // Each remedy reads as a sentence, and a refusal without one still says what to do.
 func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
 	for remedy, want := range map[string]string{
-		"install kwriteconfig6": "Install kwriteconfig6. Then run revert again.",
-		"run the command from the desktop session's own environment": "Run revert from the desktop session's own environment.",
+		"install kwriteconfig6": "Install kwriteconfig6. Then run the command again.",
+		"run the command from the desktop session's own environment": "Run the command from the desktop session's own environment.",
 	} {
 		refusal := desktopsettings.Refuse(desktopsettings.ReasonRuntimeUnavailable, "KWin does not run on the session bus").Fix(remedy)
 		reason, got := describePendingRevert(&configrestore.PendingRevert{Desktop: "KDE Plasma", Cause: refusal})
@@ -544,7 +544,7 @@ func TestDescribePendingRevertSaysWhatToDo(t *testing.T) {
 		}
 	}
 	reason, remedy := describePendingRevert(&configrestore.PendingRevert{Desktop: "KDE Plasma", Cause: desktopsettings.ErrConflict})
-	if !strings.Contains(reason, "another place") || remedy != "Run revert from the KDE Plasma session that the settings were restored in." {
+	if !strings.Contains(reason, "another place") || remedy != "Run the command from the KDE Plasma session that the settings were restored in." {
 		t.Fatalf("%q %q", reason, remedy)
 	}
 }

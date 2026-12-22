@@ -32,6 +32,21 @@ type PendingRevert struct {
 
 	transactionID string
 	claims        []configtarget.Claim
+	actions       []JournalAction
+}
+
+// Actions returns the targets that the restore wrote. Nothing else may write one while
+// an interrupted restore is set aside: recovery would lose the state to put back.
+func (p *PendingRevert) Actions() []Action {
+	actions := make([]Action, 0, len(p.actions))
+	for _, owned := range p.actions {
+		action := Action{Kind: owned.Kind, Target: owned.Target, DesktopTarget: owned.DesktopTarget}
+		if owned.Kind == ActionRegistrySet {
+			action.RegistryValue = &RegistryValue{Key: owned.RegistryKey, ValueName: owned.RegistryValueName}
+		}
+		actions = append(actions, action)
+	}
+	return actions
 }
 
 func (p *PendingRevert) Error() string { return "the revert stays pending: " + p.Cause.Error() }
@@ -45,7 +60,7 @@ func (p *PendingRevert) Waits() bool { return errors.Is(p.Cause, ErrNewerRevertP
 func newPendingRevert(plan *generationRevertPlan, refused map[int]bool, cause error) *PendingRevert {
 	pending := &PendingRevert{
 		RestoreRunID: plan.lineage.RunID, ModuleID: plan.lineage.ModuleID, ConfigSetID: plan.lineage.ConfigSetID,
-		Cause: cause, claims: actionClaims(plan.actions),
+		Cause: cause, claims: actionClaims(plan.actions), actions: plan.semanticActions,
 	}
 	for index := len(plan.actions) - 1; index >= 0; index-- {
 		if refused != nil && !refused[index] {
@@ -96,29 +111,6 @@ func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
 // KeptInRecovery returns the desktop values that recovery left as they are, because
 // something changed them after the interrupted restore.
 func (g *Guard) KeptInRecovery() []string { return slices.Clone(g.keptInRecovery) }
-
-// SetAsideFor returns the interrupted restore that holds a target of the set, or nil.
-// Writing over it would lose the state that recovery still has to put back.
-func (g *Guard) SetAsideFor(set *MaterializedSet) *PendingRevert {
-	if set == nil {
-		return nil
-	}
-	actions := make([]JournalAction, 0, len(set.Actions))
-	for _, action := range set.Actions {
-		owned := JournalAction{Kind: action.Kind, Target: action.Target, DesktopTarget: action.DesktopTarget}
-		if action.RegistryValue != nil {
-			owned.RegistryKey, owned.RegistryValueName = action.RegistryValue.Key, action.RegistryValue.ValueName
-		}
-		actions = append(actions, owned)
-	}
-	claims := actionClaims(actions)
-	for _, aside := range g.aside {
-		if claimsOverlap(aside.claims, claims) {
-			return aside
-		}
-	}
-	return nil
-}
 
 // isDesktopRefusal reports that the desktop, not an edited target, stops the undo: a
 // lock, a missing tool or its writer refuses, or this is another scope than the one that

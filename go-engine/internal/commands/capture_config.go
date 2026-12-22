@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -230,6 +231,9 @@ type captureConfigPlanning struct {
 	GenerationPlans        []bundle.ConfigSetCapturePlan
 	PreplanningDiagnostics []bundle.CaptureBundleDiagnostic
 	Candidates             []captureConfigCandidate
+	// DesktopAbsent is true when desktop modules were passed over because no desktop
+	// that the catalog serves runs in this session.
+	DesktopAbsent bool
 }
 
 type captureConfigCandidate struct {
@@ -409,6 +413,7 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 		relevantModuleIDs[mod.ID] = struct{}{}
 	}
 
+	desktopRuns := false
 	for _, mod := range generationModules {
 		candidateStart := len(planning.Candidates)
 		diagnosticStart := len(planning.PreplanningDiagnostics)
@@ -424,8 +429,12 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 		if !explicitlySelected && errors.Is(err, desktopsettings.ErrNoSession) {
 			// The catalog serves every desktop, and this one does not run here. That
 			// is no failure of a capture that did not ask for its settings.
+			planning.DesktopAbsent = true
 			continue
 		}
+		var refusal *desktopsettings.Error
+		desktopRuns = desktopRuns || errors.As(err, &refusal) && !errors.Is(err, desktopsettings.ErrNoSession) ||
+			slices.ContainsFunc(instances, func(instance modules.ConfigInstance) bool { return instance.Evidence.Type == "desktop" })
 		if err != nil {
 			planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, bundle.CaptureBundleDiagnostic{
 				ModuleID: mod.ID,
@@ -495,6 +504,7 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 			relevantModuleIDs[mod.ID] = struct{}{}
 		}
 	}
+	planning.DesktopAbsent = planning.DesktopAbsent && !desktopRuns
 
 	for _, diagnostic := range catalogDiagnostics {
 		_, relevant := relevantModuleIDs[diagnostic.ModuleID]
@@ -671,7 +681,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
 		CaptureWarnings:      nonNilCommandStrings(bundleResult.CaptureWarnings),
-		Warnings:             captureSecretScopeWarnings(planning, bundleResult),
+		Warnings:             append(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning)...),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,

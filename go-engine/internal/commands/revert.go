@@ -125,6 +125,10 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 
 const keptSettingReason = "changed after the restore, so it stays as it is"
 
+func emitKeptSetting(emitter *events.Emitter, target string) {
+	emitter.EmitItem(target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
+}
+
 // keptFolderNote says which folder the restore created that the revert leaves
 // in place because it holds files of its own. A revert removes only what the
 // restore wrote.
@@ -649,7 +653,7 @@ func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertRe
 			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target"+keptFolderNote(result.KeptParent, false), "")
 			revertedCount++
 		case result.Action == "kept":
-			emitter.EmitItem(result.Target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
+			emitKeptSetting(emitter, result.Target)
 			skippedCount++
 		default:
 			emitter.EmitItem(result.Target, "restore", "skipped", "", "Nothing to revert", "")

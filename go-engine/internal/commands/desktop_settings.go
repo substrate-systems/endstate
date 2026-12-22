@@ -61,3 +61,25 @@ func (b desktopBackends) CheckPlan(ctx context.Context, target desktopsettings.T
 	}
 	return nil
 }
+
+// WarningDesktopSettingsNotRead says that a capture outside the desktop left its settings out.
+const WarningDesktopSettingsNotRead = "desktop_settings_not_read"
+
+// desktopNotReadWarnings warns once when a desktop is installed and the capture runs
+// outside a session of it, as over ssh. In the session of one desktop, nothing is said
+// about another installed one.
+func desktopNotReadWarnings(planning captureConfigPlanning) []CommandWarning {
+	if !planning.DesktopAbsent || !desktopShellInstalledFn("gnome-shell") && !desktopShellInstalledFn("plasmashell") {
+		return nil
+	}
+	return []CommandWarning{{
+		Code:    WarningDesktopSettingsNotRead,
+		Message: "The desktop settings of this computer were not read, because this capture does not run in a GNOME or Plasma session. To include them, run the capture from the desktop.",
+	}}
+}
+
+// desktopShellInstalledFn reports whether the program of a desktop shell is installed.
+var desktopShellInstalledFn = func(name string) bool {
+	_, err := desktopsettings.LookTool(name)
+	return err == nil
+}

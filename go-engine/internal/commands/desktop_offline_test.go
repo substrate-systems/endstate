@@ -56,9 +56,12 @@ func desktopRepo(t *testing.T, sourceDir, moduleDir, moduleID string) string {
 		t.Fatal(err)
 	}
 	oldRoot, oldGOOS, oldRealizer, oldDiscovery, oldLoader, oldBackend := resolveRepoRootFn, captureGOOSFn, newRealizerFn, discoverLinuxFn, loadCaptureModuleCatalogFn, desktopSettingsBackend
+	oldShell := desktopShellInstalledFn
 	t.Cleanup(func() {
 		resolveRepoRootFn, captureGOOSFn, newRealizerFn, discoverLinuxFn, loadCaptureModuleCatalogFn, desktopSettingsBackend = oldRoot, oldGOOS, oldRealizer, oldDiscovery, oldLoader, oldBackend
+		desktopShellInstalledFn = oldShell
 	})
+	desktopShellInstalledFn = func(string) bool { return false }
 	resolveRepoRootFn = func() string { return root }
 	captureGOOSFn = func() string { return "linux" }
 	newRealizerFn = func() (realizer.Realizer, error) { return nil, ErrNoRealizer }
@@ -82,8 +85,8 @@ func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 		// unserved is the cause for a release outside the range, or "".
 		unserved string
 	}{
-		{gnomeModuleID, "51.0", ""}, {gnomeModuleID, "51.2", ""}, {gnomeModuleID, "52.0", ""}, {gnomeModuleID, "60.1", ""},
-		{gnomeModuleID, "50.4", "This computer runs GNOME 50.4, and Endstate supports this setting on GNOME 51 or later. If yours is newer than the supported releases, update Endstate."},
+		{gnomeModuleID, "50.0", ""}, {gnomeModuleID, "50.1", ""}, {gnomeModuleID, "51.2", ""}, {gnomeModuleID, "52.0", ""}, {gnomeModuleID, "60.1", ""},
+		{gnomeModuleID, "49.4", "This computer runs GNOME 49.4, and Endstate supports this setting on GNOME 50 or later. If yours is newer than the supported releases, update Endstate."},
 		{gnomeModuleID, "51.beta", "This computer runs GNOME 51.beta, "},
 		{kdeModuleID, "6.8.0", ""}, {kdeModuleID, "6.8.4", ""}, {kdeModuleID, "6.8.80", ""}, {kdeModuleID, "6.9.0", ""},
 		{kdeModuleID, "6.7.5", "This computer runs KDE Plasma 6.7.5, and Endstate supports this setting on KDE Plasma 6.8 or later, before 7. If yours is newer than the supported releases, update Endstate."},

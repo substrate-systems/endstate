@@ -474,7 +474,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		return nil, configSessionErr
 	}
 	var configFields *ConfigResultFields
-	var homeBlocked planner.ResolutionReason
+	var homeBlocked configRestoreBlock
 	preparedHome, homePreparationErr := prepareApplyHomeManager(flags, mf, r, configSession)
 	if homePreparationErr != nil {
 		return nil, homePreparationErr
@@ -519,8 +519,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			emitter.EmitPhase("config")
 			if preparedHome.ownershipAction != nil {
 				emitter.EmitItem(preparedHome.flake, driverName, "action_required", "external_home_manager", preparedHome.ownershipAction.Message, "home-manager")
-			} else if homeBlocked != "" {
-				emitter.EmitItem(preparedHome.flake, driverName, "failed", homeBlocked.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			} else if homeBlocked.reason != "" {
+				emitter.EmitItem(preparedHome.flake, driverName, "failed", homeBlocked.reason.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
 			} else {
 				emitter.EmitItem(preparedHome.flake, driverName, "would_configure", "dry_run", "Would activate home-manager configuration", "home-manager")
 			}
@@ -859,9 +859,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				Flake: flake, Generated: generated, Activated: false,
 				OwnershipAction: preparedHome.ownershipAction,
 			}
-		} else if homeBlocked != "" {
+		} else if homeBlocked.reason != "" {
 			emitter.EmitPhase("config")
-			emitter.EmitItem(flake, driverName, "failed", homeBlocked.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			emitter.EmitItem(flake, driverName, "failed", homeBlocked.reason.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
 			emitter.EmitSummary("config", 1, 0, 0, 1)
 			homeResult = &ApplyHomeManager{Flake: flake, Generated: generated, Activated: false}
 		} else {
@@ -944,20 +944,28 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 // homeManagerBlockMessage and homeManagerBlockError report why the selected Home
 // Manager activation did not run: a known overlap, or a built tree that could not
 // be checked. Both name the stable reason; the raw read error stays in error.detail.
-func homeManagerBlockMessage(reason planner.ResolutionReason) string {
-	if reason == planner.ReasonTargetDetectionFailed {
+func homeManagerBlockMessage(block configRestoreBlock) string {
+	if block.held != nil {
+		cause, remediation := describePendingRevert(block.held)
+		return cause + " " + remediation
+	}
+	if block.reason == planner.ReasonTargetDetectionFailed {
 		return "Home-manager targets could not be checked against another selected settings writer"
 	}
 	return "Home-manager targets overlap another selected settings writer"
 }
 
-func homeManagerBlockError(reason planner.ResolutionReason, diagnostic string) *envelope.Error {
-	if reason == "" {
+func homeManagerBlockError(block configRestoreBlock, diagnostic string) *envelope.Error {
+	if block.reason == "" {
 		return nil
 	}
 	message := "Selected settings writers have overlapping targets."
-	detail := map[string]string{"reason": reason.String()}
-	if reason == planner.ReasonTargetDetectionFailed {
+	detail := map[string]string{"reason": block.reason.String()}
+	if block.held != nil {
+		cause, remediation := describePendingRevert(block.held)
+		return envelope.NewError(envelope.ErrRestoreFailed, cause).WithDetail(detail).WithRemediation(remediation)
+	}
+	if block.reason == planner.ReasonTargetDetectionFailed {
 		message = "The Home Manager activation could not be checked against other selected settings writers."
 		if diagnostic != "" {
 			detail["diagnostic"] = diagnostic

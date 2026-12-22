@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -318,9 +319,17 @@ func applyOutcome(v *ApplyResult, dryRun, failed bool) string {
 			outcome = "partial"
 		}
 	}
+	if v.ConfigResultFields != nil {
+		for _, set := range v.ConfigResolutions {
+			// An interrupted restore still owns a target of this set.
+			if set.Reason != nil && *set.Reason == planner.ReasonRecoveryRequired {
+				outcome = "partial"
+			}
+		}
+	}
 	for _, w := range v.Warnings {
 		switch w.Code {
-		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, "profile_path_unavailable", "profile_path_conflict":
+		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, planner.ReasonRecoveryRequired.String(), "profile_path_unavailable", "profile_path_conflict":
 			outcome = "partial"
 		}
 	}
@@ -493,6 +502,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if !flags.DryRun {
 			v.StateRunID = runID
 		}
+		v.Warnings = append(v.Warnings, configRuntime.warnings...)
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}

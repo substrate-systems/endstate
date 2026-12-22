@@ -332,7 +332,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	return home.flatTargets
 }
 
-func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *preparedHomeManager, activated bool, blocked planner.ResolutionReason, emitter *events.Emitter) (*ConfigResultFields, *envelope.Error) {
+func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *preparedHomeManager, activated bool, blocked configRestoreBlock, emitter *events.Emitter) (*ConfigResultFields, *envelope.Error) {
 	if session == nil || session.lastExecution == nil {
 		return nil, nil
 	}
@@ -346,8 +346,8 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 				continue
 			}
 			switch {
-			case blocked != "":
-				markConfigRestoreFailure(set, blocked, planner.StatusFailed)
+			case blocked.reason != "":
+				blocked.mark(set)
 			case home.ownershipAction != nil:
 				// An external owner found at the pre-activation check owns the file placement.
 				markCapturedImportRequired(set, home.flake)

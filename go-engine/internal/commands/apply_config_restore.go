@@ -8,7 +8,6 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
-	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
 func prepareApplyConfigRestore(
@@ -33,9 +32,9 @@ func executePreparedApplyConfigRestore(
 	emitter *events.Emitter,
 	session *configRestoreExecutionSession,
 	home *preparedHomeManager,
-) (*ConfigResultFields, planner.ResolutionReason, *envelope.Error) {
+) (*ConfigResultFields, configRestoreBlock, *envelope.Error) {
 	if session == nil || flags.configRestoreRuntime == nil {
-		return nil, "", nil
+		return nil, configRestoreBlock{}, nil
 	}
 	inputs := flags.configRestoreRuntime.inputs
 	options := applyConfigRestoreExecutionOptions(flags, runID, flags.configRestoreRepoRoot, emitter)
@@ -53,8 +52,8 @@ func executePreparedApplyConfigRestore(
 		}
 	}
 	execution, envErr := session.Execute(ctx, options)
-	if home != nil && execution.HomeManagerBlock == "" {
-		execution.HomeManagerBlock = home.forceBlock
+	if home != nil && execution.HomeManagerBlock.reason == "" {
+		execution.HomeManagerBlock.reason = home.forceBlock
 	}
 	if !inputs.hasConfigPayloads {
 		return nil, execution.HomeManagerBlock, envErr

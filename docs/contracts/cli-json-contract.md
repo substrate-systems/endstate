@@ -133,7 +133,7 @@ descriptor identity was not established.
 
 ### Command Warnings
 
-`capture`, `plan`, `apply`, and `verify` MAY include an additive `data.warnings` array. Each warning has this stable shape:
+`capture`, `plan`, `apply`, `restore`, and `verify` MAY include an additive `data.warnings` array. Each warning has this stable shape:
 
 ```json
 {
@@ -172,6 +172,9 @@ The defined warning codes are:
 - `backend_setup_blocked` (`apply`; Linux): a system update waits for a restart. The engine asked for no authorization. Additive in schema `1.0`.
 - `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
+- `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs in no session of them, as over ssh or from a TTY, so it holds no desktop settings. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
+- `setting_conflict` (`apply`, `restore`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. It is advisory. Additive in schema `1.0`.
+- `recovery_required` (`apply`, `restore`; Linux): an inline `restore` entry shares its target with an interrupted restore that cannot be undone yet, so it was not restored. The message holds the target, the cause and the next step. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
 
@@ -885,7 +888,9 @@ Shell for GNOME, and the program that reads the file, such as KWin, for Plasma. 
 bus alone, as a remote login has, is not enough. Neither is another desktop that owns the
 bus name of GNOME Shell or of KWin without stating the release: it counts as a desktop
 that does not run. Only a session bus that does not exist counts as no session; a bus
-that refuses or does not answer is an error with its cause. An ordinary capture says nothing about a desktop that does not run. A
+that refuses or does not answer is an error with its cause. An ordinary capture reports no
+failure for a desktop that does not run. When neither desktop runs and one is installed,
+it adds the warning `desktop_settings_not_read`. A
 capture that names a desktop module with `--only` reports `instance_discovery_failed`
 with the cause, and when the capture would hold nothing else, `CAPTURE_FAILED` names the
 cause. A desktop setting that was only found along the way, often an unchanged default,
@@ -924,7 +929,8 @@ through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Any othe
 is refused by name. Before a capture and an apply of a `kwinrc` target it checks the
 group, the key and the type in `config.kcfg/kwin.kcfg`, the description that KWin installs
 in a system data directory. A key that is not there, or that has another type, is
-`desktop_schema_unavailable`, and so is a missing description, with the file to install. Its
+`desktop_schema_unavailable`, and so is a missing description, with the file to install. A target in a file for which
+the engine knows no description is refused with the same reason. Its
 refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
 directory, a kiosk lock that makes KDE ignore the user value, an unreadable or
@@ -1235,7 +1241,7 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
-A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable` and `profile_path_conflict` give `partial`. The warning `source_inventory_dependencies` is advisory and leaves the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`, and so does a config set that was left out with reason `recovery_required`. The warnings `source_inventory_dependencies` and `setting_conflict` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore.
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
@@ -1977,7 +1983,7 @@ endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]
 |-------|---------|
 | `dryRun` | `true` when the caller passed `--dry-run`. |
 | `outcome` | `complete`, `partial` when at least one item is pending, or `preview` for a dry run. |
-| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid no restore run: there is nothing to revert, or all that is left is pending. |
+| `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid no restore run: there is nothing to revert, all that is left is pending, or the revert only recovered an interrupted restore. It means nothing to undo only when `pendingCount` and `keptCount` are both `0`. |
 | `revertCount`, `skipCount`, `failCount` | Count of `results` whose `status` is `reverted` or `dry-run`, `skip`, and failed. A failed entry fails the command with `RESTORE_FAILED`, so a success response carries `failCount` `0`. |
 | `pendingCount`, `keptCount` | Count of `results` whose `status` is `pending`, and `kept`. See "Desktop settings in a revert". |
 | `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
@@ -2002,15 +2008,22 @@ A revert removes only what the restore wrote. When the restore created a folder 
 
 ### Desktop settings in a revert
 
-A revert undoes a desktop setting whether or not its desktop runs. The journal holds the state before the restore and the settings store that it belongs to. The engine requires that this process resolves the same store, and that the program which writes the setting does. The release range of the module does not apply to an undo.
+A revert undoes a desktop setting whether or not its desktop runs. The journal holds the state before the restore and the settings store that it belongs to. The engine requires that this process resolves the same store. For GNOME, the settings writer must resolve it too, and GNOME Shell is not asked. For Plasma, a running session must prove that it uses the same store. The release range of the module does not apply to an undo.
 
 **Kept.** A desktop setting that holds neither the state the restore wrote nor the one before it, or a value that Endstate does not know, was changed after the restore. The revert leaves it, reports it with status `kept` and action `skipped`, undoes the rest and closes the restore run.
 
-**Pending.** The engine cannot undo a setting while an administrator lock or an unreadable store refuses it, a tool or, for GNOME, a session bus is missing, the settings store is another than the restored one, or a running desktop does not prove its store. The config set that holds the setting stays as the restore wrote it, each of its items is `pending`, and every other config set of the run is undone. The command succeeds with `outcome` `partial`; `reason` names the cause and `remediation` the next step. A refusal that only the write can show leaves only that item of the set pending, and a dry run lists it as `dry-run`.
+**Pending.** The engine cannot undo a setting while an administrator lock or an unreadable store refuses it, a tool or, for GNOME, a session bus is missing, the settings store is another than the restored one, or a running Plasma does not prove its store. The config set that holds the setting stays as the restore wrote it, each of its items is `pending`, and every other config set of the run is undone. The command succeeds with `outcome` `partial`; `reason` names the cause and `remediation` the next step. A refusal that only the write can show leaves only that item of the set pending, and a dry run lists it as `dry-run`.
 
 The next revert starts with a pending config set again. While everything that is left of a restore run is pending, that run stays the newest one: the revert changes nothing, returns `revertedRestoreRunId` `null` and leaves the older runs alone, however often it runs. `--skip-pending` goes on to the restore before it and reports the items of both. A client checks that `commands.revert.flags` lists the flag before it sends it. An older change of a target that a newer pending change also holds is `pending` too, because undoing the older one first would write over the newer one.
 
-**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. An apply skips a config set that shares a target with it, with `recovery_required`, the cause in `message` and the next step in `remediation`; for a set that shares none, an `error` event names it.
+**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. No part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
+
+- A config set, and the module restore of an older bundle, is `skipped` with reason `recovery_required`, the cause in `message` and the next step in `remediation`.
+- An inline `restore` entry is `failed`, its error starts with `recovery_required`, and the warning `recovery_required` names its target.
+- A Home Manager activation does not run, and the command fails with `RESTORE_FAILED`, the cause and the next step.
+- When nothing in the command shares a target with it, an `error` event names it.
+
+A desktop setting that this recovery keeps, because it changed after the interrupted restore, is named by an item event with reason `setting_conflict`: by `revert` as a `kept` result, by `apply` and `restore` as a `setting_conflict` warning.
 
 ### Dry run
 
@@ -2024,7 +2037,7 @@ The `results[]` shape was not documented before this section. Its entries named 
 
 ### Nothing to revert
 
-When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` with `pendingCount` `0` as nothing to undo.
+When no restore journal exists, or the newest one is already reverted, the command succeeds with `data.dryRun` as the caller passed it, `data.revertedRestoreRunId` as `null`, all counts as `0`, `data.backupLocation` as `null`, `data.results` as `[]` and `data.journalUsed` as `""`. A streaming run still emits the `summary` event, with zero for `total`, `success`, `skipped` and `failed`. The result is the same for a dry run and a live run. A dry run changes nothing on disk. A live run may first finish an interrupted restore's recovery, and it creates the store directories under `state/config-restore/`, and any missing parent of the state directory, when they do not exist. Clients treat a `null` `revertedRestoreRunId` as nothing to undo only when `pendingCount` and `keptCount` are both `0`.
 
 A journal that exists but cannot be read, or a logs directory that cannot be listed, stays an error: `RESTORE_FAILED`, for a dry run too. Success then would hide files that the user still needs to recover.
 
