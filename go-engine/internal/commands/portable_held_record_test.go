@@ -218,7 +218,7 @@ func TestEveryPreferenceWaitsForARecordWithoutItsTargets(t *testing.T) {
 							t.Fatalf("rollback = %+v, %+v", result, envErr)
 						}
 						waits("rollback", result.Settings, result.Warnings)
-						says("rollback", envErr.Message, "Until then, "+editorRef+" stays installed.")
+						says("rollback", envErr.Message, "Until then, Endstate does not remove "+editorRef+".")
 						h.wantApps(t, "rollback", editorRef)
 					} else {
 						for _, dryRun := range []bool{true, false} {
@@ -503,7 +503,7 @@ func TestARollbackKeepsOnlyTheAppOfAHeldPreference(t *testing.T) {
 			t.Fatalf("preview = %+v, %+v", preview, envErr)
 		}
 		result, envErr := h.undo(run, false)
-		if envErr == nil || result == nil || !strings.Contains(envErr.Message, "Until then, "+editorRef+" stays installed.") {
+		if envErr == nil || result == nil || !strings.Contains(envErr.Message, "Until then, Endstate does not remove "+editorRef+".") {
 			t.Fatalf("rollback = %+v, %+v", result, envErr)
 		}
 		h.wantFile(t, zoom, "{\"zoom\": false}\n")

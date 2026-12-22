@@ -103,7 +103,7 @@ func (restores *interruptedRestores) warnings(catalog portable.Catalog, left str
 		message := fmt.Sprintf("%s of %s %s %s. %s %s",
 			strings.Join(held.ids, ", "), catalog[held.module].DisplayName, plural(len(held.ids), "is", "are"), left, cause, step)
 		if _, stays := packagesWithout(selected, restores.owners(changes, held.module)); len(stays) > 0 {
-			message += fmt.Sprintf(" Until then, %s %s installed.", strings.Join(stays, ", "), plural(len(stays), "stays", "stay"))
+			message += fmt.Sprintf(" Until then, Endstate does not remove %s.", strings.Join(stays, ", "))
 		}
 		out = append(out, CommandWarning{Code: settingHeld, ModuleID: held.module, Message: message})
 	}

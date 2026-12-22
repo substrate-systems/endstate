@@ -399,7 +399,7 @@ func TestUndoClosesARunWhosePreferenceMoved(t *testing.T) {
 				if len(result.Settings) != 1 || result.Settings[0].Status != "kept" || result.Settings[0].Reason != "setting_target_changed" {
 					t.Errorf("results %+v", result.Settings)
 				}
-				if said := codes["setting_target_changed"]; !strings.Contains(said, "editor.tabSize") || !strings.Contains(said, "The value stays") || strings.Contains(said, "XDG_CONFIG_HOME") || strings.Contains(said, "version of Endstate") {
+				if said := codes["setting_target_changed"]; !strings.Contains(said, "editor.tabSize") || !strings.Contains(said, "Endstate left the value as it is.") || strings.Contains(said, "XDG_CONFIG_HOME") || strings.Contains(said, "version of Endstate") {
 					t.Errorf("warnings %v", codes)
 				}
 				if state.packages == nil && (codes["packages_kept"] == "" || !flatpak.installed["com.visualstudio.code"]) {

@@ -796,7 +796,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 			name = m.DisplayName
 		}
 		res.Warnings = append(res.Warnings, CommandWarning{Code: settingTargetChanged, ModuleID: id,
-			Message: fmt.Sprintf("Endstate no longer writes %s of %s where the run wrote it, so this was not undone. The value stays in the app's settings.", strings.Join(retired[id], ", "), name)})
+			Message: fmt.Sprintf("Endstate no longer writes %s of %s where the run wrote it, so this was not undone. Endstate left the value as it is.", strings.Join(retired[id], ", "), name)})
 	}
 	if packages && kept {
 		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "Endstate removes no apps of this run, because a preference of this run is kept. Uninstall them yourself if you no longer need them."})

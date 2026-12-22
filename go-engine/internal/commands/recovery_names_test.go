@@ -326,7 +326,7 @@ func TestAHeldPreferenceBesideHomeManagerStopsNoOther(t *testing.T) {
 			if envErr == nil || envErr.Code != envelope.ErrRollbackFailed || result == nil {
 				t.Fatalf("rollback = %+v, %+v", result, envErr)
 			}
-			wantNamed(t, "rollback", envErr.Message, "wrap of Example Editor is not undone.", editorRef+" stays installed.")
+			wantNamed(t, "rollback", envErr.Message, "wrap of Example Editor is not undone.", "Endstate does not remove "+editorRef+".")
 			h.wantFile(t, h.ruler, rulerBefore)
 			h.wantApps(t, "rollback", editorRef)
 			h.desktop.allow()
@@ -360,7 +360,7 @@ func TestAPackageOfTwoAppsStaysWithAHeldPreferenceOfEither(t *testing.T) {
 			if envErr == nil {
 				t.Fatal("the rollback finished over a held preference")
 			}
-			wantNamed(t, "rollback", envErr.Message, editorRef+" stays installed.")
+			wantNamed(t, "rollback", envErr.Message, "Endstate does not remove "+editorRef+".")
 			h.wantApps(t, "rollback", editorRef)
 		})
 	}
@@ -391,7 +391,7 @@ func TestAFailedUninstallHidesNoHeldPreference(t *testing.T) {
 			if envErr == nil || result == nil || !result.Partial {
 				t.Fatalf("%s: rollback = %+v, %+v", name, result, envErr)
 			}
-			wantNamed(t, name, envErr.Message, "wrap of Example Editor is not undone.", "un the command again.", editorRef+" stays installed.")
+			wantNamed(t, name, envErr.Message, "wrap of Example Editor is not undone.", "un the command again.", "Endstate does not remove "+editorRef+".")
 			wantNamed(t, name, string(mustJSON(t, envErr))+string(mustJSON(t, result.FailedRefs)), viewerRef)
 			var gone []string
 			if len(stays) == 2 {
@@ -565,7 +565,7 @@ func TestAFailedRollbackListsOnlyWhatItDid(t *testing.T) {
 		"held preference, every uninstall refused": {arrange: func(t *testing.T, h interruptedPreferences, _ *fakeRealizer, _ string) {
 			h.hold(t, h.wrap, "{\"wrap\": true, \"theme\": 1}\n")
 			stays(h, otherRef, viewerRef)
-		}, says: editorRef + " stays installed.", failed: []string{otherRef, viewerRef}},
+		}, says: "Endstate does not remove " + editorRef + ".", failed: []string{otherRef, viewerRef}},
 		"running app": {arrange: func(t *testing.T, _ interruptedPreferences, _ *fakeRealizer, _ string) {
 			editors, processes := loadPlacementCatalogFn, settingProcesses
 			t.Cleanup(func() { settingProcesses = processes })
