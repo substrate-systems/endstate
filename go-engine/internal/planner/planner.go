@@ -37,7 +37,9 @@ type PlanAction struct {
 	CurrentStatus string `json:"currentStatus"`
 	PlannedAction string `json:"plannedAction"`
 	DisplayName   string `json:"displayName,omitempty"`
-	Message       string `json:"message,omitempty"`
+	// Reason is a stable code for an app that the plan skips.
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *modules.PlatformMapping `json:"mapping,omitempty"`
 }

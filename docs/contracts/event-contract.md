@@ -427,12 +427,14 @@ One event covers the **combined** set of backends a run needs and lacks, so the 
 **Fields:**
 - `backends` (array of string, required): Internal identifiers of the absent backends needing consent (e.g. `"brew"`, `"nix"`). Structured metadata the GUI maps back to the run — not user-facing copy.
 - `message` (string, required): The plain-language, product-neutral consent ask. Names no backend product.
-- `details` (array of string, optional): The exact installer commands the privileged step would run, one per backend — the inspectable "what will run" affordance. Omitted when empty.
+- `details` (array of string, optional): The exact installer commands the privileged step would run, one per backend — the inspectable "what will run" affordance. Omitted when empty. On Linux the `nix` entry is the command for this host: Fedora's own packages, the official installer, or the start of a stopped daemon. Where the engine cannot run the setup without a terminal, it is the command that the person can run.
 
 **Guarantees:**
 - At most ONE consent event per run, covering the combined set of absent needed backends (combined consent).
 - Emitted only by a mutating apply stage (including `rebuild`'s apply stage), and only when a needed backend is absent and consent has not yet been given. A present/working backend never emits it; `--bootstrap-backends` installs without emitting a request; `--no-bootstrap` skips without emitting a request.
 - The engine never installs a backend without explicit consent; absent a consent decision it defaults to skipping that backend's lane and continuing the run.
+- On Linux, `--bootstrap-backends` without root and without a terminal starts no setup on a host that needs one. The result then has the `backend_setup_manual` warning.
+- A consented setup that fails emits one `error` event with `scope: "engine"` and the tool's output, limited in length. A closed authorization window and a waiting system update emit none. The `backend_setup_*` warning in the result names the outcome (`cli-json-contract.md`).
 
 **Consumer notes:**
 - The GUI renders `message` as the dialog body and may reveal `details` behind a "show details" affordance; on the user's affirmative it re-invokes apply or rebuild with the existing `--bootstrap-backends` flag.

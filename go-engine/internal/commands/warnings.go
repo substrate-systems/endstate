@@ -4,8 +4,11 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 )
 
 // CommandWarning is a non-fatal, machine-readable command outcome. Driver and
@@ -64,5 +67,85 @@ func homeManagerCheckIncompleteWarning() CommandWarning {
 	return CommandWarning{
 		Code:    "home_manager_collision_check_incomplete",
 		Message: "Preview checked only some Home Manager targets. Run apply for the complete collision check.",
+	}
+}
+
+// Warning codes of the one-time backend setup on Linux. The first two come before
+// the setup, the others say how a consented setup ended.
+const (
+	WarningBackendSetupRequired      = "backend_setup_required"
+	WarningBackendSetupManual        = "backend_setup_manual"
+	WarningBackendSetupCancelled     = "backend_setup_cancelled"
+	WarningBackendSetupNotAuthorized = "backend_setup_not_authorized"
+	WarningBackendSetupBlocked       = "backend_setup_blocked"
+	WarningBackendSetupFailed        = "backend_setup_failed"
+)
+
+func (c Consent) warn(w CommandWarning) {
+	if c.Warn != nil {
+		w.Driver = string(bootstrap.BackendNix)
+		c.Warn(w)
+	}
+}
+
+// setupRequiredWarning says that programs wait for a setup that this process can
+// run, or that the person has to run in a terminal.
+func setupRequiredWarning(programs int, setup bootstrap.Setup) CommandWarning {
+	subject := "1 program needs"
+	switch {
+	case programs == 0:
+		subject = "Some settings need"
+	case programs > 1:
+		subject = fmt.Sprintf("%d programs need", programs)
+	}
+	if setup.NeedsTerminal {
+		return CommandWarning{
+			Code: WarningBackendSetupManual,
+			Message: fmt.Sprintf("%s a setup that happens once on this computer and needs the administrator password. Run this command in a terminal, then try again: `%s`",
+				subject, setup.TerminalCommand),
+		}
+	}
+	return CommandWarning{
+		Code:    WarningBackendSetupRequired,
+		Message: subject + " a setup that happens once on this computer and needs the administrator password.",
+	}
+}
+
+// setupFailure names how the setup behind err ended. An error without a name is
+// a step or a verification that failed.
+func setupFailure(err error) bootstrap.SetupFailure {
+	var setupErr *bootstrap.SetupError
+	if errors.As(err, &setupErr) {
+		return setupErr.Failure
+	}
+	return bootstrap.SetupFailed
+}
+
+// setupFailedWarning says how a consented setup ended. Raw tool output stays in
+// the error event.
+func setupFailedWarning(programs int, failure bootstrap.SetupFailure, setup bootstrap.Setup) CommandWarning {
+	skipped := "1 program was skipped"
+	switch {
+	case programs == 0:
+		skipped = "the settings that need it were skipped"
+	case programs > 1:
+		skipped = fmt.Sprintf("%d programs were skipped", programs)
+	}
+	switch failure {
+	case bootstrap.SetupCancelled:
+		return CommandWarning{Code: WarningBackendSetupCancelled,
+			Message: "The one-time setup was cancelled, so " + skipped + "."}
+	case bootstrap.SetupNotAuthorized:
+		return CommandWarning{Code: WarningBackendSetupNotAuthorized,
+			Message: fmt.Sprintf("The one-time setup was not authorized, so %s. Run this command in a terminal, then try again: `%s`", skipped, setup.TerminalCommand)}
+	case bootstrap.SetupBlocked:
+		return CommandWarning{Code: WarningBackendSetupBlocked,
+			Message: "A system update waits for a restart, so the one-time setup did not start and " + skipped + ". Restart to finish the update, then try again."}
+	case bootstrap.SetupSourcesUnavailable:
+		return CommandWarning{Code: WarningBackendSetupFailed,
+			Message: "The system's package repositories could not provide the one-time setup, so " + skipped + ". Check the internet connection, then try again."}
+	default:
+		return CommandWarning{Code: WarningBackendSetupFailed,
+			Message: "The one-time setup did not finish, so " + skipped + "."}
 	}
 }

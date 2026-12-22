@@ -25,10 +25,10 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	driverName := r.Name()
 	emitter.EmitPhase("verify")
 
-	var unavailable bool
+	unavailable := flags.nixUnavailable
 	var cur realizer.Set
 	for _, app := range mf.Apps {
-		if app.Refs[hostOSFn()] == "" {
+		if unavailable || app.Refs[hostOSFn()] == "" {
 			continue
 		}
 		var err error
@@ -322,11 +322,11 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 
 	var diff realizer.Diff
 	var perr error
-	if len(desired) != 0 {
+	if len(desired) != 0 && !flags.nixUnavailable {
 		diff, perr = r.Plan(desired)
 	}
 	var unavailable []realizer.Installable
-	if realizer.IsSpawnFailure(perr) && flags.sideLanes.hasApps() {
+	if flags.nixUnavailable || realizer.IsSpawnFailure(perr) && flags.sideLanes.hasApps() {
 		unavailable = desired
 		diff = realizer.Diff{}
 	} else if perr != nil {
@@ -380,7 +380,7 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	actions = append(actions, unsupportedActions...)
 	for _, item := range unavailable {
 		message := "The package backend is unavailable."
-		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: nameByID[item.ID], Message: message})
+		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: nameByID[item.ID], Reason: "backend_unavailable", Message: message})
 		emitter.EmitItem(item.Ref, driverName, "skipped", "backend_unavailable", message, nameByID[item.ID])
 	}
 	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)

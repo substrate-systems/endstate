@@ -261,6 +261,15 @@ WinGet capture includes `winget` and `msstore` by default. The GUI should expose
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
 
+On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup:
+
+- `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`.
+- `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.
+
+The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards a password. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
+
+After a run with consent, `backend_setup_cancelled`, `backend_setup_not_authorized`, `backend_setup_blocked`, `backend_setup_failed` or `backend_setup_manual` says why the programs were skipped. The other results of the run stand. Branch on the code, never on the message text.
+
 ### Dry-Run Disclosure
 
 A run that changed nothing must never be presented as one that did.

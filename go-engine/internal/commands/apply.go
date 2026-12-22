@@ -602,7 +602,16 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		if brewNeeded {
 			needed = append(needed, bootstrap.BackendBrew)
 		}
-		avail, berr := bootstrapBackendsFn(needed, !flags.DryRun, bootstrapConsent(flags), emitter)
+		consent := bootstrapConsent(flags)
+		consent.NixPrograms = nixProgramCount(restApps)
+		consent.Warn = func(w CommandWarning) { hostWarnings = append(hostWarnings, w) }
+		// Manual apps ride the realizer lane when Nix works, but they need no
+		// package, so on Linux they never start a setup by themselves.
+		mutating := !flags.DryRun
+		if hostOSFn() == "linux" && consent.NixPrograms == 0 && !configStageApplies(flags, mf) {
+			mutating = false
+		}
+		avail, berr := bootstrapBackendsFn(needed, mutating, consent, emitter)
 		if berr != nil {
 			return nil, berr
 		}

@@ -165,6 +165,12 @@ The defined warning codes are:
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
 - `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
+- `backend_setup_required` (`plan`, `apply --dry-run`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
+- `backend_setup_manual` (`plan`, `apply`, `verify`; Linux): the same, on a host where this process cannot run the setup. The message ends with the command for a terminal. Additive in schema `1.0`.
+- `backend_setup_cancelled` (`apply`; Linux): the person closed the authorization window. Additive in schema `1.0`.
+- `backend_setup_not_authorized` (`apply`; Linux): authorization was refused, or nothing on the host could ask for it. The message ends with the command for a terminal. Additive in schema `1.0`.
+- `backend_setup_blocked` (`apply`; Linux): a system update waits for a restart. The engine asked for no authorization. Additive in schema `1.0`.
+- `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
@@ -676,6 +682,24 @@ Package items returned by plan, apply, and verify include the resolved lowercase
 | `--no-bootstrap` | Never bootstrap; visibly skip unavailable lanes and continue independent lanes. |
 | neither | Emit the existing combined consent event, skip unavailable lanes, and continue independent lanes. |
 | `--dry-run` | Report unavailable prerequisites without installing a backend or requesting mutating consent. |
+
+#### One-Time Backend Setup on Linux
+
+On Linux the `nix` backend counts as present only when its daemon answers. An installed Nix with a stopped daemon counts as absent.
+
+When programs need the backend and it is absent, `plan`, `apply --dry-run` and `verify` succeed. They list each of those programs as skipped with the reason `backend_unavailable` (`plan` has it in the additive `actions[].reason`) and add one `backend_setup_required` or `backend_setup_manual` warning. The warning has `driver: "nix"`. Its message gives the number of programs, says that the setup happens once and needs the administrator password, and names no backend product outside a command. When no selected program needs the backend, the result has no such warning.
+
+With `--bootstrap-backends`, `apply` runs one of these setups:
+
+| Host | Setup |
+|------|-------|
+| Fedora that installs packages | Installs `nix` and `nix-daemon` from the `fedora` and `updates` repositories and enables `nix-daemon.service`. A repeated setup finishes one that stopped half-way. |
+| Another Linux system without Nix | Runs the official Determinate installer. |
+| A Linux system where Nix did not come from Fedora's packages and its daemon is silent | Enables and starts `nix-daemon.service`. |
+
+The engine runs the setup directly as root, and through `sudo` when its standard input is a terminal. On Fedora without a terminal it makes one call through `pkexec`, which shows the system's authorization window. Any other host needs root or a terminal: the engine starts nothing and reports `backend_setup_manual`.
+
+A setup that does not end with a working backend adds one warning that names the outcome. The run skips the programs that need the backend, continues the other lanes and reports the outcome `partial`. Raw tool output appears only in the `error` event.
 
 Winget is operating-system provided and is never bootstrapped. A Chocolatey reboot-success remains a successful action with `rebootRequired: true`; the field is omitted when false and is not mirrored into `warnings`.
 

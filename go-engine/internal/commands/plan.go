@@ -20,6 +20,8 @@ type PlanFlags struct {
 	Events string
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
+	// nixUnavailable is set when the pre-step found no working Nix.
+	nixUnavailable bool
 }
 
 // PlanResult is the data payload for the plan command JSON envelope.
@@ -89,6 +91,9 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
+		unavailable, setupWarnings := readOnlyNixUnavailable(restApps, emitter)
+		flags.nixUnavailable = unavailable
+		warnings = append(warnings, setupWarnings...)
 		rzMf := *mf
 		rzMf.Apps = restApps
 		result, runErr := runPlanRealizer(flags, &rzMf, rz, emitter, brewApps, brewDrv, unsupportedApps)

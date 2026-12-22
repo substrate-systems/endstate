@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 )
 
 // Backend identifies a package backend the engine can bootstrap.
@@ -73,6 +74,9 @@ type Bootstrapper struct {
 	InstallerStdout io.Writer
 	InstallerStderr io.Writer
 	provisionErrors map[Backend]error
+	// NixSetup describes the host's Nix setup on Linux. Nil means the official
+	// installer that InstallerCommand names.
+	NixSetup func() Setup
 }
 
 // New returns a Bootstrapper wired to the real detect/install/verify seams.
@@ -87,7 +91,43 @@ func New() *Bootstrapper {
 	bs.Install = func(b Backend) error {
 		return realInstallWithIO(b, bs.InstallerStdin, bs.InstallerStdout, bs.InstallerStderr)
 	}
+	if runtime.GOOS == "linux" {
+		bs.useLinuxNix(newLinuxNixHost())
+	}
 	return bs
+}
+
+// useLinuxNix routes the Nix seams through host and leaves other backends alone.
+func (bs *Bootstrapper) useLinuxNix(host *linuxNixHost) {
+	detect, install, verify := bs.Detect, bs.Install, bs.Verify
+	bs.Detect = func(b Backend) (bool, error) {
+		if b == BackendNix {
+			return host.present()
+		}
+		return detect(b)
+	}
+	bs.Install = func(b Backend) error {
+		if b == BackendNix {
+			return host.install(bs.InstallerStdin, bs.InstallerStdout, bs.InstallerStderr)
+		}
+		return install(b)
+	}
+	bs.Verify = func(b Backend) (bool, error) {
+		if b == BackendNix {
+			return host.verify()
+		}
+		return verify(b)
+	}
+	bs.NixSetup = host.setup
+}
+
+// Setup describes how this host gets backend b.
+func (bs *Bootstrapper) Setup(b Backend) Setup {
+	if b == BackendNix && bs.NixSetup != nil {
+		return bs.NixSetup()
+	}
+	command := InstallerCommand(b)
+	return Setup{Command: command, TerminalCommand: command}
 }
 
 // ConfigureInstallerIO changes only the official installer process streams.
