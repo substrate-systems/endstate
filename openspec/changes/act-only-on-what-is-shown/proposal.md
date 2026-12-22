@@ -19,8 +19,12 @@ name everything that the setup can change, and a filter has to limit all of it.
 
 Without a filter a restore writes the same as before, also for older saves.
 
-**Changed on purpose:** a command with a filter no longer runs entries without a module.
-Add `_manifest` to the filter to keep them.
+**Changed on purpose:**
+
+- A command with a filter no longer runs entries without a module, nor entries whose module
+  no longer has their target in the catalogue. Add `_manifest` to the filter to keep them.
+- A filter that names nothing is an error. It used to select everything.
+- A manifest that includes a file from another network share no longer loads.
 
 ## Capabilities
 
@@ -41,4 +45,6 @@ Add `_manifest` to the filter to keep them.
   `manifest`, and `cmd/endstate`.
 - Contracts cli-json, event, gui-integration and restore-safety; `readme.md`.
 - endstate-gui reads the new fields. All are additive; the schema stays 1.0.
+- `2026-03-10-restore-filter-cli-wiring` is archived. It was built long ago, and still modified
+  the requirement that this change replaces.
 - `undo-every-restore` copies what a restore replaces. This change relies on it.

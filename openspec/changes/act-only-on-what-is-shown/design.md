@@ -31,6 +31,8 @@ own. `rebuild` acts through `apply`. No manifest reaches the `native` command.
 
 - `type`: the entry type, `config-set` or `home-manager`;
 - `target`, expanded as the restore expands it, and `source` as written;
+- `otherTarget`, the place that the entry writes instead when a Flatpak app of its module is
+  installed as another package (`~/.config/…` for `~/.var/app/<id>/config/…`);
 - `pattern` for `delete-glob`; `key`, `valueName`, `valueType` and `data` for `registry-set`;
 - `module`, or `claimedModule` when the setup names one that the catalogue does not confirm;
 - `selected`, on commands that take a filter.
@@ -68,8 +70,17 @@ The check now runs `nix eval <source>#. --apply <check>` once for each source, w
 `nixSystem()`. Tried with Nix 2.35: this is pure, gives one answer for many packages, and
 accepts a local flake with uncommitted edits, which `getFlake` refuses. Only the release's
 own pin gets the release's `narHash`, never an `ENDSTATE_NIXPKGS_PIN`. It writes no lock
-file. When another source fails, its apps answer `eval_failed` and the rest installs; when
-the pin fails, the install reports it, as now.
+file.
+
+When the check of a source fails, `nix flake metadata` tells whether the source answers.
+
+- It does not: its apps fail with the reason `source_unreadable`, and the message names the
+  source. A warning holds the cause. The other apps install.
+- It does: each of its apps is checked by itself, with the reference that the install uses.
+  A package that cannot be evaluated answers `eval_failed` and costs no other app.
+
+The engine's pin is no exception. Only when Nix itself does not work is the check an error, and
+the install reports it, as now.
 
 A pure evaluation still fetches what a flake declares. So `plan` and a preview may look up
 a package only when its row has no `otherSource`, with import-from-derivation off, and
@@ -113,8 +124,11 @@ catalogue no name counts.
 
 With a filter without `_manifest`, nothing of `homeManager` is prepared, evaluated,
 activated or verified, in a preview too. Selected config sets that Home Manager places still
-run. An activation holds only what the run gives it, so the engine refuses it when the active
-configuration has files that the new one lacks, and says that `_manifest` keeps both.
+run. An activation removes the files of the active configuration that it does not hold. So with
+any filter the engine refuses an activation that holds only config sets when the active
+configuration has files that the new one lacks. It mentions `_manifest` only when the setup has
+a `homeManager` that the filter left out; otherwise the word would not keep the files. Without a
+filter an activation does what it did before.
 
 A client that shows a setup calls `plan` first, and a preview only with the filter that the
 person chose. A preview without a filter evaluates the configuration, as now.
@@ -129,7 +143,7 @@ look up other manifest paths on a share; they answer `network_path_not_checked`.
 
 `"restoreFilter": { "manifestEntries": "_manifest" }` in `features` stands for this whole
 change. It ships last, after `undo-every-restore`. A client that does not find it asks for
-an update of the engine before it opens a setup from another person.
+an update of the engine.
 
 ## What this change expects from `undo-every-restore`
 

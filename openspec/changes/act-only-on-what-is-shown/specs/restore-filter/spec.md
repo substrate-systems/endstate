@@ -122,6 +122,11 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 - **WHEN** a manifest has a `registry-set` entry
 - **THEN** its row has the key, the value name, the value type and the data
 
+#### Scenario: App that can be a Flatpak or another package
+
+- **WHEN** an entry of a Flatpak module writes below `~/.var/app/<id>/config/` on Linux
+- **THEN** its row also has the place in `otherTarget` that the entry writes when the app is installed as another package
+
 #### Scenario: Entry whose module has another target
 
 - **WHEN** an entry names apps.demo and the catalogue does not confirm its target

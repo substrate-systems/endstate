@@ -552,7 +552,7 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app.
 
-`data.restoreEntries` has a row for each restore entry that `apply --enable-restore` can run on this system, with or without a module. It is absent when there are none. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it.
+`data.restoreEntries` has a row for each restore entry that `apply --enable-restore` can run on this system, with or without a module. It is absent when there are none. Config sets (`configCaptures`) and `homeManager` are not in the list yet. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it.
 
 ```json
 {
