@@ -11,7 +11,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -74,11 +76,8 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 	if !requirePrebuilt {
 		return 0
 	}
-	problems, err := prebuiltProblems(result.Bytes(), sourceBuildsJSON, func(paths []string) ([]byte, error) {
-		query := exec.CommandContext(ctx, "nix", append([]string{"--extra-experimental-features", "nix-command flakes",
-			"path-info", "--json", "--store", publicCache}, paths...)...)
-		query.Stderr = stderr
-		return query.Output()
+	problems, err := prebuiltProblems(result.Bytes(), sourceBuildsJSON, func(storePath string) (bool, error) {
+		return cachedAt(ctx, publicCache, storePath)
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -95,6 +94,28 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 
 const publicCache = "https://cache.nixos.org"
 
+// cachedAt reports whether a binary cache serves storePath. Nix itself stops at
+// the first path that a cache lacks, so it cannot list them all.
+func cachedAt(ctx context.Context, cache, storePath string) (bool, error) {
+	hash, _, _ := strings.Cut(path.Base(storePath), "-")
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, cache+"/"+hash+".narinfo", nil)
+	if err != nil {
+		return false, err
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return false, err
+	}
+	response.Body.Close()
+	switch response.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	}
+	return false, fmt.Errorf("%s answered %s", request.URL, response.Status)
+}
+
 // sourceBuildsJSON lists, by attribute, the free packages that a person's
 // machine has to build from source, each with the reason that is acceptable.
 //
@@ -105,7 +126,7 @@ var sourceBuildsJSON []byte
 // the pinned revision and that has no listed reason, and each listed package that
 // no longer needs its entry. A package the cache lacks was not built there: a
 // person's machine compiles it, and may fail.
-func prebuiltProblems(evaluated, exceptions []byte, query func(paths []string) ([]byte, error)) ([]string, error) {
+func prebuiltProblems(evaluated, exceptions []byte, cached func(storePath string) (bool, error)) ([]string, error) {
 	var result struct {
 		Mappings []struct {
 			Attribute string   `json:"attribute"`
@@ -122,36 +143,23 @@ func prebuiltProblems(evaluated, exceptions []byte, query func(paths []string) (
 		return nil, fmt.Errorf("read source build list: %w", err)
 	}
 	needed := map[string][]string{}
-	var paths []string
 	for _, mapping := range result.Mappings {
 		if mapping.Status == "available" && mapping.Free && needed[mapping.Attribute] == nil {
 			needed[mapping.Attribute] = mapping.OutPaths
-			paths = append(paths, mapping.OutPaths...)
 		}
 	}
-	if len(paths) == 0 {
+	if len(needed) == 0 {
 		return nil, fmt.Errorf("the mapping evidence lists no free package")
-	}
-	answer, err := query(paths)
-	if err != nil {
-		return nil, fmt.Errorf("query the public cache: %w", err)
-	}
-	var known map[string]json.RawMessage
-	if err := json.Unmarshal(answer, &known); err != nil {
-		return nil, fmt.Errorf("read the public cache answer: %w", err)
 	}
 	var problems []string
 	for attribute, outputs := range needed {
 		prebuilt := true
 		for _, output := range outputs {
-			info, answered := known[output]
-			if !answered {
-				info, answered = known[strings.TrimPrefix(output, "/nix/store/")]
+			found, err := cached(output)
+			if err != nil {
+				return nil, fmt.Errorf("query the public cache for %s: %w", attribute, err)
 			}
-			if !answered {
-				return nil, fmt.Errorf("the public cache gave no answer for %s", output)
-			}
-			prebuilt = prebuilt && string(info) != "null"
+			prebuilt = prebuilt && found
 		}
 		reason, listed := reasons[attribute]
 		switch {

@@ -5,7 +5,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,11 +42,11 @@ func TestPrebuiltProblemsNamesWhatThePublicCacheLacks(t *testing.T) {
 		{"attribute":"unfree","status":"available","free":false,"outPaths":["/nix/store/g-unfree"]},
 		{"attribute":"elsewhere","status":"unavailable"}]}`
 	const exceptions = `{"sourceonly":"small script","stale":"was not cached","gone":"left the catalogue"}`
-	answer := `{"/nix/store/a-cached":{},"/nix/store/b-cached-man":{},"/nix/store/c-half":{},"/nix/store/d-half-man":null,"/nix/store/e-source":null,"/nix/store/f-stale":{}}`
+	cached := map[string]bool{"/nix/store/a-cached": true, "/nix/store/b-cached-man": true, "/nix/store/c-half": true, "/nix/store/f-stale": true}
 	var asked []string
-	problems, err := prebuiltProblems([]byte(evidence), []byte(exceptions), func(paths []string) ([]byte, error) {
-		asked = paths
-		return []byte(answer), nil
+	problems, err := prebuiltProblems([]byte(evidence), []byte(exceptions), func(storePath string) (bool, error) {
+		asked = append(asked, storePath)
+		return cached[storePath], nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -53,8 +57,29 @@ func TestPrebuiltProblemsNamesWhatThePublicCacheLacks(t *testing.T) {
 	if strings.Contains(strings.Join(asked, " "), "unfree") {
 		t.Fatalf("an unfree package was required from the public cache: %v", asked)
 	}
-	// A missing answer is not a prebuilt copy and not a missing one.
-	if _, err := prebuiltProblems([]byte(evidence), []byte(exceptions), func([]string) ([]byte, error) { return []byte(`{}`), nil }); err == nil {
+	// A cache that does not answer says nothing about the package.
+	if _, err := prebuiltProblems([]byte(evidence), []byte(exceptions), func(string) (bool, error) { return false, errors.New("offline") }); err == nil {
 		t.Fatal("an unanswered path was accepted")
+	}
+}
+
+func TestCachedAtTellsAMissingCopyFromAFailedRequest(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/served.narinfo":
+		case "/missing.narinfo":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer server.Close()
+	for storePath, want := range map[string]bool{"/nix/store/served-tool-1.0": true, "/nix/store/missing-tool-1.0": false} {
+		if got, err := cachedAt(context.Background(), server.URL, storePath); err != nil || got != want {
+			t.Errorf("%s: got %v, %v; want %v", storePath, got, err, want)
+		}
+	}
+	if _, err := cachedAt(context.Background(), server.URL, "/nix/store/broken-tool-1.0"); err == nil {
+		t.Error("a failed request was read as an answer")
 	}
 }
