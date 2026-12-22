@@ -104,21 +104,25 @@ func TestRunningAppRuleNeedsAProcessNameOnEveryTargetOS(t *testing.T) {
 // The older-file rule names a settings file of the module and another file.
 func TestOlderSettingsFileRuleNamesATargetAndAnotherFile(t *testing.T) {
 	for name, tc := range map[string]struct {
-		file, older string
-		ok          bool
+		file  string
+		older OlderSettingsFile
+		ok    bool
 	}{
-		"a target's file":   {"app/user.ini", "app/global.ini", true},
-		"not a target":      {"app/other.ini", "app/global.ini", false},
-		"the file itself":   {"app/user.ini", "app/user.ini", false},
-		"no older file":     {"app/user.ini", "", false},
-		"outside of home":   {"app/user.ini", "../global.ini", false},
-		"an absolute older": {"app/user.ini", "/etc/global.ini", false},
+		"a target's file":       {"app/user.ini", OlderSettingsFile{File: "app/global.ini"}, true},
+		"moved below a version": {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Section: "General", Key: "Version", Below: 31}, true},
+		"a version but no key":  {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Section: "General", Below: 31}, false},
+		"a key but no version":  {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Section: "General", Key: "Version"}, false},
+		"not a target":          {"app/other.ini", OlderSettingsFile{File: "app/global.ini"}, false},
+		"the file itself":       {"app/user.ini", OlderSettingsFile{File: "app/user.ini"}, false},
+		"no older file":         {"app/user.ini", OlderSettingsFile{}, false},
+		"outside of home":       {"app/user.ini", OlderSettingsFile{File: "../global.ini"}, false},
+		"an absolute older":     {"app/user.ini", OlderSettingsFile{File: "/etc/global.ini"}, false},
 	} {
 		m := &Module{
 			PortableSettings: map[string]PortableSettingDef{"tray": {
 				Type: "boolean", Targets: map[string]SettingTarget{"linux": {File: "app/user.ini", Format: "ini", Section: "view", Key: "tray"}},
 			}},
-			PortableSettingsOlderFiles: map[string]string{tc.file: tc.older},
+			PortableSettingsOlderFiles: map[string]OlderSettingsFile{tc.file: tc.older},
 		}
 		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", name, err)

@@ -111,7 +111,7 @@ func TestINIWordOutsideTheListStaysBehind(t *testing.T) {
 		home := t.TempDir()
 		putSettings(t, home, "AppData/Roaming/KeePassXC/keepassxc.ini", "[GUI]\nApplicationTheme="+word+"\n")
 		values, issues := catalog.Capture(home, "windows", source, nil)
-		if len(values) != 0 || len(issues) != 1 || issues[0].Reason != "setting_unreadable" {
+		if len(values) != 0 || len(issues) != 1 || issues[0].Reason != ReasonNotCarried {
 			t.Fatalf("%q captured %+v, issues %+v", word, values, issues)
 		}
 	}
@@ -249,51 +249,89 @@ func TestUndoGivesBackTheINIFileByteForByte(t *testing.T) {
 	}
 }
 
-// An app that still has its older settings file would refuse to move it over a
-// new one, and the person's settings in it would be out of sight.
+// OBS moves its older file only while the version in it is below 31. libobs
+// packs a version as major, minor and patch, so 30.0.0 is 503316480, 31.0.0 is
+// 520093696 and 33.0.3 is 553648131. A file that a current version wrote is not
+// waiting for anything, and the person's values in an older one are.
 func TestAppThatWouldStillMigrateGetsNoNewFile(t *testing.T) {
 	catalog := shippedCatalog(t)
 	const folder = ".var/app/com.obsproject.Studio/config/obs-studio/"
+	const tray = "[BasicWindow]\nSysTrayEnabled=true\n"
+	version := func(v string) string { return "[General]\nLastVersion=" + v + "\n" + tray }
 	apps := []manifest.App{{ID: "app", Driver: "flatpak", Installed: true, Refs: map[string]string{"linux": "com.obsproject.Studio"}}}
 	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.obs-studio", ID: "tray.show", SourceOS: "linux", Value: json.RawMessage("true")}
 	for label, files := range map[string]struct {
-		older, newer bool
-		blocked      bool
+		older, newer string
+		reason       string // empty: apply may write
 	}{
-		"only the older file": {older: true, blocked: true},
-		"both files":          {older: true, newer: true},
-		"only the new file":   {newer: true},
-		"neither":             {},
+		"a version before 31":                   {older: version("503316480"), reason: "app_migration_pending"},
+		"the last version before 31":            {older: version("520093695"), reason: "app_migration_pending"},
+		"a byte order mark before the sections": {older: "\xEF\xBB\xBF" + version("503316480"), reason: "app_migration_pending"},
+		"version 31.0.0":                        {older: version("520093696")},
+		"version 33.0.3":                        {older: version("553648131")},
+		"no version":                            {older: tray},
+		"version zero":                          {older: version("0")},
+		"a version that is no number":           {older: version("new")},
+		"an older file that does not parse":     {older: "[General\n", reason: "setting_unreadable"},
+		"both files":                            {older: version("503316480"), newer: "[BasicWindow]\nSysTrayEnabled=false\n"},
+		"only the new file":                     {newer: "[BasicWindow]\nSysTrayEnabled=false\n"},
+		"neither":                               {},
 	} {
 		t.Run(label, func(t *testing.T) {
 			home := t.TempDir()
-			if files.older {
-				putSettings(t, home, folder+"global.ini", "[BasicWindow]\nSysTrayEnabled=true\n")
-			}
-			if files.newer {
-				putSettings(t, home, folder+"user.ini", "[BasicWindow]\nSysTrayEnabled=false\n")
+			for name, content := range map[string]string{"global.ini": files.older, "user.ini": files.newer} {
+				if content != "" {
+					putSettings(t, home, folder+name, content)
+				}
 			}
 			r, change := catalog.Inspect(home, "linux", apps, setting)
-			if files.blocked != (change == nil) || files.blocked != (r.Status == "skipped" && r.Reason == "app_migration_pending") {
+			if (files.reason == "") != (change != nil) || r.Reason != files.reason {
 				t.Fatalf("inspect: %+v, change %v", r, change != nil)
 			}
 			values, issues := catalog.Capture(home, "linux", apps, []manifest.PortableSetting{setting})
-			said := 0
-			for _, issue := range issues {
-				if issue.Reason == "app_migration_pending" && issue.ModuleID == "apps.obs-studio" {
-					said++
-				}
+			want := []string{}
+			if files.reason != "" {
+				want = append(want, "apps.obs-studio "+files.reason)
 			}
-			if files.blocked && (said != 1 || len(issues) != 1 || len(values) != 1) || !files.blocked && said != 0 {
-				t.Fatalf("capture: %+v, issues %+v", values, issues)
+			got := []string{}
+			for _, issue := range issues {
+				got = append(got, issue.ModuleID+" "+issue.Reason)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("capture said %v, want %v", got, want)
+			}
+			// The earlier value stays while the person's own settings wait.
+			if kept := len(values) == 1 && string(values[0].Value) == "true"; kept != (files.reason != "") {
+				t.Fatalf("captured %+v", values)
 			}
 		})
 	}
 	// The older file can appear between the check and the write.
 	home := t.TempDir()
 	_, change := catalog.Inspect(home, "linux", apps, setting)
-	putSettings(t, home, folder+"global.ini", "")
+	putSettings(t, home, folder+"global.ini", version("503316480"))
 	if err := catalog.Execute(home, "linux", *change, false, false); !IsConflict(err) {
 		t.Fatalf("wrote beside an older file: %v", err)
+	}
+}
+
+// KeePassXC on Windows moves its file from Local to Roaming only while Roaming
+// has none, whatever its version. A file that Endstate made first would leave
+// the person's settings behind.
+func TestKeePassXCOlderFileIsNotHidden(t *testing.T) {
+	catalog := shippedCatalog(t)
+	home := t.TempDir()
+	putSettings(t, home, "AppData/Local/KeePassXC/keepassxc.ini", "[GUI]\nCompactMode=false\n")
+	apps := []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": "KeePassXCTeam.KeePassXC"}}}
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.keepassxc", ID: "appearance.compact", SourceOS: "linux", Value: json.RawMessage("true")}
+	if r, change := catalog.Inspect(home, "windows", apps, setting); change != nil || r.Reason != "app_migration_pending" {
+		t.Fatalf("would write beside the older file: %+v", r)
+	}
+	if values, issues := catalog.Capture(home, "windows", apps, nil); len(values) != 0 || len(issues) != 1 || issues[0].Reason != "app_migration_pending" {
+		t.Fatalf("captured %+v, issues %+v", values, issues)
+	}
+	putSettings(t, home, "AppData/Roaming/KeePassXC/keepassxc.ini", "[GUI]\nCompactMode=false\n")
+	if r, change := catalog.Inspect(home, "windows", apps, setting); change == nil {
+		t.Fatalf("waits although KeePassXC has its current file: %+v", r)
 	}
 }

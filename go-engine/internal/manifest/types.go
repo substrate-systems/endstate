@@ -412,9 +412,13 @@ type App struct {
 
 	// Installed, InstalledVersion, and Backend are runtime detection evidence.
 	// They must never turn an unpinned manifest into a pinned declaration.
-	AllowUnfree      bool   `json:"-"`
-	PlaybackDevice   string `json:"-"`
-	Substitute       bool   `json:"-"`
+	AllowUnfree    bool   `json:"-"`
+	PlaybackDevice string `json:"-"`
+	Substitute     bool   `json:"-"`
+	// Copy names the installed copy when it is not the package that Driver and
+	// Refs name: the distribution package, such as "dnf:code", that provides the
+	// app. Only that package decides where the app keeps its settings.
+	Copy             string `json:"-"`
 	Installed        bool   `json:"-"`
 	InstalledVersion string `json:"-"`
 	Backend          string `json:"-"`

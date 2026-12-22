@@ -51,6 +51,11 @@
     "restorer": "warn-only"
   },
 
+  // KeePassXC on Windows moves its file from Local to Roaming, but only while
+  // Roaming has none.
+  "portableSettingsOlderFiles": {
+    "AppData/Roaming/KeePassXC/keepassxc.ini": { "file": "AppData/Local/KeePassXC/keepassxc.ini" }
+  },
   "portableSettings": {
     "appearance.theme": {
       "type": "choice", "values": ["auto", "light", "dark", "classic"],

@@ -67,19 +67,64 @@ func withSettingIDs(apps []CaptureApp, settings []manifest.PortableSetting) []Ca
 	return apps
 }
 
-// installedCopies is what one Linux capture found out about how the apps are
-// installed. A preference is captured only from the copy that is installed.
+// installedCopies is what one Linux capture found out about the Flatpak apps. A
+// preference is captured only from the copy of its app that is installed.
 type installedCopies struct {
 	flatpaks map[string]bool // refs of the installed Flatpak apps
 	// listing is SourceSucceeded when the Flatpak apps are known, SourceFailed
 	// when they could not be listed, and empty when the capture did not ask.
-	listing  discovery.SourceState
-	packages map[string][]string // distribution packages that this capture read
+	listing discovery.SourceState
 }
 
-// keepsEarlier ends a warning about a preference whose value in the transfer
-// comes from the capture that --update reads.
-const keepsEarlier = " The transfer keeps the %s from the earlier capture."
+// rows are the module match views of apps, each with the copy that its settings
+// belong to. A capture labels a distribution package by the package catalogue's
+// Flatpak, so the label does not say which copy is installed. An app that only
+// the distribution's own list names gets the ID under which that list places it
+// on another system; inventory holds the packages that the manifest carries.
+func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp, inventory map[string][]string) []manifest.App {
+	const linux = modules.PlatformLinux
+	rows := buildModuleMatchApps(apps)
+	var known []manifest.App // by module: what installs its app on Linux
+	for _, id := range slices.Sorted(maps.Keys(catalog)) {
+		if p := catalog[id].PlatformFor(linux); len(catalog[id].PortableSettings) > 0 && p != nil && p.Install != nil {
+			known = append(known, manifest.App{ID: id, Driver: p.Install.Driver, Refs: map[string]string{linux: p.Install.Ref}, Equivalents: p.Equivalents})
+		}
+	}
+	// A system without a supported package manager has no package to name.
+	packages, manager, _ := distributionCopies(known)
+	for _, app := range known {
+		names := catalog[app.ID].SourceIdentities()
+		if name := packages[app.ID]; name != "" {
+			app.Copy = modules.InventoryIdentity(string(manager), name)
+		}
+		seen := false
+		for i := range rows {
+			row := &rows[i]
+			if !row.Installed || !slices.Contains(names, modules.PackageIdentity(linux, row.Driver, row.Refs[linux])) {
+				continue
+			}
+			seen = true
+			labelled := row.Driver == "flatpak"
+			switch {
+			case labelled && copies.flatpaks[row.Refs[linux]]:
+			case copies.listing != discovery.SourceSucceeded:
+				row.Copy = portable.CopyUnknown
+			case labelled && app.Copy != "":
+				row.Copy = app.Copy
+			case labelled:
+				row.Copy = portable.CopyOther
+			}
+		}
+		if !seen && slices.Contains(inventory[string(manager)], packages[app.ID]) {
+			app.ID, app.Installed = modules.InventoryAppID(app.ID), true
+			if copies.listing != discovery.SourceSucceeded {
+				app.Copy = portable.CopyUnknown
+			}
+			rows = append(rows, app)
+		}
+	}
+	return rows
+}
 
 func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifestOutput, prior []manifest.PortableSetting, copies installedCopies) []CommandWarning {
 	if flags.Sanitize || flags.Share || currentValidationMode != nil {
@@ -87,108 +132,114 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	}
 	root := resolveRepoRootFn()
 	catalog := portable.Catalog(hostCatalog(nil, root))
-	if flags.Portable && len(catalog) == 0 {
-		return []CommandWarning{{Code: "settings_catalog_unavailable", Message: "The settings catalogue is unavailable. The transfer contains apps only."}}
+	if len(catalog) == 0 && (flags.Portable || len(prior) > 0) {
+		message := "The settings catalogue is unavailable. The transfer contains apps only."
+		if len(prior) > 0 {
+			// Nothing was read, so nothing retires an earlier value.
+			out.Settings = prior
+			message = "The settings catalogue is unavailable, so no preferences were read." + keptEarlier(len(prior)) + " Run endstate bootstrap, then capture again."
+		}
+		return []CommandWarning{{Code: "settings_catalog_unavailable", Message: message}}
 	}
 	home, _ := os.UserHomeDir()
 	platform := captureGOOSFn()
 	rows := buildModuleMatchApps(apps)
 	if platform == modules.PlatformLinux {
-		// A Flatpak row can name an app that another source installed.
-		for i := range rows {
-			if rows[i].Driver == "flatpak" && !copies.flatpaks[rows[i].Refs[platform]] {
-				rows[i].Installed = false
-			}
+		var inventory map[string][]string
+		if flags.Only == "" { // a selection names apps, never packages
+			inventory = out.SourceInventory
 		}
+		rows = copies.rows(catalog, apps, inventory)
 	}
-	values, issues := catalog.Capture(home, platform, rows, prior)
+	values, unread := catalog.Capture(home, platform, rows, prior)
 	out.Settings = values
-	// kept words the sentence about earlier values, when the transfer holds one of
-	// the module's that this capture did not read.
-	kept := func(moduleID, noun string, unread func(id string) bool) string {
-		if slices.ContainsFunc(values, func(s manifest.PortableSetting) bool { return s.ModuleID == moduleID && unread(s.ID) }) {
-			return fmt.Sprintf(keepsEarlier, noun)
-		}
-		return ""
-	}
 	var warnings []CommandWarning
-	for _, issue := range issues {
-		var message string
-		switch issue.Reason {
-		case portable.ReasonMigrationPending:
-			m := catalog[issue.ModuleID]
-			message = olderFileMessage(m.DisplayName, "were not read", "capture") + kept(m.ID, "values", func(id string) bool {
-				return m.PortableSettingsOlderFiles[m.PortableSettings[id].Targets[platform].File] != ""
-			})
-		default:
-			message = "Could not read the declared preference " + issue.ID + "." +
-				kept(issue.ModuleID, "value", func(id string) bool { return id == issue.ID })
-		}
-		warnings = append(warnings, CommandWarning{Code: issue.Reason, ModuleID: issue.ModuleID, Message: message})
-	}
-	if platform != modules.PlatformLinux {
-		return warnings
-	}
-	for _, id := range slices.Sorted(maps.Keys(catalog)) {
-		if message := copies.unread(catalog[id], apps, rows); message != "" {
-			message += kept(id, "values", func(setting string) bool { return inFlatpak(catalog[id].PortableSettings[setting]) })
-			warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id, Message: message})
-		}
+	for _, note := range unread {
+		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
 	}
 	return warnings
 }
 
-// inFlatpak reports a preference that Linux keeps in a Flatpak's own directory.
-func inFlatpak(def modules.PortableSettingDef) bool {
-	return strings.HasPrefix(def.Targets[modules.PlatformLinux].File, ".var/app/")
-}
-
-// unread says why the module's Flatpak preferences were not read, or nothing
-// when its Flatpak is installed or no copy of the app is there to speak of.
-// rows are the module match views of apps.
-func (copies installedCopies) unread(m *modules.Module, apps []capturedApp, rows []manifest.App) string {
-	if copies.listing == "" || !slices.ContainsFunc(slices.Collect(maps.Values(m.PortableSettings)), inFlatpak) {
+// keptEarlier is the sentence about values in the transfer that come from the
+// capture that --update reads.
+func keptEarlier(count int) string {
+	if count == 0 {
 		return ""
 	}
-	names := m.SourceIdentities()
-	for ref := range copies.flatpaks {
-		if slices.Contains(names, modules.PackageIdentity(modules.PlatformLinux, "flatpak", ref)) {
-			return ""
+	return " The transfer keeps the " + plural(count, "value", "values") + " from the earlier capture."
+}
+
+func plural(count int, one, many string) string {
+	if count == 1 {
+		return one
+	}
+	return many
+}
+
+// unreadWarning says which preferences of which app a capture did not read, why,
+// whether the transfer keeps their earlier values, and what to do.
+func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string, copies installedCopies, note portable.Unread) CommandWarning {
+	m := catalog[note.ModuleID]
+	name := modules.InventoryAppID(note.ModuleID)
+	inFile := true
+	if m != nil {
+		name = m.DisplayName
+		for _, id := range note.IDs {
+			inFile = inFile && m.PortableSettings[id].Targets[platform].File != ""
 		}
 	}
-	listed := copies.listing == discovery.SourceSucceeded
-	found := false
-	for i, row := range rows {
-		ref := modules.PackageIdentity(modules.PlatformLinux, row.Driver, row.Refs[modules.PlatformLinux])
-		// Installed means that this capture saw the program, which a row of an
-		// earlier capture does not.
-		if apps[i].Installed && slices.Contains(names, ref) {
-			found = true
-		}
-	}
-	for manager, installed := range copies.packages {
-		for _, name := range installed {
-			found = found || slices.Contains(names, modules.InventoryIdentity(manager, name))
-		}
-	}
+	count := len(note.IDs)
+	ids := strings.Join(note.IDs, ", ")
+	kept := keptEarlier(len(note.Kept))
+	warning := CommandWarning{ModuleID: note.ModuleID, Code: "setting_owner_unavailable"}
+	unlisted := copies.listing != discovery.SourceSucceeded && portable.InFlatpak(m, platform)
 	switch {
-	case !found:
-		return ""
-	case !listed:
-		return "Flatpak apps could not be listed, so the preferences of " + m.DisplayName + " were not read. Check that \"flatpak list\" works, then capture again."
+	case note.Reason == portable.ReasonUnavailable:
+		warning.Code = portable.ReasonUnavailable
+		warning.Message = fmt.Sprintf("This version of Endstate does not carry %s of %s from this system, so the transfer leaves %s out. Set %s again on the new system.", ids, name, plural(count, "it", "them"), plural(count, "it", "them"))
+	case note.Reason == portable.ReasonNotCarried:
+		warning.Code = portable.ReasonUnreadable
+		warning.Message = fmt.Sprintf("%s sets %s to %s that Endstate does not carry, so the transfer leaves %s out. Set %s again on the new system.", name, ids, plural(count, "a value", "values"), plural(count, "it", "them"), plural(count, "it", "them"))
+	case note.Reason == portable.ReasonUnreadable:
+		warning.Code = portable.ReasonUnreadable
+		check := "Check that its settings file is a regular file without errors"
+		if !inFile {
+			check = "Check " + plural(count, "it", "them") + " in the system settings"
+		}
+		warning.Message = fmt.Sprintf("Could not read %s of %s.%s %s, then capture again.", ids, name, kept, check)
+	case note.Reason == portable.ReasonMigrationPending:
+		warning.Code = note.Reason
+		warning.Message = olderFileMessage(name, "were not read."+kept, "capture again")
+	case note.Reason == portable.ReasonOtherCopy:
+		warning.Message = name + " is installed from a source that Endstate does not know, so its preferences were not read." + kept + " Install the Flatpak of " + name + ", set it up there and capture again."
+	case note.Reason == portable.ReasonNoCopy && flags.Only != "":
+		warning.Message = "This capture covers only the chosen apps, so the preferences of " + name + " were not read." + kept + " To read them, capture again without --only."
+	case unlisted && copies.listing == "":
+		warning.Message = "This capture did not list the Flatpak apps, so the preferences of " + name + " were not read." + kept + " Add flatpak to --drivers, then capture again."
+	case unlisted:
+		warning.Message = "Flatpak apps could not be listed, so the preferences of " + name + " were not read." + kept + " Check that \"flatpak list\" works, then capture again."
+	case len(flags.Drivers) > 0:
+		warning.Message = name + " was not found with the chosen --drivers, so its preferences were not read." + kept + " To look everywhere, capture again without --drivers."
+	default:
+		warning.Message = name + " was not found, so its preferences were not read." + kept + " To leave them out, capture without --update."
 	}
-	return m.DisplayName + " is not installed as a Flatpak, so its preferences were not read. Install the Flatpak of " + m.DisplayName + ", set it up there and capture again."
+	return warning
 }
 
-// olderFileMessage is the notice for an app that has not moved its older
-// settings file into the one that Endstate reads and writes.
+// olderFileMessage is the notice for an app that has yet to make the settings
+// file that Endstate reads and writes, from its older file or from nothing.
 func olderFileMessage(name, done, again string) string {
-	return name + " still keeps its settings in its older file, so its preferences " + done + ". Start the current version of " + name + " once, close it, then " + again + " again."
+	return "The current version of " + name + " has not made its settings file yet, so its preferences " + done + " Start the current version of " + name + " once, close it, then " + again + "."
 }
 
-// Only the selected installation can own a catalogue file. A distribution
-// equivalent can satisfy the app without reading its Flatpak preferences.
-type settingPackages map[string]string
+// settingPackages holds, per app ID, what a plan, apply or verify found the app
+// provided by. Only that copy's files are read and written.
+type settingPackages map[string]provider
+
+type provider struct {
+	driver string
+	copy   string // manifest.App.Copy; empty for the package that driver names
+}
 
 func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.Catalog, filter string) []portable.Observation {
 	if len(mf.Settings) == 0 || currentValidationMode != nil {
@@ -197,12 +248,14 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 	platform := hostOSFn()
 	var owners []manifest.App
 	for _, app := range mf.Apps {
-		actual, present := packages[app.ID]
+		by, present := packages[app.ID]
 		if !present {
 			continue
 		}
-		if actual != "" {
-			app.Driver = actual
+		// A distribution package stands in for the app's own one, so the app
+		// keeps the name under which the module knows it.
+		if app.Copy = by.copy; by.copy == "" && by.driver != "" {
+			app.Driver = by.driver
 		}
 		owners = append(owners, app)
 	}
@@ -271,7 +324,7 @@ func olderFileWarnings(catalog portable.Catalog, results []portable.Result) []Co
 	var out []CommandWarning
 	for _, r := range results {
 		if r.Reason == portable.ReasonMigrationPending && !slices.ContainsFunc(out, func(w CommandWarning) bool { return w.ModuleID == r.ModuleID }) {
-			out = append(out, CommandWarning{Code: r.Reason, ModuleID: r.ModuleID, Message: olderFileMessage(catalog[r.ModuleID].DisplayName, "are not written", "apply")})
+			out = append(out, CommandWarning{Code: r.Reason, ModuleID: r.ModuleID, Message: olderFileMessage(catalog[r.ModuleID].DisplayName, "are not written.", "apply again")})
 		}
 	}
 	return out
@@ -281,7 +334,7 @@ func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Cat
 	available := settingPackages{}
 	for _, item := range v.Results {
 		if item.Type == "app" && item.Status == "pass" {
-			available[item.ID] = item.Driver
+			available[item.ID] = provider{item.Driver, item.Copy}
 		}
 	}
 	for _, obs := range available.inspect(mf, catalog, filter) {
@@ -356,7 +409,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	available := settingPackages{}
 	for _, a := range result.Actions {
 		if a.Status == driver.StatusInstalled || a.Status == driver.StatusPresent || flags.DryRun && a.Status == "to_install" {
-			available[a.ID] = a.Driver
+			available[a.ID] = provider{a.Driver, a.Copy}
 		}
 	}
 	var changes []portable.Change
@@ -471,7 +524,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		} else if err != nil {
 			// A failed read is not an edit: closing the run here would make the
 			// undo impossible once the read works again.
-			return nil, envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Cannot read the %s preference %s: %v. No changes were made; fix the cause, then undo again.", s.ModuleID, s.ID, err))
+			return nil, envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Cannot read %s of %s: %v. No changes were made. Correct the settings file, then undo again.", s.ID, catalog[s.ModuleID].DisplayName, err))
 		} else {
 			revertible[i] = true
 		}
@@ -481,7 +534,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	// preferences and the run's apps wait, and the run stays open. So does a run
 	// whose app may be running.
 	held := append(running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not undone while it runs. Close it, then undo again."),
-		running.warnings(catalog, settingProcessUnknown, "Endstate cannot check whether %s is running, so its preferences were not undone. Close it, then undo again.")...)
+		running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences were not undone. Restart the computer, leave %[1]s closed, then undo again from a terminal that is not in a sandbox or container.")...)
 	removePackages := packages && !kept && len(held) == 0
 	if removePackages {
 		preview := flags

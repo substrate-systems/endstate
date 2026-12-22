@@ -163,8 +163,12 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled; a vendor-installed VS Code is not detected, so the Flatpak copy installs beside it",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
       "install": { "ref": "com.visualstudio.code", "driver": "flatpak" },
+      // packages.microsoft.com and the VS Code Linux setup page name the package
+      // "code". On Arch the vendor's build is an AUR package: "code" there is
+      // Code - OSS, which has another configuration directory.
+      "equivalents": { "apt": ["code"], "dnf": ["code"], "pacman": ["visual-studio-code-bin"], "zypper": ["code"] },
       "restore": [
         {
           "type": "copy",

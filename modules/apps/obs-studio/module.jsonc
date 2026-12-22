@@ -66,12 +66,13 @@
   },
 
   "portableSettingsRequireAppClosed": true,
-  // OBS before 31 kept these preferences in global.ini. Its own migration stops
-  // when user.ini is already there, so Endstate does not create user.ini beside a
-  // global.ini that has not been migrated yet.
+  // OBS before 31 kept these preferences in global.ini. A later OBS moves them
+  // while LastVersion there is below 31.0.0, and does not start when user.ini is
+  // already there. libobs packs a version as major << 24 | minor << 16 | patch,
+  // so 31.0.0 is 520093696.
   "portableSettingsOlderFiles": {
-    "AppData/Roaming/obs-studio/user.ini": "AppData/Roaming/obs-studio/global.ini",
-    ".var/app/com.obsproject.Studio/config/obs-studio/user.ini": ".var/app/com.obsproject.Studio/config/obs-studio/global.ini"
+    "AppData/Roaming/obs-studio/user.ini": { "file": "AppData/Roaming/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 },
+    ".var/app/com.obsproject.Studio/config/obs-studio/user.ini": { "file": ".var/app/com.obsproject.Studio/config/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 }
   },
   "portableSettings": {
     "appearance.theme": {

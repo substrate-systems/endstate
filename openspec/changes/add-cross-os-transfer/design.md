@@ -115,8 +115,49 @@ A `choice` works on JSONC and INI targets. The registry codecs would need their 
 An INI file holds the word bare. Qt and libobs write a word of letters, digits, `.`, `_` and `-` as it is, so INI words are limited to those characters and need no quoting code.
 A value of another shape, such as the object form of a setting that also takes a word, makes that key alone unreadable.
 An integer written with a fraction of zeros is that integer, because Zed writes a font size as a float.
-A file under `.var/app/` belongs to the Flatpak package alone. The same application from another source is not an owner, and capture says so once when no owner is there.
-`capture --update` drops an earlier value when it read the source and found none it can carry. Only an app or a file that it could not read keeps the earlier value.
+`capture --update` drops an earlier value when it read the source and found none it can carry. Only a preference that it could not read keeps the earlier value.
+
+Four facts decide what happens to one preference: which copy of the app is installed, what its settings file holds, whether the app runs, and whether an earlier capture holds a value.
+`portable.place` alone decides which file a copy reads. Capture, plan, apply and verify all ask it, and undo finds the file by the binding in its record.
+
+| State | Capture | Plan and verify | Apply | Undo |
+|---|---|---|---|---|
+| **Installed copy** | | | | |
+| The file is not in a Flatpak's directory (Windows, a default handler, Cursor) | reads it for any installed copy | compare it | writes it | uses the recorded file |
+| The Flatpak, alone or beside another copy | reads the file in the Flatpak's directory | compare that file | writes that file | uses the recorded file |
+| Only a distribution package that the module names, or the Nix package | reads the same file below the person's configuration directory | compare that file | writes that file | uses the recorded file |
+| Only a package that the module does not name, such as Code - OSS as `code` on Arch | reads nothing and warns `setting_owner_unavailable` | `setting_owner_unavailable` | writes nothing | not in the record |
+| A copy is there, and the Flatpak apps were not listed | reads nothing, warns and says which list is missing | uses the distribution package that the host check finds | the same | uses the recorded file |
+| No copy found, which includes an unpacked vendor download | reads nothing, and warns only when an earlier value stays | `setting_owner_unavailable` | writes nothing | uses the recorded file |
+| **Settings file** | | | | |
+| Holds a value that the type allows | carries it | `present` or drift | writes a different value | puts the previous value back when the file holds the applied one, else keeps the person's value and closes the run |
+| Absent, or without the key | carries nothing | drift | adds the key, or creates the file | nothing to undo when there was no value before, else keeps and closes |
+| Emptied, or a value outside the type | carries nothing; a value outside the type warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes |
+| Cannot be opened or parsed | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | changes nothing, says so and keeps the run open |
+| Became a link, a special file or too large | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes |
+| **Older settings file, while the settings file is absent** | | | | |
+| The app will still move it | reads nothing and warns `app_migration_pending` | `app_migration_pending` | writes nothing | takes back only what apply wrote |
+| The app will not move it, or it is absent | as for an absent file | as for an absent file | as for an absent file | as for an absent file |
+| Neither file is there, the module names an older one and the copy is not the Flatpak | carries nothing | `app_migration_pending` | writes nothing, because the installed version is not known | takes back only what apply wrote |
+| It cannot be read, and its content decides | as for a file that cannot be parsed | `setting_unreadable` | writes nothing | takes back only what apply wrote |
+| **App that must be closed** | | | | |
+| Runs | reads the file as it is | `app_running` in the plan; verify compares the file as it is | writes nothing | leaves the preference and keeps the run open |
+| The process list cannot be read | reads the file as it is | no effect | writes | leaves the preference and keeps the run open |
+| **Earlier value, with `--update`** | | | | |
+| This capture read the preference | replaces or drops it | | | |
+| This capture did not read it | keeps it, and one warning per module and cause names what stays | | | |
+| The module no longer places it on this system | drops it and warns `setting_unavailable` | | | |
+| The catalogue cannot be loaded | keeps all of them and warns once | | | |
+
+Flatpak sets `XDG_CONFIG_HOME` to `~/.var/app/<app>/config`, and a copy without a sandbox uses the person's own. One rule therefore gives the second file from the first, and no module repeats it.
+A distribution package counts only when the module's `equivalents` name it. The package catalogue also joins programs that share a name and not a settings file, such as Code - OSS on Arch.
+With both copies installed the Flatpak wins everywhere, because capture and apply must mean the same file.
+A legacy capture without a source OS restores whole files. Those entries follow the same rule, so they too reach a distribution copy.
+
+`portableSettingsOlderFiles` names the older file that an app moves, and optionally the number in it that decides the move.
+OBS Studio 31 and later copies `global.ini` to `user.ini` only while `[General] LastVersion` in `global.ini` is above zero and below 31.0.0. libobs packs a version as major, minor and patch in 8, 8 and 16 bits, so the bound is 520093696.
+KeePassXC moves `AppData/Local/KeePassXC/keepassxc.ini` to `Roaming` on Windows whenever the Roaming file is absent. The same code runs on Linux, but there the older file never held a preference that Endstate carries, so the module names it for Windows only.
+Flameshot, VS Code, VSCodium and Zed read one settings file and move none; Cursor is closed source and is taken to do what VS Code does.
 
 Apply edits a JSONC file in place. An added key goes on its own line with the file's indentation and line ending, and a file written on one line stays so.
 A comment after the last entry stays with that entry when the closing brace is on a later line, and a trailing comma stays as the file had it.
@@ -141,9 +182,9 @@ Three apps stay out of this lane:
 
 OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
 
-OBS before 31 keeps the same preferences in `global.ini` and moves that file to `user.ini` on its first start of a later version. Its migration stops when `user.ini` is already there, so a `user.ini` that Endstate created would hide the person's settings. The module names the older file under `portableSettingsOlderFiles`, and the engine creates no settings file beside an older one that stands alone. The rule is module data, so another app with the same shape needs no engine change.
-
-A Flatpak settings file is captured only when that Flatpak is installed. A module claim alone is not evidence: capture records some distribution packages as the module's Flatpak app, and a removed Flatpak leaves its files behind.
+OBS before 31 keeps the same preferences in `global.ini`, and a later version moves them on its first start. OBS shows an error and does not start when `user.ini` is already there at that moment, and KeePassXC skips its move. So the engine creates no settings file while the move is due.
+A distribution can ship an OBS that still writes `global.ini`, and its update would then meet a `user.ini` from Endstate. A fresh distribution copy therefore gets its preferences after its first start. Flathub ships a version that writes `user.ini`, so the Flatpak gets them at once.
+The rule is module data, so another app with the same shape needs no engine change.
 
 For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.
 On Linux, retain the previous handler order privately and compare the effective desktop choice after writing.

@@ -172,8 +172,11 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths or shells need editing on Linux; a vendor-installed Zed is not detected, so the Flatpak copy installs beside it",
+      "note": "settings that name Windows paths or shells need editing on Linux",
       "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
+      // Names from the Zed Linux page, Terra, Arch extra and openSUSE. Debian and
+      // Ubuntu have no package.
+      "equivalents": { "dnf": ["zed"], "pacman": ["zed"], "zypper": ["zed"] },
       "restore": [
         {
           "type": "copy",

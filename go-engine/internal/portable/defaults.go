@@ -34,36 +34,12 @@ func readURLChoice(target modules.SettingTarget) (*document, error) {
 	return d, nil
 }
 
-// mimeAppsLocation resolves the XDG config root through the engine's one XDG
-// resolver, so an absolute XDG_CONFIG_HOME outside HOME works and a relative
-// one is ignored, as the XDG Base Directory specification requires.
-func mimeAppsLocation(home string) (root, file string, err error) {
-	path, err := config.ResolveEnginePath("${xdg.config}/mimeapps.list", xdgEnvironment(home))
-	if err != nil {
-		return "", "", err
-	}
-	// Stay relative to HOME when the root lies inside it, so a missing
-	// ~/.config is created on write; an outside root is used as it is.
-	if rel, err := filepath.Rel(home, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return home, filepath.ToSlash(rel), nil
-	}
-	return filepath.Dir(path), filepath.Base(path), nil
-}
-
 func xdgEnvironment(home string) config.PathEnvironment {
 	env := map[string]string{}
 	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
 		env[name] = os.Getenv(name)
 	}
 	return config.PathEnvironment{GOOS: "linux", Home: home, Env: env}
-}
-
-func bindingFor(home string, target modules.SettingTarget) string {
-	if target.Format == "xdg-default" {
-		root, file, _ := mimeAppsLocation(home)
-		target.File = filepath.Join(root, file)
-	}
-	return binding(target)
 }
 
 func installedDesktop(home, handler string) bool {

@@ -19,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
 // hostOSFn is the engine's one source of the host OS: apply, verify, plan and
@@ -357,6 +358,7 @@ func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module
 		return []CommandWarning{{Code: WarningConfigNotCarried, Message: "Local configuration and checks not carried to this system."}}
 	}
 	report := bundle.ProjectConfigForHost(mf, catalog, placementGOOS())
+	restoreToInstalledCopy(mf, catalog, report.Replaced)
 	var warnings []CommandWarning
 	if len(report.NotCarried) > 0 {
 		warnings = append(warnings, CommandWarning{
@@ -372,6 +374,50 @@ func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module
 		})
 	}
 	return warnings
+}
+
+// restoreToInstalledCopy points the restore and verify entries that a module
+// wrote for its Flatpak at the person's configuration directory when only the
+// distribution's package of the app is installed. That copy reads no Flatpak's
+// files, and apply installs no Flatpak beside it.
+func restoreToInstalledCopy(mf *manifest.Manifest, catalog map[string]*modules.Module, replaced []string) {
+	if placementGOOS() != modules.PlatformLinux {
+		return
+	}
+	var apps []manifest.App
+	for _, id := range replaced {
+		if p := catalog[id].PlatformFor(modules.PlatformLinux); p != nil && p.Install != nil && p.Install.Driver == "flatpak" && len(p.Equivalents) > 0 {
+			apps = append(apps, manifest.App{ID: id, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
+		}
+	}
+	if len(apps) == 0 {
+		return
+	}
+	// The run's own host check reports what it could not query.
+	flatpak, _ := newFlatpakDriverFn()
+	provided, _, _, _ := checkHostProvided(apps, nil, flatpak)
+	home, _ := os.UserHomeDir()
+	for _, copied := range provided {
+		if copied.app.Copy == "" {
+			continue
+		}
+		own := "~/.var/app/" + copied.app.Refs[modules.PlatformLinux] + "/"
+		move := func(path *string) {
+			if strings.HasPrefix(*path, own) {
+				if personal, ok := portable.PersonalPath(home, strings.TrimPrefix(*path, "~/")); ok {
+					*path = personal
+				}
+			}
+		}
+		for i := range mf.Restore {
+			if mf.Restore[i].FromModule == copied.app.ID {
+				move(&mf.Restore[i].Target)
+			}
+		}
+		for i := range mf.Verify {
+			move(&mf.Verify[i].Path)
+		}
+	}
 }
 
 // Placement needs source identities on every platform. Only the projected

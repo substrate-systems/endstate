@@ -43,3 +43,4 @@
 - [x] 9.2 Allow a `choice` on INI targets, keep an INI byte order mark, and add the preferences of Flameshot, KeePassXC and OBS Studio, with their Linux package mappings and unit tests.
 - [x] 9.3 Leave a running app that writes its settings file from memory unchanged in apply, plan and undo, with unit and command tests.
 - [x] 9.4 Give INI files back byte for byte on undo, create no settings file beside an older one that the app still moves, and read a Flatpak settings file only from an installed Flatpak, with unit and command tests.
+- [x] 9.5 Decide every state of a preference in one table (design D4). Read and write the settings file of the installed copy, name the distribution packages of the editors, follow each app's own condition for moving an older file, keep an undo open over a file that does not parse, and give each unread preference one notice with a next step, with unit and command tests.

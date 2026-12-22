@@ -191,27 +191,53 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **THEN** the engine SHALL read it as `16`
 - **AND** a value with any other fraction SHALL report `setting_unreadable`
 
-#### Scenario: A settings file inside a Flatpak directory
-- **WHEN** a Linux target lies under `.var/app/` and the app comes from another package source
-- **THEN** capture SHALL NOT read the file for that app
-- **AND** apply SHALL report `setting_owner_unavailable`
-- **AND** capture SHALL warn `setting_owner_unavailable` once per module when such a copy is installed and the Flatpak is not, naming the app and what to do
-- **AND** when the Flatpak apps could not be listed, the warning SHALL say that instead
+#### Scenario: Capture reads the installed copy of an app
+- **WHEN** a Linux target lies under `.var/app/<app>/config/` and capture finds the app
+- **THEN** capture SHALL read that file when the Flatpak is installed, also when another copy is installed beside it
+- **AND** it SHALL read the same path below the person's configuration directory when only a distribution package that the module names is installed, or the module's Nix package
+- **AND** it SHALL read neither file when only another package provides the app, or when the Flatpak apps could not be listed
+
+#### Scenario: Apply writes to the installed copy of an app
+- **WHEN** a Linux target lies under `.var/app/<app>/config/`
+- **THEN** plan, apply and verify SHALL use that file when the Flatpak is installed or the run installs it
+- **AND** they SHALL use the same path below the person's configuration directory when the app is provided only by a distribution package that the module names, and apply SHALL NOT install the Flatpak beside it
+- **AND** undo SHALL use the file that apply wrote, whichever copy is installed by then
+- **AND** a whole-file restore entry of a capture without a source OS SHALL follow the same rule
+
+#### Scenario: A preference that does not live in the Flatpak's directory
+- **WHEN** a preference is a default URL handler, or its file is in the person's configuration directory
+- **THEN** capture SHALL read it for any installed copy of the app
+
+#### Scenario: Capture leaves a preference unread
+- **WHEN** an app is installed and capture does not read its preferences, or `--update` keeps a value that this capture did not read
+- **THEN** capture SHALL warn once per module and cause
+- **AND** the warning SHALL name the app, the cause, whether the transfer keeps the earlier value and what to do
 
 #### Scenario: An app that has yet to move its older settings file
-- **WHEN** a module names an older file for a settings file, the older file is there and the settings file is not
+- **WHEN** a module names an older file for a settings file, the older file is there, the settings file is not, and the app will still move it
 - **THEN** the engine SHALL NOT create the settings file
 - **AND** apply and capture SHALL report `app_migration_pending` with a warning to start the current version of the app once, close it and run again
+- **AND** when the module names a number in the older file, the app counts as still to move it only while that number is above zero and below the module's bound
+- **AND** an older file that has to be read for that number and cannot be read SHALL report `setting_unreadable`
+
+#### Scenario: A distribution copy that has never started
+- **WHEN** a module names an older file, a distribution package provides the app, and neither file is there
+- **THEN** apply SHALL NOT create the settings file and SHALL report `app_migration_pending`
 
 #### Scenario: A capture update after the source preference changed
 - **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key or its file is absent, the file holds no settings or the value lies outside the type
 - **THEN** the manifest SHALL drop the earlier value of that preference
-- **AND** it SHALL drop a preference that the module no longer places on this system, with a `setting_unreadable` warning
+- **AND** it SHALL drop a preference that the module no longer places on this system, with a `setting_unavailable` warning that names the app and the preference
 
 #### Scenario: A capture update that cannot read a source
-- **WHEN** `capture --update` finds no installed package that reads the file, or cannot open or parse the file
+- **WHEN** `capture --update` finds no installed copy whose file it can place, cannot open or parse the file, or cannot load the settings catalogue
 - **THEN** the manifest SHALL keep the earlier value
-- **AND** a warning about that preference SHALL say that the value is the earlier one
+- **AND** a warning SHALL say that the value is the earlier one
+
+#### Scenario: Undo finds a settings file that does not parse
+- **WHEN** undo cannot open or parse a settings file that apply changed
+- **THEN** it SHALL change nothing, name the app and the preference, and keep the run open
+- **AND** the same undo SHALL finish once the file can be read
 
 #### Scenario: A person transfers editor preferences
 - **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux
@@ -230,6 +256,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** undo SHALL keep the run open, so that the same undo finishes after the app is closed
 - **AND** a process list that cannot be read SHALL NOT block the write
 - **AND** undo SHALL then leave the preferences of that module alone, report `process_observation_failed` and keep the run open
+- **AND** the undo warning SHALL give a next step other than closing the app
 
 #### Scenario: Apply adds a key to a settings file
 - **WHEN** apply adds a key to a JSONC file whose entries or closing brace sit on their own lines, or to no file or an empty object

@@ -4,11 +4,13 @@
 package commands
 
 import (
+	"context"
 	"os"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -102,6 +104,10 @@ func TestMain(m *testing.M) {
 	// these seams locally.
 	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, errNoFlatpakDriver }
 	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
+
+	// No app runs unless a test says so. The real list would make an apply
+	// depend on the programs that are open on this machine.
+	settingProcesses = configrestore.ProcessObserverFunc(func(context.Context) ([]string, error) { return nil, nil })
 
 	// Placing a manifest on the host OS is off by default: most fixtures give
 	// apps only a Windows ref and run the driver lanes on any host. Tests of

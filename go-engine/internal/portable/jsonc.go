@@ -22,7 +22,8 @@ var errConflict = errors.New("setting changed after observation")
 
 // IsConflict reports a preference that changed after it was recorded: its value,
 // its file (now a link, not a regular file or over the size bound) or its
-// catalogue entry. Only a failed read is not a conflict.
+// catalogue entry. A file that cannot be opened or parsed is not a conflict: it
+// says nothing about the value.
 func IsConflict(err error) bool { return errors.Is(err, errConflict) }
 
 // replacedFile marks a settings file that someone replaced with a link, a
@@ -94,18 +95,26 @@ func (d *document) previous() json.RawMessage {
 	return d.value
 }
 
+// readFile returns the content of a target's file, or nil when there is none.
+func readFile(home, file string) ([]byte, os.FileMode, error) {
+	base, name, err := locate(home, file)
+	if err != nil {
+		return nil, 0, err
+	}
+	path, err := safepath.Resolve(base, name)
+	if err != nil {
+		return nil, 0, replacedFile(err)
+	}
+	data, mode, err := safepath.ReadRegularFileBounded(path, fileLimit)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, 0600, nil
+	}
+	return data, mode, replacedFile(err)
+}
+
 func read(home string, target modules.SettingTarget, def modules.PortableSettingDef) (*document, error) {
 	if target.Format == "url-choice" {
 		return readURLChoice(target)
-	}
-	base := home
-	if target.Format == "xdg-default" {
-		var err error
-		base, target.File, err = mimeAppsLocation(home)
-		if err != nil {
-			return nil, err
-		}
-		target.Section = defaultApplications
 	}
 	if target.Format == "registry-string" || target.Format == "registry-dword" {
 		kind := "REG_SZ"
@@ -126,21 +135,17 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		}
 		return d, nil
 	}
-	path, err := safepath.Resolve(base, target.File)
+	data, mode, err := readFile(home, target.File)
 	if err != nil {
-		return nil, replacedFile(err)
+		return nil, err
 	}
-	data, mode, err := safepath.ReadRegularFileBounded(path, fileLimit)
-	if errors.Is(err, os.ErrNotExist) {
-		data = nil
-		mode = 0600
-	} else if err != nil {
-		return nil, replacedFile(err)
+	if target.Format == "xdg-default" {
+		target.Section = defaultApplications
 	}
 	if target.Format == "alsa-device" {
 		r, err := readRoute(data, target)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", errConflict, err)
+			return nil, err
 		}
 		return &document{data: data, mode: mode, route: &r, value: r.encode()}, nil
 	}
@@ -153,7 +158,7 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		}
 		entry, err := configdoc.ReadINIEntry(text, target.Section, target.Key)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", errConflict, err)
+			return nil, err
 		}
 		d := &document{data: data, mode: mode, ini: &entry, marked: marked}
 		if entry.Found {
@@ -183,11 +188,11 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	}
 	tree, err := hujson.Parse(input)
 	if err != nil {
-		return nil, fmt.Errorf("%w: cannot parse settings file", errConflict)
+		return nil, fmt.Errorf("cannot parse settings file")
 	}
 	obj, ok := tree.Value.(*hujson.Object)
 	if !ok {
-		return nil, fmt.Errorf("%w: expected a settings object", errConflict)
+		return nil, fmt.Errorf("expected a settings object")
 	}
 	d := &document{data: data, mode: mode, tree: tree, object: obj, index: -1}
 	for i, m := range obj.Members {
@@ -343,16 +348,12 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	// Apply added the header in a file that it created.
 	dropSection := created || undoing != nil && undoing.SectionAdded
 	openEnd := undoing != nil && undoing.OpenEnd
-	base := home
-	if target.Format == "xdg-default" {
-		var err error
-		base, target.File, err = mimeAppsLocation(home)
-		if err != nil {
-			return err
-		}
-	}
 	if d.registryType != "" {
 		return writeRegistry(target, d.registryType, d.value, value)
+	}
+	base, name, err := locate(home, target.File)
+	if err != nil {
+		return err
 	}
 	var data []byte
 	if d.route != nil {
@@ -391,10 +392,10 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	} else {
 		appendMember(d.object, d.data, target.Key, value)
 	}
-	if err := safepath.MkdirParent(base, target.File, 0700); err != nil {
+	if err := safepath.MkdirParent(base, name, 0700); err != nil {
 		return err
 	}
-	path, err := safepath.Resolve(base, target.File)
+	path, err := safepath.Resolve(base, name)
 	if err != nil {
 		return err
 	}

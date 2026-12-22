@@ -99,6 +99,50 @@ func TestUndoKeepsPreferencesWhoseFileBecameALink(t *testing.T) {
 	})
 }
 
+// A settings file that does not parse, such as one saved in the middle of an
+// edit, says nothing about the preference. Undo changes nothing and stays
+// possible, so the same undo works once the file is whole again.
+func TestUndoWaitsForASettingsFileThatDoesNotParse(t *testing.T) {
+	withAppliedEditorRun(t, func(path, run string, flatpak *fakeBrewDriver) {
+		applied, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, broken := range []string{`{"wrap": true, "ruler"`, `["wrap"]`} {
+			if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+			if e == nil {
+				t.Fatalf("undo closed the run over %s", broken)
+			}
+			for _, part := range []string{"Example Editor", "No changes were made", "then undo again"} {
+				if !strings.Contains(e.Message, part) {
+					t.Errorf("message without %q: %s", part, e.Message)
+				}
+			}
+			if data, _ := os.ReadFile(path); string(data) != broken || !flatpak.installed["org.example.Editor"] {
+				t.Fatalf("undo changed %q or removed the app", data)
+			}
+		}
+		if err := os.WriteFile(path, applied, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		raw, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, s := range raw.(*RollbackResult).Settings {
+			if s.Status != "reverted" {
+				t.Errorf("%s: %s/%s", s.ID, s.Status, s.Reason)
+			}
+		}
+		if data, _ := os.ReadFile(path); string(data) != "{\"wrap\": false, \"ruler\": false}\n" {
+			t.Errorf("undo left %s", data)
+		}
+	})
+}
+
 func withAppliedEditorRun(t *testing.T, body func(path, run string, flatpak *fakeBrewDriver)) {
 	t.Helper()
 	withEditorHost(t, func(mf, path string, flatpak *fakeBrewDriver) {
@@ -132,7 +176,7 @@ func withEditorHost(t *testing.T, body func(manifest, path string, flatpak *fake
 			return map[string]modules.SettingTarget{"linux": {File: "editor.json", Format: "jsonc", Key: key}}
 		}
 		return map[string]*modules.Module{"apps.editor": {
-			ID: "apps.editor", Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Driver: "flatpak", Ref: "org.example.Editor"}}},
+			ID: "apps.editor", DisplayName: "Example Editor", Platforms: map[string]modules.PlatformVariant{"linux": {Class: "exact", Install: &modules.PlatformInstall{Driver: "flatpak", Ref: "org.example.Editor"}}},
 			PortableSettings: map[string]modules.PortableSettingDef{
 				"wrap":  {Type: "boolean", Targets: target("wrap")},
 				"ruler": {Type: "boolean", Targets: target("ruler")},

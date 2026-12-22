@@ -163,7 +163,9 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 			check(step, held.Settings, held.Warnings, "skipped/process_observation_failed", notesWant)
 			said := 0
 			for _, w := range held.Warnings {
-				if w.Code == "process_observation_failed" && w.ModuleID == "apps.editor" && strings.Contains(w.Message, "Editor") {
+				// To close the app does not help here: the list still cannot be read.
+				if w.Code == "process_observation_failed" && w.ModuleID == "apps.editor" && strings.Contains(w.Message, "whether Editor is closed") &&
+					strings.Contains(w.Message, "Restart the computer") && !strings.Contains(w.Message, "%!") {
 					said++
 				}
 			}

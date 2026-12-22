@@ -6,7 +6,6 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -293,10 +292,6 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			sourceWarnings = append(sourceWarnings, *warning)
 		}
 		inventoryRead = warning == nil
-	}
-
-	if inventoryRead {
-		copies.packages = maps.Clone(sourceInventory) // the merge below adds older entries
 	}
 
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just

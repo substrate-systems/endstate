@@ -170,6 +170,9 @@
       "class": "exact",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
       "install": { "ref": "com.vscodium.codium", "driver": "flatpak" },
+      // Names from the project's package repository (vscodium-deb-rpm-repo) and
+      // from the AUR.
+      "equivalents": { "apt": ["codium"], "dnf": ["codium"], "pacman": ["vscodium-bin", "vscodium"], "zypper": ["codium"] },
       "restore": [
         {
           "type": "copy",

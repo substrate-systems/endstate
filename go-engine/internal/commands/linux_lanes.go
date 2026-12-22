@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,7 +58,8 @@ type hostPackages interface {
 var newHostPackagesFn = func() hostPackages { return distro.New() }
 
 // hostProvidedApp is an app the host already provides, with the source that
-// answered: a distribution manager (apt, dnf, pacman) or "flatpak".
+// answered: a distribution manager (apt, dnf, pacman) or "flatpak". A
+// distribution manager also gives the package, in app.Copy.
 type hostProvidedApp struct {
 	app manifest.App
 	via string
@@ -130,78 +132,81 @@ func flatpakMissingMessage() string {
 	return fmt.Sprintf("Flatpak is not installed; install it with `%s`, then re-run", distro.FlatpakInstallHint(manager))
 }
 
-// checkHostProvided runs the read-only host check: each app's equivalents
-// through the distribution's query tool, and each Flatpak app against every
-// Flatpak installation. Found apps leave the install lanes.
+// checkHostProvided runs the read-only host check: each Flatpak app against
+// every Flatpak installation, then the equivalents of the others through the
+// distribution's query tool. The Flatpak comes first because a capture reads
+// preferences from it when both are installed, and apply must write them there.
+// Found apps leave the install lanes.
 func checkHostProvided(flatpakApps, rest []manifest.App, flatpakDrv driver.Driver) (provided []hostProvidedApp, flatpakLeft, restLeft []manifest.App, warnings []CommandWarning) {
-	foundVia := map[string]string{}
-
-	var candidates []manifest.App
-	for _, app := range append(append([]manifest.App{}, flatpakApps...), rest...) {
-		if len(app.Equivalents) > 0 {
-			candidates = append(candidates, app)
+	var refs []string
+	for _, app := range flatpakApps {
+		if flatpakDrv != nil && app.Refs["linux"] != "" {
+			refs = append(refs, app.Refs["linux"])
 		}
 	}
-	if len(candidates) > 0 {
-		host := newHostPackagesFn()
-		manager, err := host.Manager()
-		var installed map[string]bool
-		if err == nil {
-			names := map[string]bool{}
-			for _, app := range candidates {
-				for _, name := range app.Equivalents[string(manager)] {
-					names[name] = true
-				}
-			}
-			if len(names) > 0 {
-				installed, err = host.Installed(manager, sortedKeys(names))
-			}
-		}
-		if err != nil {
-			warnings = append(warnings, CommandWarning{Code: WarningHostCheckUnavailable,
-				Message: "The host package check is unavailable on this distribution, so host-provided apps were not detected: " + err.Error()})
-		}
-		for _, app := range candidates {
-			for _, name := range app.Equivalents[string(manager)] {
-				if installed[name] {
-					foundVia[app.ID] = string(manager)
-					break
-				}
-			}
+	installed := map[string]driver.DetectResult{}
+	if len(refs) > 0 {
+		installed = brewDetectBatch(flatpakDrv, refs)
+	}
+	var apart []manifest.App // apps that are not there as a Flatpak
+	for _, app := range flatpakApps {
+		if installed[app.Refs["linux"]].Installed {
+			provided = append(provided, hostProvidedApp{app: app, via: "flatpak"})
+		} else {
+			apart = append(apart, app)
 		}
 	}
-
-	if flatpakDrv != nil {
-		var refs []string
-		for _, app := range flatpakApps {
-			if _, done := foundVia[app.ID]; !done && app.Refs["linux"] != "" {
-				refs = append(refs, app.Refs["linux"])
-			}
-		}
-		if len(refs) > 0 {
-			batch := brewDetectBatch(flatpakDrv, refs)
-			for _, app := range flatpakApps {
-				if _, done := foundVia[app.ID]; !done && batch[app.Refs["linux"]].Installed {
-					foundVia[app.ID] = "flatpak"
-				}
-			}
-		}
+	packages, manager, err := distributionCopies(append(slices.Clone(apart), rest...))
+	if err != nil {
+		warnings = append(warnings, CommandWarning{Code: WarningHostCheckUnavailable,
+			Message: "The host package check is unavailable on this distribution, so host-provided apps were not detected: " + err.Error()})
 	}
-
-	keep := func(apps []manifest.App) []manifest.App {
-		var left []manifest.App
+	keep := func(apps []manifest.App) (left []manifest.App) {
 		for _, app := range apps {
-			if via, ok := foundVia[app.ID]; ok {
-				provided = append(provided, hostProvidedApp{app: app, via: via})
+			if name := packages[app.ID]; name != "" {
+				app.Copy = modules.InventoryIdentity(string(manager), name)
+				provided = append(provided, hostProvidedApp{app: app, via: string(manager)})
 			} else {
 				left = append(left, app)
 			}
 		}
 		return left
 	}
-	flatpakLeft = keep(flatpakApps)
+	flatpakLeft = keep(apart)
 	restLeft = keep(rest)
 	return provided, flatpakLeft, restLeft, warnings
+}
+
+// distributionCopies finds, per app ID, the installed distribution package among
+// the app's equivalents.
+func distributionCopies(apps []manifest.App) (map[string]string, distro.Manager, error) {
+	if !slices.ContainsFunc(apps, func(app manifest.App) bool { return len(app.Equivalents) > 0 }) {
+		return nil, "", nil
+	}
+	host := newHostPackagesFn()
+	manager, err := host.Manager()
+	if err != nil {
+		return nil, manager, err
+	}
+	names := map[string]bool{}
+	for _, app := range apps {
+		for _, name := range app.Equivalents[string(manager)] {
+			names[name] = true
+		}
+	}
+	if len(names) == 0 {
+		return nil, manager, nil
+	}
+	installed, err := host.Installed(manager, sortedKeys(names))
+	found := map[string]string{}
+	for _, app := range apps {
+		for _, name := range app.Equivalents[string(manager)] {
+			if installed[name] && found[app.ID] == "" {
+				found[app.ID] = name
+			}
+		}
+	}
+	return found, manager, err
 }
 
 func sortedKeys(set map[string]bool) []string {
@@ -236,7 +241,7 @@ func (l *hostLane) plan() (present, toInstall int) {
 		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		message := hostProvidedMessage(hp.via)
-		l.actions = append(l.actions, ApplyAction{ID: hp.app.ID, Ref: refPtrOrNil(ref), Driver: hp.via, Name: name,
+		l.actions = append(l.actions, ApplyAction{ID: hp.app.ID, Ref: refPtrOrNil(ref), Driver: hp.via, Copy: hp.app.Copy, Name: name,
 			Status: driver.StatusPresent, Reason: ReasonHostProvided, Message: message})
 		l.emitter.EmitItem(hostItemRef(hp.app), hp.via, driver.StatusPresent, ReasonHostProvided, message, name)
 	}
@@ -274,7 +279,7 @@ func verifySideLanes(side sideLanes, emitter *events.Emitter) (items []VerifyIte
 		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		message := hostProvidedMessage(hp.via)
-		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Name: name,
+		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Copy: hp.app.Copy, Name: name,
 			Status: "pass", Reason: ReasonHostProvided, Message: message})
 		emitter.EmitItem(hostItemRef(hp.app), hp.via, driver.StatusPresent, ReasonHostProvided, message, name)
 		pass++
@@ -293,7 +298,7 @@ func planSideLanes(side sideLanes, emitter *events.Emitter) (actions []planner.P
 	for _, hp := range side.hostProvided {
 		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
-		actions = append(actions, planner.PlanAction{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via,
+		actions = append(actions, planner.PlanAction{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Copy: hp.app.Copy,
 			CurrentStatus: "present", PlannedAction: "none", DisplayName: name})
 		emitter.EmitItem(hostItemRef(hp.app), hp.via, "present", ReasonHostProvided, "none", name)
 		present++

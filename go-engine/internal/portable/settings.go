@@ -5,6 +5,7 @@ package portable
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -47,89 +48,73 @@ type Change struct {
 	Binding        string `json:"binding"`
 }
 
-// owns reports whether app is the package of this module that reads target.
-func owns(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) bool {
-	// Only the Flatpak reads a file inside its own directory. The same app from
-	// another package source keeps its settings elsewhere.
-	if platform == modules.PlatformLinux && strings.HasPrefix(target.File, ".var/app/") && app.Driver != "flatpak" {
-		return false
-	}
-	return packaged(m, app, platform)
+// Why Capture did not read a preference.
+const (
+	// The older file that the module names still waits for the app to move it.
+	ReasonMigrationPending = "app_migration_pending"
+	ReasonUnreadable       = "setting_unreadable"
+	// The preference was read and holds a value that Endstate does not carry.
+	ReasonNotCarried = "setting_value_not_carried"
+	// The installed copy is CopyOther or CopyUnknown, or there is none.
+	ReasonOtherCopy   = "copy_other"
+	ReasonCopyUnknown = "copy_unknown"
+	ReasonNoCopy      = "copy_missing"
+	// The catalogue has no place on this system for an earlier value.
+	ReasonUnavailable = "setting_unavailable"
+)
+
+// Unread names the preferences of one module that a capture did not read for one
+// reason. Kept lists those whose value comes from the earlier capture.
+type Unread struct {
+	ModuleID string
+	Reason   string
+	IDs      []string
+	Kept     []string
 }
 
-// packaged reports whether app is a package that the module names.
-func packaged(m *modules.Module, app manifest.App, platform string) bool {
-	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
-	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
-}
-
-func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior []manifest.PortableSetting) ([]manifest.PortableSetting, []Result) {
-	observed := map[[2]string]bool{}
+// Capture reads each preference from the copy of its app that is installed. An
+// earlier value stays only when nothing was read for its preference. One that
+// was read and is absent, or holds a value that it cannot carry, retires the
+// earlier value, as does a catalogue that no longer places it on this system.
+func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior []manifest.PortableSetting) ([]manifest.PortableSetting, []Unread) {
+	type key struct{ module, id string }
 	var values []manifest.PortableSetting
-	var issues []Result
+	reasons := map[key]string{} // empty: read
+	unread := map[key]*Unread{} // by module and reason
+	add := func(module, reason, id string) *Unread {
+		k := key{module, reason}
+		if unread[k] == nil {
+			unread[k] = &Unread{ModuleID: module, Reason: reason}
+		}
+		unread[k].IDs = append(unread[k].IDs, id)
+		return unread[k]
+	}
 	for _, m := range catalog {
-		pending := "" // an app that has not moved its older settings file yet
 		for id, def := range m.PortableSettings {
 			target, ok := def.Targets[platform]
 			if !ok {
 				continue
 			}
-			// One local setting target can belong to several package sources.
-			owner := slices.IndexFunc(apps, func(app manifest.App) bool { return app.Installed && owns(m, app, platform, target) })
-			if owner < 0 {
-				continue
+			value, app, reason := capturePreference(home, platform, m, apps, def, target)
+			reasons[key{m.ID, id}] = reason
+			if reason != "" {
+				add(m.ID, reason, id)
+			} else if value != nil {
+				values = append(values, manifest.PortableSetting{AppID: app, ModuleID: m.ID, ID: id, SourceOS: platform, Value: value})
 			}
-			app := apps[owner]
-			if pendingMigration(home, m, target) {
-				pending = app.ID
-				continue
-			}
-			d, err := read(home, target, def)
-			if err == nil && d.route != nil {
-				d.value = nil
-				if d.route.direct(target) {
-					d.value = json.RawMessage("true")
-				}
-			}
-			if err == nil && target.Format == "xdg-default" {
-				d.value, err = explicitDefault(d, target)
-			}
-			if errors.Is(err, errNoSettings) {
-				observed[[2]string{m.ID, id}] = true
-				continue
-			}
-			if err != nil {
-				issues = append(issues, Result{AppID: app.ID, ModuleID: m.ID, ID: id, Class: modules.ClassExact, Status: "failed", Reason: "setting_unreadable"})
-				// The file was read, so an earlier value is no longer the person's.
-				if errors.Is(err, errUnsupportedValue) {
-					observed[[2]string{m.ID, id}] = true
-				}
-				continue
-			}
-			observed[[2]string{m.ID, id}] = true
-			if d.value != nil {
-				values = append(values, manifest.PortableSetting{AppID: app.ID, ModuleID: m.ID, ID: id, SourceOS: platform, Value: d.value})
-			}
-		}
-		if pending != "" {
-			issues = append(issues, Result{AppID: pending, ModuleID: m.ID, Class: modules.ClassExact, Status: "skipped", Reason: ReasonMigrationPending})
 		}
 	}
-	// An earlier value stays only when nothing was read for its setting: the app
-	// is not installed as a package that reads the file, the app has not moved
-	// its older file, or the file could not be opened or parsed. A setting that
-	// was read and is absent, or holds a value it cannot carry, retires the
-	// earlier one, as does a catalogue that no longer places it on this system.
 	for _, s := range prior {
-		mod := catalog[s.ModuleID]
-		if observed[[2]string{s.ModuleID, s.ID}] || s.SourceOS != platform || mod == nil || !mod.PortableSettings[s.ID].Accepts(s.Value) {
-			continue
+		reason, placed := reasons[key{s.ModuleID, s.ID}]
+		switch {
+		case placed && (reason == "" || reason == ReasonNotCarried):
+		case !placed || s.SourceOS != platform || !catalog[s.ModuleID].PortableSettings[s.ID].Accepts(s.Value):
+			add(s.ModuleID, ReasonUnavailable, s.ID)
+		default:
+			values = append(values, s)
+			note := unread[key{s.ModuleID, reason}]
+			note.Kept = append(note.Kept, s.ID)
 		}
-		if _, placed := mod.PortableSettings[s.ID].Targets[platform]; !placed {
-			issues = append(issues, Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: modules.ClassExact, Status: "failed", Reason: "setting_unreadable"})
-			continue
-		}
-		values = append(values, s)
 	}
 	sort.Slice(values, func(i, j int) bool {
 		a, b := values[i], values[j]
@@ -141,25 +126,81 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 		}
 		return a.ID < b.ID
 	})
-	return values, issues
+	var notes []Unread
+	for _, note := range unread {
+		// An app that is not there needs no word unless the transfer speaks of it.
+		if note.Reason == ReasonNoCopy && len(note.Kept) == 0 {
+			continue
+		}
+		slices.Sort(note.IDs)
+		slices.Sort(note.Kept)
+		notes = append(notes, *note)
+	}
+	slices.SortFunc(notes, func(a, b Unread) int {
+		return cmp.Or(strings.Compare(a.ModuleID, b.ModuleID), strings.Compare(a.Reason, b.Reason))
+	})
+	return values, notes
 }
 
-// ReasonMigrationPending marks a settings file that the app has yet to fill from
-// its older one.
-const ReasonMigrationPending = "app_migration_pending"
-
-// pendingMigration reports that the older file that the module names for target
-// stands alone. The app would still move it over, and would not if the new file
-// existed, so the person's settings in it would be out of sight.
-func pendingMigration(home string, m *modules.Module, target modules.SettingTarget) bool {
-	older := m.PortableSettingsOlderFiles[target.File]
-	return older != "" && !present(home, target.File) && present(home, older)
+// capturePreference reads one preference and names the app that it belongs to,
+// or says why it was not read. A preference that the file does not set has
+// neither a value nor a reason.
+func capturePreference(home, platform string, m *modules.Module, apps []manifest.App, def modules.PortableSettingDef, target modules.SettingTarget) (value json.RawMessage, appID, reason string) {
+	var from placement
+	reason = ReasonNoCopy
+	for _, app := range apps {
+		if !app.Installed || !packaged(m, app, platform) {
+			continue
+		}
+		p, ok := place(m, app, platform, target)
+		switch {
+		// The Flatpak wins over another copy, here as on apply.
+		case ok && (appID == "" || from.personal && !p.personal):
+			from, appID, reason = p, app.ID, ""
+		case ok || appID != "":
+		case app.Copy == CopyUnknown:
+			reason = ReasonCopyUnknown
+		default:
+			reason = ReasonOtherCopy
+		}
+	}
+	if reason != "" {
+		return nil, "", reason
+	}
+	if waits, err := from.waits(home); err != nil {
+		return nil, "", ReasonUnreadable
+	} else if waits {
+		return nil, "", ReasonMigrationPending
+	}
+	d, err := read(home, from.target, def)
+	if err == nil && d.route != nil {
+		d.value = nil
+		if d.route.direct(from.target) {
+			d.value = json.RawMessage("true")
+		}
+	}
+	if err == nil && target.Format == "xdg-default" {
+		d.value, err = explicitDefault(d, from.target)
+	}
+	switch {
+	case errors.Is(err, errNoSettings):
+		return nil, "", ""
+	case errors.Is(err, errUnsupportedValue):
+		return nil, "", ReasonNotCarried
+	case err != nil:
+		return nil, "", ReasonUnreadable
+	}
+	return d.value, appID, ""
 }
 
-// present reports that something is at name under home, or that it cannot be
+// present reports that something is at a target's file, or that it cannot be
 // told.
-func present(home, name string) bool {
-	path, err := safepath.Resolve(home, name)
+func present(home, file string) bool {
+	base, name, err := locate(home, file)
+	var path string
+	if err == nil {
+		path, err = safepath.Resolve(base, name)
+	}
 	if err == nil {
 		_, err = os.Lstat(path)
 	}
@@ -240,25 +281,36 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 		r.Reason = "invalid_setting"
 		return r, nil
 	}
+	var at placement
 	owner := slices.IndexFunc(apps, func(app manifest.App) bool {
-		return !app.Substitute && app.ID == s.AppID && owns(m, app, platform, target)
+		if app.Substitute || app.ID != s.AppID {
+			return false
+		}
+		var ok bool
+		at, ok = place(m, app, platform, target)
+		return ok
 	})
 	if owner < 0 {
 		r.Reason = "setting_owner_unavailable"
 		return r, nil
 	}
+	target = at.target
 	r.Class = modules.ClassExact
+	waits := false
 	d, err := read(home, target, def)
+	if err == nil && d.data == nil {
+		waits, err = at.waitsForStart(home)
+	}
 	if err != nil {
 		r.Status = "failed"
-		r.Reason = "setting_unreadable"
+		r.Reason = ReasonUnreadable
 		return r, nil
 	}
-	r.Reason = ""
-	if d.data == nil && pendingMigration(home, m, target) {
+	if waits {
 		r.Reason = ReasonMigrationPending
 		return r, nil
 	}
+	r.Reason = ""
 	if target.Format == "url-choice" && !bytes.Equal(d.value, s.Value) {
 		r.Reason = "choose_in_system_settings"
 		return r, nil
@@ -325,7 +377,18 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 		previous = wholeNumber(previous)
 	}
 	target, ok := def.Targets[platform]
-	if !ok || target.Format == "url-choice" || bindingFor(home, target) != c.Binding || !def.Accepts(s.Value) || previous != nil && target.Format != "xdg-default" && target.Format != "alsa-device" && !def.Accepts(previous) {
+	if !ok {
+		return errConflict
+	}
+	// The record says which of the app's files the change was made to.
+	options := placements(m, platform, target)
+	i := slices.IndexFunc(options, func(p placement) bool { return bindingFor(home, p.target) == c.Binding })
+	if i < 0 {
+		return errConflict
+	}
+	at := options[i]
+	target = at.target
+	if target.Format == "url-choice" || !def.Accepts(s.Value) || previous != nil && target.Format != "xdg-default" && target.Format != "alsa-device" && !def.Accepts(previous) {
 		return errConflict
 	}
 	from, to := previous, s.Value
@@ -361,8 +424,10 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if done && !leftover || preview {
 		return nil
 	}
-	if !undo && d.data == nil && pendingMigration(home, m, target) {
-		return errConflict
+	if !undo && d.data == nil {
+		if waits, err := at.waitsForStart(home); err != nil || waits {
+			return errConflict
+		}
 	}
 	text, undoing := to, (*Change)(nil)
 	if undo {

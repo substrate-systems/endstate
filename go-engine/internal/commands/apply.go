@@ -356,7 +356,9 @@ type ApplyAction struct {
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// WasPresent distinguishes a version convergence of an existing package from
 	// a newly added package. It is internal generation/rollback provenance only.
-	WasPresent bool                      `json:"-"`
+	WasPresent bool `json:"-"`
+	// Copy is manifest.App.Copy of the app that provides this one.
+	Copy       string                    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
 }
 

@@ -37,8 +37,8 @@ type Module struct {
 	PortableSettingsRequireAppClosed bool `json:"portableSettingsRequireAppClosed,omitempty"`
 	// PortableSettingsOlderFiles names, per settings file, the older file that
 	// the app still moves into it. A preference file is never created while the
-	// older one stands alone.
-	PortableSettingsOlderFiles map[string]string `json:"portableSettingsOlderFiles,omitempty"`
+	// older one waits for that move.
+	PortableSettingsOlderFiles map[string]OlderSettingsFile `json:"portableSettingsOlderFiles,omitempty"`
 
 	// FilePath is the absolute path to the module.jsonc file (set at load time).
 	FilePath string `json:"-"`

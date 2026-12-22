@@ -42,6 +42,8 @@ type PlanAction struct {
 	Message string `json:"message,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *modules.PlatformMapping `json:"mapping,omitempty"`
+	// Copy is manifest.App.Copy of the app that provides this one.
+	Copy string `json:"-"`
 }
 
 // PlanSummary aggregates the plan outcome counts.

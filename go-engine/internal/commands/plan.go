@@ -73,7 +73,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 				available := settingPackages{}
 				for _, a := range p.Actions {
 					if a.Type == "app" && (a.CurrentStatus == "present" || a.PlannedAction == "install") {
-						available[a.ID] = a.Driver
+						available[a.ID] = provider{a.Driver, a.Copy}
 					}
 				}
 				running := runningApps{}

@@ -293,7 +293,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				}
 				continue
 			}
-			target := hostApp(manifest.App{ID: moduleDirID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
+			target := hostApp(manifest.App{ID: InventoryAppID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
 			// The same package already present under another app is that app.
 			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken {
 				continue
@@ -564,7 +564,9 @@ func appIdentities(app manifest.App) []string {
 	return ids
 }
 
-func moduleDirID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
+// InventoryAppID is the ID of the app that a source inventory package gets from
+// its module. Capture names the preferences of such a package's app by it.
+func InventoryAppID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
 
 func (r AppResolution) Mapping() *PlatformMapping {
 	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" {

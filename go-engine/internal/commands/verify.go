@@ -125,6 +125,8 @@ type VerifyItem struct {
 	Expected string `json:"expected,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
+	// Copy is manifest.App.Copy of the app that this item checked.
+	Copy string `json:"-"`
 }
 
 var runVerifierFn = verifier.RunVerifyWithValidation

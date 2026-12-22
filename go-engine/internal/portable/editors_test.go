@@ -139,14 +139,8 @@ func TestEditorValueOutsideTheListStaysAsItIs(t *testing.T) {
 	putSettings(t, home, windows, `{"tab_size":4,"autosave":{"after_delay":{"milliseconds":500}},"soft_wrap":"column","buffer_font_size":14.5}`)
 	source := []manifest.App{{ID: "editor", Installed: true, Refs: map[string]string{"windows": "ZedIndustries.Zed"}}}
 	values, issues := catalog.Capture(home, "windows", source, nil)
-	unreadable := []string{}
-	for _, issue := range issues {
-		unreadable = append(unreadable, issue.ID+"/"+issue.Reason)
-	}
-	slices.Sort(unreadable)
-	want := []string{"autosave/setting_unreadable", "buffer_font_size/setting_unreadable", "soft_wrap/setting_unreadable"}
-	if !slices.Equal(unreadable, want) || len(values) != 1 || values[0].ID != "tab_size" {
-		t.Fatalf("captured %+v, issues %v", values, unreadable)
+	if len(issues) != 1 || issues[0].Reason != ReasonNotCarried || !slices.Equal(issues[0].IDs, []string{"autosave", "buffer_font_size", "soft_wrap"}) || len(values) != 1 || values[0].ID != "tab_size" {
+		t.Fatalf("captured %+v, issues %+v", values, issues)
 	}
 
 	const kept = `{"autosave":{"after_delay":{"milliseconds":500}}}`
@@ -174,22 +168,24 @@ func TestEditorValueOutsideTheListStaysAsItIs(t *testing.T) {
 	}
 }
 
-// VS Code is also known by its Nix package, which does not read the Flatpak's
-// files. Only the Flatpak owns them.
-func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
+// VS Code is also known by its Nix package, which reads the person's own
+// configuration directory and not the Flatpak's.
+func TestNixCopyDoesNotReadTheFlatpakFile(t *testing.T) {
 	catalog := shippedCatalog(t)
 	home := t.TempDir()
-	putSettings(t, home, ".var/app/com.visualstudio.code/config/Code/User/settings.json", `{"editor.tabSize":2}`)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	const inFlatpak, personal = ".var/app/com.visualstudio.code/config/Code/User/settings.json", ".config/Code/User/settings.json"
+	putSettings(t, home, inFlatpak, `{"editor.tabSize":2}`)
+	putSettings(t, home, personal, `{"editor.tabSize":5}`)
 	nix := manifest.App{ID: "code-nix", Installed: true, Driver: "nix", Refs: map[string]string{"linux": "vscode"}}
 	flatpak := manifest.App{ID: "code", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "com.visualstudio.code"}}
 	if !slices.Contains(catalog["apps.vscode"].SourceIdentities(), modules.PackageIdentity("linux", nix.Driver, nix.Refs["linux"])) {
 		t.Fatal("the Nix package is no longer known as VS Code, so this test proves nothing")
 	}
 
-	prior := []manifest.PortableSetting{{AppID: "code", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "linux", Value: json.RawMessage("8")}}
-	values, issues := catalog.Capture(home, "linux", []manifest.App{nix}, prior)
-	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != "8" {
-		t.Fatalf("the Nix package read the Flatpak file: %+v, issues %+v", values, issues)
+	values, issues := catalog.Capture(home, "linux", []manifest.App{nix}, nil)
+	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != "5" {
+		t.Fatalf("the Nix package read %+v, issues %+v", values, issues)
 	}
 	values, issues = catalog.Capture(home, "linux", []manifest.App{nix, flatpak}, nil)
 	if len(issues) != 0 || len(values) != 1 || values[0].AppID != "code" || string(values[0].Value) != "2" {
@@ -197,8 +193,17 @@ func TestFlatpakSettingsFileBelongsOnlyToTheFlatpak(t *testing.T) {
 	}
 
 	setting := manifest.PortableSetting{AppID: "code-nix", ModuleID: "apps.vscode", ID: "editor.tabSize", SourceOS: "windows", Value: json.RawMessage("4")}
-	if r, change := catalog.Inspect(home, "linux", []manifest.App{nix}, setting); change != nil || r.Reason != "setting_owner_unavailable" {
-		t.Fatalf("wrote for a package that does not read the file: %+v", r)
+	_, change := catalog.Inspect(home, "linux", []manifest.App{nix}, setting)
+	if change == nil {
+		t.Fatal("no change for the Nix package")
+	}
+	if err := catalog.Execute(home, "linux", *change, false, false); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{inFlatpak: `{"editor.tabSize":2}`, personal: `{"editor.tabSize":4}`} {
+		if data, err := os.ReadFile(filepath.Join(home, file)); err != nil || string(data) != want {
+			t.Fatalf("%s holds %s (%v), want %s", file, data, err, want)
+		}
 	}
 }
 
@@ -264,11 +269,11 @@ func TestEarlierPreferenceInOtherFormats(t *testing.T) {
 		survives bool
 		reason   string
 	}{
-		"INI word outside the list":      {targets: at("windows", "ini"), file: "[GUI]\ntheme=solarized\n", reason: "setting_unreadable"},
-		"INI file that does not parse":   {targets: at("windows", "ini"), file: "[GUI\n", survives: true, reason: "setting_unreadable"},
-		"registry value of another type": {targets: registry, kind: "REG_SZ", reason: "setting_unreadable"},
-		"registry that cannot be read":   {targets: registry, registry: errors.New("denied"), survives: true, reason: "setting_unreadable"},
-		"no target on this system":       {targets: at("linux", "ini"), reason: "setting_unreadable"},
+		"INI word outside the list":      {targets: at("windows", "ini"), file: "[GUI]\ntheme=solarized\n", reason: ReasonNotCarried},
+		"INI file that does not parse":   {targets: at("windows", "ini"), file: "[GUI\n", survives: true, reason: ReasonUnreadable},
+		"registry value of another type": {targets: registry, kind: "REG_SZ", reason: ReasonNotCarried},
+		"registry that cannot be read":   {targets: registry, registry: errors.New("denied"), survives: true, reason: ReasonUnreadable},
+		"no target on this system":       {targets: at("linux", "ini"), reason: ReasonUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			readRegistry = func(string, string) (registryvalue.Value, bool, bool, error) {
@@ -286,7 +291,7 @@ func TestEarlierPreferenceInOtherFormats(t *testing.T) {
 			if source.survives != (len(values) == 1) || len(values) > 1 {
 				t.Fatalf("captured %+v, want the earlier value kept: %v", values, source.survives)
 			}
-			if len(issues) != 1 || issues[0].Reason != source.reason || issues[0].ID != "theme" || issues[0].ModuleID != "apps.app" {
+			if len(issues) != 1 || issues[0].Reason != source.reason || !slices.Equal(issues[0].IDs, []string{"theme"}) || issues[0].ModuleID != "apps.app" || source.survives != (len(issues[0].Kept) == 1) {
 				t.Fatalf("issues %+v", issues)
 			}
 		})

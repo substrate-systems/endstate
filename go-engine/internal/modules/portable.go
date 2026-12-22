@@ -35,6 +35,17 @@ type SettingTarget struct {
 	Handler       string `json:"handler,omitempty"`
 }
 
+// OlderSettingsFile is a file that a later version of an app moves into its
+// settings file. An app that moves it only from some versions keeps the version
+// that wrote the file in Key of the INI Section, and moves it while that number
+// is above zero and below Below. Without a Key it always moves the file.
+type OlderSettingsFile struct {
+	File    string `json:"file"`
+	Section string `json:"section,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Below   int64  `json:"below,omitempty"`
+}
+
 func (def PortableSettingDef) Accepts(raw json.RawMessage) bool {
 	if len(raw) == 0 || len(raw) > 32 {
 		return false
@@ -116,9 +127,12 @@ func (m *Module) validatePortableSettings() error {
 		}
 	}
 	for file, older := range m.PortableSettingsOlderFiles {
-		_, err := safepath.NormalizePortable(older)
-		if err != nil || older == file || !m.hasSettingsFile(file) {
+		_, err := safepath.NormalizePortable(older.File)
+		if err != nil || older.File == file || !m.hasSettingsFile(file) {
 			return fmt.Errorf("portableSettingsOlderFiles: %q needs to be a target's file and name another relative path", file)
+		}
+		if older != (OlderSettingsFile{File: older.File}) && (older.Below <= 0 || configdoc.ValidateINIAddress(older.Section, older.Key) != nil) {
+			return fmt.Errorf("portableSettingsOlderFiles: %q needs section, key and below together, or none of them", file)
 		}
 	}
 	return nil
