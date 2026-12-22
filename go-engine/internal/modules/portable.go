@@ -6,6 +6,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -102,15 +103,40 @@ func (m *Module) validatePortableSettings() error {
 				return fmt.Errorf("%s has an invalid device binding", id)
 			}
 			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
-			// A choice is a quoted string. Only the JSONC codec stores it as one.
-			valid = valid && (def.Type != "choice" || target.Format == "jsonc")
+			// JSONC stores a choice as a quoted string and INI as a bare word.
+			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || target.Format == "ini" && bareWords(def.Values))
 			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
 				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
 			}
 			seen[key] = true
+			if m.PortableSettingsRequireAppClosed && !processNames(m.ProcessNames(os)) {
+				return fmt.Errorf("%s: portableSettingsRequireAppClosed needs the %s process name in matches.exe", id, os)
+			}
 		}
 	}
 	return nil
+}
+
+// ProcessNames lists the names the app's process has on goos: matches.exe for
+// Windows, and platforms.<os>.matches.exe elsewhere.
+func (m *Module) ProcessNames(goos string) []string {
+	if goos == PlatformWindows {
+		return m.windowsMatches().Exe
+	}
+	return m.Platforms[goos].Matches.Exe
+}
+
+// processNames reports a list of at least one basename.
+func processNames(names []string) bool {
+	return len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return n == "" || strings.ContainsAny(n, `/\:`) })
+}
+
+var bareWord = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// bareWords reports words that Qt and libobs write to an INI file as they are,
+// with no quote or escape.
+func bareWords(values []string) bool {
+	return !slices.ContainsFunc(values, func(v string) bool { return !bareWord.MatchString(v) })
 }
 
 // closedList reports a list of distinct words that JSON writes without escapes

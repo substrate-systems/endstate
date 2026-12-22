@@ -20,8 +20,11 @@ func TestChoiceSettingNeedsAClosedListOfPlainWords(t *testing.T) {
 	bound := int64(1)
 	bounded := choice("on")
 	bounded.Minimum = &bound
-	ini := choice("on")
-	ini.Targets = target("ini", "view")
+	ini := func(values ...string) PortableSettingDef {
+		def := choice(values...)
+		def.Targets = target("ini", "view")
+		return def
+	}
 	listed := PortableSettingDef{Type: "boolean", Values: []string{"on"}, Targets: target("jsonc", "")}
 
 	for name, tc := range map[string]struct {
@@ -29,6 +32,7 @@ func TestChoiceSettingNeedsAClosedListOfPlainWords(t *testing.T) {
 		ok  bool
 	}{
 		"closed list":        {choice("off", "on"), true},
+		"ini target":         {ini("on", "com.example.Theme-2_x"), true},
 		"longest entry":      {choice(longest), true},
 		"no list":            {choice(), false},
 		"empty list":         {PortableSettingDef{Type: "choice", Values: []string{}, Targets: target("jsonc", "")}, false},
@@ -43,7 +47,11 @@ func TestChoiceSettingNeedsAClosedListOfPlainWords(t *testing.T) {
 		"not ASCII":          {choice("é"), false},
 		"escaped by encoder": {choice("a<b"), false},
 		"numeric bounds":     {bounded, false},
-		"ini target":         {ini, false},
+		"ini space":          {ini("a b"), false},
+		"ini comma":          {ini("a,b"), false},
+		"ini semicolon":      {ini("a;b"), false},
+		"ini equals sign":    {ini("a=b"), false},
+		"ini at sign":        {ini("@a"), false},
 		"list on a boolean":  {listed, false},
 	} {
 		m := &Module{PortableSettings: map[string]PortableSettingDef{"wrap": tc.def}}
@@ -60,6 +68,33 @@ func TestChoiceSettingNeedsAClosedListOfPlainWords(t *testing.T) {
 	} {
 		if got := def.Accepts(json.RawMessage(raw)); got != want {
 			t.Errorf("Accepts(%s) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// Apply and undo find a running app by its process name, so a module that asks
+// for the app to be closed names that process for every OS it writes on.
+func TestRunningAppRuleNeedsAProcessNameOnEveryTargetOS(t *testing.T) {
+	for name, tc := range map[string]struct {
+		windows, linux []string
+		ok             bool
+	}{
+		"both named":    {[]string{"app64.exe"}, []string{"app"}, true},
+		"no linux name": {[]string{"app64.exe"}, nil, false},
+		"a path":        {[]string{"app64.exe"}, []string{"/usr/bin/app"}, false},
+		"empty name":    {[]string{""}, []string{"app"}, false},
+	} {
+		target := SettingTarget{File: "app.ini", Format: "ini", Section: "view", Key: "tray"}
+		m := &Module{
+			Matches:   MatchCriteria{Exe: tc.windows},
+			Platforms: map[string]PlatformVariant{"linux": {Matches: MatchCriteria{Exe: tc.linux}}},
+			PortableSettings: map[string]PortableSettingDef{"tray": {
+				Type: "boolean", Targets: map[string]SettingTarget{"windows": target, "linux": target},
+			}},
+			PortableSettingsRequireAppClosed: true,
+		}
+		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

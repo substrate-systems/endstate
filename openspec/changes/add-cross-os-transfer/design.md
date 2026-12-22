@@ -111,7 +111,8 @@ Only the latest outstanding apply run can be undone by ID. Serialize writers to 
 A preference is a bounded integer, a boolean or a `choice`: one word from a closed list that the module declares.
 Free text stays behind, because the engine has no check for it.
 The engine compares the bytes of the quoted word and writes only a listed word, so a bundle cannot add a value.
-Only JSONC targets take a `choice`; the INI and registry codecs would need their own quoting rule.
+A `choice` works on JSONC and INI targets. The registry codecs would need their own rule.
+An INI file holds the word bare. Qt and libobs write a word of letters, digits, `.`, `_` and `-` as it is, so INI words are limited to those characters and need no quoting code.
 A value of another shape, such as the object form of a setting that also takes a word, makes that key alone unreadable.
 An integer written with a fraction of zeros is that integer, because Zed writes a font size as a float.
 A file under `.var/app/` belongs to the Flatpak package alone. The same application from another source is not an owner, and capture says so once when no owner is there.
@@ -129,6 +130,16 @@ A release installs the binary and the catalogue together.
 VS Code, VSCodium, Cursor and Zed use these types for tab width, tabs or spaces, line wrapping, line numbers, visible whitespace, font size, format on save, auto save and, per editor, the minimap or the wrap guides.
 The names and words are each editor's own. Cursor is closed source, so its keys are taken to be those of VS Code.
 Zed's minimap is an object and its gutter line-number switch is nested, so neither crosses.
+
+Flameshot, KeePassXC and OBS Studio use the same lane with their INI files. libobs starts its files with a byte order mark on Windows, so the INI lane reads past it and writes it back.
+Their preferences cover appearance, tray behaviour, snapping and the capture overlay. No path, recent file, account, key, network, update or security setting crosses.
+Three apps stay out of this lane:
+
+- VLC writes a description after every section name, which the strict INI reader rejects.
+- qBittorrent treats a settings file that exists before its first run as an upgrade and then changes a default.
+- Krita keeps its preferences in the file's headerless first group, which an INI address cannot name.
+
+OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
 
 For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.
 On Linux, retain the previous handler order privately and compare the effective desktop choice after writing.

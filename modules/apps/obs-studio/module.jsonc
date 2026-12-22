@@ -65,11 +65,72 @@
     "restorer": "warn-only"
   },
 
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "appearance.theme": {
+      "type": "choice", "values": ["com.obsproject.Yami.Original", "com.obsproject.Yami.Acri", "com.obsproject.Yami.Grey", "com.obsproject.Yami.Light", "com.obsproject.Yami.Rachni", "com.obsproject.Yami.Classic"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Appearance", "key": "Theme" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Appearance", "key": "Theme" }
+      }
+    },
+    "tray.show": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayEnabled" }
+      }
+    },
+    "tray.startInTray": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayWhenStarted" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayWhenStarted" }
+      }
+    },
+    "snapping.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SnappingEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SnappingEnabled" }
+      }
+    },
+    "snapping.screen": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ScreenSnapping" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ScreenSnapping" }
+      }
+    },
+    "snapping.sources": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SourceSnapping" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SourceSnapping" }
+      }
+    },
+    "snapping.center": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "CenterSnapping" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "CenterSnapping" }
+      }
+    },
+    "studioMode.labels": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioModeLabels" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioModeLabels" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
       "install": { "ref": "com.obsproject.Studio", "driver": "flatpak" },
-      "equivalents": { "dnf": ["obs-studio"] }
+      "equivalents": { "dnf": ["obs-studio"] },
+      "matches": { "exe": ["obs"] }
     }
   },
 

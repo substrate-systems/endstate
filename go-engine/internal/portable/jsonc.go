@@ -37,6 +37,8 @@ func replacedFile(err error) error {
 
 const fileLimit = 8 << 20
 
+var byteOrderMark = []byte("\xEF\xBB\xBF")
+
 // errUnsupportedValue means that the file was read and holds a value that the
 // setting does not carry.
 var errUnsupportedValue = fmt.Errorf("%w: unsupported setting value", errConflict)
@@ -44,6 +46,7 @@ var errUnsupportedValue = fmt.Errorf("%w: unsupported setting value", errConflic
 type document struct {
 	route        *playbackRoute
 	ini          *configdoc.INIEntry
+	marked       bool // the INI file starts with a byte order mark
 	registryType string
 	data         []byte
 	mode         os.FileMode
@@ -114,17 +117,27 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 		return &document{data: data, mode: mode, route: &r, value: r.encode()}, nil
 	}
 	if target.Format == "ini" || target.Format == "xdg-default" {
-		entry, err := configdoc.ReadINIEntry(data, target.Section, target.Key)
+		text, marked := data, false
+		if target.Format == "ini" {
+			// libobs starts its files with a byte order mark on Windows. The
+			// reader takes plain text, so set the mark aside and write it back.
+			text, marked = bytes.CutPrefix(data, byteOrderMark)
+		}
+		entry, err := configdoc.ReadINIEntry(text, target.Section, target.Key)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", errConflict, err)
 		}
-		d := &document{data: data, mode: mode, ini: &entry}
+		d := &document{data: data, mode: mode, ini: &entry, marked: marked}
 		if entry.Found {
 			if target.Format == "xdg-default" {
 				d.value, _ = json.Marshal(entry.Value)
 				return d, nil
 			}
 			d.value = json.RawMessage(entry.Value)
+			if def.Type == "choice" {
+				// The file holds the bare word.
+				d.value = json.RawMessage(`"` + entry.Value + `"`)
+			}
 			if !def.Accepts(d.value) {
 				return nil, errUnsupportedValue
 			}
@@ -316,7 +329,8 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 		var text *string
 		if value != nil {
 			v := string(value)
-			if target.Format == "xdg-default" {
+			// A string value goes into the file as the bare word.
+			if len(value) > 0 && value[0] == '"' {
 				if err := json.Unmarshal(value, &v); err != nil {
 					return err
 				}
@@ -326,6 +340,9 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 		edited, err := d.ini.Replace(text, removeEmpty)
 		if err != nil {
 			return err
+		}
+		if d.marked && edited != nil {
+			edited = append(bytes.Clone(byteOrderMark), edited...)
 		}
 		data = edited
 	} else if value == nil {

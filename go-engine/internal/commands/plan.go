@@ -76,9 +76,15 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 						available[a.ID] = a.Driver
 					}
 				}
+				running := runningApps{}
 				for _, obs := range available.inspect(mf, catalog, "") {
-					p.Settings = append(p.Settings, obs.Result)
+					r := obs.Result
+					if obs.Change != nil && running.holds(catalog, hostOSFn(), r.ModuleID) {
+						r.Status, r.Reason = "skipped", settingAppRunning
+					}
+					p.Settings = append(p.Settings, r)
 				}
+				p.Warnings = append(p.Warnings, running.warnings(catalog, "Its preferences are not written while it runs. Close it before you apply.")...)
 			}
 		}()
 	}

@@ -32,6 +32,10 @@ type Module struct {
 	PortableSettings    map[string]PortableSettingDef `json:"portableSettings,omitempty"`
 	Platforms           map[string]PlatformVariant    `json:"platforms,omitempty"`
 
+	// PortableSettingsRequireAppClosed marks an app that keeps its settings in
+	// memory and writes the whole file, so a write made while it runs is lost.
+	PortableSettingsRequireAppClosed bool `json:"portableSettingsRequireAppClosed,omitempty"`
+
 	// FilePath is the absolute path to the module.jsonc file (set at load time).
 	FilePath string `json:"-"`
 	// ModuleDir is the directory containing the module.jsonc file (set at load time).

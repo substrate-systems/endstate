@@ -172,7 +172,14 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 #### Scenario: A preference takes a word from a closed list
 - **WHEN** a module declares a preference of type `choice` with `values`
 - **THEN** capture, apply, verify and undo SHALL accept only a JSON string that spells one of those words exactly
-- **AND** catalogue validation SHALL reject an empty list, a repeated word, a word over 30 bytes, a word with a quote, a backslash, a slash, `<`, `>`, `&` or a byte outside printable ASCII, a `choice` on a target that is not JSONC, and `values` on any other type
+- **AND** catalogue validation SHALL reject an empty list, a repeated word, a word over 30 bytes, a word with a quote, a backslash, a slash, `<`, `>`, `&` or a byte outside printable ASCII, a `choice` on a target that is neither JSONC nor INI, and `values` on any other type
+- **AND** for an INI target it SHALL also reject a word with any character other than ASCII letters, digits, `.`, `_` and `-`
+- **AND** an INI file SHALL hold the word without quotes
+
+#### Scenario: An INI file starts with a byte order mark
+- **WHEN** an INI settings file starts with a UTF-8 byte order mark
+- **THEN** the engine SHALL read the file
+- **AND** apply and undo SHALL keep the mark
 
 #### Scenario: A value outside the declared type
 - **WHEN** a settings file holds a word that the module does not list, or a value of another JSON type such as the object form of a setting that also takes a word
@@ -202,6 +209,18 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux
 - **THEN** it SHALL carry the preferences that the editor's module declares and no other key
 - **AND** apply SHALL keep the destination file's comments, trailing commas and other keys
+
+#### Scenario: A person transfers desktop app preferences
+- **WHEN** a transfer moves Flameshot, KeePassXC or OBS Studio between Windows and Linux
+- **THEN** it SHALL carry the preferences that the app's module declares and no other key
+- **AND** it SHALL carry no path, recent file, window geometry, account, key or network setting
+
+#### Scenario: An app that writes its file from memory is running
+- **WHEN** a module requires its app to be closed and the app runs during apply or undo
+- **THEN** no preference of that module SHALL be written, each preference left alone SHALL report `app_running`, and a warning SHALL say to close the app and run again
+- **AND** a preview SHALL report the same
+- **AND** undo SHALL keep the run open, so that the same undo finishes after the app is closed
+- **AND** a process list that cannot be read SHALL NOT block the write
 
 #### Scenario: Apply adds a key to a settings file
 - **WHEN** apply adds a key to a JSONC file whose entries or closing brace sit on their own lines, or to no file or an empty object

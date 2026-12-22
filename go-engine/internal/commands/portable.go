@@ -4,14 +4,19 @@
 package commands
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -118,6 +123,44 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 // restore was off.
 const settingRestoreDisabled = "restore_disabled"
 
+// settingAppRunning is the reason for a setting left alone because its app is
+// running and would write its own values over it.
+const settingAppRunning = string(configrestore.CodeAppRunning)
+
+// settingProcesses lists the running processes. Tests replace it.
+var settingProcesses configrestore.ProcessObserver = configrestore.ProcessObserverFunc(func(ctx context.Context) ([]string, error) {
+	_, observer := newConfigRestorePlatformAdapters(currentValidationMode)
+	return observer.RunningProcessBasenames(ctx)
+})
+
+// runningApps remembers, for one command, which modules' apps were running, so
+// all preferences of an app get the same answer.
+type runningApps map[string]bool
+
+// holds reports whether the module needs its app closed and the app runs. A
+// process list that cannot be read answers no: apply writes and verify checks.
+func (running runningApps) holds(catalog portable.Catalog, platform, moduleID string) bool {
+	held, known := running[moduleID]
+	if m := catalog[moduleID]; !known && m != nil {
+		err := configrestore.PreflightAppClosure(context.Background(), m.PortableSettingsRequireAppClosed, m.ProcessNames(platform), settingProcesses)
+		var failure *configrestore.Error
+		held = errors.As(err, &failure) && failure.Code == configrestore.CodeAppRunning
+		running[moduleID] = held
+	}
+	return held
+}
+
+// warnings says once per running app what was left alone and what to do next.
+func (running runningApps) warnings(catalog portable.Catalog, next string) []CommandWarning {
+	var out []CommandWarning
+	for _, id := range slices.Sorted(maps.Keys(running)) {
+		if running[id] {
+			out = append(out, CommandWarning{Code: settingAppRunning, ModuleID: id, Message: catalog[id].DisplayName + " is running. " + next})
+		}
+	}
+	return out
+}
+
 func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Catalog, filter string, noRestore bool, emitter *events.Emitter) {
 	available := settingPackages{}
 	for _, item := range v.Results {
@@ -202,6 +245,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	}
 	var changes []portable.Change
 	var indices []int
+	running := runningApps{}
 	for _, obs := range available.inspect(mf, catalog, flags.RestoreFilter) {
 		r, c := obs.Result, obs.Change
 		if c != nil {
@@ -209,6 +253,8 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 			case !flags.EnableRestore:
 				r.Status = "skipped"
 				r.Reason = settingRestoreDisabled
+			case running.holds(catalog, hostOSFn(), r.ModuleID):
+				r.Status, r.Reason = "skipped", settingAppRunning
 			case flags.DryRun:
 				r.Status = "planned"
 			default:
@@ -218,6 +264,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 		}
 		result.Settings = append(result.Settings, r)
 	}
+	result.Warnings = append(result.Warnings, running.warnings(catalog, "Its preferences are not written while it runs. Close it, then apply again.")...)
 	if len(changes) == 0 {
 		return nil
 	}
@@ -289,11 +336,14 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 	// outstanding forever and block every later rollback --to behind it.
 	revertible := make([]bool, len(changes))
 	kept := false
+	running := runningApps{}
 	var results []portable.Result
 	for i, c := range changes {
 		s := c.Setting
 		r := portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: "exact", Status: "planned"}
-		if err := catalog.Execute(home, hostOSFn(), c, true, true); portable.IsConflict(err) {
+		if running.holds(catalog, hostOSFn(), s.ModuleID) {
+			r.Status, r.Reason = "skipped", settingAppRunning
+		} else if err := catalog.Execute(home, hostOSFn(), c, true, true); portable.IsConflict(err) {
 			r.Status, r.Reason = "kept", "setting_conflict"
 			kept = true
 		} else if err != nil {
@@ -305,7 +355,10 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		}
 		results = append(results, r)
 	}
-	removePackages := packages && !kept
+	// A running app would write its own values over the previous ones. Its
+	// preferences and the run's apps wait, and the run stays open.
+	held := running.warnings(catalog, "Its preferences are not undone while it runs. Close it, then undo again.")
+	removePackages := packages && !kept && len(held) == 0
 	if removePackages {
 		preview := flags
 		preview.DryRun = true
@@ -319,6 +372,7 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		res.Warnings = append(res.Warnings, CommandWarning{Code: "packages_kept", Message: "This run's apps stay installed with the kept preferences. Uninstall them yourself if you no longer need them."})
 	}
 	res.Settings = results
+	res.Warnings = append(res.Warnings, held...)
 	if flags.DryRun {
 		return res, nil
 	}
@@ -348,6 +402,10 @@ func undoSettings(flags RollbackFlags, selected []*provision.Generation) (interf
 		if res.Partial {
 			return res, envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed.")
 		}
+	}
+	if len(held) > 0 {
+		res.Partial = true
+		return res, envelope.NewError(envelope.ErrRollbackFailed, held[0].Message)
 	}
 	g := &provision.Generation{Backend: settingsBackend, RunID: buildRunID("rollback"), Rollback: true, RevertsRunID: header.RunID, Timestamp: time.Now().UTC().Format(time.RFC3339Nano)}
 	if err := provision.Write(g); err != nil {

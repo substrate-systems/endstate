@@ -40,3 +40,5 @@
 
 ## 9. Editor preferences
 - [x] 9.1 Add the `choice` value type and the editor preferences of VS Code, VSCodium, Cursor and Zed, with unit and command tests.
+- [x] 9.2 Allow a `choice` on INI targets, keep an INI byte order mark, and add the preferences of Flameshot, KeePassXC and OBS Studio, with their Linux package mappings and unit tests.
+- [x] 9.3 Leave a running app that writes its settings file from memory unchanged in apply, plan and undo, with unit and command tests.

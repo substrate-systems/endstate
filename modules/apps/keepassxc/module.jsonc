@@ -51,6 +51,65 @@
     "restorer": "warn-only"
   },
 
+  "portableSettings": {
+    "appearance.theme": {
+      "type": "choice", "values": ["auto", "light", "dark", "classic"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "ApplicationTheme" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "ApplicationTheme" }
+      }
+    },
+    "appearance.compact": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "CompactMode" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "CompactMode" }
+      }
+    },
+    "appearance.colorPasswords": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "ColorPasswords" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "ColorPasswords" }
+      }
+    },
+    "appearance.monospaceNotes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "MonospaceNotes" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "MonospaceNotes" }
+      }
+    },
+    "tray.show": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "ShowTrayIcon" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "ShowTrayIcon" }
+      }
+    },
+    "tray.minimizeToTray": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "MinimizeToTray" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "MinimizeToTray" }
+      }
+    },
+    "window.minimizeOnStartup": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/KeePassXC/keepassxc.ini", "section": "GUI", "key": "MinimizeOnStartup" },
+        "linux": { "format": "ini", "file": ".var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini", "section": "GUI", "key": "MinimizeOnStartup" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.keepassxc.KeePassXC", "driver": "flatpak" }
+    }
+  },
+
   "notes": "Captures KeePassXC application settings (keepassxc.ini) ONLY. Database files (.kdbx), key files (.keyx, .key), and lock files are explicitly excluded. This module manages app preferences (UI, browser integration, auto-type settings) - NOT password storage. Config at %APPDATA%\\KeePassXC\\.",
 
   "curation": {
