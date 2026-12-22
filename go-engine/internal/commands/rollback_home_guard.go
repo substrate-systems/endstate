@@ -23,7 +23,7 @@ import (
 // after the activation. A preview only looks. kept names the settings that recovery left
 // because something changed them.
 func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string) (release func(), kept []CommandWarning, envErr *envelope.Error) {
-	ctx, release := desktopSettingsContext(context.Background()), func() {}
+	ctx, release := configrestore.WithHeldFiles(desktopSettingsContext(context.Background())), func() {}
 	stateDir, _ := restoreDirectories(resolveRepoRootFn())
 	options := configRestoreExecutionOptions{StateDir: stateDir, RunID: runID, HostBoundary: newConfigRestoreHostBoundary(currentValidationMode)}
 	options.Registry, _ = newConfigRestorePlatformAdapters(currentValidationMode)
@@ -52,7 +52,7 @@ func guardHomeRollback(homeRef *provision.HomeGenRef, dryRun bool, runID string)
 		return release, kept, nil
 	}
 	envErr = homeManagerBlockError(configRestoreBlock{reason: planner.ReasonRecoveryRequired, held: aside[index]}, "")
-	envErr.Message = "The rollback changed nothing, because its Home Manager generation can write over an interrupted restore. " + envErr.Message
+	envErr.Message = "The rollback changed no packages, because its Home Manager generation can write over an interrupted restore. " + envErr.Message
 	return release, kept, envErr.WithRemediation(envErr.Remediation + " A rollback without --enable-restore changes packages only.")
 }
 

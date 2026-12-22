@@ -717,7 +717,7 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	untouched := plan.targetsAtPrior(ctx, g.registry)
 	undone := g.undoActions(ctx, plan, nil)
 	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
-		if plan.holdsDesktopValue() {
+		if plan.holdsDesktopValue() || g.holdsFiles {
 			return newInterruptedRevert(transactionID, plan, err), nil
 		}
 		return nil, err
@@ -733,11 +733,12 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	return nil, nil
 }
 
-// interruptedAside checks, without writing, whether an interrupted transaction with a
-// desktop value can be undone now, and describes it when it cannot. A file of the same
-// set that was edited in the meantime counts too: it must not stop other restores.
+// interruptedAside checks, without writing, whether an interrupted transaction can be
+// undone now, and describes it when it cannot. A file of a set with a desktop value that
+// was edited in the meantime counts too: it must not stop other restores. A transaction of
+// files alone gives nil unless the guard holds those as well.
 func (g *Guard) interruptedAside(ctx context.Context, transactionID string, plan *generationRevertPlan) *PendingRevert {
-	if !plan.holdsDesktopValue() {
+	if !plan.holdsDesktopValue() && !g.holdsFiles {
 		return nil
 	}
 	refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{}))

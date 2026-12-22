@@ -182,6 +182,10 @@ func (session *configRestoreExecutionSession) Execute(
 	// An activation writes files and dconf keys too, so it also waits for the lock and the recovery.
 	needsHomeManager := options.HomeManagerLeaves != nil || options.HomeManagerDconfKeys != nil || len(options.HomeManagerTargets) > 0
 	needsGuard := needsGeneration || needsNonGeneration || needsHomeManager
+	if needsHomeManager && !needsGeneration && !needsNonGeneration {
+		// The collision check compares every file of the activation with what is held.
+		ctx = configrestore.WithHeldFiles(ctx)
+	}
 	if options.DryRun {
 		var aside []*configrestore.PendingRevert
 		if needsGuard {

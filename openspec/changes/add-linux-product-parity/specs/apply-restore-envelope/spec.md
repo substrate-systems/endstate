@@ -60,8 +60,13 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 
 #### Scenario: Rollback to a Home Manager generation over a held target
 - **WHEN** `rollback --to <n> --enable-restore` would reactivate a build that writes a held target, that calls dconf while a GNOME setting is held, or that is no longer available
-- **THEN** it fails with `recovery_required`, the cause and the next step before it changes packages or settings, and its dry run fails the same way
+- **THEN** it fails with `recovery_required`, the cause and the next step before it changes packages, and its dry run fails the same way
 - **AND** a rollback without `--enable-restore` still runs
+
+#### Scenario: Home Manager alone beside an interrupted restore of files
+- **WHEN** an interrupted restore of files alone cannot be undone, and the command is that rollback or an apply whose only configuration is Home Manager
+- **THEN** the command goes on when its build writes none of those files, and fails with `recovery_required` when it writes one or when the record of the restore cannot be read
+- **AND** its dry run gives the same answer
 
 #### Scenario: Recovery keeps a value that changed since
 - **WHEN** the recovery in an apply, a restore or a revert keeps a desktop setting that changed after the interrupted restore

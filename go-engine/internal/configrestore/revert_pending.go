@@ -78,6 +78,17 @@ func newInterruptedRevert(transactionID string, plan *generationRevertPlan, caus
 	return pending
 }
 
+type heldFilesKey struct{}
+
+// WithHeldFiles makes the recovery that a guard begins with set aside every interrupted
+// restore that it cannot undo, also one of files alone, which stops any other command. It
+// is for a command that writes none of those files.
+func WithHeldFiles(ctx context.Context) context.Context {
+	return context.WithValue(ctx, heldFilesKey{}, true)
+}
+
+func holdsFiles(ctx context.Context) bool { return ctx.Value(heldFilesKey{}) != nil }
+
 // asideInStore reports that recovery left this interrupted transaction as it is. A
 // preview recovers nothing, so it asks the same question itself.
 func (g *Guard) asideInStore(ctx context.Context, root, transactionID string) (bool, error) {
@@ -127,9 +138,9 @@ func (g *Guard) PreviewSetAside(ctx context.Context) ([]*PendingRevert, error) {
 	return g.SetAside(), nil
 }
 
-// SetAside returns the interrupted restores that stay as they are, because they hold a
-// desktop value and cannot be undone now. On a preview it is known after
-// ActiveStoreRuns or PreviewSetAside.
+// SetAside returns the interrupted restores that stay as they are, because they cannot be
+// undone now: the ones with a desktop value, and with WithHeldFiles all. On a preview it
+// is known after ActiveStoreRuns or PreviewSetAside.
 func (g *Guard) SetAside() []*PendingRevert { return slices.Clone(g.aside) }
 
 // Recovered returns the targets of interrupted restores that recovery changed back, and

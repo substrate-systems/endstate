@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig/kconfigtest"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -180,6 +181,63 @@ func TestApplyRestoresOtherTargetsBesideAnInterruptedRestore(t *testing.T) {
 	}
 	if !strings.Contains(events, `"event":"error"`) || !strings.Contains(events, "An earlier restore was interrupted") {
 		t.Fatalf("events do not name the interrupted restore: %s", events)
+	}
+}
+
+// An apply whose only configuration is Home Manager passes an interrupted restore of
+// files that its build does not write, also when one of them was edited since. A build
+// that writes one is refused, and an apply that restores files itself still stops.
+func TestApplyOfHomeManagerAlonePassesAnEditedInterruptedRestoreOfOtherFiles(t *testing.T) {
+	for name, test := range map[string]struct {
+		leaf    string
+		direct  []string
+		damaged bool // the copy of the file before the restore is gone
+		refused bool
+	}{
+		"other file":                       {leaf: ".bashrc"},
+		"same file":                        {leaf: "settings.json", refused: true},
+		"other file beside inline restore": {leaf: ".bashrc", direct: []string{"direct"}, refused: true},
+		"other file, damaged record":       {leaf: ".bashrc", damaged: true, refused: true},
+	} {
+		for _, dryRun := range []bool{true, false} {
+			if dryRun && test.direct != nil {
+				continue // such a dry run does not report an interrupted restore of files alone
+			}
+			f := newPendingRevertFixture(t)
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			t.Setenv("HOME", f.repoRoot)
+			f.file(t, "payload", "restored")
+			copied, target := f.copyAction(t, "settings.json")
+			f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
+			f.interrupt(t)
+			f.file(t, "settings.json", "edited by the person")
+			if test.damaged {
+				copies, err := filepath.Glob(filepath.Join(f.stateDir, "config-restore", "v1", "transactions", "*", "snapshots", "*", "prior"))
+				if err != nil || len(copies) != 1 || os.Remove(copies[0]) != nil {
+					t.Fatalf("copies = %q, %v", copies, err)
+				}
+			}
+			backend := &expectationHomeBackend{
+				output: builtActivation(t, useFakeHomeStore(t), test.leaf), targets: []string{filepath.Join(f.repoRoot, test.leaf)},
+			}
+			var direct []string
+			for _, leaf := range test.direct {
+				direct = append(direct, filepath.Join(f.repoRoot, leaf))
+			}
+			_, err := applyHomeBesideDirectRestores(t, f.repoRoot, backend, dryRun, direct...)
+			if test.refused {
+				assertBlockedActivation(t, err, planner.ReasonRecoveryRequired.String())
+			} else if err != nil {
+				t.Fatalf("%s, dry run %v: %+v", name, dryRun, err)
+			}
+			if name == "same file" && (!strings.Contains(err.Message, target+" changed after the restore.") || !strings.Contains(err.Remediation, "Change "+target+" back")) {
+				t.Fatalf("dry run %v: the refusal does not name the file: %+v", dryRun, err)
+			}
+			if active := backend.homeObservation.Generation != 0; active != (!dryRun && !test.refused) {
+				t.Fatalf("%s, dry run %v: the activation ran: %v", name, dryRun, active)
+			}
+			f.wantFile(t, target, "edited by the person")
+		}
 	}
 }
 

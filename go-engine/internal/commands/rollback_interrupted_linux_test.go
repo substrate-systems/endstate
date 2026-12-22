@@ -115,3 +115,27 @@ func TestRollbackActivatesNoHomeThatWritesDconfOverAHeldGnomeSetting(t *testing.
 		}
 	}
 }
+
+// An interrupted restore of files alone holds its files and no others. An edited file
+// stops the rollback only when the build writes it, and the refusal names it.
+func TestRollbackPassesAnEditedInterruptedRestoreOfOtherFiles(t *testing.T) {
+	for leaf, held := range map[string]bool{"settings.json": true, ".bashrc": false} {
+		f := newPendingRevertFixture(t)
+		t.Setenv("ENDSTATE_ROOT", t.TempDir())
+		t.Setenv("HOME", f.repoRoot)
+		copied, target := f.copyAction(t, "settings.json")
+		f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied})
+		f.interrupt(t)
+		f.file(t, "settings.json", "edited by the person")
+		seedNixHomeGen(t, &provision.HomeGenRef{Flake: "/dot#me", Generation: 7, ActivationOutput: builtActivation(t, useFakeHomeStore(t), leaf)})
+		for _, dryRun := range []bool{true, false} {
+			_, envErr, fr := rollbackHome(t, RollbackFlags{EnableRestore: true, DryRun: dryRun})
+			if held {
+				wantHeldRollback(t, envErr, fr, target+" changed after the restore.", "Change "+target+" back to the state the restore wrote", "without --enable-restore")
+			} else if envErr != nil || !dryRun && fr.homeRollbackCalls != 1 {
+				t.Fatalf("%s, dry run %v: %+v after %d activations", leaf, dryRun, envErr, fr.homeRollbackCalls)
+			}
+			f.wantFile(t, target, "edited by the person")
+		}
+	}
+}
