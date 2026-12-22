@@ -7,8 +7,8 @@
 // database or a directory above it.
 //
 // The version range starts at the oldest release with a live acceptance run, GNOME 50.1
-// on Ubuntu 26.04.1 at commit 74cd9004 with only this range lowered. It has no upper
-// bound, so that a desktop upgrade keeps the captured setting. The engine proves
+// on Ubuntu 26.04.1 (22 December 2026). It has no upper bound, so that a desktop upgrade
+// keeps the captured setting. The engine proves
 // the schema, type, path, profile and locks at run time. Lower the start only with a new
 // acceptance run, and add an upper bound when a release changes the key.
 {

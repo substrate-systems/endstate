@@ -693,26 +693,26 @@ lazily; unrelated reads and old journals need no desktop runtime. The engine
 stays CGO-free, and the GNOME boundary needs only `dconf` and `gsettings` at runtime. Memory and
 keyfile test backends prove their boundary, never GNOME/dconf promotion.
 
-Acceptance: `TestDconfInALiveGNOMESession` ran on 22 December 2026 at commit `787c9dd7`,
+Acceptance: `TestDconfInALiveGNOMESession` ran on 22 December 2026
 on GNOME 51.2 with dconf 51.0 in a disposable Fedora 45 virtual machine with the profile
 that Fedora ships. Written values read back through `gsettings`, and absence restores the
 inherited value, also when a system database supplies it. A lock on the key or on a
 directory above it refuses the read and the write. `clock-show-date` takes effect at once.
 The full CLI cycle (capture, preview, apply, verify, revert) then ran in a real session of
-each desktop, with a development build of the changes in `04c6d133` and the backend on, for a captured value and for captured absence. `gsettings`
+each desktop, with a development build, for a captured value and for captured absence. `gsettings`
 and `kreadconfig6` confirmed every state, a second `rebuild` changed nothing, and no other
 key moved. A remote login without a desktop session left the database and the file
-byte-identical. At commit `23c0e887`, the same cycle passed on Plasma 6.8.4 with the
+byte-identical. The same cycle passed on Plasma 6.8.4 with the
 shipped modules. On Ubuntu 26.04.1 with GNOME 50.1 and dconf 0.49.0, the full cycle passed
-at commit `74cd9004`, built with only the start of the GNOME module's range lowered to 50;
+in a build with only the start of the GNOME module's range lowered to 50;
 so did the undo of a file and the setting over ssh after the session ended, and a value
 that changed in between was kept. The range therefore starts at 50. On Ubuntu 26.04.1 with
-Plasma 6.6.7, the full cycle and that undo passed at commit `3caa534f`, built with only the
+Plasma 6.6.7, the full cycle and that undo passed in a build with only the
 start of the KDE module's range lowered. After the next login KWin reported the undone value. A capture on a
 system without `kwin.kcfg` was refused with `desktop_schema_unavailable`, naming the file.
 That range therefore starts at 6.6.
 
-The shipped form passed at commit `9baa9953`, with an ordinary build on Plasma 6.8.4 and
+The shipped form passed the same day, with an ordinary build on Plasma 6.8.4 and
 GNOME 51.2, both on Fedora 45: the full cycle for a captured value and for absence; the undo of a
 file and the setting after the session ended; a value that changed in between, kept by a
 revert and named by an apply whose recovery kept it; and an interrupted restore under an
@@ -720,7 +720,7 @@ administrator lock, which an inline `restore` entry did not overwrite, which sta
 and which was undone at rest once the lock was gone. An ordinary capture gave the
 `desktop_settings_not_read` warning after the session ended and none inside it. The
 interruption was made by removing the final journal record, not by killing a process.
-At commit `66ab5a71` on Plasma 6.8.4, an apply and a rebuild preview under an administrator lock
+On Plasma 6.8.4, an apply and a rebuild preview under an administrator lock
 gave the outcome `partial`, captured absence over a value gave the item warning in preview
 and apply, and a revert that only finished an interrupted restore listed the setting as
 `reverted`; the next revert had nothing to undo.
@@ -773,8 +773,13 @@ An interrupted restore that cannot be undone yet holds its targets. No lane of a
 writes there: not a config set, the module restore of an older bundle, an inline
 `restore` entry or a Home Manager activation. The exception is what an activation writes
 without a claim, listed in decision 28: the check compares claims and cannot see those
-writes. A preview reads the same set-aside restores and reports the same refusals,
-except one that only the write can show, such as a missing writer tool. The next
+writes. A rollback that activates a recorded Home Manager generation follows the same rule
+and refuses before it changes the packages, as it does for every other refusal of its
+configuration part. It reads the claims from the recorded build. History does not record
+dconf keys, so a build that calls dconf meets every held GNOME setting, and a build that
+is gone meets everything. A preview reads the same set-aside restores and reports the
+same refusals, except one that only the write can show, such as a missing writer tool or
+a read-only file. The next
 recovery would take the new value for the person's choice, close the run and lose the
 state from before it. A value that recovery itself kept is named by the command that ran
 it, with the words that revert uses.
@@ -784,7 +789,9 @@ choice, and so is a value outside the contract. Revert keeps it, says so with th
 that rollback uses, and closes the run. An edited file still refuses the whole run,
 because a file holds more than the restored setting; the refusal names it.
 
-Pending is what is left: a lock, a missing tool or an unavailable or different store. The
+Pending is what is left: every failure of a desktop setting, known or not. A list of known
+refusals would let one failing writer stop the undo of everything else. Each one names its
+cause and a step; without a known step it says so and names `--skip-pending`. The
 config set is the unit, as for apply. A pending set gets no record, so the journal stays
 the authority and the next revert starts with it again. A run with nothing but pending
 sets stays the newest one, and only `--skip-pending` goes past it, because the person
@@ -1428,7 +1435,7 @@ needs more and unused fields stay unbuilt.
   and, for its file, a description in the schema check of decision 23.
 - **Acceptance (22 December 2026, Plasma 6.8.4, KDE Frameworks 6.33, Wayland).** Task
   10.14 ran in a disposable Fedora 45 virtual machine. `TestKConfigInALivePlasmaSession`
-  ran the production backend there at commit `085fbee8`. KWin and PowerDevil own the expected bus names, and
+  ran the production backend there. KWin and PowerDevil own the expected bus names, and
   every written value reads back through `kreadconfig6` and restores to its prior state,
   including a negative integer, a nested group and integer text for the Double `Timeout`.
   The marker rule, the lock on the target's own group, file and key, and the absent

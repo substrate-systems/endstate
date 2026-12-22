@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Revert Undoes Desktop Settings Without Their Desktop
-`revert` and the recovery of an interrupted restore SHALL undo a journaled desktop setting whether or not its desktop runs, when this process and the program that writes the setting resolve the settings store that the journal records. The release range SHALL NOT apply to an undo. A setting that cannot be undone now SHALL stay `pending` with its config set, with the cause and the next step, while the other sets are undone and `outcome` is `partial`. A pending set SHALL NOT be recorded as undone.
+`revert` and the recovery of an interrupted restore SHALL undo a journaled desktop setting whether or not its desktop runs, when this process and the program that writes the setting resolve the settings store that the journal records. The release range SHALL NOT apply to an undo. A setting that cannot be undone now SHALL stay `pending` with its config set, its cause and the next step, while the other sets are undone and `outcome` is `partial`. A pending set SHALL NOT be recorded as undone.
 
 #### Scenario: Session ended before the revert
 - **WHEN** a restore run changed an application's file and a desktop setting, the desktop ended, and `revert` runs
@@ -9,9 +9,10 @@
 - **AND** the outcome is `complete`
 
 #### Scenario: What counts as pending
-- **WHEN** an administrator lock refuses the value, a tool or the store is unavailable, or this process, a running Plasma or the GNOME settings writer uses another store than the restored one
+- **WHEN** an administrator lock refuses the value, a tool or the store is unavailable, or this process, a running Plasma or the GNOME settings writer uses another store than the restored one, or the settings writer fails or changes nothing
 - **THEN** the set is `pending`, `pendingCount` counts its results and a streaming run emits `skipped` with reason `revert_pending`
 - **AND** the next `revert` starts with that set again
+- **AND** a repeated `revert` that changes nothing adds no backup
 
 #### Scenario: Refusal that only the write shows
 - **WHEN** a setting is refused only when the live revert writes it
@@ -54,8 +55,13 @@ Recovery SHALL undo each interrupted restore on its own. One that holds a deskto
 - **THEN** `revert` lists it as `pending` and undoes the newest finished restore
 - **AND** no part of an apply writes a target of it: a config set, a module restore, an inline `restore` entry and a Home Manager activation that shares one is left out with `recovery_required`, the cause and the next step
 - **AND** a Home Manager write that the collision check does not claim, such as an activation block, is the exception
-- **AND** a dry run reports the same, except a refusal that only the write can show
+- **AND** a dry run waits for a running restore and reports the same, except a refusal that only the write can show
 - **AND** everything that shares no target is applied, and the outcome is `partial`
+
+#### Scenario: Rollback to a Home Manager generation over a held target
+- **WHEN** `rollback --to <n> --enable-restore` would reactivate a build that writes a held target, that calls dconf while a GNOME setting is held, or that is no longer available
+- **THEN** it fails with `recovery_required`, the cause and the next step before it changes packages or settings, and its dry run fails the same way
+- **AND** a rollback without `--enable-restore` still runs
 
 #### Scenario: Recovery keeps a value that changed since
 - **WHEN** the recovery in an apply, a restore or a revert keeps a desktop setting that changed after the interrupted restore
