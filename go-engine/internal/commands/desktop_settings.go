@@ -7,12 +7,43 @@ import (
 	"context"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 )
 
-// Native desktop support remains unavailable until the separate runtime and
-// real-session gates pass. Tests inject a hermetic backend through this seam.
-var desktopSettingsBackend desktopsettings.Mutator
+// desktopSettingsBackend reads and writes desktop values. It connects to nothing
+// until a module names a desktop target. Tests inject a hermetic backend here.
+var desktopSettingsBackend desktopsettings.Mutator = desktopBackends{gsettings: dconf.NewSystem(), kconfig: kconfig.NewSystem()}
 
 func desktopSettingsContext(ctx context.Context) context.Context {
 	return desktopsettings.WithBackend(ctx, desktopSettingsBackend)
+}
+
+// desktopBackends serves each target through the backend of its family.
+type desktopBackends struct{ gsettings, kconfig desktopsettings.Mutator }
+
+var _ desktopsettings.PlanChecker = desktopBackends{}
+
+func (b desktopBackends) of(target desktopsettings.Target) desktopsettings.Mutator {
+	if target.Backend() == "kconfig" {
+		return b.kconfig
+	}
+	return b.gsettings
+}
+
+func (b desktopBackends) Read(ctx context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
+	return b.of(target).Read(ctx, target)
+}
+
+func (b desktopBackends) Write(ctx context.Context, target desktopsettings.Target, scope string, value desktopsettings.Value) error {
+	return b.of(target).Write(ctx, target, scope, value)
+}
+
+// CheckPlan forwards the check to a backend that has one. A router that hid it
+// would let a preview promise a change that only the write refuses.
+func (b desktopBackends) CheckPlan(ctx context.Context, target desktopsettings.Target, prior, desired desktopsettings.Value) error {
+	if checker, ok := b.of(target).(desktopsettings.PlanChecker); ok {
+		return checker.CheckPlan(ctx, target, prior, desired)
+	}
+	return nil
 }

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -346,6 +347,12 @@ func IsGenerationCaptureEligible(mod *Module) bool {
 		}
 	}
 	return false
+}
+
+// ReadsDesktop reports whether the module takes its instances from the running
+// desktop session, so no application or file on the machine reveals it.
+func (m *Module) ReadsDesktop() bool {
+	return m.Config != nil && slices.ContainsFunc(m.Config.InstanceDetectors, func(detector InstanceDetectorDef) bool { return detector.Type == "desktop" })
 }
 
 // ExpandInstancePath expands the allowlisted instance placeholders and

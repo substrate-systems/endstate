@@ -303,6 +303,13 @@ endstate capabilities --json
 
 `features.profileInspection` is an additive boolean. When true, `profile inspect <manifest-path> --json` is supported. Consumers MUST use this feature flag rather than probing a generic subcommand shape.
 
+`features.desktopSettings` is an additive object. `supported` is true on Linux, and
+`backends` lists the backends of this build, `gsettings` for GNOME and `kconfig` for KDE
+Plasma. On other platforms `supported` is false and `backends` is `[]`. The object
+describes the build, not the session: a session that is missing or of an unsupported
+release is reported by the command that needs it. Consumers MUST treat an absent object
+as unsupported.
+
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
 for every other effective issuer. Consumers MUST fail closed for managed-only
@@ -850,7 +857,27 @@ state to the resolved runtime scope. An intent that holds a non-boolean desktop
 target or value, or a target with `subgroups`, uses version 3, so an engine that
 knows neither refuses it by its header; boolean intents stay version 2 and byte-identical. Existing intents
 retain version 1 unchanged.
-Desktop production detection remains unavailable until its native acceptance gates pass.
+
+The catalog ships two desktop modules in the `desktop` tier, for Linux only:
+
+| Module | Setting | Releases |
+|--------|---------|----------|
+| `desktop.gnome-clock-show-date` | `gsettings:/org/gnome/desktop/interface/clock-show-date` | GNOME 51 |
+| `desktop.kde-electric-border-maximize` | `kconfig:kwinrc[Windows]ElectricBorderMaximize` | Plasma 6.8 |
+
+These are the releases with a live acceptance run. On another release the set is
+`skipped`: capture reports `unknown_generation` with the version in the diagnostic
+`detail`, and apply and verify report the same reason. No integer, string or
+nested KDE module ships yet.
+
+A capture on Linux includes the settings of the desktop that runs, as it includes the
+other settings of the catalog, and `--sanitize` and `--portable` leave them out. Restore
+still needs `--enable-restore`. The engine proves the desktop by its running shell: GNOME
+Shell for GNOME, and the program that reads the file, such as KWin, for Plasma. A session
+bus alone, as a remote login has, is not enough. An ordinary capture says nothing about a
+desktop that does not run. A capture that names a desktop module with `--only` reports
+`instance_discovery_failed` with the cause, and when the capture would hold nothing else,
+`CAPTURE_FAILED` names the cause.
 
 The GNOME backend reads, writes, and resets values through the `dconf` command and
 checks the schema with `gsettings`. A desktop refusal reports one stable reason per
@@ -987,7 +1014,7 @@ Clients may render this list as a per-module selection. An entry that would rest
 | `Vendor.Tool` | a detected app | the captured app `id` |
 | `apps.vscode`, `windows-settings.explorer` | a config module | the catalog module `id` |
 
-A token selects a config module when the text before its first dot names a catalog tier, which is a directory under `modules/` such as `apps` or `windows-settings`. Every other token is an app id, including a dotted id from an existing manifest or another package manager. A bare token is **always** an app id. Bare module ids are not accepted, because a value like `vscode` would otherwise be ambiguous between an app and a module. This is a deliberate asymmetry with `--restore-filter`, which does accept short module ids.
+A token selects a config module when the text before its first dot names a catalog tier, which is a directory under `modules/` such as `apps`, `desktop` or `windows-settings`. Every other token is an app id, including a dotted id from an existing manifest or another package manager. A bare token is **always** an app id. Bare module ids are not accepted, because a value like `vscode` would otherwise be ambiguous between an app and a module. This is a deliberate asymmetry with `--restore-filter`, which does accept short module ids.
 
 Under an active selection, a config module attaches only when **(a)** a selected app matches it by package reference (`matches.winget` / `matches.chocolatey`), or **(b)** the module is named outright. A module matched solely by `matches.pathExists` is never pulled in by a selection: that matcher tests the filesystem without consulting the app list, so including it would attach configs for apps the user did not select.
 

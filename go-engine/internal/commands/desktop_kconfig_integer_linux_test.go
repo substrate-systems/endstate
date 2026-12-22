@@ -23,7 +23,7 @@ import (
 const lockGraceModuleID = "desktop.kde-lock-grace"
 
 func lockGraceRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-integer-allowlist", "kde-lock-grace", lockGraceModuleID, "KDE waits before locking the screen again")
+	return allowlistRepo(t, "kde-integer-allowlist", "kde-lock-grace", lockGraceModuleID)
 }
 
 // lockGraceFile is the user's kscreenlockerrc with the key in one state ("absent"

@@ -1,14 +1,12 @@
-// Reviewed KDE allowlist, kept dark as test data. It moves into the shipped
-// module catalogue only after the real-session gate (task 10.9) passes.
+// KWin ElectricBorderMaximize, a desktop value of the current user.
 //
-// Each reviewed value needs one entry here and nowhere else: the file, group,
-// key and a boolean type. The file is a name in the user's configuration
-// directory, never a path, so the module cannot name a directory above it.
+// The file is a name in the user's configuration directory, never a path. The value
+// is a window-edge preference only: no account, history, device or window-session
+// state. The module declares no file to capture or restore.
 //
-// Reviewed value: kwinrc [Windows] ElectricBorderMaximize (boolean).
-// It holds a window-edge preference only: no account, history, device, or
-// window-session state. Forbidden state stays out of this file by construction:
-// the module declares no filesystem capture or restore.
+// The version range is the Plasma release that passed the live acceptance. Plasma
+// numbers the previews of its next release from .80 on. Widen the range only with a
+// new acceptance run.
 {
   "moduleSchemaVersion": 3,
   "id": "desktop.kde-electric-border-maximize",
@@ -32,6 +30,7 @@
               {
                 "id": "g1",
                 "order": 1,
+                "matches": [{"versionRange": ">=6.8 <6.8.80"}],
                 "capture": {
                   "desktopValues": [
                     {

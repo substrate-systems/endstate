@@ -189,11 +189,15 @@ type GenerationMatchError struct {
 	Code        string
 	ConfigSetID string
 	Matches     []string
+	Version     string
 }
 
 func (e *GenerationMatchError) Error() string {
 	if e.Code == GenerationAmbiguous {
 		return fmt.Sprintf("config set %q matches multiple generations: %s", e.ConfigSetID, strings.Join(e.Matches, ", "))
+	}
+	if e.Version != "" {
+		return fmt.Sprintf("config set %q has no generation for version %q", e.ConfigSetID, e.Version)
 	}
 	return fmt.Sprintf("config set %q has no matching generation", e.ConfigSetID)
 }
@@ -234,7 +238,7 @@ func SelectGeneration(set *ConfigSetDef, evidence VersionEvidence) (*GenerationD
 		}
 	}
 	if len(matching) == 0 {
-		return nil, &GenerationMatchError{Code: GenerationUnknown, ConfigSetID: set.ID}
+		return nil, &GenerationMatchError{Code: GenerationUnknown, ConfigSetID: set.ID, Version: evidence.Raw}
 	}
 	if len(matching) > 1 {
 		return nil, &GenerationMatchError{Code: GenerationAmbiguous, ConfigSetID: set.ID, Matches: matchingIDs}

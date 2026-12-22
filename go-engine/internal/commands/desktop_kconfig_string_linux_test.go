@@ -19,7 +19,7 @@ import (
 const terminalModuleID = "desktop.kde-terminal"
 
 func terminalRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-string-allowlist", "kde-terminal", terminalModuleID, "KDE opens the preferred terminal")
+	return allowlistRepo(t, "kde-string-allowlist", "kde-terminal", terminalModuleID)
 }
 
 // terminalFile is the user's kdeglobals with the two keys each in one state

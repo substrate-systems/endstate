@@ -15,6 +15,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -419,6 +420,12 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 			}
 		}
 		instances, err := modules.DiscoverInstances(mod, capturePackageEvidence(mod, apps), discovery)
+		_, explicitlySelected := explicitModuleIDs[mod.ID]
+		if !explicitlySelected && errors.Is(err, desktopsettings.ErrNoSession) {
+			// The catalog serves every desktop, and this one does not run here. That
+			// is no failure of a capture that did not ask for its settings.
+			continue
+		}
 		if err != nil {
 			planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, bundle.CaptureBundleDiagnostic{
 				ModuleID: mod.ID,
@@ -472,7 +479,6 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 				}
 			}
 		}
-		_, explicitlySelected := explicitModuleIDs[mod.ID]
 		if explicitlySelected || len(planning.Candidates) > candidateStart || len(planning.PreplanningDiagnostics) > diagnosticStart {
 			planning.Modules = append(planning.Modules, mod)
 			relevantModuleIDs[mod.ID] = struct{}{}

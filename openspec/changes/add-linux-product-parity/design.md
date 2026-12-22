@@ -662,8 +662,11 @@ replaces links), or a fixed 24-byte header that the dconf writer rejects,
 reports unavailable. Check only that header; do not parse GVDB tables. Damage
 behind an accepted header stays dconf's own risk.
 
-Before each read and write, prove the writer's namespace. Resolve one session
-bus without autolaunch and start `ca.desrt.dconf` by name. Read the owner's user
+Before each read and write, prove the desktop and the writer's namespace. Resolve one
+session bus without autolaunch. A remote login has a bus and can start the writer, so the
+bus proves no session: require an owner of `org.gnome.Shell` first, without activation,
+and take the GNOME version from its `ShellVersion` property. Then start `ca.desrt.dconf`
+by name. Read the owner's user
 ID and process ID from the bus and the process's complete initial environment
 within a fixed bound; a truncated read, or a `/proc` user ID that differs from
 the bus user ID, reports unavailable. Require the same bus owner after reading it. Resolve
@@ -677,10 +680,12 @@ environments, and the data-directory candidates in the writer's `XDG_DATA_DIRS`
 only, because every dconf child runs with that value; the writer ignores profiles,
 so its environment stands in for the session clients that read through one. Missing commands, bus, or writer give scoped unavailability; do
 not install packages or start a session.  Run `dconf`
-and `gsettings` with the proven `HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, and
-bus address, take `XDG_DATA_DIRS` from the writer's environment so a bundled
-schema cannot answer for the session's, and clear `G_MESSAGES_DEBUG`,
-`GSETTINGS_SCHEMA_DIR`, `GSETTINGS_BACKEND`, and `GIO_EXTRA_MODULES`. An unset or relative `XDG_RUNTIME_DIR` reports
+and `gsettings` with `LC_ALL=C`, the proven `HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`
+and bus address, and the writer's `XDG_DATA_HOME` and `XDG_DATA_DIRS`, so a bundled
+schema cannot answer for the session's. Pass no other variable: a loader path, a GIO
+module path or a GSettings override of the caller would change what the command reads.
+Both desktop adapters look for a command in the distribution's `/usr/bin` first and then
+on `PATH`, because a build of another prefix can use other modules and schemas. An unset or relative `XDG_RUNTIME_DIR` reports
 unavailable. Validation mode isolates the
 configuration directory but not the session bus, so this proof is what keeps a
 sandboxed run from writing the user's real database. Load the desktop runtime
@@ -696,6 +701,32 @@ back through `gsettings`, and absence restores the inherited value, also when a 
 database supplies it. A lock on the key, on its directory, or on a directory above that
 refuses the read and the write. `clock-show-date` takes effect at once. This is the
 supported range; other GNOME releases and distributions are unverified and stay dark.
+
+Command-line acceptance (22 December 2026, task 10.15): capture, preview, apply with
+`--enable-restore`, verify and revert ran through the CLI in a real session of each
+desktop, on the same virtual machine, for a captured value and for captured absence.
+`gsettings` and `kreadconfig6` confirmed every state, a preview changed nothing, a
+second `rebuild` changed nothing, and no other key of `/org/gnome/desktop/interface/` or
+`kwinrc` moved. Over a remote login without a desktop session, capture, preview, apply and
+verify reported the source unavailable and left the database or file byte-identical. On Plasma an applied
+value was pending: the revert was refused there, kept its journal, and worked after the
+next login. On GNOME that revert had nothing pending, so its refusal is open (task 10.16). After `loginctl terminate-session`,
+KWin and Plasma Shell kept running as user services; the engine then still finds the
+Plasma session, because KWin answers. A log-out through Plasma ends it.
+
+The run changed four things. GNOME accepted a remote login as a session, so the engine
+now requires GNOME Shell. A caller's `LD_LIBRARY_PATH`, `PATH` and `XDG_DATA_HOME` reached
+the GNOME commands, so their environment is now closed; the KConfig writer already had
+only `HOME` and `LC_ALL=C`. A command that did not start was reported with its directory,
+which can lie under the home directory; that was the sanitizer debt of task 10.4. KDE
+evidence held only the major version, so the engine now takes the release from KWin.
+
+Promotion: the two boolean modules ship in `modules/desktop`, a catalog tier beside
+`modules/windows-settings`, because `--only` reads the first part of a module ID as the
+name of its tier. Their version ranges are GNOME `>=51 <52` and Plasma `>=6.8 <6.8.80`;
+Plasma numbers the previews of its next release from .80 on. One production backend
+routes a GSettings target to dconf and a KConfig target to the KConfig backend.
+An ordinary capture passes over a desktop that does not run without a diagnostic.
 
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,
@@ -753,9 +784,10 @@ stale, so report unavailable; report any other unreadable environment unavailabl
 the same user and the same resolved configuration directory. On the Qt 6 tier, skip
 relative and empty `XDG_CONFIG_DIRS` entries as Qt does; on the Qt 5 tier, refuse a
 relative `XDG_CONFIG_HOME` or a relative or empty `XDG_CONFIG_DIRS` entry. Take
-`XDG_CONFIG_DIRS` for the cascade scan and `KDE_SESSION_VERSION` for version
-evidence from the proven environment. The existing generation version selectors
-bound the supported Plasma majors.
+`XDG_CONFIG_DIRS` for the cascade scan and `KDE_SESSION_VERSION` for the Plasma major
+from the proven environment. The version evidence is the release that KWin states in its
+support information, whose major must match. The generation version selectors bound the
+supported Plasma releases.
 
 Build this proof in the KDE adapter and reuse the session-bus and `/proc` readers.
 Share only the reason codes now; extract a shared proof only after both adapters
@@ -766,8 +798,8 @@ say so. A filesystem target at the KDE file or a parent directory conflicts with
 its values, and distinct keys in one file coexist. A Home Manager activation that
 writes KDE keys outside `home-files` makes no claim, as decision 28 states; task
 10.7 names that residual.
-Keep both desktop capabilities dark until their separate native session gates
-pass. No new CLI command, manifest version, combined profile, or permission is
+Both desktop capabilities stayed dark until their separate native session gates
+passed. No new CLI command, manifest version, combined profile, or permission is
 introduced by this technical refinement.
 
 ### 24. Reuse schedule state for recoverable user-timer registration
@@ -1324,8 +1356,7 @@ needs more and unused fields stay unbuilt.
   A shipped screen-off module must review `TurnOffDisplayWhenIdle` together with
   `TurnOffDisplayIdleTimeoutSec`, for each power profile, in one generation, so that a
   restore or a revert never leaves one beside a stale value of the other.
-- **Dark until acceptance.** The production backend stays unset and no capability is
-  advertised. Integer and string modules live in test data until the decision 31
+- **Dark until acceptance.** Integer, string and nested modules live in test data until the decision 31
   acceptance (task 10.14) passes on a live Plasma 6 session. Task 10.9 keeps its own
   scope, so the boolean GNOME and KDE tiers promote without waiting for decision 31. Acceptance records which settings take effect live and
   which at the next login, and the result text says so.
@@ -1391,6 +1422,6 @@ needs more and unused fields stay unbuilt.
 No unresolved choice blocks the first hermetic engine packets. The following promotion facts remain deliberately evidence-bound downstream nodes rather than implementation-time guesses:
 
 - Snap stays unadvertised or explicitly experimental until its hermetic fixture and real-Ubuntu source-contract gate pass; it does not delay dpkg, Flatpak, desktop, executable, or config discovery.
-- GNOME and KDE start with capabilities dark. Their exact allowlists, supported value types, Plasma/GSettings tooling boundaries, and release ranges are recorded from the implementation fixtures plus current real-session evidence before each tier is promoted.
+- GNOME and KDE start with capabilities dark; the boolean tier of each is promoted (task 10.16), and integer, string and nested values stay dark. Their exact allowlists, supported value types, Plasma/GSettings tooling boundaries, and release ranges are recorded from the implementation fixtures plus current real-session evidence before each tier is promoted.
 - The GUI change launches with AppImage plus deb. It separately decides and proves its advertised CPU architectures and updater/signing matrix; RPM remains a follow-on unless Fedora installed-package support is explicitly added to that change.
 - Real Ubuntu, GNOME, KDE, systemd-user, arm64, and later macOS runners are external acceptance dependencies. Missing evidence keeps only the corresponding capability or architecture dark and never converts a failed gate into a waiver.

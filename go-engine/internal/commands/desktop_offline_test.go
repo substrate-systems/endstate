@@ -5,6 +5,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,9 +13,8 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
-	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/dconf"
-	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
@@ -24,17 +24,25 @@ const (
 	kdeModuleID   = "desktop.kde-electric-border-maximize"
 )
 
-// gnomeRepo installs the reviewed GNOME allowlist fixture into a fresh repository
-// root, and points the capture seams at it. The shipped catalogue stays untouched.
+// gnomeRepo and kdeRepo install one shipped desktop module into a fresh repository
+// root, and point the capture seams at it.
 func gnomeRepo(t *testing.T) string {
-	return allowlistRepo(t, "gnome-allowlist", "gnome-clock-show-date", gnomeModuleID, "GNOME clock shows the date")
+	return desktopRepo(t, filepath.Join("..", "..", "..", "modules", "desktop", "gnome-clock-show-date"), "gnome-clock-show-date", gnomeModuleID)
 }
 
-// allowlistRepo does that for the reviewed allowlist fixture in testdata/<fixtureDir>.
-func allowlistRepo(t *testing.T, fixtureDir, moduleDir, moduleID, displayName string) string {
+func kdeRepo(t *testing.T) string {
+	return desktopRepo(t, filepath.Join("..", "..", "..", "modules", "desktop", "kde-electric-border-maximize"), "kde-electric-border-maximize", kdeModuleID)
+}
+
+// allowlistRepo does that for a module that is not shipped yet, in testdata/<fixtureDir>.
+func allowlistRepo(t *testing.T, fixtureDir, moduleDir, moduleID string) string {
+	return desktopRepo(t, filepath.Join("testdata", fixtureDir), moduleDir, moduleID)
+}
+
+func desktopRepo(t *testing.T, sourceDir, moduleDir, moduleID string) string {
 	t.Helper()
 	root := t.TempDir()
-	fixture, err := os.ReadFile(filepath.Join("testdata", fixtureDir, "module.jsonc"))
+	fixture, err := os.ReadFile(filepath.Join(sourceDir, "module.jsonc"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,58 +62,117 @@ func allowlistRepo(t *testing.T, fixtureDir, moduleDir, moduleID, displayName st
 	newRealizerFn = func() (realizer.Realizer, error) { return nil, ErrNoRealizer }
 	loadCaptureModuleCatalogFn = modules.GetCatalogWithDiagnostics
 	discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
-		return discovery.Result{Counts: discovery.Counts{Discovered: 1, Selected: 1, Settings: 1, SettingsOnly: 1}, Settings: []discovery.SettingsCandidate{{ID: moduleID, ModuleID: moduleID, DisplayName: displayName, Portability: discovery.PortabilityConfigOnly, Actions: []discovery.SettingsAction{discovery.SettingsCapture}}}}, nil
+		// Application discovery never lists a desktop value, as on a real machine.
+		return discovery.Result{}, nil
 	}
-	if catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root); err != nil || len(diagnostics) != 0 || len(catalog) != 1 {
-		t.Fatalf("allowlist fixture is not a valid module: %v %+v %+v", err, diagnostics, catalog)
+	if catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root); err != nil || len(diagnostics) != 0 || catalog[moduleID] == nil {
+		t.Fatalf("not a valid desktop module: %v %+v %+v", err, diagnostics, catalog)
 	}
 	return root
 }
 
-// kdeRepo installs the reviewed KDE allowlist fixture into a fresh repository root.
-func kdeRepo(t *testing.T) string {
-	return allowlistRepo(t, "kde-allowlist", "kde-electric-border-maximize", kdeModuleID, "KDE maximizes a window dragged to the top edge")
+// The shipped modules cover exactly the releases that passed the live acceptance.
+// Any other release is skipped with a cause, and none of its values is captured.
+func TestShippedDesktopModulesCoverOnlyTheProvedReleases(t *testing.T) {
+	for _, test := range []struct {
+		module, version string
+		captured        bool
+	}{
+		{gnomeModuleID, "51.2", true}, {gnomeModuleID, "51.0", true}, {gnomeModuleID, "50.4", false}, {gnomeModuleID, "52.0", false}, {gnomeModuleID, "51.beta", false},
+		{kdeModuleID, "6.8.4", true}, {kdeModuleID, "6.8.0", true}, {kdeModuleID, "6.7.5", false}, {kdeModuleID, "6.8.80", false}, {kdeModuleID, "6.9.0", false}, {kdeModuleID, "5.27.11", false},
+	} {
+		t.Run(test.module+" on "+test.version, func(t *testing.T) {
+			root := map[string]func(*testing.T) string{gnomeModuleID: gnomeRepo, kdeModuleID: kdeRepo}[test.module](t)
+			desktopSettingsBackend = versionedDesktop(test.version)
+			discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
+				return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}}, nil
+			}
+			raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "versions.jsonc")}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
+			if err != nil {
+				t.Fatalf("runCaptureLinux: %+v", err)
+			}
+			config := raw.(*CaptureResult).ConfigCapture
+			if config == nil {
+				t.Fatal("the desktop module left no trace in the capture")
+			}
+			if test.captured {
+				if config.Counts.Captured != 1 || len(config.Diagnostics) != 0 {
+					t.Fatalf("a proved release was not captured: %+v", config)
+				}
+				return
+			}
+			if config.Counts.Captured != 0 || len(config.Diagnostics) != 1 || config.Diagnostics[0].Status != bundle.CaptureBundleStatusSkipped || !strings.Contains(config.Diagnostics[0].Detail, test.version) {
+				t.Fatalf("an unproved release must be skipped with its version named: %+v", config)
+			}
+		})
+	}
 }
 
-// A headless capture must keep the package and report the unavailable desktop.
-// Exercise the system adapters without access to a session bus or desktop tools.
+// versionedDesktop is a desktop of one release that holds no user value.
+type versionedDesktop string
+
+func (v versionedDesktop) Read(context.Context, desktopsettings.Target) (desktopsettings.Observation, error) {
+	return desktopsettings.Observation{User: desktopsettings.Value{Type: "boolean"}, Scope: "test", Version: string(v)}, nil
+}
+
+func (versionedDesktop) Write(context.Context, desktopsettings.Target, string, desktopsettings.Value) error {
+	return errors.New("a capture must not write")
+}
+
+// A host without the desktop's session keeps its packages. An ordinary capture
+// says nothing about the desktop, and a capture that names the module says why it
+// has no value. Exercise the system adapters without a session bus.
 func TestHeadlessCaptureKeepsPackages(t *testing.T) {
 	t.Setenv("HOME", "/isolated")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
 	t.Setenv("PATH", t.TempDir())
-	for _, test := range []struct {
-		name    string
-		repo    func(*testing.T) string
-		backend desktopsettings.Mutator
-		fix     string
-	}{
-		{"GNOME without a bus", gnomeRepo, dconf.NewSystem(), "logged-in GNOME session"},
-		{"Plasma without a bus", kdeRepo, kconfig.NewSystem(), "logged-in Plasma session"},
+	for _, test := range []struct{ name, module, fix string }{
+		{"GNOME", gnomeModuleID, "logged-in GNOME session"},
+		{"Plasma", kdeModuleID, "logged-in Plasma session"},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			root := test.repo(t)
-			desktopSettingsBackend = test.backend
-			oldDiscovery := discoverLinuxFn
-			discoverLinuxFn = func(ctx context.Context, request discovery.Request, r realizer.Realizer) (discovery.Result, error) {
-				result, err := oldDiscovery(ctx, request, r)
-				result.SchemaVersion = discovery.SchemaVersion
-				result.Resolved = []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}
-				return result, err
+		run := func(t *testing.T, only string) (interface{}, *envelope.Error) {
+			backend := desktopSettingsBackend
+			root := map[string]func(*testing.T) string{gnomeModuleID: gnomeRepo, kdeModuleID: kdeRepo}[test.module](t)
+			desktopSettingsBackend = backend
+			discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
+				return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "ripgrep", Installable: "github:example/packages#ripgrep"}}}, nil
 			}
-			raw, err := runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "offline.jsonc")}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
+			return runCaptureLinux(CaptureFlags{Out: filepath.Join(root, "offline.jsonc"), Only: only}, &fakeRealizer{currentSet: nixSet("ripgrep")}, noopEmitter())
+		}
+		capture := func(t *testing.T, only string) *CaptureResult {
+			raw, err := run(t, only)
 			if err != nil {
 				t.Fatalf("a missing desktop session failed the whole capture: %+v", err)
 			}
 			result := raw.(*CaptureResult)
-			if len(result.AppsIncluded) != 1 || result.ConfigCapture == nil || len(result.ConfigCapture.ConfigSets) != 0 {
+			if len(result.AppsIncluded) != 1 {
 				t.Fatalf("package capture was affected: %+v", result)
 			}
-			diagnostics := result.ConfigCapture.Diagnostics
-			if len(diagnostics) != 1 || diagnostics[0].Status != bundle.CaptureBundleStatusFailed || diagnostics[0].Code != CapturePlanningDiscoveryFailed ||
-				!strings.Contains(diagnostics[0].Detail, "desktop_runtime_unavailable") || !strings.Contains(diagnostics[0].Detail, test.fix) {
-				t.Fatalf("desktop failure is not scoped, named and actionable: %+v", diagnostics)
+			return result
+		}
+		t.Run(test.name+" in an ordinary capture", func(t *testing.T) {
+			result := capture(t, "")
+			if len(result.CaptureWarnings) != 0 || result.ConfigCapture != nil && (len(result.ConfigCapture.Diagnostics) != 0 || len(result.ConfigCapture.Modules) != 0) {
+				t.Fatalf("an ordinary capture reported a desktop that does not run: %+v %+v", result.CaptureWarnings, result.ConfigCapture)
+			}
+		})
+		t.Run(test.name+" by name and nothing else", func(t *testing.T) {
+			_, err := run(t, test.module)
+			if err == nil || err.Code != envelope.ErrCaptureFailed || !strings.Contains(err.Message, test.module) || !strings.Contains(err.Message, test.fix) {
+				t.Fatalf("an empty capture hides why the named setting has no value: %+v", err)
+			}
+		})
+		t.Run(test.name+" by name", func(t *testing.T) {
+			result := capture(t, "ripgrep,"+test.module)
+			if result.ConfigCapture == nil || len(result.ConfigCapture.ConfigSets) != 0 || len(result.ConfigCapture.Diagnostics) != 1 {
+				t.Fatalf("want one diagnostic and no captured set: %+v", result.ConfigCapture)
+			}
+			diagnostic := result.ConfigCapture.Diagnostics[0]
+			if diagnostic.Status != bundle.CaptureBundleStatusFailed || diagnostic.Code != CapturePlanningDiscoveryFailed ||
+				!strings.Contains(diagnostic.Detail, "desktop_runtime_unavailable") || !strings.Contains(diagnostic.Detail, test.fix) {
+				t.Fatalf("desktop failure is not scoped, named and actionable: %+v", diagnostic)
 			}
 		})
 	}

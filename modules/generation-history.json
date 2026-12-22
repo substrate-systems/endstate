@@ -79,6 +79,24 @@
       "fingerprints": [
         "97631ba2d2e55f7c7c9e8fe94e03865c131be253f0a8e205580e85ebb13fb637"
       ]
+    },
+    {
+      "moduleId": "desktop.gnome-clock-show-date",
+      "platform": "linux",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "5cc784c665734d8b94a5435e18cca47bcd38a6e0d6a0c0d466de9b10b232e7fe"
+      ]
+    },
+    {
+      "moduleId": "desktop.kde-electric-border-maximize",
+      "platform": "linux",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c6caa020f377b7fd7bcc867b84494deaafa9fb2a306c7ac6a3bbde3e557807dd"
+      ]
     }
   ]
 }

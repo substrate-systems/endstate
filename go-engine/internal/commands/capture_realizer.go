@@ -458,15 +458,18 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	// another Linux host installs each package through a catalogue equivalent.
 	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && (preparedCapture == nil || len(preparedCapture.Planning.GenerationPlans) == 0) {
 		counts := *flags.linuxDiscoveryCounts
-		return nil, envelope.NewError(
-			envelope.ErrCaptureFailed,
-			fmt.Sprintf(
-				"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
-				counts.Discovered,
-				counts.Unresolved,
-				counts.Ignored,
-			),
-		).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
+		message := fmt.Sprintf(
+			"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
+			counts.Discovered,
+			counts.Unresolved,
+			counts.Ignored,
+		)
+		if flags.Only != "" && preparedCapture != nil {
+			for _, diagnostic := range preparedCapture.Planning.PreplanningDiagnostics {
+				message += fmt.Sprintf(" %s: %s.", diagnostic.ModuleID, strings.TrimSuffix(diagnostic.Detail, "."))
+			}
+		}
+		return nil, envelope.NewError(envelope.ErrCaptureFailed, message).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
 	}
 	if dir := filepath.Dir(outputPath); dir != "" && dir != "." {
 		if mkdirErr := os.MkdirAll(dir, 0755); mkdirErr != nil {
