@@ -459,7 +459,7 @@ lifecycle script.
 - [x] 11.7 Reconcile saved intent with availability, enabled/active/next-trigger, unit ownership/integrity, and last-run state
 - [x] 11.8 Keep manual status/run and durable Cloud replay/discard scheduler-independent; expose separate schedule-operation and registration capability fields, advertising registration only with a usable user manager
   - Independent review accepts `01930e95` and the GUI contract mirror, including copied-root ownership and shared native-argument corrections. Integration at `dd8d49e` passes the full engine suite: 5,596 named tests, 36 skips, and no failures. Injected manager workflows, native unit parsing, and Windows cross-builds support these implementation tasks. Task 11.9, native Windows lifecycle, rendered GUI, final engine acceptance, and delivery remain open.
-- [ ] 11.9 Run the real user-scope lifecycle: enable, inspect, force run, read result, reassert, disable, and prove generated cleanup with no system units or lingering process
+- [x] 11.9 Run the real user-scope lifecycle: enable, inspect, force run, read result, reassert, disable, and prove generated cleanup with no system units or lingering process
 
 ## 12. Contracts, runtime artifacts, CI, and release truth
 
@@ -504,7 +504,7 @@ but cannot be waived if claimed.
 - [ ] 13.2 Run exactly one completed-engine `cd go-engine && GOCACHE=/tmp/endstate-boundary-final-gocache go test ./...` and compare any failure with the recorded baseline
 - [ ] 13.3 Run the shipped-binary real Ubuntu fresh-machine journey and preserve capture → apply → target-content verify → settings revert → package rollback evidence
 - [ ] 13.4 Run real GNOME and KDE acceptance for exactly the tiers advertised by capabilities
-- [ ] 13.5 Run the real systemd-user lifecycle for advertised scheduling and prove no system-scope units or lingering process
+- [x] 13.5 Run the real systemd-user lifecycle for advertised scheduling and prove no system-scope units or lingering process
 - [ ] 13.6 Run `npm run openspec:validate`, all contract/doc/readiness checks, and regenerate the matrix with the mandatory readiness predicate
 - [ ] 13.7 Re-run Windows capture/apply/config/verify/revert and Darwin Nix/Brew suites after the final abstractions
 - [ ] 13.8 Obtain a fresh zero-context integration review over the combined diff and independently attack shared authority, secret, rollback, and release-gate boundaries

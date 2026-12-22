@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/sessionbus"
 	"github.com/godbus/dbus/v5"
@@ -42,6 +43,10 @@ func newSessionManager(env []string) *sessionManager {
 	m.systemctl, m.initErr = exec.LookPath("systemctl")
 	return m
 }
+
+// managerJoinWait bounds the wait for systemd to join a new session bus.
+const managerJoinWait = 2 * time.Second
+
 func (m *sessionManager) connect(ctx context.Context) (*dbus.Conn, error) {
 	if m.initErr != nil {
 		return nil, m.initErr
@@ -50,8 +55,15 @@ func (m *sessionManager) connect(ctx context.Context) (*dbus.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Right after a login the session bus answers before systemd has joined it.
 	var owned bool
-	err = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, "org.freedesktop.systemd1").Store(&owned)
+	for deadline := time.Now().Add(managerJoinWait); ; {
+		err = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, "org.freedesktop.systemd1").Store(&owned)
+		if err != nil || owned || ctx.Err() != nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	if err != nil || !owned {
 		conn.Close()
 		if err == nil {
