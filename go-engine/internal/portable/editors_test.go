@@ -207,8 +207,8 @@ func TestNixCopyDoesNotReadTheFlatpakFile(t *testing.T) {
 	}
 }
 
-// capture --update carries an earlier value only when the app or its file could
-// not be read. A file that was read and holds no value that the setting can
+// capture --update carries an earlier value only when nothing was read: the app
+// or its settings file is not there, or cannot be read. A file that was read and holds no value that the setting can
 // carry retires it, so a destination never gets a preference the person left.
 func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
 	catalog := shippedCatalog(t)
@@ -228,7 +228,7 @@ func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
 		"word outside the list":                      {app: zed, file: `{"autosave":"later"}`},
 		"the key twice":                              {app: zed, file: `{"autosave":"off","autosave":"off"}`},
 		"the person removed the key":                 {app: zed, file: `{}`},
-		"no settings file":                           {app: zed},
+		"no settings file":                           {app: zed, survives: true},
 		"a file of zero bytes":                       {app: zed, zero: true},
 		"a file of comments":                         {app: zed, file: "// nothing\n/* here */\n"},
 		"null":                                       {app: zed, file: "null\n"},

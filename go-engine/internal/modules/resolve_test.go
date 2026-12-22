@@ -4,6 +4,8 @@
 package modules
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -227,5 +229,43 @@ func TestSkippedInventoryPackageIsExcludedByChoice(t *testing.T) {
 	}
 	if len(got.Skipped) != 1 || got.Skipped[0].Reason != ReasonExcluded || got.Skipped[0].SourceID != InventoryIdentity("dnf", "ripgrep") {
 		t.Fatalf("skipped = %+v, want the package excluded by choice", got.Skipped)
+	}
+}
+
+// A person who skips an app or takes another one instead installs no second copy
+// of it, so the choices contradict each other. The other consents go together.
+func TestChoiceOfASecondCopyContradictsLeavingTheAppOut(t *testing.T) {
+	for choice, ok := range map[string]bool{
+		`{"allowSecondCopy": true}`: true,
+		`{"allowSecondCopy": true, "allowLossy": true, "allowUnfree": true}`: true,
+		`{"allowSecondCopy": true, "skip": true}`:                            false,
+		`{"allowSecondCopy": true, "alternative": "other"}`:                  false,
+		`{"allowSecondCopy": false}`:                                         false, // chooses nothing
+	} {
+		file := filepath.Join(t.TempDir(), "choices.jsonc")
+		if err := os.WriteFile(file, []byte(`{"version": 1, "target": "linux", "apps": {"winget:X.X": `+choice+`}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		prefs, err := LoadPreferences("", PlatformLinux, file, nil)
+		if (err == nil) != ok || ok && !prefs.Choices["winget:X.X"].AllowSecondCopy {
+			t.Errorf("%s: %+v, %v", choice, prefs.Choices, err)
+		}
+	}
+}
+
+// An app that is there already is not installed, so nobody has to consent to its
+// licence. Nothing else about the row changes.
+func TestInstalledAppNeedsNoNonFreeConsent(t *testing.T) {
+	catalog := resolveCatalog()
+	def := catalog["apps.obsidian"].Platforms["linux"]
+	def.Class, def.Note = ClassExact, ""
+	def.Install = &PlatformInstall{Ref: "example", RequiresUnfree: true}
+	catalog["apps.obsidian"].Platforms["linux"] = def
+	apps := []manifest.App{{ID: "notes", Refs: map[string]string{"windows": "Obsidian.Obsidian"}}}
+	for _, installed := range []bool{false, true} {
+		got := ResolveWithPreferences(catalog, apps, nil, "linux", Preferences{Installed: func(app manifest.App) bool { return installed && app.Refs["linux"] == "example" }})
+		if installed && (len(got.Apps) != 1 || got.Apps[0].AllowUnfree) || !installed && (len(got.Skipped) != 1 || got.Skipped[0].Mapping().Reason != ReasonNeedsUnfree) {
+			t.Errorf("installed %v: %+v", installed, got)
+		}
 	}
 }

@@ -740,10 +740,11 @@ func nixAbsent(rerr *realizer.Error) bool {
 }
 
 // captureFlatpakApps enumerates Flatpak apps as driver:"flatpak" apps keyed by
-// refs.linux, and returns every installed ref. An unavailable Flatpak is a warning, or an error when the
-// operator selected the flatpak driver explicitly.
-func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, map[string]bool, *CommandWarning, *envelope.Error) {
-	fail := func(message string) ([]capturedApp, map[string]bool, *CommandWarning, *envelope.Error) {
+// refs.linux, and returns every installed ref with its version. An unavailable
+// Flatpak is a warning, or an error when the operator selected the flatpak
+// driver explicitly.
+func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
+	fail := func(message string) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
 		if explicit {
 			return nil, nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
 		}
@@ -771,9 +772,9 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, m
 		}
 	}
 	apps := make([]capturedApp, 0, len(pkgs))
-	installed := make(map[string]bool, len(pkgs))
+	installed := make(map[string]string, len(pkgs))
 	for _, pkg := range pkgs {
-		installed[pkg.Ref] = true
+		installed[pkg.Ref] = pkg.Version
 		if capturedRefs[pkg.Ref] {
 			continue // discovery already recorded this program under its catalogue ID
 		}

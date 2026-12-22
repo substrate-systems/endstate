@@ -129,3 +129,28 @@ func TestOlderSettingsFileRuleNamesATargetAndAnotherFile(t *testing.T) {
 		}
 	}
 }
+
+// The first version that reads the settings files is a plain version, and only
+// a module with preferences can have one.
+func TestFirstVersionWithTheSettingsFilesIsAVersion(t *testing.T) {
+	settings := map[string]PortableSettingDef{"tray": {
+		Type: "boolean", Targets: map[string]SettingTarget{"linux": {File: "app/user.ini", Format: "ini", Section: "view", Key: "tray"}},
+	}}
+	for name, tc := range map[string]struct {
+		since    string
+		settings map[string]PortableSettingDef
+		ok       bool
+	}{
+		"a number":            {"31", settings, true},
+		"numbers and dots":    {"31.0.1", settings, true},
+		"no version":          {"", settings, true},
+		"a word":              {"latest", settings, false},
+		"a comparison":        {">=31", settings, false},
+		"without preferences": {"31", nil, false},
+	} {
+		m := &Module{PortableSettings: tc.settings, PortableSettingsSince: tc.since}
+		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

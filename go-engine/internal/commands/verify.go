@@ -126,7 +126,7 @@ type VerifyItem struct {
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// Copy is manifest.App.Copy of the app that this item checked.
-	Copy string `json:"-"`
+	Copy manifest.InstalledCopy `json:"-"`
 }
 
 var runVerifierFn = verifier.RunVerifyWithValidation
@@ -249,7 +249,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver detect loop below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)

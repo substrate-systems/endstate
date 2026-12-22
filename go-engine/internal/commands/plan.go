@@ -7,6 +7,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
@@ -60,8 +61,9 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if mf.DroppedConfig {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
+	var catalog map[string]*modules.Module
 	if flags.Choices != "" || needsHostResolution(mf, placementGOOS(), true) || len(mf.Settings) > 0 {
-		catalog := hostCatalog(nil, resolveRepoRootFn())
+		catalog = hostCatalog(nil, resolveRepoRootFn())
 		placement, choiceErr := placeOnHost(mf, catalog, true, flags.Choices, true)
 		if choiceErr != nil {
 			return nil, choiceErr
@@ -73,19 +75,18 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 				available := settingPackages{}
 				for _, a := range p.Actions {
 					if a.Type == "app" && (a.CurrentStatus == "present" || a.PlannedAction == "install") {
-						available[a.ID] = provider{a.Driver, a.Copy}
+						available.add(a.ID, a.Driver, a.Copy, "")
 					}
 				}
 				running := runningApps{}
 				for _, obs := range available.inspect(mf, catalog, "") {
 					r := obs.Result
-					if obs.Change != nil && running.state(catalog, hostOSFn(), r.ModuleID) == settingAppRunning {
-						r.Status, r.Reason = "skipped", settingAppRunning
+					if obs.Change != nil {
+						running.closed(catalog, &r)
 					}
 					p.Settings = append(p.Settings, r)
 				}
-				p.Warnings = append(p.Warnings, running.warnings(catalog, settingAppRunning, "%s is running. Its preferences are not written while it runs. Close it before you apply.")...)
-				p.Warnings = append(p.Warnings, olderFileWarnings(catalog, p.Settings)...)
+				p.Warnings = append(p.Warnings, available.writeWarnings(catalog, running, p.Settings, "apply")...)
 			}
 		}()
 	}
@@ -94,7 +95,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver plan below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, catalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)

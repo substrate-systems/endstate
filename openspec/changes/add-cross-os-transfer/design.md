@@ -115,47 +115,72 @@ A `choice` works on JSONC and INI targets. The registry codecs would need their 
 An INI file holds the word bare. Qt and libobs write a word of letters, digits, `.`, `_` and `-` as it is, so INI words are limited to those characters and need no quoting code.
 A value of another shape, such as the object form of a setting that also takes a word, makes that key alone unreadable.
 An integer written with a fraction of zeros is that integer, because Zed writes a font size as a float.
-`capture --update` drops an earlier value when it read the source and found none it can carry. Only a preference that it could not read keeps the earlier value.
+`capture --update` drops an earlier value when it read the settings file and found no value that it can carry. It keeps the value of a preference that it could not read, and of an app without a settings file: an app that was never set up says nothing about the value.
 
-Four facts decide what happens to one preference: which copy of the app is installed, what its settings file holds, whether the app runs, and whether an earlier capture holds a value.
-`portable.place` alone decides which file a copy reads. Capture, plan, apply and verify all ask it, and undo finds the file by the binding in its record.
+These facts decide what happens to one preference: which copy of the app is installed, its version, what its settings file holds, whether an older settings file waits, whether the app runs, and whether an earlier capture holds a value.
+The checks run in one order and the first that stops a preference gives its reason: the copy, its version, the settings file, the older file, the value, then whether the app runs. Undo first asks whether the app runs, then finds the file, then compares the value.
+`portable.place` alone decides which file a copy reads. Capture, plan, apply and verify all ask it, and undo compares the files of the app with the binding in its record.
 
-| State | Capture | Plan and verify | Apply | Undo |
-|---|---|---|---|---|
-| **Installed copy** | | | | |
-| The file is not in a Flatpak's directory (Windows, a default handler, Cursor) | reads it for any installed copy | compare it | writes it | uses the recorded file |
-| The Flatpak, alone or beside another copy | reads the file in the Flatpak's directory | compare that file | writes that file | uses the recorded file |
-| Only a distribution package that the module names, or the Nix package | reads the same file below the person's configuration directory | compare that file | writes that file | uses the recorded file |
-| Only a package that the module does not name, such as Code - OSS as `code` on Arch | reads nothing and warns `setting_owner_unavailable` | `setting_owner_unavailable` | writes nothing | not in the record |
-| A copy is there, and the Flatpak apps were not listed | reads nothing, warns and says which list is missing | uses the distribution package that the host check finds | the same | uses the recorded file |
-| No copy found, which includes an unpacked vendor download | reads nothing, and warns only when an earlier value stays | `setting_owner_unavailable` | writes nothing | uses the recorded file |
-| **Settings file** | | | | |
-| Holds a value that the type allows | carries it | `present` or drift | writes a different value | puts the previous value back when the file holds the applied one, else keeps the person's value and closes the run |
-| Absent, or without the key | carries nothing | drift | adds the key, or creates the file | nothing to undo when there was no value before, else keeps and closes |
-| Emptied, or a value outside the type | carries nothing; a value outside the type warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes |
-| Cannot be opened or parsed | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | changes nothing, says so and keeps the run open |
-| Became a link, a special file or too large | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes |
-| **Older settings file, while the settings file is absent** | | | | |
-| The app will still move it | reads nothing and warns `app_migration_pending` | `app_migration_pending` | writes nothing | takes back only what apply wrote |
-| The app will not move it, or it is absent | as for an absent file | as for an absent file | as for an absent file | as for an absent file |
-| Neither file is there, the module names an older one and the copy is not the Flatpak | carries nothing | `app_migration_pending` | writes nothing, because the installed version is not known | takes back only what apply wrote |
-| It cannot be read, and its content decides | as for a file that cannot be parsed | `setting_unreadable` | writes nothing | takes back only what apply wrote |
-| **App that must be closed** | | | | |
-| Runs | reads the file as it is | `app_running` in the plan; verify compares the file as it is | writes nothing | leaves the preference and keeps the run open |
-| The process list cannot be read | reads the file as it is | no effect | writes | leaves the preference and keeps the run open |
-| **Earlier value, with `--update`** | | | | |
-| This capture read the preference | replaces or drops it | | | |
-| This capture did not read it | keeps it, and one warning per module and cause names what stays | | | |
-| The module no longer places it on this system | drops it and warns `setting_unavailable` | | | |
-| The catalogue cannot be loaded | keeps all of them and warns once | | | |
+A row gives the answer for the state that it names, when no check before it stopped the preference. "Undo" is the state that the undo meets. The last column names the test of the row: tests in `internal/portable` start with `p.`, the others are in `internal/commands`.
+
+| State | Capture | Plan and verify | Apply | Undo | Test |
+|---|---|---|---|---|---|
+| **Installed copy** | | | | | |
+| The file is not in a Flatpak's directory (Windows, a default handler, Cursor) | reads it for any installed copy with a package identity | compare it | writes it | uses that file | `p.TestShippedEditorsCarryPreferencesFromWindowsToLinux`, `TestCursorPreferencesReachTheDistributionPackage`, `TestCaptureReadsTheDefaultBrowserOfADistributionCopy` |
+| No copy yet, as on a fresh machine, and the run installs the app | no app to read | plan: drift in the file of the copy that the run installs; verify: the app is missing | installs the app, then writes that file | takes the value back, then removes the app | `TestPreferencesReachTheInstalledCopy`, destination `none` |
+| Only the Flatpak | reads the file in the Flatpak's directory | compare that file | writes that file | uses that file | `TestPreferencesReachTheInstalledCopy`, `flatpak` |
+| Only a distribution package that the module names, or the Nix package that Endstate manages | reads the same file below the person's configuration directory | compare that file | installs nothing and writes that file | uses that file | `TestPreferencesReachTheInstalledCopy`, `own copy`; `p.TestNixCopyDoesNotReadTheFlatpakFile` |
+| The Flatpak and a distribution package that the module names | reads the one that has a settings file, the Flatpak's when both or neither have one | compare the Flatpak's file; plan warns `two_copies_installed` | writes the Flatpak's file and warns `two_copies_installed`, which names the copy that keeps its own | uses the Flatpak's file | `TestPreferencesReachTheInstalledCopy`, `both`; `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy` |
+| The Flatpak and a copy that Endstate does not manage | reads the Flatpak's file | as in the row above | as in the row above | uses the Flatpak's file | `TestApplyInstallsNoSecondCopyInSilence`, last step |
+| Only a copy that Endstate can see and does not manage: a package that the module does not name, a snap, a program in a Nix profile, a vendor's folder | reads nothing and warns `setting_owner_unavailable` | the app is `present`, the preference is `setting_owner_unavailable`; both warn `other_copy_installed` | installs nothing, writes nothing and warns `other_copy_installed`, which names the copy; with `allowSecondCopy` in the choices, as for no copy yet | not in the record | `TestApplyInstallsNoSecondCopyInSilence`, `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy` |
+| Only an AppImage or an unpacked archive | as for no copy | as for no copy yet | installs the app beside it, as for no copy yet | as for no copy yet | none: the copy leaves no sign to look for |
+| Another copy is there, and the Flatpak apps could not be listed | reads nothing, warns and says which list is missing | use the distribution package that the host check finds | the same | uses that file | `TestCaptureReadsPreferencesOnlyFromTheInstalledCopy`, `TestUpdateNamesTheMissingFlatpakListForTheDefaultBrowser` |
+| Windows lists the app's name and no package of it | reads nothing and warns `app_identity_unavailable` once | not used: apply asks winget for the package | the same | not in the record | `TestWindowsCaptureNamesAnAppWithoutAPackage` |
+| No copy found, and the run does not install the app | reads nothing, and warns only when an earlier value stays | `setting_owner_unavailable` | writes nothing | uses that file | `TestUpdateSaysWhichEarlierValuesStay`, `TestExcludedAppAndItsSettingsKeepTheRunComplete` |
+| **Installed version, when the module names a first version** | | | | | |
+| Older | reads nothing and warns `app_version_unsupported` with the installed and the needed version | `app_version_unsupported` | writes nothing and warns | as for the settings file | `TestApplyAsksForTheInstalledVersionOfOBS`, `TestWindowsApplyAsksForTheInstalledVersionOfOBS`, `TestWindowsCaptureAsksForTheInstalledVersionOfOBS` |
+| That version or later, or a version without a number | reads the file | compare the file | writes the file, also before the first start | as for the settings file | the same |
+| **Settings file** | | | | | |
+| Holds the value of the transfer | carries it | `present` | writes nothing | puts the previous value back, or removes the key that apply added | `p.TestEveryStateOfASettingsFile`, `the same value`; `p.TestUndoGivesBackTheSettingsFileByteForByte` |
+| Holds another value that the type allows | carries it | drift | writes the value | the person changed it: keeps it and closes the run | `another value`; `TestUndoKeepsAnEditedPreferenceAndClosesTheRun` |
+| Absent | carries nothing | drift | creates the file | nothing to undo when there was no value before, else keeps and closes | `no file` |
+| Without the key | carries nothing | drift | adds the key | as for an absent file | `no key` |
+| Emptied | carries nothing | INI: drift; JSONC: `setting_unreadable` | INI: adds the key; JSONC: writes nothing | INI: as for an absent file; JSONC: keeps and closes | `emptied` |
+| Holds a value outside the type | carries nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes | `a value outside the type` |
+| Cannot be opened or parsed | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | leaves that app's preferences and warns; undoes the other apps and the packages; the run stays open | `broken`; `TestUndoWaitsForASettingsFileThatDoesNotParse` |
+| Became a link, a special file or too large | reads nothing and warns `setting_unreadable` | `setting_unreadable` | writes nothing | the person changed it: keeps and closes | `a link to a valid file`; `TestUndoKeepsPreferencesWhoseFileBecameALink` |
+| Is another file than the run wrote, because `XDG_CONFIG_HOME` or the catalogue changed | no effect | no effect | no effect | leaves that app's preferences and warns `settings_file_moved`; undoes the rest; the run stays open | `TestUndoWaitsForTheConfigurationDirectoryOfTheRun` |
+| **Older settings file, while the settings file is absent** | | | | | |
+| The app will still move it | reads nothing and warns `app_migration_pending` | `app_migration_pending` | writes nothing and warns | as for an absent file | `p.TestAppThatWouldStillMigrateGetsNoNewFile`, `p.TestKeePassXCOlderFileIsNotHidden`, `TestOlderSettingsFileIsReportedWithTheNextStep` |
+| The app will not move it, or it is absent | as for an absent file | as for an absent file | as for an absent file | as for an absent file | `p.TestAppThatWouldStillMigrateGetsNoNewFile` |
+| It cannot be read, and its content decides | as for a file that cannot be parsed | `setting_unreadable` | writes nothing | as for an absent file | the same, `an older file that does not parse` |
+| **App that must be closed** | | | | | |
+| Runs | reads the file as it is | plan: `app_running`; verify compares the file as it is | writes nothing and warns `app_running` | leaves that app's preferences and the run's packages; undoes the other apps; the run stays open | `TestRunningAppIsLeftAloneUntilItIsClosed` |
+| The process list cannot be read | reads the file as it is | plan: `process_observation_failed`; verify compares the file as it is | writes nothing and warns `process_observation_failed` | as for a running app, with that reason | the same |
+| **Earlier value, with `--update`** | | | | | |
+| This capture read the settings file | replaces or drops it | | | | `p.TestEarlierPreferenceSurvivesOnlyAnUnreadSource`, `p.TestEarlierPreferenceInOtherFormats` |
+| This capture did not read it, or the app has no settings file | keeps it, and one warning per module and cause names what stays | | | | `TestUpdateSaysWhichEarlierValuesStay`, `TestUpdateKeepsEarlierValuesWithoutASettingsFile` |
+| The module no longer places it on this system | drops it and warns `setting_unavailable` | | | | `TestUpdateSaysThatAnUnplacedValueIsLeftOut` |
+| The catalogue cannot be loaded | keeps all of them and warns once | | | | `TestUpdateWithoutTheCatalogueKeepsEarlierValues` |
 
 Flatpak sets `XDG_CONFIG_HOME` to `~/.var/app/<app>/config`, and a copy without a sandbox uses the person's own. One rule therefore gives the second file from the first, and no module repeats it.
 A distribution package counts only when the module's `equivalents` name it. The package catalogue also joins programs that share a name and not a settings file, such as Code - OSS on Arch.
-With both copies installed the Flatpak wins everywhere, because capture and apply must mean the same file.
+The host check asks for the packages that the module names on the destination, whatever system the capture comes from. A capture records only the names of its own distribution.
+Apply writes to the Flatpak when both copies are installed, because one answer must hold for every app and nothing tells which copy the person uses. A capture can tell more: a copy without a settings file was never set up, so it reads the other one.
 A legacy capture without a source OS restores whole files. Those entries follow the same rule, so they too reach a distribution copy.
 
+A copy that Endstate does not manage can keep its settings elsewhere, so it gets no values. A second app beside it would take the values and leave the person's own app as it was, so apply installs one only when the choices ask for it.
+`otherCopies` in the module names the signs of such a copy: the snap's folder below `/snap` or `/var/lib/snapd/snap`, the program in a Nix profile, and the folder of a vendor's install script. An AppImage and an unpacked archive can be anywhere, so they have no reliable sign.
+
+Windows can list an app whose package winget does not know. The name in that list proves nothing, because another program's name can start with the same words. Capture therefore uses the name for the warning only and never reads a file on the strength of it.
+
+`portableSettingsSince` names the first version of an app that reads the settings file. The host check and winget give the installed version.
+OBS Studio before 31 keeps these preferences in `global.ini` and never reads `user.ini`, and some distributions still ship such a version. A start of that version changes nothing, so the message names version 31 and the Flatpak and not another start.
+
 `portableSettingsOlderFiles` names the older file that an app moves, and optionally the number in it that decides the move.
-OBS Studio 31 and later copies `global.ini` to `user.ini` only while `[General] LastVersion` in `global.ini` is above zero and below 31.0.0. libobs packs a version as major, minor and patch in 8, 8 and 16 bits, so the bound is 520093696.
+OBS Studio 31 and later copies `global.ini` to `user.ini` while `[General] LastVersion` in `global.ini` is below 31.0.0. libobs packs a version as major, minor and patch in 8, 8 and 16 bits, so the bound is 520093696.
+When `user.ini` is already there at that moment, OBS shows an error, starts, and leaves the older preferences behind; KeePassXC skips its move. So the engine creates no settings file while the move is due.
+Version 0 counts as nothing to move, because the file then holds no older preferences. OBS 31.1 and later agrees. OBS 31.0 has no check for zero: on a computer where it never started, it shows that error once when apply made `user.ini` first, and the values still apply.
 KeePassXC moves `AppData/Local/KeePassXC/keepassxc.ini` to `Roaming` on Windows whenever the Roaming file is absent. The same code runs on Linux, but there the older file never held a preference that Endstate carries, so the module names it for Windows only.
 Flameshot, VS Code, VSCodium and Zed read one settings file and move none; Cursor is closed source and is taken to do what VS Code does.
 
@@ -180,11 +205,9 @@ Three apps stay out of this lane:
 - qBittorrent treats a settings file that exists before its first run as an upgrade and then changes a default.
 - Krita keeps its preferences in the file's headerless first group, which an INI address cannot name.
 
-OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
+OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. A process list that cannot be read counts as a running app in both, because a write that the app may undo must not be reported as done. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
 
-OBS before 31 keeps the same preferences in `global.ini`, and a later version moves them on its first start. OBS shows an error and does not start when `user.ini` is already there at that moment, and KeePassXC skips its move. So the engine creates no settings file while the move is due.
-A distribution can ship an OBS that still writes `global.ini`, and its update would then meet a `user.ini` from Endstate. A fresh distribution copy therefore gets its preferences after its first start. Flathub ships a version that writes `user.ini`, so the Flatpak gets them at once.
-The rule is module data, so another app with the same shape needs no engine change.
+These rules are module data, so another app with the same shape needs no engine change.
 
 For a web association, transfer an explicit claim on one URL scheme. Resolve the desktop entry or registered programme from the local module.
 On Linux, retain the previous handler order privately and compare the effective desktop choice after writing.
@@ -198,7 +221,9 @@ Verify application preferences independently of physical signal quality.
 **D5. Apply on Linux honours what the host already has.**
 - Each target app carries `equivalents` copied from its module.
 - Before the Nix and Flatpak lanes, apply checks them read-only with
-  `rpm -q`, `dpkg-query -W` or `pacman -Q`. The tool comes from
+  `rpm -q`, `dpkg-query -W` or `pacman -Q`, which also give the version. For
+  a Flatpak app and an app with portable preferences it asks for the names in
+  the local module too. The tool comes from
   `/etc/os-release` `ID` and `ID_LIKE`, a closed set the os-release
   specification fixes.
 - It also checks every Flatpak installation (`flatpak info <id>`, user and
@@ -206,6 +231,9 @@ Verify application preferences independently of physical signal quality.
 - An app found either way is `present`, with reason `host_provided`. Apply
   installs only absent apps, and verify, standalone or inside apply, reports
   such an app as satisfied, not missing.
+- Then it looks for the copies in the module's `otherCopies`. Such a copy is
+  also `present` with reason `host_provided`, under driver `snap`, `nix` or
+  `vendor`, and D4 says what happens to its preferences.
 - An unknown distribution makes the check unavailable, and the envelope shows
   it. It is not an error.
 

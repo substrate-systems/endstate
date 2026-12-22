@@ -66,10 +66,12 @@
   },
 
   "portableSettingsRequireAppClosed": true,
-  // OBS before 31 kept these preferences in global.ini. A later OBS moves them
-  // while LastVersion there is below 31.0.0, and does not start when user.ini is
-  // already there. libobs packs a version as major << 24 | minor << 16 | patch,
-  // so 31.0.0 is 520093696.
+  // OBS before 31 keeps these preferences in global.ini and never reads user.ini.
+  // OBS 31 copies global.ini to user.ini while LastVersion there is below 31.0.0.
+  // It cannot when user.ini is already there: it then shows an error, starts, and
+  // leaves the older preferences behind. libobs packs a version as
+  // major << 24 | minor << 16 | patch, so 31.0.0 is 520093696.
+  "portableSettingsSince": "31",
   "portableSettingsOlderFiles": {
     "AppData/Roaming/obs-studio/user.ini": { "file": "AppData/Roaming/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 },
     ".var/app/com.obsproject.Studio/config/obs-studio/user.ini": { "file": ".var/app/com.obsproject.Studio/config/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 }
@@ -138,6 +140,7 @@
       "class": "exact",
       "install": { "ref": "com.obsproject.Studio", "driver": "flatpak" },
       "equivalents": { "apt": ["obs-studio"], "dnf": ["obs-studio"], "pacman": ["obs-studio"], "zypper": ["obs-studio"] },
+      "otherCopies": { "snap": "obs-studio", "nix": "obs" },
       "matches": { "exe": ["obs"] }
     }
   },

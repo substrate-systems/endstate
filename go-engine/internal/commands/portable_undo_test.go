@@ -13,6 +13,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -100,45 +101,112 @@ func TestUndoKeepsPreferencesWhoseFileBecameALink(t *testing.T) {
 }
 
 // A settings file that does not parse, such as one saved in the middle of an
-// edit, says nothing about the preference. Undo changes nothing and stays
-// possible, so the same undo works once the file is whole again.
+// edit, says nothing about the preference. It holds back only the preferences in
+// it: the run's app goes, and the same undo works once the file is whole again.
 func TestUndoWaitsForASettingsFileThatDoesNotParse(t *testing.T) {
 	withAppliedEditorRun(t, func(path, run string, flatpak *fakeBrewDriver) {
 		applied, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, broken := range []string{`{"wrap": true, "ruler"`, `["wrap"]`} {
-			if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
-				t.Fatal(err)
+		undo := func(dryRun bool) (*RollbackResult, *envelope.Error) {
+			t.Helper()
+			raw, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: !dryRun, DryRun: dryRun})
+			result, _ := raw.(*RollbackResult)
+			if result == nil {
+				t.Fatalf("undo returned no result: %+v", e)
 			}
-			_, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
-			if e == nil {
-				t.Fatalf("undo closed the run over %s", broken)
-			}
-			for _, part := range []string{"Example Editor", "No changes were made", "then undo again"} {
-				if !strings.Contains(e.Message, part) {
-					t.Errorf("message without %q: %s", part, e.Message)
+			return result, e
+		}
+		for i, broken := range []string{`{"wrap": true, "ruler"`, `["wrap"]`} {
+			putFile(t, path, broken)
+			for _, dryRun := range []bool{true, false} {
+				held, e := undo(dryRun)
+				if (e == nil) != dryRun || held.Partial == dryRun {
+					t.Fatalf("undo over %s: error %+v, partial %v", broken, e, held.Partial)
+				}
+				for _, s := range held.Settings {
+					if s.Status != "skipped" || s.Reason != "setting_unreadable" {
+						t.Errorf("undo over %s: %+v", broken, s)
+					}
+				}
+				if len(held.Warnings) != 1 || held.Warnings[0].Code != "setting_unreadable" || held.Warnings[0].ModuleID != "apps.editor" ||
+					!strings.Contains(held.Warnings[0].Message, "Example Editor") || !strings.Contains(held.Warnings[0].Message, "Correct the file, then undo again") {
+					t.Errorf("warnings %+v", held.Warnings)
+				}
+				if data, _ := os.ReadFile(path); string(data) != broken {
+					t.Fatalf("undo changed the file to %q", data)
+				}
+				// The first undo removes the app that the run installed.
+				if removed := i > 0 || !dryRun; flatpak.installed["org.example.Editor"] == removed {
+					t.Fatalf("undo over %s, dry run %v: installed %v", broken, dryRun, flatpak.installed)
 				}
 			}
-			if data, _ := os.ReadFile(path); string(data) != broken || !flatpak.installed["org.example.Editor"] {
-				t.Fatalf("undo changed %q or removed the app", data)
-			}
 		}
-		if err := os.WriteFile(path, applied, 0o600); err != nil {
-			t.Fatal(err)
+		putFile(t, path, string(applied))
+		done, e := undo(false)
+		if e != nil || done.Partial || len(done.Warnings) != 0 {
+			t.Fatalf("undo of the whole file: %+v, %+v", e, done)
 		}
-		raw, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
-		if e != nil {
-			t.Fatal(e)
-		}
-		for _, s := range raw.(*RollbackResult).Settings {
+		for _, s := range done.Settings {
 			if s.Status != "reverted" {
 				t.Errorf("%s: %s/%s", s.ID, s.Status, s.Reason)
 			}
 		}
 		if data, _ := os.ReadFile(path); string(data) != "{\"wrap\": false, \"ruler\": false}\n" {
 			t.Errorf("undo left %s", data)
+		}
+		if len(flatpak.uninstallCalls) != 1 {
+			t.Errorf("removed the app %d times", len(flatpak.uninstallCalls))
+		}
+		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
+			t.Error("the undone run stayed outstanding")
+		}
+	})
+}
+
+// The run wrote below another configuration directory than the one that Endstate
+// sees now. The values are still there, so the run must stay open and say why.
+func TestUndoWaitsForTheConfigurationDirectoryOfTheRun(t *testing.T) {
+	withShippedCatalog(t)
+	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
+		fakeHostPackages{manager: distro.DNF, installed: map[string]bool{"code": true}})
+	placeOnHostOS(t, "linux")
+	home, own := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", own)
+	written, unset := filepath.Join(own, "Code/User/settings.json"), "{\n  \"editor.tabSize\": 8\n}\n"
+	putFile(t, written, unset)
+	mf := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows",
+	"apps":[{"id":"code","refs":{"windows":"Microsoft.VisualStudioCode"}}],
+	"settings":[{"appId":"code","moduleId":"apps.vscode","sourceOs":"windows","id":"editor.tabSize","value":3}]}`)
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() {
+		raw, e := RunApply(ApplyFlags{Manifest: mf, EnableRestore: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		run := raw.(*ApplyResult).StateRunID
+		applied, _ := os.ReadFile(written)
+		if string(applied) == unset || run == "" {
+			t.Fatalf("apply wrote %q, run %q", applied, run)
+		}
+		t.Setenv("XDG_CONFIG_HOME", "")
+		raw, e = RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true})
+		held, _ := raw.(*RollbackResult)
+		if e == nil || held == nil || len(held.Warnings) != 1 || held.Warnings[0].Code != "settings_file_moved" || !strings.Contains(e.Message, "XDG_CONFIG_HOME") {
+			t.Fatalf("undo without the directory: %+v, %+v", held, e)
+		}
+		if data, _ := os.ReadFile(written); string(data) != string(applied) {
+			t.Fatalf("undo changed %q", data)
+		}
+		t.Setenv("XDG_CONFIG_HOME", own)
+		if _, e = RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e != nil {
+			t.Fatal(e)
+		}
+		if data, _ := os.ReadFile(written); string(data) != unset {
+			t.Fatalf("undo left %q", data)
 		}
 	})
 }

@@ -5,8 +5,10 @@ package portable
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,10 +19,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
-// Values of manifest.App.Copy for an installed copy whose settings Endstate
-// cannot place.
+// Values of manifest.InstalledCopy.Package for an installed copy whose settings
+// Endstate cannot place.
 const (
-	CopyOther   = "other"   // from a source that the module does not name
+	CopyOther   = "other"   // from a source that Endstate does not manage
 	CopyUnknown = "unknown" // the Flatpak apps are not known, so neither is the copy in use
 )
 
@@ -31,9 +33,7 @@ const xdgConfig = "${xdg.config}/"
 type placement struct {
 	target modules.SettingTarget
 	older  modules.OlderSettingsFile
-	// personal: the module names the file of its Flatpak, and this is the file
-	// that every other copy of the app reads instead.
-	personal bool
+	since  string // the first version of the app that reads the file
 }
 
 // placements lists where the copies of an app keep target: as the module
@@ -41,7 +41,7 @@ type placement struct {
 // the person's. Flatpak gives an app its own directory as XDG_CONFIG_HOME, so
 // the path below it is the same for every copy.
 func placements(m *modules.Module, platform string, target modules.SettingTarget) []placement {
-	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File]}
+	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince}
 	if target.Format == "xdg-default" {
 		declared.target.File = xdgConfig + "mimeapps.list"
 	}
@@ -52,7 +52,7 @@ func placements(m *modules.Module, platform string, target modules.SettingTarget
 	if !ok {
 		return []placement{declared}
 	}
-	personal := placement{target: target, older: declared.older, personal: inFlatpak}
+	personal := declared
 	personal.target.File = file
 	if older, _, ok := personalFile(personal.older.File); ok {
 		personal.older.File = older
@@ -114,6 +114,16 @@ func packaged(m *modules.Module, app manifest.App, platform string) bool {
 	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
 }
 
+// listedAs reports an app without a package whose name in the system's list of
+// installed software is one that the module expects. A name is no proof: another
+// program's can start with the same words.
+func listedAs(m *modules.Module, app manifest.App, platform string) bool {
+	return app.Refs[platform] == "" && slices.ContainsFunc(m.Matches.UninstallDisplayName, func(pattern string) bool {
+		found, err := regexp.MatchString(pattern, app.DisplayName)
+		return err == nil && found
+	})
+}
+
 // place is the one rule for which file a preference of app is read from and
 // written to. It has no answer for a copy of the app that the module does not
 // name, because that can be another program with other files.
@@ -122,19 +132,25 @@ func place(m *modules.Module, app manifest.App, platform string, target modules.
 		return placement{}, false
 	}
 	options := placements(m, platform, target)
-	named := app.Copy == "" || slices.Contains(m.SourceIdentities(), app.Copy)
+	copied := app.Copy.Package
+	named := copied == "" || slices.Contains(m.SourceIdentities(), copied)
 	if platform != modules.PlatformLinux || !inFlatpak(target) {
 		// Every copy reads this file, so the copy in use does not have to be known.
-		return options[0], named || app.Copy == CopyOther || app.Copy == CopyUnknown
+		return options[0], named || copied == CopyOther || copied == CopyUnknown
 	}
-	driver, _ := manifest.NormalizeAppDriver(app.Driver)
 	switch {
-	case app.Copy == "" && driver == "flatpak":
+	case isFlatpak(app):
 		return options[0], true
 	case named && len(options) > 1:
 		return options[1], true
 	}
 	return placement{}, false
+}
+
+// isFlatpak reports that the installed copy of app is its Flatpak.
+func isFlatpak(app manifest.App) bool {
+	driver, _ := manifest.NormalizeAppDriver(app.Driver)
+	return app.Copy.Package == "" && driver == "flatpak"
 }
 
 // locate splits a target's file into a directory that exists and a path below
@@ -191,13 +207,17 @@ func (p placement) waits(home string) (bool, error) {
 	return 0 < version && version < p.older.Below, nil
 }
 
-// waitsForStart is waits for a preference that would create the file. A
-// distribution can still ship a version of the app that writes the older file,
-// and the next version then finds both. Without either file the installed
-// version is not known, so the first one has to come from the app.
-func (p placement) waitsForStart(home string) (bool, error) {
-	if p.personal && p.older.File != "" && !present(home, p.target.File) && !present(home, p.older.File) {
-		return true, nil
+// readBy reports whether version of the app reads p's file. An unknown version
+// counts as a new one: Endstate then installs the app in the same run, or its
+// package manager names no version.
+func (p placement) readBy(version string) bool {
+	version = modules.AppVersion(version)
+	if p.since == "" || version == "" {
+		return true
 	}
-	return p.waits(home)
+	order, err := modules.CompareNumericVersions(version, p.since)
+	return err != nil || order >= 0
 }
+
+// versionOf is the version of the installed copy that place chose for app.
+func versionOf(app manifest.App) string { return cmp.Or(app.Copy.Version, app.InstalledVersion) }

@@ -12,6 +12,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // Mapping classes for a module's cross-OS mapping (platforms.<os>.class).
@@ -176,6 +177,12 @@ func validatePlatforms(mod *Module, filePath string) error {
 		for manager := range p.Equivalents {
 			if !distro.IsManager(manager) {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.equivalents: unsupported package manager %q (apt, dnf, pacman or zypper)", goos, manager)
+			}
+		}
+		if c := p.OtherCopies; c != nil {
+			_, folderErr := safepath.NormalizePortable(c.Folder)
+			if goos != PlatformLinux || *c == (OtherCopies{}) || strings.Contains(c.Snap+c.Nix, "/") || c.Folder != "" && folderErr != nil {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.otherCopies: name a snap, a Nix program or a folder below HOME, on Linux only", goos)
 			}
 		}
 		// Schema-v3 settings use engine coordinates and their own platform path validator.

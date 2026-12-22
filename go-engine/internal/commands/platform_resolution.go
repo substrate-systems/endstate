@@ -153,6 +153,13 @@ func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, incl
 	if includeInventory {
 		prefs.Sections = mf.SourceInventorySections
 	}
+	if goos == modules.PlatformLinux {
+		prefs.Installed = func(app manifest.App) bool {
+			// Without an answer from the distribution the person is asked.
+			found, _, _ := distributionCopies([]manifest.App{app})
+			return len(found) > 0
+		}
+	}
 	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, inventory, goos, prefs)
 	if goos == "linux" {
 		resolveNativeTargets(&resolved, preview)
@@ -395,10 +402,10 @@ func restoreToInstalledCopy(mf *manifest.Manifest, catalog map[string]*modules.M
 	}
 	// The run's own host check reports what it could not query.
 	flatpak, _ := newFlatpakDriverFn()
-	provided, _, _, _ := checkHostProvided(apps, nil, flatpak)
+	provided, _, _, _ := checkHostProvided(apps, nil, flatpak, nil)
 	home, _ := os.UserHomeDir()
 	for _, copied := range provided {
-		if copied.app.Copy == "" {
+		if copied.app.Copy.Package == "" {
 			continue
 		}
 		own := "~/.var/app/" + copied.app.Refs[modules.PlatformLinux] + "/"

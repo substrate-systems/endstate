@@ -39,6 +39,9 @@ type Module struct {
 	// the app still moves into it. A preference file is never created while the
 	// older one waits for that move.
 	PortableSettingsOlderFiles map[string]OlderSettingsFile `json:"portableSettingsOlderFiles,omitempty"`
+	// PortableSettingsSince is the first version of the app that reads the
+	// settings files of portableSettings. An older one never sees them.
+	PortableSettingsSince string `json:"portableSettingsSince,omitempty"`
 
 	// FilePath is the absolute path to the module.jsonc file (set at load time).
 	FilePath string `json:"-"`
@@ -80,6 +83,7 @@ type PlatformVariant struct {
 	Class              string                     `json:"class,omitempty"`
 	Install            *PlatformInstall           `json:"install,omitempty"`
 	Equivalents        map[string][]string        `json:"equivalents,omitempty"`
+	OtherCopies        *OtherCopies               `json:"otherCopies,omitempty"`
 	Note               string                     `json:"note,omitempty"`
 	HomeManagerAdapter *HomeManagerAdapterBinding `json:"homeManagerAdapter,omitempty"`
 	Mappings           []PlatformMappingDef       `json:"mappings,omitempty"`
@@ -90,6 +94,15 @@ type PlatformVariant struct {
 	Capture            *CaptureDef                `json:"capture,omitempty"`
 	Secrets            *SecretsDef                `json:"secrets,omitempty"`
 	Config             *ConfigDef                 `json:"config,omitempty"`
+}
+
+// OtherCopies names the app where the Flatpak and distribution package lists do
+// not show it. Endstate manages none of these copies; it only sees them.
+type OtherCopies struct {
+	Snap string `json:"snap,omitempty"` // the snap's name
+	Nix  string `json:"nix,omitempty"`  // the program's name in a Nix profile
+	// Folder is where the vendor's install script puts the app, below HOME.
+	Folder string `json:"folder,omitempty"`
 }
 
 // CurationDef carries repository-maintenance metadata used to reproduce and

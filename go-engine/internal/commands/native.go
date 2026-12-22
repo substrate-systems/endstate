@@ -148,7 +148,7 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) {
 		installed, e := newHostPackagesFn().Installed(release.Manager, unresolved)
 		if e == nil {
 			for _, r := range targets {
-				if r.Reason == "native_unknown" && installed[r.Native.Package] {
+				if _, present := installed[r.Native.Package]; r.Reason == "native_unknown" && present {
 					r.Native.Status = string(packagekit.Installed)
 					r.Reason = ReasonHostProvided
 				}

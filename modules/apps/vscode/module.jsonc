@@ -169,6 +169,7 @@
       // "code". On Arch the vendor's build is an AUR package: "code" there is
       // Code - OSS, which has another configuration directory.
       "equivalents": { "apt": ["code"], "dnf": ["code"], "pacman": ["visual-studio-code-bin"], "zypper": ["code"] },
+      "otherCopies": { "snap": "code", "nix": "code" },
       "restore": [
         {
           "type": "copy",

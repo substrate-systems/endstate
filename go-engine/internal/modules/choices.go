@@ -26,6 +26,8 @@ type Choice struct {
 	Skip           bool   `json:"skip,omitempty"`
 	Alternative    string `json:"alternative,omitempty"`
 	AllowLossy     bool   `json:"allowLossy,omitempty"`
+	// AllowSecondCopy installs the app beside a copy that Endstate does not manage.
+	AllowSecondCopy bool `json:"allowSecondCopy,omitempty"`
 	// conflicting marks the skip made when one app's identities carry different
 	// choices; it is not the person's exclusion.
 	conflicting bool
@@ -52,6 +54,9 @@ type Preferences struct {
 	// distribution filed a sourceInventory package under. It comes from the
 	// manifest, not from the person's choices or the catalogue.
 	Sections map[string]map[string]string
+	// Installed reports that this computer already has the app, so nothing is
+	// installed and the person has nothing to consent to.
+	Installed func(manifest.App) bool
 	// packages maps distribution package names that no module claims to the
 	// Nix attribute that installs the same program. Nil maps nothing.
 	packages *packagecatalog.Catalog
@@ -93,7 +98,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 			return p, fmt.Errorf("expected a version 1 choices file for %s", osName)
 		}
 		for key, c := range choices.Apps {
-			if c.PlaybackDevice != "" && (osName != "linux" || c.Skip || c.Alternative != "" || len(c.PlaybackDevice) > 128) || strings.TrimSpace(key) != key || !strings.Contains(key, ":") || c == (Choice{}) || c.Skip && (c.AllowLossy || c.AllowUnfree || c.Alternative != "") || (c.AllowLossy || c.AllowUnfree) && c.Alternative != "" {
+			if c.PlaybackDevice != "" && (osName != "linux" || c.Skip || c.Alternative != "" || len(c.PlaybackDevice) > 128) || strings.TrimSpace(key) != key || !strings.Contains(key, ":") || c == (Choice{}) || (c.Skip || c.Alternative != "") && (c.AllowLossy || c.AllowUnfree || c.AllowSecondCopy) || c.Skip && c.Alternative != "" {
 				return p, fmt.Errorf("conflicting destination choices")
 			}
 		}

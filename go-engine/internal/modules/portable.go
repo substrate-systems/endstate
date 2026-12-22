@@ -126,6 +126,11 @@ func (m *Module) validatePortableSettings() error {
 			}
 		}
 	}
+	if since := m.PortableSettingsSince; since != "" {
+		if _, err := NormalizeNumericVersion(since); err != nil || len(m.PortableSettings) == 0 {
+			return fmt.Errorf("portableSettingsSince: %q needs to be a version in numbers and dots, beside portableSettings", since)
+		}
+	}
 	for file, older := range m.PortableSettingsOlderFiles {
 		_, err := safepath.NormalizePortable(older.File)
 		if err != nil || older.File == file || !m.hasSettingsFile(file) {

@@ -87,6 +87,11 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 - **THEN** the plan SHALL skip it with reason `consent_required` or `unfree_consent_required` and name the module once
 - **AND** it SHALL install the module's package once the choices give `allowLossy` or `allowUnfree` for any package that the module claims
 
+#### Scenario: An unfree app that is already installed needs no consent
+- **WHEN** a module's install needs unfree consent and the host's package manager lists a distribution package of the app as installed
+- **THEN** plan and apply SHALL report the app `present` without `allowUnfree` in the choices
+- **AND** they SHALL ask for the consent when the package manager gives no answer
+
 #### Scenario: A package with only a counterpart offers it
 - **WHEN** a `sourceInventory` package or app has no install on the host and `catalog/alternatives.json` lists counterparts for it
 - **THEN** the plan SHALL skip it with reason `unsupported_on_<os>`, list the counterparts as `mapping.suggestions` and give a note
@@ -121,6 +126,10 @@ A module MAY declare `platforms.<os>` for `windows`, `linux` or `darwin`, with `
 
 #### Scenario: A driver or entry the OS cannot run is rejected
 - **WHEN** a module declares `winget` or `chocolatey` outside `windows`, `brew` outside `darwin`, `flatpak` outside `linux`, or a registry entry under another OS
+- **THEN** catalogue validation SHALL fail and name the module
+
+#### Scenario: A module names the copies that Endstate does not manage
+- **WHEN** a module declares `otherCopies` outside `linux`, without any of `snap`, `nix` and `folder`, with a slash in `snap` or `nix`, or with a `folder` that is not a path below the home directory
 - **THEN** catalogue validation SHALL fail and name the module
 
 ### Requirement: Install claims are unique and decide the class
@@ -193,20 +202,41 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 
 #### Scenario: Capture reads the installed copy of an app
 - **WHEN** a Linux target lies under `.var/app/<app>/config/` and capture finds the app
-- **THEN** capture SHALL read that file when the Flatpak is installed, also when another copy is installed beside it
+- **THEN** capture SHALL read that file when the Flatpak is the only copy that the module names
 - **AND** it SHALL read the same path below the person's configuration directory when only a distribution package that the module names is installed, or the module's Nix package
-- **AND** it SHALL read neither file when only another package provides the app, or when the Flatpak apps could not be listed
+- **AND** when both are installed it SHALL read the copy that has a settings file, and the Flatpak when both or neither have one
+- **AND** it SHALL read neither file when only another package or source provides the app, or when the Flatpak apps could not be listed
 
 #### Scenario: Apply writes to the installed copy of an app
 - **WHEN** a Linux target lies under `.var/app/<app>/config/`
 - **THEN** plan, apply and verify SHALL use that file when the Flatpak is installed or the run installs it
 - **AND** they SHALL use the same path below the person's configuration directory when the app is provided only by a distribution package that the module names, and apply SHALL NOT install the Flatpak beside it
+- **AND** the names in the destination's module SHALL count, whatever system or distribution the capture comes from
+- **AND** when the Flatpak and another copy are installed, plan and apply SHALL warn `two_copies_installed` once for the app and name the copy that keeps its own values
 - **AND** undo SHALL use the file that apply wrote, whichever copy is installed by then
 - **AND** a whole-file restore entry of a capture without a source OS SHALL follow the same rule
 
+#### Scenario: Apply finds a copy that Endstate does not manage
+- **WHEN** the Flatpak is not installed and the host has a package that the module does not name, or a snap, a program in a Nix profile or a vendor's folder that `otherCopies` names
+- **THEN** plan, apply and verify SHALL report the app `present` with reason `host_provided`, and warn `other_copy_installed` with the name of the copy
+- **AND** apply SHALL install no second copy and write no preference of the app
+- **AND** when the choices set `allowSecondCopy` for the app, apply SHALL install the Flatpak and write the preferences there
+- **AND** the warning SHALL give the key that the choices need
+
+#### Scenario: Windows lists an app without a package
+- **WHEN** a Windows capture finds an app's name in the list of installed software and no package identity that the module names
+- **THEN** capture SHALL read no preference of the app and SHALL warn `app_identity_unavailable` once for the app
+- **AND** a capture with `--only` SHALL NOT warn about apps that the person did not choose
+
+#### Scenario: The installed app is older than its settings file
+- **WHEN** a module names the first version that reads the settings file and the installed version is older
+- **THEN** capture, plan and apply SHALL leave the preferences of the app alone with reason `app_version_unsupported`
+- **AND** the warning SHALL name the installed version and the version that the preferences need, and for a distribution package also the Flatpak
+- **AND** an installed version without a number SHALL count as new enough
+
 #### Scenario: A preference that does not live in the Flatpak's directory
 - **WHEN** a preference is a default URL handler, or its file is in the person's configuration directory
-- **THEN** capture SHALL read it for any installed copy of the app
+- **THEN** capture SHALL read it for any installed copy of the app that has a package identity
 
 #### Scenario: Capture leaves a preference unread
 - **WHEN** an app is installed and capture does not read its preferences, or `--update` keeps a value that this capture did not read
@@ -221,23 +251,29 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** an older file that has to be read for that number and cannot be read SHALL report `setting_unreadable`
 
 #### Scenario: A distribution copy that has never started
-- **WHEN** a module names an older file, a distribution package provides the app, and neither file is there
-- **THEN** apply SHALL NOT create the settings file and SHALL report `app_migration_pending`
+- **WHEN** a module names an older file, a distribution package of a version that reads the settings file provides the app, and neither file is there
+- **THEN** apply SHALL create the settings file
 
 #### Scenario: A capture update after the source preference changed
-- **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key or its file is absent, the file holds no settings or the value lies outside the type
+- **WHEN** `capture --update` reads no value that the module can carry for a preference, because the key is absent, the file holds no settings or the value lies outside the type
 - **THEN** the manifest SHALL drop the earlier value of that preference
 - **AND** it SHALL drop a preference that the module no longer places on this system, with a `setting_unavailable` warning that names the app and the preference
 
 #### Scenario: A capture update that cannot read a source
-- **WHEN** `capture --update` finds no installed copy whose file it can place, cannot open or parse the file, or cannot load the settings catalogue
+- **WHEN** `capture --update` finds no installed copy whose file it can place, finds no settings file, cannot open or parse the file, or cannot load the settings catalogue
 - **THEN** the manifest SHALL keep the earlier value
 - **AND** a warning SHALL say that the value is the earlier one
 
 #### Scenario: Undo finds a settings file that does not parse
 - **WHEN** undo cannot open or parse a settings file that apply changed
-- **THEN** it SHALL change nothing, name the app and the preference, and keep the run open
-- **AND** the same undo SHALL finish once the file can be read
+- **THEN** it SHALL leave the preferences of that app alone and name the app and the preference
+- **AND** it SHALL undo the preferences of the other apps and remove the run's packages
+- **AND** it SHALL keep the run open, so that the same undo finishes once the file can be read
+
+#### Scenario: Undo no longer finds the file that apply wrote
+- **WHEN** none of the app's files is the one in the undo record, because the configuration directory or the catalogue changed
+- **THEN** undo SHALL leave the preferences of that app alone, report `settings_file_moved` and keep the run open
+- **AND** it SHALL NOT report that the person changed the value
 
 #### Scenario: A person transfers editor preferences
 - **WHEN** a transfer moves VS Code, VSCodium, Cursor or Zed between Windows and Linux
@@ -254,9 +290,8 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **THEN** no preference of that module SHALL be written, each preference left alone SHALL report `app_running`, and a warning SHALL say to close the app and run again
 - **AND** a preview SHALL report the same
 - **AND** undo SHALL keep the run open, so that the same undo finishes after the app is closed
-- **AND** a process list that cannot be read SHALL NOT block the write
-- **AND** undo SHALL then leave the preferences of that module alone, report `process_observation_failed` and keep the run open
-- **AND** the undo warning SHALL give a next step other than closing the app
+- **AND** when the process list cannot be read, apply and undo SHALL do the same with reason `process_observation_failed`
+- **AND** that warning SHALL give a next step other than closing the app
 
 #### Scenario: Apply adds a key to a settings file
 - **WHEN** apply adds a key to a JSONC file whose entries or closing brace sit on their own lines, or to no file or an empty object

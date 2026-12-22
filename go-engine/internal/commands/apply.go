@@ -358,7 +358,7 @@ type ApplyAction struct {
 	// a newly added package. It is internal generation/rollback provenance only.
 	WasPresent bool `json:"-"`
 	// Copy is manifest.App.Copy of the app that provides this one.
-	Copy       string                    `json:"-"`
+	Copy       manifest.InstalledCopy    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
 }
 
@@ -582,7 +582,7 @@ func RunApply(flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
 		// a brew/`cask:` ref.
 		// Linux side lanes split first: Flatpak apps, and apps the host already
 		// provides (read-only check), never reach the Nix or Brew lanes.
-		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps)
+		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
 

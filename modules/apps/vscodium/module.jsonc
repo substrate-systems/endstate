@@ -173,6 +173,7 @@
       // Names from the project's package repository (vscodium-deb-rpm-repo) and
       // from the AUR.
       "equivalents": { "apt": ["codium"], "dnf": ["codium"], "pacman": ["vscodium-bin", "vscodium"], "zypper": ["codium"] },
+      "otherCopies": { "snap": "codium", "nix": "codium" },
       "restore": [
         {
           "type": "copy",

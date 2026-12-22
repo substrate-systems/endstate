@@ -164,6 +164,8 @@ func TestExclusiveHandlersRespectMissingAppsCompetingClaimsAndScopedUpdates(t *t
 			t.Fatalf("input order picked a winner: %+v", o)
 		}
 	}
+	// The desktop's file is there and names no default for the first app.
+	putSettings(t, home, "config/mimeapps.list", "[Default Applications]\n")
 	updated, issues := catalog.Capture(home, "linux", apps[:1], settings)
 	if len(issues) != 1 || issues[0].Reason != ReasonNoCopy || len(updated) != 1 || updated[0].AppID != "second" {
 		t.Fatalf("update retained a cleared default or lost an unselected app: %+v %+v", updated, issues)

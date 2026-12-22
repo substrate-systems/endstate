@@ -43,7 +43,7 @@ type PlanAction struct {
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *modules.PlatformMapping `json:"mapping,omitempty"`
 	// Copy is manifest.App.Copy of the app that provides this one.
-	Copy string `json:"-"`
+	Copy manifest.InstalledCopy `json:"-"`
 }
 
 // PlanSummary aggregates the plan outcome counts.
@@ -165,7 +165,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 
 		// Use batch results if available; otherwise detect this ref directly.
 		var installed bool
-		var displayName string
+		var displayName, version string
 		var detectErr error
 		if batchUsed {
 			results := batchResults
@@ -175,6 +175,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 			if br, ok := results[ref]; ok {
 				installed = br.Installed
 				displayName = br.DisplayName
+				version = br.Version
 			}
 		} else if sourceDriver, ok := drv.(driver.SourceDriver); ok && isWinget {
 			installed, displayName, detectErr = sourceDriver.DetectSource(ref, source)
@@ -203,6 +204,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 			Driver:      drv.Name(),
 			Source:      source,
 			DisplayName: resolveDisplayName(displayName, app),
+			Copy:        manifest.InstalledCopy{Version: version},
 		}
 
 		if installed {

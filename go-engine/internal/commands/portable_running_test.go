@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,6 +92,18 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 			if want := map[bool]int{true: 1}[editorWant == "skipped/app_running"]; said != want {
 				t.Fatalf("%s: warnings %+v", step, warnings)
 			}
+			unknown := slices.DeleteFunc(slices.Clone(warnings), func(w CommandWarning) bool { return w.Code != "process_observation_failed" })
+			if editorWant != "skipped/process_observation_failed" {
+				if len(unknown) != 0 {
+					t.Fatalf("%s: warnings %+v", step, unknown)
+				}
+				return
+			}
+			// To close the app does not help here: the list still cannot be read.
+			if len(unknown) != 1 || unknown[0].ModuleID != "apps.editor" || !strings.Contains(unknown[0].Message, "whether Editor is closed") ||
+				!strings.Contains(unknown[0].Message, "Restart the computer") || strings.Contains(unknown[0].Message, "%!") {
+				t.Fatalf("%s: warnings %+v", step, warnings)
+			}
 		}
 		apply := func(dryRun bool) *ApplyResult {
 			t.Helper()
@@ -151,30 +164,36 @@ func TestRunningAppIsLeftAloneUntilItIsClosed(t *testing.T) {
 			t.Fatalf("undo after closing: ok %v, editor %q", ok, text(editor))
 		}
 
-		// Without a process list apply writes. An undo there cannot tell whether
-		// the app would write over the previous values, so it keeps its record.
+		// Without a process list nobody can tell whether the app would write over
+		// a value. Apply and undo then give the same answer: they do not write.
 		listError = errors.New("no process list")
-		third := apply(false)
-		check("apply without a process list", third.Settings, third.Warnings, "applied/", "applied/")
-		written, second = text(editor), third
-		unknown := func(step string, dryRun bool, notesWant string, wantOK bool) {
-			t.Helper()
-			held, ok := undo(dryRun)
-			check(step, held.Settings, held.Warnings, "skipped/process_observation_failed", notesWant)
-			said := 0
-			for _, w := range held.Warnings {
-				// To close the app does not help here: the list still cannot be read.
-				if w.Code == "process_observation_failed" && w.ModuleID == "apps.editor" && strings.Contains(w.Message, "whether Editor is closed") &&
-					strings.Contains(w.Message, "Restart the computer") && !strings.Contains(w.Message, "%!") {
-					said++
-				}
-			}
-			if said != 1 || ok != wantOK || text(editor) != written {
-				t.Fatalf("%s: ok %v, editor %q, warnings %+v", step, ok, text(editor), held.Warnings)
+		put(notes, notesUnwritten)
+		preview = apply(true)
+		check("apply preview without a process list", preview.Settings, preview.Warnings, "skipped/process_observation_failed", "planned/")
+		raw, e = RunPlan(PlanFlags{Manifest: mf})
+		if e != nil {
+			t.Fatal(e)
+		}
+		plan = raw.(*PlanResult)
+		check("plan without a process list", plan.Settings, plan.Warnings, "skipped/process_observation_failed", "drift/")
+		blind := apply(false)
+		check("apply without a process list", blind.Settings, blind.Warnings, "skipped/process_observation_failed", "applied/")
+		if blind.Outcome != "partial" || text(editor) != editorUnwritten {
+			t.Fatalf("apply without a process list: outcome %q, editor file %q", blind.Outcome, text(editor))
+		}
+
+		listError = nil
+		put(notes, notesUnwritten)
+		second = apply(false)
+		check("apply with the list back", second.Settings, second.Warnings, "applied/", "applied/")
+		written, listError = text(editor), errors.New("no process list")
+		for _, dryRun := range []bool{true, false} {
+			held, ok = undo(dryRun)
+			check("undo without a process list", held.Settings, held.Warnings, "skipped/process_observation_failed", map[bool]string{true: "planned/", false: "reverted/"}[dryRun])
+			if ok != dryRun || text(editor) != written {
+				t.Fatalf("undo without a process list: ok %v, editor %q", ok, text(editor))
 			}
 		}
-		unknown("undo preview without a process list", true, "planned/", true)
-		unknown("undo without a process list", false, "reverted/", false)
 
 		listError, running = nil, nil
 		done, ok = undo(false)

@@ -5,6 +5,7 @@ package portable
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -290,8 +291,9 @@ func TestAppThatWouldStillMigrateGetsNoNewFile(t *testing.T) {
 			}
 			values, issues := catalog.Capture(home, "linux", apps, []manifest.PortableSetting{setting})
 			want := []string{}
-			if files.reason != "" {
-				want = append(want, "apps.obs-studio "+files.reason)
+			waiting := files.reason != "" || files.newer == ""
+			if waiting {
+				want = append(want, "apps.obs-studio "+cmp.Or(files.reason, "settings_file_missing"))
 			}
 			got := []string{}
 			for _, issue := range issues {
@@ -300,8 +302,9 @@ func TestAppThatWouldStillMigrateGetsNoNewFile(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("capture said %v, want %v", got, want)
 			}
-			// The earlier value stays while the person's own settings wait.
-			if kept := len(values) == 1 && string(values[0].Value) == "true"; kept != (files.reason != "") {
+			// The earlier value stays while the person's own settings wait, and
+			// while there is no settings file.
+			if kept := len(values) == 1 && string(values[0].Value) == "true"; kept != waiting {
 				t.Fatalf("captured %+v", values)
 			}
 		})

@@ -137,10 +137,11 @@ func (h *Host) Release() (Release, error) {
 	return Release{}, ErrUnavailable
 }
 
-// Installed reports which of names the host manager holds as installed. One
-// query covers every name. A missing query tool returns ErrUnavailable.
-func (h *Host) Installed(m Manager, names []string) (map[string]bool, error) {
-	out := map[string]bool{}
+// Installed gives the version of each of names that the host manager holds as
+// installed, as the manager writes it. One query covers every name. A missing
+// query tool returns ErrUnavailable.
+func (h *Host) Installed(m Manager, names []string) (map[string]string, error) {
+	out := map[string]string{}
 	if len(names) == 0 {
 		return out, nil
 	}
@@ -150,9 +151,9 @@ func (h *Host) Installed(m Manager, names []string) (map[string]bool, error) {
 	case APT:
 		// db:Status-Status separates "installed" from "config-files" (removed,
 		// configuration kept), which dpkg-query -W alone also lists.
-		name, args = "dpkg-query", append([]string{"-W", "-f", "${Package}\t${db:Status-Status}\n", "--"}, names...)
+		name, args = "dpkg-query", append([]string{"-W", "-f", "${Package}\t${Version}\t${db:Status-Status}\n", "--"}, names...)
 	case DNF, Zypper:
-		name, args = "rpm", append([]string{"-q", "--qf", "%{NAME}\n", "--"}, names...)
+		name, args = "rpm", append([]string{"-q", "--qf", "%{NAME}\t%{VERSION}\n", "--"}, names...)
 	case Pacman:
 		name, args = "pacman", append([]string{"-Q", "--"}, names...)
 	default:
@@ -168,13 +169,10 @@ func (h *Host) Installed(m Manager, names []string) (map[string]bool, error) {
 	}
 	for _, line := range lines(stdout) {
 		fields := strings.Fields(line)
-		if len(fields) == 0 || !wanted[fields[0]] {
+		if len(fields) < 2 || !wanted[fields[0]] || m == APT && fields[len(fields)-1] != "installed" {
 			continue
 		}
-		if m == APT && (len(fields) < 2 || fields[1] != "installed") {
-			continue
-		}
-		out[fields[0]] = true
+		out[fields[0]] = fields[1]
 	}
 	return out, nil
 }
