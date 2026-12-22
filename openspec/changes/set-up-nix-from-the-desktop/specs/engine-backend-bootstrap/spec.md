@@ -25,9 +25,13 @@ The engine SHALL set up a backend only through its official installer: the Deter
 - **AND** it SHALL NOT suppress or bypass the prompt
 
 #### Scenario: A supported distribution package is preferred
-- **WHEN** the engine bootstraps Nix on Fedora
-- **THEN** it SHALL install the distribution's signed Nix and daemon packages and enable the daemon socket
+- **WHEN** the engine bootstraps Nix on a package-based Fedora
+- **THEN** it SHALL install the signed Nix and daemon packages from Fedora's own repositories and enable the daemon service
 - **AND** it SHALL NOT download or run an installer script
+
+#### Scenario: An image-based Fedora keeps the official installer
+- **WHEN** the engine bootstraps Nix on a Fedora system that boots from an image
+- **THEN** it SHALL use the official Determinate installer
 
 ### Requirement: The Nix backend bootstrap accounts for its heavier footprint and is never silently removed
 The engine SHALL set up Nix as a multi-user installation with a background daemon and, on macOS, a dedicated store volume. When Nix stays unavailable, it SHALL visibly skip the Nix lane and continue the others without a top-level error. It SHALL NOT silently remove a backend it installed. Winget SHALL never be bootstrapped; Chocolatey MAY be, on Windows, when a selected lane needs it and consent allows it.
@@ -54,26 +58,44 @@ The engine SHALL set up Nix as a multi-user installation with a background daemo
 
 ## ADDED Requirements
 
-### Requirement: A Linux run without a terminal asks for authorization through the desktop
-On Linux, when the engine has consent to bootstrap a backend and its standard input is not a terminal, it SHALL run the privileged step through `pkexec`, so that the system's own authorization window asks the person. The engine SHALL NOT read, forward or store a password. With a terminal the engine SHALL keep the prompts of the command it runs.
+### Requirement: A Linux run asks for authorization once and through the system
+On Linux, with consent to set up a backend, the engine SHALL run everything the setup needs as root in one privileged call: directly when it is already root, through `sudo` when a terminal is attached, and through `pkexec` otherwise. It SHALL complete every download before that call. It SHALL NOT read, forward or store a password, and SHALL NOT run its own binary as root.
 
 #### Scenario: The desktop app starts the setup
-- **WHEN** an apply with `--bootstrap-backends` needs Nix, Nix is absent and no terminal is attached
+- **WHEN** an apply with `--bootstrap-backends` needs Nix, Nix does not work and no terminal is attached
 - **THEN** the system's authorization window SHALL ask for the administrator password once
 - **AND** after a successful setup and verification the same run SHALL install the Nix programs
 
+#### Scenario: Flatpak is missing too
+- **WHEN** the same run also needs Flatpak and the host does not have it
+- **THEN** the one privileged call SHALL also install the distribution's Flatpak package
+- **AND** the same run SHALL install the Flatpak programs
+
 #### Scenario: The person closes the authorization window
-- **WHEN** the authorization is dismissed or refused
-- **THEN** the run SHALL skip the Nix programs and continue the other lanes
+- **WHEN** the authorization window is dismissed
+- **THEN** the run SHALL skip the programs that depend on the setup and continue the other lanes
 - **AND** it SHALL report that the setup was cancelled, not that it failed
 
-#### Scenario: No way to ask
-- **WHEN** no terminal is attached and `pkexec` is not available
-- **THEN** the engine SHALL NOT start the privileged step
+#### Scenario: Authorization cannot be obtained
+- **WHEN** `pkexec` is missing, no authorization agent answers, or authorization is refused
+- **THEN** the run SHALL skip the programs that depend on the setup and continue the other lanes
 - **AND** it SHALL report the command that the person can run in a terminal
 
+#### Scenario: The installer cannot be downloaded
+- **WHEN** the official installer is needed and cannot be downloaded
+- **THEN** the engine SHALL NOT ask for authorization
+- **AND** it SHALL report that the download failed
+
+### Requirement: Nix counts as present only when its daemon answers
+On Linux the engine SHALL treat Nix as present only when a request to its daemon succeeds. The same check SHALL verify a setup. The setup SHALL be safe to repeat.
+
+#### Scenario: A setup stopped half-way
+- **WHEN** Nix is installed but its daemon does not answer
+- **THEN** read-only commands SHALL report `backend_setup_required`
+- **AND** a consented apply SHALL run the setup again and finish it
+
 ### Requirement: Read-only commands say once that a backend has to be set up
-When a needed bootstrappable backend is absent on Linux, `plan`, `apply --dry-run` and `verify` SHALL add one warning with code `backend_setup_required`. The message SHALL give the number of programs that depend on the backend, and SHALL say that the setup happens once and needs the administrator password. It SHALL NOT name a backend product.
+When a needed bootstrappable backend does not work on Linux, `plan`, `apply --dry-run` and `verify` SHALL add one warning with code `backend_setup_required`. The message SHALL give the number of programs that depend on the backend, and SHALL say that the setup happens once and needs the administrator password. It SHALL NOT name a backend product.
 
 #### Scenario: Preview on a new system
 - **WHEN** a manifest with programs for Nix and for Flatpak is previewed on a Linux host without Nix
