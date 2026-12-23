@@ -84,7 +84,7 @@ type hostProvidedApp struct {
 // unsupported driver.
 func partitionFlatpakApps(apps []manifest.App) (flatpakApps, rest []manifest.App) {
 	for _, app := range apps {
-		if strings.EqualFold(strings.TrimSpace(app.Driver), "flatpak") && !isManualHere(app) {
+		if strings.EqualFold(strings.TrimSpace(app.Driver), "flatpak") {
 			flatpakApps = append(flatpakApps, app)
 		} else {
 			rest = append(rest, app)

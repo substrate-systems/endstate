@@ -80,10 +80,23 @@ func TestPruneWithManualAppsWhereNixWorks(t *testing.T) {
 	}
 }
 
-// Where Nix works, the saved settings of a manual app are restored.
-func TestTheSettingsOfAManualAppAreRestoredWhereNixWorks(t *testing.T) {
+// The saved settings of a manual app are restored where Nix works, and where the run sets it up.
+func TestTheSettingsOfAManualAppAreRestored(t *testing.T) {
+	for name, works := range map[string]bool{"Nix works": true, "the run sets Nix up": false} {
+		t.Run(name, func(t *testing.T) { testSettingsOfAManualApp(t, works) })
+	}
+}
+
+func testSettingsOfAManualApp(t *testing.T, nixWorks bool) {
 	placeOnHostOS(t, "darwin")
-	workingBackends(t)
+	original := bootstrapBackendsFn
+	bootstrapBackendsFn = realEnsureBackends
+	t.Cleanup(func() { bootstrapBackendsFn = original })
+	backends := &bootstrap.Bootstrapper{
+		Detect:  func(bootstrap.Backend) (bool, error) { return nixWorks, nil },
+		Install: func(bootstrap.Backend) error { nixWorks = true; return nil },
+		Verify:  func(bootstrap.Backend) (bool, error) { return nixWorks, nil },
+	}
 	manifestDir := t.TempDir()
 	payloadRoot := filepath.Join(manifestDir, "configs", "capture-a")
 	if err := os.MkdirAll(payloadRoot, 0o700); err != nil {
@@ -150,61 +163,15 @@ func TestTheSettingsOfAManualAppAreRestoredWhereNixWorks(t *testing.T) {
 	}
 	resolveRepoRootFn = func() string { return root }
 	t.Cleanup(func() { loadConfigRestoreCatalogFn, loadModuleCatalogFn, resolveRepoRootFn = a, b, c })
-	withRealizerAndBrew(&fakeRealizer{}, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, func() {
-		if _, envErr := RunApply(ApplyFlags{Manifest: manifestPath, EnableRestore: true}); envErr != nil {
-			t.Fatalf("RunApply: %+v", envErr)
-		}
+	withBootstrapperOn("darwin", backends, func() {
+		withRealizerAndBrew(&fakeRealizer{}, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, func() {
+			if _, envErr := RunApply(ApplyFlags{Manifest: manifestPath, EnableRestore: true, BootstrapBackends: true}); envErr != nil {
+				t.Fatalf("RunApply: %+v", envErr)
+			}
+		})
 	})
 	got, err := os.ReadFile(filepath.Join(targetRoot, "settings.json"))
 	if err != nil || string(got) != `{"theme":"dark"}` {
 		t.Errorf("settings = %s, %v; want the saved ones", got, err)
-	}
-}
-
-// On a Mac without Nix, a list that can do its work without Nix asks for no setup of it.
-func TestAMacAsksForTheSetupOfNixOnlyWhenTheListNeedsIt(t *testing.T) {
-	const tool = `{"id": "tool", "refs": {"darwin": "nixpkgs#tool"}}`
-	const home = `, "homeManager": {"flake": "path:/fixture#profile"}`
-	for _, tt := range []struct {
-		name, apps, rest string
-		flags            ApplyFlags
-		want             []string
-	}{
-		{name: "a manual app", apps: manualDemo},
-		{name: "a manual app of another package manager", apps: manualDemoOther},
-		{name: "a brew app", apps: brewPlayer, want: []string{"brew"}},
-		{name: "a manual and a brew app", apps: manualDemo + "," + brewPlayer, want: []string{"brew"}},
-		{name: "a manual app and a configuration that is not restored", apps: manualDemo, rest: home},
-		{name: "a manual app and a configuration", apps: manualDemo, rest: home, flags: ApplyFlags{EnableRestore: true}, want: []string{"nix"}},
-		{name: "a manual app and --prune", apps: manualDemo, flags: ApplyFlags{Prune: true, Confirm: true}, want: []string{"nix"}},
-		{name: "a manual app and a Nix package", apps: manualDemo + "," + tool, want: []string{"nix"}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("ENDSTATE_ROOT", t.TempDir())
-			placeOnHostOS(t, "darwin")
-			original := bootstrapBackendsFn
-			bootstrapBackendsFn = realEnsureBackends
-			t.Cleanup(func() { bootstrapBackendsFn = original })
-
-			var setUp []string
-			absent := &bootstrap.Bootstrapper{
-				Detect:  func(bootstrap.Backend) (bool, error) { return false, nil },
-				Install: func(b bootstrap.Backend) error { setUp = append(setUp, string(b)); return nil },
-				Verify:  func(bootstrap.Backend) (bool, error) { return false, nil },
-			}
-			flags := tt.flags
-			flags.Manifest = writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [`+tt.apps+`]`+tt.rest+`}`)
-			flags.BootstrapBackends = true
-			withBootstrapperOn("darwin", absent, func() {
-				withRealizerAndBrew(&fakeRealizer{}, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, func() {
-					if _, envErr := RunApply(flags); envErr != nil {
-						t.Fatalf("RunApply: %+v", envErr)
-					}
-				})
-			})
-			if !slices.Equal(setUp, tt.want) {
-				t.Errorf("set up %v, want %v", setUp, tt.want)
-			}
-		})
 	}
 }

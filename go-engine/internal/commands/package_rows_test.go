@@ -122,7 +122,8 @@ func TestRequestedVersionNeverHidesTheInstalledOne(t *testing.T) {
 // whatever driver and package it names for another system.
 func TestManualAppWithoutAPackageHereStaysManual(t *testing.T) {
 	for goos, app := range map[string]string{
-		"darwin":  `"driver": "winget", "refs": {"windows": "Example.Demo", "linux": "demo"}`,
+		"darwin":  `"refs": {"windows": "Example.Demo", "linux": "demo"}`,
+		"linux":   `"driver": "winget", "refs": {"windows": "Example.Demo", "darwin": "demo"}`,
 		"windows": `"driver": "brew", "refs": {"darwin": "cask:demo", "linux": "demo"}`,
 	} {
 		t.Run(goos, func(t *testing.T) {

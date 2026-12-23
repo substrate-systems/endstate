@@ -38,7 +38,8 @@ Without a filter a restore writes the same as before, also for older saves.
 - `--only` fails when an app of the manifest has an empty id, or one with a comma or outer
   whitespace. Without `--only` that manifest still loads.
 - An app with `manual` and no package reference for this system is manual in every command. On
-  Windows a reference for another system used to go to the package manager. `plan` lists
+  Windows a reference for another system used to go to the package manager. On macOS an app that
+  names the driver of another system stays a skipped item of that driver. `plan` lists
   manual apps on Linux and macOS too.
 - An app without a reference for Windows, with references for several other systems, gets the
   first by the name of the system. It used to be any of them.
@@ -66,9 +67,6 @@ Without a filter a restore writes the same as before, also for older saves.
   `rebuild` used to take the last of them, and the other commands one with the plain name. The
   other commands now also load an archive whose only manifest is named `/manifest.jsonc`, as
   `rebuild` did.
-- On a Mac without Nix, a list with only manual apps, or manual and Homebrew apps, no longer asks
-  for the setup of Nix. It still does when the run activates a Home Manager configuration or has
-  `--prune`. Where Nix works, nothing changes.
 - Output for people shows a replacement character for each control character. JSON is the same
   as before.
 - An entry without `backup: true` now fails when the content that it replaces cannot be

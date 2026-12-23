@@ -40,7 +40,7 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.6 The target of a Home Manager file, and no `otherTarget` in `restore`
 - [x] 5.7 No control characters in output for people; `all` is no Chocolatey reference
 - [x] 5.8 One name for an entry of an archive in every reader and in the extraction; two manifests are refused
-- [x] 5.9 No setup of Nix on a Mac for a list that does its work without it; the route where Nix works stays
+- [x] 5.9 On a Mac, the route and the setup of Nix stay as they were
 - [x] 5.10 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
 
 ## 6. Release

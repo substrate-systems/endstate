@@ -741,14 +741,14 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 
 		// Backend-bootstrap pre-step IN FRONT of the factory gate, with ONE combined
 		// consent over every backend this run needs and lacks. The realizer (Nix) is
-		// needed when there is realizer-lane work or a home-manager config
+		// needed when there is realizer-lane work (restApps) or a home-manager config
 		// stage; brew is needed when an app routes to the brew lane. A live apply is
 		// mutating, so an absent+consented backend is installed via its official
 		// installer and verified before use; dry-run only probes availability. A
 		// backend not bootstrappable on the host (brew off
 		// darwin, anything on Windows) is filtered out by the pre-step and resolves via
 		// the existing factory gate (which no-ops it) unchanged.
-		nixNeeded := needsRealizerRoute(restApps) || configStageApplies(flags, mf)
+		nixNeeded := len(restApps) > 0 || configStageApplies(flags, mf)
 		brewNeeded := len(brewApps) > 0
 		needed := make([]bootstrap.Backend, 0, 2)
 		if nixNeeded {
@@ -761,12 +761,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		consent.NixPrograms = nixProgramCount(restApps)
 		consent.Warn = func(w CommandWarning) { hostWarnings = append(hostWarnings, w) }
 		// Manual apps ride the realizer lane when Nix works, but they need no
-		// package, so they never start a setup by themselves.
+		// package, so on Linux they never start a setup by themselves.
 		mutating := !flags.DryRun
 		if hostOSFn() == "linux" && consent.NixPrograms == 0 && !configStageApplies(flags, mf) {
 			mutating = false
 		}
-		consent.NixIfPresent = hostOSFn() == "darwin" && onlyManual(restApps) && !configStageApplies(flags, mf) && !flags.Prune
 		avail, berr := bootstrapBackendsFn(needed, mutating, consent, emitter)
 		if berr != nil {
 			return nil, berr
