@@ -535,12 +535,19 @@ func TestValidationDurableRegistrySetRevertMapsOnlyAtNativeBoundary(t *testing.T
 	}
 
 	originalRead, originalWrite, originalDelete := registrySetReadNative, registrySetWriteNative, registrySetDeleteNative
+	originalReadRaw := registrySetReadRawNative
 	current := "restored"
 	registrySetReadNative = func(key, name string) (bool, string, string, bool, error) {
 		if !strings.EqualFold(key, mappedKey) || name != "Setting" {
 			t.Fatalf("native registry read = %q %q", key, name)
 		}
 		return true, "REG_SZ", current, true, nil
+	}
+	registrySetReadRawNative = func(key, name string) (uint32, []byte, bool, error) {
+		if !strings.EqualFold(key, mappedKey) || name != "Setting" {
+			t.Fatalf("native raw registry read = %q %q", key, name)
+		}
+		return 1, []byte(current), true, nil
 	}
 	registrySetWriteNative = func(key, name, valueType, data string) error {
 		if !strings.EqualFold(key, mappedKey) || name != "Setting" || valueType != "REG_SZ" {
@@ -552,6 +559,7 @@ func TestValidationDurableRegistrySetRevertMapsOnlyAtNativeBoundary(t *testing.T
 	registrySetDeleteNative = func(string, string) error { t.Fatal("unexpected registry delete"); return nil }
 	t.Cleanup(func() {
 		registrySetReadNative, registrySetWriteNative, registrySetDeleteNative = originalRead, originalWrite, originalDelete
+		registrySetReadRawNative = originalReadRaw
 	})
 	workRoot := filepath.Join(context.Root(), "state", "legacy-revert", "durable-regset")
 	if err := os.MkdirAll(workRoot, 0o755); err != nil {

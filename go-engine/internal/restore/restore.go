@@ -73,6 +73,11 @@ type RestoreResult struct {
 	// backslash, so only the parts identify the value. They stay off the wire.
 	RegistryKey       string `json:"-"`
 	RegistryValueName string `json:"-"`
+	// Record is the number of the record that was published before the write, or 0.
+	Record int `json:"-"`
+	// recorded says that the entry was ready to write its target, so TargetExistedBefore
+	// says what the write replaced.
+	recorded bool
 }
 
 // RestoreOptions holds configuration for a restore run.
@@ -83,6 +88,9 @@ type RestoreOptions struct {
 	ExportRoot        string
 	RunID             string
 	ValidationContext *validationmode.Context
+	// Recorder keeps what is needed to undo a write before the write. Without one, a restore
+	// that stops early cannot be undone.
+	Recorder EntryRecorder
 }
 
 // ActionDescriptor resolves the stable event identity and concrete paths for
@@ -538,7 +546,9 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 		if result.Target == "" {
 			result.Target = target
 		}
-		result.TargetExistedBefore = targetExisted
+		if !result.recorded {
+			result.TargetExistedBefore = targetExisted
+		}
 		if strategyType != "copy" {
 			result.RestoreType = strategyType
 		}

@@ -8,6 +8,7 @@ package configrestore
 import (
 	"fmt"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"golang.org/x/sys/windows"
 )
 
@@ -52,5 +53,9 @@ func syncWindowsPath(path string, wantDirectory bool) error {
 	if isDirectory != wantDirectory {
 		return fmt.Errorf("durability path %q has unexpected file type", path)
 	}
-	return windows.FlushFileBuffers(handle)
+	if err := windows.FlushFileBuffers(handle); err != nil {
+		return err
+	}
+	checkpoint.Reached("synced", path)
+	return nil
 }

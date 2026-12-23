@@ -194,10 +194,10 @@ func TestApplyOfHomeManagerAlonePassesAnInterruptedRestoreOfOtherFiles(t *testin
 		live       []string // what only the live run says; with no refused, only it refuses
 	}{
 		"other file":                       {hold: "edited", leaf: ".bashrc"},
-		"same file":                        {hold: "edited", leaf: "held/settings.json", refused: []string{"settings.json changed after the restore.", "settings.json back"}},
+		"same file":                        {hold: "edited", leaf: "held/settings.json"}, // its earlier content is in the history
 		"other file, read-only folder":     {hold: "read-only folder", leaf: ".bashrc"},
 		"same file, read-only folder":      {hold: "read-only folder", leaf: "held/settings.json", live: []string{"Check that Endstate can read and write ", "/held/settings.json and its folder ", "/held, and that the disk is not full."}},
-		"other file beside inline restore": {hold: "edited", leaf: ".bashrc", direct: []string{"direct"}, live: []string{packagesOnlyNote}},
+		"other file beside inline restore": {hold: "read-only folder", leaf: ".bashrc", direct: []string{"direct"}, live: []string{packagesOnlyNote}},
 		"other file, damaged record":       {hold: "damaged record", leaf: ".bashrc"},
 		"same file, damaged record":        {hold: "damaged record", leaf: "held/settings.json", refused: []string{"Endstate cannot use its restore records in ", "put it back from a backup"}},
 		"record without its files": {hold: "record without its files", leaf: ".bashrc", live: []string{packagesOnlyNote},
@@ -275,7 +275,7 @@ func TestApplyOfAConfigSetBesideHomeManagerStopsAtAnInterruptedRestoreOfFiles(t 
 	f := newPendingRevertFixture(t)
 	f.repoRoot, f.stateDir = repo, filepath.Join(repo, "state")
 	resolveRepoRootFn = func() string { return repo }
-	target, edited := f.holdFile(t, "edited")
+	target, edited := f.holdFile(t, "damaged record")
 	useKDE(plasma)
 	backend := &expectationHomeBackend{output: builtActivation(t, useFakeHomeStore(t), ".bashrc"), targets: []string{filepath.Join(plasma.Home, ".bashrc")}}
 	newRealizerFn = func() (realizer.Realizer, error) { return backend, nil }

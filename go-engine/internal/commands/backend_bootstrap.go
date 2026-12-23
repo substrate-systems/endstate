@@ -192,15 +192,20 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 		return available, nil
 	}
 
-	// Read-only commands never install: report the absent backends as unavailable
-	// without prompting. Their lanes fall back to detect/skip in the existing path.
-	if !mutating {
+	// notSetUp marks the absent backends and says once what they still need.
+	notSetUp := func() {
 		for _, b := range absent {
 			available[b] = false
 			if goos == "linux" && b == bootstrap.BackendNix && consent.NixPrograms > 0 {
 				consent.warn(setupRequiredWarning(consent.NixPrograms, bs.Setup(b)))
 			}
 		}
+	}
+
+	// Read-only commands never install: report the absent backends as unavailable
+	// without prompting. Their lanes fall back to detect/skip in the existing path.
+	if !mutating {
+		notSetUp()
 		return available, nil
 	}
 
@@ -254,9 +259,7 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 	default:
 		// Not yet answered: emit ONE combined consent-request and default to skip.
 		emitter.EmitConsent(backendStrings(absent), bootstrap.ConsentMessage(absent), installerCommands(bs, absent))
-		for _, b := range absent {
-			available[b] = false
-		}
+		notSetUp()
 	}
 	return available, nil
 }

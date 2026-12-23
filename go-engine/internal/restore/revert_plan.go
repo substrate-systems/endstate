@@ -4,6 +4,7 @@
 package restore
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -13,7 +14,7 @@ import (
 // do for the journal, in the same reverse order and with the same per-entry
 // action, and writes nothing: no target, backup, scratch directory or record.
 // It fails where the real revert would refuse an entry, such as a target that
-// cannot be scanned safely.
+// cannot be read.
 func PlanRevertWithValidation(journal *Journal, backupDir string, context *validationmode.Context) ([]RevertResult, error) {
 	if journal == nil {
 		return nil, fmt.Errorf("restore journal is required")
@@ -23,8 +24,23 @@ func PlanRevertWithValidation(journal *Journal, backupDir string, context *valid
 	for index := len(journal.Entries) - 1; index >= 0; index-- {
 		entry := journal.Entries[index]
 		action, err := plannedRevertAction(entry, boundary)
+		var lost lostCopyError
+		if errors.As(err, &lost) {
+			results = append(results, lostRevertResult(entry, lost))
+			continue
+		}
 		if err != nil {
 			return results, fmt.Errorf("plan revert of journal entry %d: %w", index, err)
+		}
+		if action != "skipped" && !durableLegacyRegistryEntry(entry) {
+			_, err := scanDurableLegacyFilesystemState(entry.TargetPath, boundary)
+			if reason := boundary.whyKept(entry.TargetPath, err); reason != "" {
+				results = append(results, keptRevertResult(entry, reason))
+				continue
+			}
+			if err != nil {
+				return results, fmt.Errorf("inspect revert target %q: %w", entry.TargetPath, err)
+			}
 		}
 		result := RevertResult{Target: entry.TargetPath, Action: action}
 		if action != "skipped" {
@@ -39,38 +55,23 @@ func plannedRevertAction(entry JournalEntry, boundary legacyValidationBoundary) 
 	if entry.Action != "restored" {
 		return "skipped", nil
 	}
-	if entry.RestoreType == "registry-import" || entry.RestoreType == "registry-set" {
-		if legacyRegistryEntrySkipped(entry) {
-			return "skipped", nil
+	if !durableLegacyRegistryEntry(entry) {
+		desired, _, err := durableLegacyDesiredState(entry, boundary)
+		if err != nil {
+			return "", err
 		}
-		restoresPriorValue := entry.BackupCreated && entry.BackupPath != ""
-		if entry.RestoreType == "registry-set" {
-			backupPath, err := boundary.resolveBackup(entry.BackupPath)
-			if err != nil {
-				return "", err
-			}
-			backup, err := readRegistrySetBackup(backupPath)
-			if err != nil {
-				return "", err
-			}
-			restoresPriorValue = backup.Existed
-		}
-		return legacyRegistryRevertAction(entry, restoresPriorValue), nil
+		return legacyRevertAction(desired.Kind != "absent"), nil
 	}
-	desired, _, mutates, err := durableLegacyDesiredState(entry, boundary)
+	if entry.RestoreType == "registry-set" {
+		backup, err := legacyRegistryValueCopy(entry, boundary)
+		if err != nil {
+			return "", err
+		}
+		return legacyRevertAction(backup.Existed), nil
+	}
+	_, exists, err := legacyRegistryKeyCopy(entry, boundary)
 	if err != nil {
 		return "", err
 	}
-	if !mutates {
-		return "skipped", nil
-	}
-	// The real revert records the target's current state before it changes
-	// anything, so an unsafe target fails there; the plan fails the same way.
-	if _, err := scanDurableLegacyFilesystemState(entry.TargetPath, boundary); err != nil {
-		return "", fmt.Errorf("inspect revert target %q: %w", entry.TargetPath, err)
-	}
-	if desired.Kind == "absent" {
-		return "deleted", nil
-	}
-	return "reverted", nil
+	return legacyRevertAction(exists), nil
 }

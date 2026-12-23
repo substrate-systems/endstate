@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 func TestWriteTo_AssignsMonotonicNumbersAndDefaultsSchema(t *testing.T) {
@@ -204,6 +205,35 @@ func TestPackageStaysInstallOnly(t *testing.T) {
 			if strings.Contains(imp.Path.Value, "internal/restore") {
 				t.Fatalf("%s imports %s; the provisioning generation must stay install-only", f, imp.Path.Value)
 			}
+		}
+	}
+}
+
+// Two generations can name one installed element, for example by a bare attribute and later
+// by the pinned source of a saved manifest. The newest one decides, in every run: the
+// inventory is a map, so what its order decides changes from run to run.
+func TestBindResolutionsTakesTheNewestNameOfAnElement(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	resolved := func(name string) *realizer.InputResolution {
+		return &realizer.InputResolution{WrapperURL: "path:/nix/store/" + name, AttrPath: "packages.p0", Outputs: []string{"out"}, OutputPaths: map[string]string{"out": "/nix/store/" + name + "-out"}}
+	}
+	tree := func(ref string) ProvItem { return ProvItem{ID: "tree", Ref: ref, Resolution: resolved("tree")} }
+	for _, items := range [][]ProvItem{
+		{tree("tree"), {ID: "gone", Ref: "gone", Resolution: resolved("gone")}},
+		{tree("github:example/packages/1#tree"), {ID: "fd", Ref: "fd", Resolution: resolved("fd")}},
+	} {
+		if err := Write(&Generation{Backend: "nix", Items: items}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 50 {
+		set := realizer.Set{Elements: map[string]realizer.Element{}}
+		for _, name := range []string{"tree", "fd", "gone"} {
+			set.Elements[name] = realizer.Element{Name: name, URL: "path:/nix/store/" + name, AttrPath: "packages.p0", StorePaths: []string{"/nix/store/" + name + "-out"}}
+		}
+		BindResolutions(set, nil)
+		if got := set.Elements["tree"].RequestedRef; got != "github:example/packages/1#tree" || set.Elements["gone"].RequestedRef != "gone" {
+			t.Fatalf("tree is named %q, gone %q", got, set.Elements["gone"].RequestedRef)
 		}
 	}
 }

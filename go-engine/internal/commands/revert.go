@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,8 +46,9 @@ type RevertData struct {
 	// PendingCount counts the results that the revert left as the restore wrote
 	// them, because their desktop does not let the value change now.
 	PendingCount int `json:"pendingCount"`
-	// KeptCount counts the desktop settings that changed after the restore, which the
-	// revert leaves as they are.
+	// KeptCount counts the targets that the revert leaves as they are: a desktop setting
+	// that changed after the restore, and a file or folder that Endstate can neither copy
+	// nor compare.
 	KeptCount int `json:"keptCount"`
 	// BackupLocation is the folder that holds a copy of every target the revert
 	// replaced or deleted. It is nil when the revert replaced nothing, and in a
@@ -54,6 +56,8 @@ type RevertData struct {
 	BackupLocation *string      `json:"backupLocation"`
 	Results        []RevertItem `json:"results"`
 	JournalUsed    string       `json:"journalUsed"`
+	// Warnings names the restores that stopped early, with what the command did about each.
+	Warnings []CommandWarning `json:"warnings,omitempty"`
 }
 
 // RevertItem is the outcome of one journal entry, in the order the revert
@@ -70,7 +74,7 @@ type RevertItem struct {
 	Action     string `json:"action"`
 	BackupUsed string `json:"backupUsed,omitempty"`
 	// A pending entry names the restore run and config set that it belongs to and
-	// what the person does to finish it.
+	// what the person does to finish it. A kept file or folder has only the last one.
 	RestoreRunID string `json:"restoreRunId,omitempty"`
 	ModuleID     string `json:"moduleId,omitempty"`
 	ConfigSetID  string `json:"configSetId,omitempty"`
@@ -92,7 +96,10 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 			item.Status, item.Reason = "skip", "nothing to revert"
 			data.SkipCount++
 		case result.Action == "kept":
-			item.Status, item.Reason, item.Action = "kept", keptSettingReason, "skipped"
+			item.Status, item.Reason, item.Action = "kept", cmp.Or(result.Reason, keptSettingReason), "skipped"
+			if result.Reason != "" {
+				item.Remediation = keptTargetNote(result)
+			}
 			data.KeptCount++
 		case dryRun && result.Action == "deleted":
 			item.Status, item.Reason = "dry-run", "would delete created target"
@@ -107,7 +114,7 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 			item.Status, item.Reason = "reverted", "restored from backup"
 			data.RevertCount++
 		}
-		item.Reason += keptFolderNote(result.KeptParent, dryRun)
+		item.Reason += keptFolderNote(result.KeptParent, dryRun) + movedAsideNote(result.MovedAside)
 		data.Results = append(data.Results, item)
 	}
 	data.PendingCount = len(pending)
@@ -132,8 +139,26 @@ func keptSettingWarning(target string) CommandWarning {
 	return CommandWarning{Code: "setting_conflict", Message: target + " " + keptSettingReason + "."}
 }
 
+// keptTargetNote says that this change is undone as far as it can be, and where the earlier content
+// of a kept target is.
+func keptTargetNote(result restore.RevertResult) string {
+	note := "The undo of this change ends here. The undo of an older change of the same target can still replace it, after a copy."
+	if result.BackupUsed != "" {
+		note += " Its earlier content is in " + result.BackupUsed + "."
+	}
+	return note
+}
+
 func emitKeptSetting(emitter *events.Emitter, target string) {
 	emitter.EmitItem(target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
+}
+
+// movedAsideNote names what stays beside a target because Endstate cannot copy it.
+func movedAsideNote(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	return "; what Endstate moved aside stays in " + strings.Join(paths, ", ") + ", because it cannot copy all of it"
 }
 
 // keptFolderNote says which folder the restore created that the revert leaves
@@ -180,8 +205,20 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 	var pendingItems []RevertItem
 	dryRun := flags.DryRun
 	recovered := 0 // how many of the results are of the recovery, which has its own note
+	var stoppedRestores []configrestore.StoppedRestore
+	undone := "" // the run that this command undid
 	defer func() {
-		if !dryRun {
+		for _, stopped := range stoppedRestores {
+			step := "It is in the history, so a revert can undo it."
+			switch complete, ok := data.(*RevertData); {
+			case ok && dryRun && stopped.RestoreRunID == undone:
+				step = "A revert undoes it."
+			case ok && complete.Outcome == "complete" && stopped.RestoreRunID == undone:
+				step = "This revert undid it."
+			}
+			notes.stoppedEarly([]configrestore.StoppedRestore{stopped}, step, dryRun)
+		}
+		if !dryRun && envErr != nil {
 			notes.add(revertedBefore(results[recovered:])...)
 		}
 		emitConfigRevertResults(emitter, results, pendingItems, envErr != nil, dryRun)
@@ -238,8 +275,8 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 		)
 	} else {
 		var live liveConfigRestoreGuard
-		live, beginErr = notes.begin(desktopSettingsContext(context.Background()), configRestoreExecutionOptions{
-			StateDir: filepath.Clean(stateDir), RunID: runID, Registry: registry, HostBoundary: boundary,
+		live, beginErr = notes.beginRevert(desktopSettingsContext(context.Background()), configRestoreExecutionOptions{
+			StateDir: filepath.Clean(stateDir), RunID: runID, Registry: registry, HostBoundary: boundary, JournalLogsDir: logsDir,
 		})
 		guard, _ = live.(*configrestore.Guard)
 	}
@@ -249,6 +286,7 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 		return nil, configRestoreRecoveryError(beginErr)
 	}
 	defer guard.Close()
+	stoppedRestores = guard.StoppedRestores()
 	results = appendGenerationRevertResults(results, &configrestore.GenerationRevertResult{Actions: guard.Recovered()})
 	recovered = len(results)
 
@@ -331,6 +369,7 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 		stop := nothingUndone && !flags.SkipPending
 		pendingItems = append(pendingItems, pendingRevertItems(outcome.pending, stop && (standalone || index+1 < len(runs)))...)
 		if !nothingUndone {
+			undone = run.ID()
 			return newRevertData(results, pendingItems, dryRun, run.RunID(), outcome.journalUsed), nil
 		}
 		if stop {
@@ -377,7 +416,7 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 		}
 		planned, planErr := restore.PlanRevertWithValidation(latestJournal, backupDir, currentValidationMode)
 		if planErr != nil {
-			return nil, envelope.NewError(envelope.ErrRestoreFailed, planErr.Error())
+			return nil, legacyRevertFailure(planErr)
 		}
 		results = append(results, planned...)
 		return newRevertData(results, pendingItems, dryRun, latestJournal.RunID, latestPath), nil
@@ -402,7 +441,7 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 	legacyResults, revertErr := runDurableLegacyRevert(latestJournal, backupDir, workRoot, replaced)
 	results = append(results, legacyResults...)
 	if revertErr != nil {
-		return nil, envelope.NewError(envelope.ErrRestoreFailed, revertErr.Error())
+		return nil, legacyRevertFailure(revertErr)
 	}
 	if markErr := guard.MarkLegacyMemberReverted(context.Background(), member); markErr != nil {
 		return nil, envelope.NewError(envelope.ErrRestoreFailed, "Failed to record legacy configuration revert.").
@@ -456,7 +495,7 @@ func previewRevertMember(
 	}
 	planned, err := restore.PlanRevertWithValidation(journal, backupDir, currentValidationMode)
 	if err != nil {
-		return nil, nil, envelope.NewError(envelope.ErrRestoreFailed, err.Error())
+		return nil, nil, legacyRevertFailure(err)
 	}
 	for _, target := range legacyFilesystemDeletions(journal, planned) {
 		if err := walk.AddRemoval(target); err != nil {
@@ -502,6 +541,18 @@ func runDurableLegacyRevert(
 	return runDurableLegacyRevertFn(journal, backupDir, workRoot, currentValidationMode, replaced)
 }
 
+// legacyRevertFailure reports a failed revert of a journal, or a failed preview of one.
+func legacyRevertFailure(err error) *envelope.Error {
+	failure := envelope.NewError(envelope.ErrRestoreFailed, err.Error())
+	var unusable *restore.UnusableCopyError
+	if !errors.As(err, &unusable) {
+		return failure
+	}
+	return failure.WithDetail(map[string]string{"target": unusable.Target, "reason": unusable.Err.Error()}).
+		WithRemediation("Make sure that Endstate can read " + unusable.Copy + ", then revert again. If that is not possible, " +
+			"move it to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
+}
+
 // generationRevertFailure reports a failed generation-aware revert or preview.
 // A file or registry value that holds neither the state the restore wrote nor the
 // state before it carries the stable reason target_changed_since_restore and its
@@ -516,6 +567,12 @@ func generationRevertFailure(message string, err error) *envelope.Error {
 	if target, cause, step := stoppedUndo(err); target != "" {
 		detail["target"] = target
 		return envelope.NewError(envelope.ErrRestoreFailed, message+" "+cause).WithDetail(detail).WithRemediation(step + ". Then revert again.")
+	}
+	var unusable *configrestore.RecoveryError
+	if errors.As(err, &unusable) && unusable.Record != "" {
+		detail["reason"] = unusable.Err.Error()
+		return envelope.NewError(envelope.ErrRestoreFailed, sanitizeConfigRestoreRefusal(message+" Endstate cannot use its restore records in "+unusable.Record+".")).
+			WithDetail(detail).WithRemediation(sanitizeConfigRestoreRefusal(unusableRecordStep(unusable)))
 	}
 	return envelope.NewError(envelope.ErrRestoreFailed, message).WithDetail(detail)
 }
@@ -660,6 +717,9 @@ func revertedBefore(results []restore.RevertResult) []CommandWarning {
 		case result.Action == "reverted", result.Action == "deleted":
 			targets = append(targets, result.Target)
 		case result.Action == "kept":
+			if result.Reason != "" {
+				continue // the next try decides it again
+			}
 			said = append(said, keptSettingWarning(result.Target))
 		}
 	}
@@ -680,13 +740,17 @@ func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertRe
 			emitter.EmitItem(result.Target, "restore", "would_revert", "dry_run", "Would delete created target"+keptFolderNote(result.KeptParent, true), "")
 			revertedCount++
 		case result.Action == "reverted":
-			emitter.EmitItem(result.Target, "restore", "installed", "", "Restored from backup", "")
+			emitter.EmitItem(result.Target, "restore", "installed", "", "Restored from backup"+movedAsideNote(result.MovedAside), "")
 			revertedCount++
 		case result.Action == "deleted":
-			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target"+keptFolderNote(result.KeptParent, false), "")
+			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target"+keptFolderNote(result.KeptParent, false)+movedAsideNote(result.MovedAside), "")
 			revertedCount++
 		case result.Action == "kept":
-			emitKeptSetting(emitter, result.Target)
+			if result.Reason != "" {
+				emitter.EmitItem(result.Target, "restore", "skipped", "target_kept", capitalized(result.Reason)+movedAsideNote(result.MovedAside)+". "+keptTargetNote(result), "")
+			} else {
+				emitKeptSetting(emitter, result.Target)
+			}
 			skippedCount++
 		default:
 			emitter.EmitItem(result.Target, "restore", "skipped", "", "Nothing to revert", "")

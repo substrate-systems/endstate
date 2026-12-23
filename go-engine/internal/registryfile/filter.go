@@ -151,6 +151,20 @@ type registryExportEntry struct {
 	raw     string
 }
 
+// CheckExport says why text is no whole reg.exe export of root. It parses as FilterSecrets does,
+// but takes any character in a value, because reg.exe writes and reads them all.
+func CheckExport(text, root string) error {
+	root = strings.TrimRight(root, `\/`)
+	document, err := tokenizeRegistryExport(text, root)
+	if err != nil {
+		return err
+	}
+	if len(document.entries) == 0 || MatchKey(document.entries[0].key) != MatchKey(root) {
+		return fmt.Errorf("registry file does not begin with the expected key")
+	}
+	return nil
+}
+
 func tokenizeRegistryExport(text, root string) (registryExportDocument, error) {
 	var document registryExportDocument
 	if !strings.HasPrefix(text, registryHeader) {

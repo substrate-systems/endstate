@@ -11,26 +11,53 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
 var ErrByteLimit = errors.New("regular file exceeds byte limit")
 
 var openAtomicCopySource = os.Open
 
+// temporaryPrefix starts the name of each temporary file of this package.
+const temporaryPrefix = ".endstate-write-"
+
+// OwnedTemporaryPrefix starts the name of each temporary file that owner writes, so that a
+// later command can find the file of a write that was stopped.
+func OwnedTemporaryPrefix(owner string) string { return temporaryPrefix + owner + "-" }
+
 func AtomicWriteFile(destination string, data []byte, mode os.FileMode) error {
-	return atomicWrite(destination, mode, func(file *os.File) error {
+	return atomicWriteFile(temporaryPrefix, destination, data, mode)
+}
+
+// AtomicWriteFileFor is AtomicWriteFile with the ID of owner in the name of the temporary file.
+func AtomicWriteFileFor(owner, destination string, data []byte, mode os.FileMode) error {
+	return atomicWriteFile(OwnedTemporaryPrefix(owner), destination, data, mode)
+}
+
+func atomicWriteFile(prefix, destination string, data []byte, mode os.FileMode) error {
+	return atomicWrite(prefix, destination, mode, func(file *os.File) error {
 		_, err := file.Write(data)
 		return err
 	})
 }
 
 func AtomicCopyFile(source, destination string, mode os.FileMode) error {
+	return atomicCopyFile(temporaryPrefix, source, destination, mode)
+}
+
+// AtomicCopyFileFor is AtomicCopyFile with the ID of owner in the name of the temporary file.
+func AtomicCopyFileFor(owner, source, destination string, mode os.FileMode) error {
+	return atomicCopyFile(OwnedTemporaryPrefix(owner), source, destination, mode)
+}
+
+func atomicCopyFile(prefix, source, destination string, mode os.FileMode) error {
 	input, openedInfo, err := openVerifiedRegularFile(source)
 	if err != nil {
 		return err
 	}
 	defer input.Close()
-	return atomicWrite(destination, mode, func(file *os.File) error {
+	return atomicWrite(prefix, destination, mode, func(file *os.File) error {
 		if _, err := io.Copy(file, input); err != nil {
 			return err
 		}
@@ -180,8 +207,8 @@ func AtomicRename(source, destination string) error {
 	return atomicReplace(source, destination)
 }
 
-func atomicWrite(destination string, mode os.FileMode, write func(*os.File) error) (resultErr error) {
-	temporary, err := os.CreateTemp(filepath.Dir(destination), ".endstate-write-*")
+func atomicWrite(prefix, destination string, mode os.FileMode, write func(*os.File) error) (resultErr error) {
+	temporary, err := os.CreateTemp(filepath.Dir(destination), prefix+"*")
 	if err != nil {
 		return err
 	}
@@ -204,5 +231,10 @@ func atomicWrite(destination string, mode os.FileMode, write func(*os.File) erro
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	return atomicReplace(temporaryPath, destination)
+	checkpoint.Reached("temporary", temporaryPath)
+	if err := atomicReplace(temporaryPath, destination); err != nil {
+		return err
+	}
+	checkpoint.Reached("written", destination)
+	return nil
 }

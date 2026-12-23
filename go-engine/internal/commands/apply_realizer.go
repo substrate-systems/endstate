@@ -114,7 +114,7 @@ func leafAttr(s string) string {
 // presentInSet reports whether ref's leaf attribute matches an installed element.
 func presentInSet(set realizer.Set, ref string) bool {
 	for _, element := range set.Elements {
-		if element.ID != "" && element.RequestedRef == ref {
+		if realizer.Matches(element, realizer.Installable{Ref: ref}) {
 			return true
 		}
 	}

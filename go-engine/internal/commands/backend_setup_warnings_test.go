@@ -5,6 +5,7 @@ package commands
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -183,6 +184,30 @@ func TestReadOnly_NoSetupWarningWhenNoProgramNeedsNix(t *testing.T) {
 				t.Errorf("setup warnings = %+v, want none", got)
 			}
 		})
+	}
+}
+
+// An apply without an answer to the setup says what its preview said: how many programs
+// wait for it, and the command where the person has to run it. With --no-bootstrap the
+// person has answered.
+func TestRunApply_Linux_WithoutAnAnswerSaysWhatThePreviewSaid(t *testing.T) {
+	for _, needsTerminal := range []bool{false, true} {
+		run := func(flags ApplyFlags) []CommandWarning {
+			linuxWithoutNix(t, bootstrapperWithoutNix(t, needsTerminal))
+			flags.Manifest = writeTempManifest(t, twoNixProgramsManifest)
+			result, eerr := RunApply(flags)
+			if eerr != nil {
+				t.Fatal(eerr)
+			}
+			return setupWarnings(t, result.(*ApplyResult).Warnings)
+		}
+		preview, applied := run(ApplyFlags{DryRun: true}), run(ApplyFlags{})
+		if len(preview) != 1 || !reflect.DeepEqual(applied, preview) {
+			t.Errorf("needs a terminal: %t: apply warns %+v, its preview %+v", needsTerminal, applied, preview)
+		}
+		if declined := run(ApplyFlags{NoBootstrap: true}); len(declined) != 0 {
+			t.Errorf("needs a terminal: %t: a declined setup is offered again: %+v", needsTerminal, declined)
+		}
 	}
 }
 

@@ -5,9 +5,12 @@ package configrestore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"sort"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 type rollbackStateClass uint8
@@ -16,7 +19,17 @@ const (
 	rollbackStatePrior rollbackStateClass = iota
 	rollbackStateDesired
 	rollbackStateProvablePartial
+	// rollbackStateUnknown comes with ErrTargetChangedSinceRestore.
+	rollbackStateUnknown
 )
+
+// acceptUnknown drops ErrTargetChangedSinceRestore for an undo that replaces any state.
+func acceptUnknown(err error, replaceAny bool) error {
+	if replaceAny && errors.Is(err, ErrTargetChangedSinceRestore) {
+		return nil
+	}
+	return err
+}
 
 func classifyFilesystemRollbackState(
 	ctx context.Context,
@@ -31,6 +44,9 @@ func classifyFilesystemRollbackState(
 		return 0, filesystemState{}, err
 	}
 	actual, err := scanFilesystemState(ctx, action.Target)
+	if unsupported := (*safepath.UnsupportedPathError)(nil); errors.As(err, &unsupported) {
+		return rollbackStateUnknown, filesystemState{}, fmt.Errorf("%w: %w", errTargetNotComparable, err)
+	}
 	if err != nil {
 		return 0, filesystemState{}, err
 	}
@@ -43,7 +59,7 @@ func classifyFilesystemRollbackState(
 	if isJournalProvableFilesystemPartial(actual, prior, desired) {
 		return rollbackStateProvablePartial, actual, nil
 	}
-	return 0, filesystemState{}, fmt.Errorf(
+	return rollbackStateUnknown, actual, fmt.Errorf(
 		"%w: rollback target differs from recorded prior, desired, and journal-provable partial state",
 		ErrTargetChangedSinceRestore,
 	)
@@ -208,5 +224,5 @@ func classifyRegistryRollbackState(
 	if digest == action.Desired.Digest && actual.Exists == (action.Desired.Kind == StateRegistryValue) {
 		return rollbackStateDesired, nil
 	}
-	return 0, fmt.Errorf("%w: rollback registry value differs from recorded prior and desired state", ErrTargetChangedSinceRestore)
+	return rollbackStateUnknown, fmt.Errorf("%w: rollback registry value differs from recorded prior and desired state", ErrTargetChangedSinceRestore)
 }

@@ -250,7 +250,7 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 - Package items use the CLI-resolved `driver`; the GUI never retries through a different package manager. Known unsupported-host drivers remain visible as skipped.
 - Capture may pass repeatable `--driver <name>` filters. With no filter, it captures all available drivers.
 - Prefer `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
-- Parse additive warnings from capture, plan, apply, and verify as `{code,message,driver?,source?,ref?,moduleId?}`. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
+- Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
 - `rebootRequired: true` on a successful apply item/item event is a restart-needed state, not a warning or failure.
 
 ### Capture Progress and Store Sources
@@ -263,7 +263,7 @@ WinGet capture includes `winget` and `msstore` by default. The GUI should expose
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
 
-On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup:
+On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup. `apply` without a bootstrap flag says the same beside its consent event:
 
 - `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`.
 - `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.

@@ -555,7 +555,7 @@ func planSideLanes(side sideLanes, emitter *events.Emitter) (actions []planner.P
 }
 
 // appendCommandWarnings adds warnings to a result that has a place for them. A rebuild
-// has it in its apply part, and a revert lists its targets instead.
+// has it in its apply part.
 func appendCommandWarnings(result interface{}, warnings []CommandWarning) {
 	var all *[]CommandWarning
 	switch r := result.(type) {
@@ -568,6 +568,8 @@ func appendCommandWarnings(result interface{}, warnings []CommandWarning) {
 	case *RestoreData:
 		all = &r.Warnings
 	case *RollbackResult:
+		all = &r.Warnings
+	case *RevertData:
 		all = &r.Warnings
 	case *RebuildResult:
 		appendCommandWarnings(r.Apply, warnings)

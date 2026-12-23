@@ -588,6 +588,12 @@ func TestBeginLiveRejectsLegacyPreparedStateKindForFilesystemEntry(t *testing.T)
 }
 
 func TestBeginLiveBindsRegistryImportStageAndState(t *testing.T) {
+	for index, engine := range []string{"this engine", "an engine up to 2.37.0"} {
+		t.Run(engine, func(t *testing.T) { testBeginLiveBindsRegistryImportStageAndState(t, index) })
+	}
+}
+
+func testBeginLiveBindsRegistryImportStageAndState(t *testing.T, suffix int) {
 	ctx := context.Background()
 	stateDir := t.TempDir()
 	first, err := BeginLive(ctx, stateDir, "legacy-registry-stage-source", nil)
@@ -607,7 +613,7 @@ func TestBeginLiveBindsRegistryImportStageAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, held := testLegacyRegistryImportScratch(entry.TargetPath, digest)
+	stage, held := testLegacyRegistryImportScratch(entry.TargetPath, restore.RevertScratchSuffixes(workRoot, 0, digest)[suffix])
 	prepared := legacyRevertWorkPrepared{
 		Version: 1, EntryIndex: 0, EntryDigest: digest, Target: entry.TargetPath,
 		Before:        legacyRevertWorkState{Kind: "registry-key", Digest: strings.Repeat("a", 64)},
@@ -1113,12 +1119,11 @@ func writeLegacyRegistryImportTestJournal(t *testing.T) (string, restore.Journal
 	return path, entry
 }
 
-func testLegacyRegistryImportScratch(target, digest string) (string, string) {
+func testLegacyRegistryImportScratch(target, suffix string) (string, string) {
 	parts := strings.Split(target, `\`)
 	parent := strings.Join(parts[1:len(parts)-1], `\`)
 	name := parts[len(parts)-1]
 	prefix := `HKCU\` + parent + `\`
-	suffix := digest[:16]
 	return prefix + "." + name + ".endstate-revert-" + suffix + "-stage",
 		prefix + "." + name + ".endstate-revert-" + suffix + "-held"
 }

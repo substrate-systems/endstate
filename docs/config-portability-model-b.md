@@ -145,8 +145,8 @@ Action: Delete target (it was created by restore)
 
 ### Case 3: No Backup, Target Existed
 ```
-Entry: targetExistedBefore=true, backupCreated=false
-Action: Skip (nothing to revert)
+Entry: targetExistedBefore=true, backupCreated=false, or the backup is missing or damaged
+Action: Skip this entry, and report that the content before it cannot be brought back. An older entry of the same target is still undone
 ```
 
 ## CLI Reference

@@ -68,7 +68,8 @@ func (b *RevertBackup) Save(target string) error {
 // a registry value or a desktop setting, grouped by the target's identity. The
 // first copy of a name keeps the plain path; a later copy of the same identity
 // and name goes into its own action-NNNNNN folder, as CreateBackup does for
-// files, so no copy overwrites another.
+// files, so no copy overwrites another. The record is on the disk when SaveRecord
+// returns, because the caller then writes over the target.
 //
 // forget takes the record back when its target was not changed after all, with every
 // folder that is empty then.
@@ -79,7 +80,7 @@ func (b *RevertBackup) SaveRecord(identity, name string, content []byte) (forget
 	hash := sha256.Sum256([]byte(identity))
 	dir := filepath.Join(b.dir, hex.EncodeToString(hash[:]))
 	boundary := legacyValidationBoundary{context: b.context, backupDir: b.dir}
-	if err := boundary.mkdirAll("revert-backup-record-mkdir", dir, 0o755); err != nil {
+	if err := boundary.mkdirAllDurable("revert-backup-record-mkdir", dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create revert backup folder: %w", err)
 	}
 	dest := filepath.Join(dir, name)
@@ -99,6 +100,9 @@ func (b *RevertBackup) SaveRecord(identity, name string, content []byte) (forget
 	}
 	if err := boundary.writeFile("revert-backup-record-write", dest, content, 0o600); err != nil {
 		return nil, fmt.Errorf("write revert backup record: %w", err)
+	}
+	if err := syncWrittenCopy(dest, b.dir); err != nil {
+		return nil, fmt.Errorf("sync revert backup record: %w", err)
 	}
 	b.saved++
 	return func() {

@@ -30,7 +30,9 @@ var (
 		}
 		return found, value.Type, value.Data, keyFound, nil
 	}
-	registrySetWriteNative = func(key, valueName, valueType, data string) error {
+	// registrySetReadRawNative reads a value of any type as it is stored.
+	registrySetReadRawNative = registryvalue.ReadRaw
+	registrySetWriteNative   = func(key, valueName, valueType, data string) error {
 		hive, subkey, err := splitHKCUKey(key)
 		if err != nil {
 			return err
@@ -165,6 +167,11 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 	result.BackupPath = backupPath
 	result.BackupCreated = true
 
+	finished, ok := recordWrite(entry, result, opts)
+	if !ok {
+		return result, nil
+	}
+
 	// Create the key if missing, then write the value.
 	if err := registrySetWriteNative(nativeKey, entry.ValueName, desiredType, entry.Data); err != nil {
 		result.Status = "failed"
@@ -172,6 +179,8 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 		return result, nil
 	}
 	_ = keyExisted
+	reachedWritten(result.Target)
+	finished()
 
 	result.Status = "restored"
 	return result, nil
@@ -238,27 +247,6 @@ func deleteRegistryValue(hive registry.Key, subkey, valueName string) error {
 		return fmt.Errorf("cannot delete registry value: %w", err)
 	}
 	return nil
-}
-
-// revertRegistrySet undoes a registry-set write using the prior-value sidecar:
-// it restores the exact prior type+data, or deletes the value when it was
-// absent before the write.
-func revertRegistrySet(backup *registrySetBackup) error {
-	hive, subkey, err := splitHKCUKey(backup.Key)
-	if err != nil {
-		return err
-	}
-	if !backup.Existed {
-		return deleteRegistryValue(hive, subkey, backup.ValueName)
-	}
-	if backup.PriorType == "" {
-		// Prior value had an unsupported type we could not reconstruct; the
-		// safest reversible action is to leave the write in place rather than
-		// guess. Report as a no-op error so the caller can record a skip.
-		return fmt.Errorf("registry-set revert: prior value %s\\%s had an unsupported type; left in place",
-			backup.Key, backup.ValueName)
-	}
-	return writeRegistryValue(hive, subkey, backup.ValueName, backup.PriorType, backup.PriorData)
 }
 
 // normalizeData canonicalises desired data for the idempotent-equality check so

@@ -216,7 +216,7 @@ func TestRollbackAcceptsOnlyDeterministicDirectoryCommitPrefixes(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeTestFile(t, filepath.Join(target, "a-change.txt"), "desired")
-		if _, err := rollbackTransactionAction(context.Background(), intent.Actions()[0], nil); err != nil {
+		if _, err := rollbackTransactionAction(context.Background(), intent.Actions()[0], nil, false); err != nil {
 			t.Fatalf("rollback valid commit prefix: %v", err)
 		}
 		assertTestFile(t, filepath.Join(target, "a-change.txt"), "prior")

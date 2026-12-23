@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,51 +93,49 @@ func resolutionIndexPath(dir, wrapper, attr string) string {
 
 type resolutionKey struct{ wrapper, attr string }
 
-// BindResolutions reads at most one generation per active native identity.
-// In-memory entries are newer than any persisted inventory.
+// BindResolutions names every element of the active profile by the request that installed
+// it, or that a later run found it by. It reads at most one generation per active native
+// identity, and the newest one that names an element decides. In-memory entries are newer
+// than any persisted inventory.
 func BindResolutions(set realizer.Set, prepared []realizer.Installable) {
+	dir := Dir()
+	numbers := map[int]bool{}
+	for _, element := range set.Elements {
+		for _, url := range []string{element.URL, element.OriginalURL} {
+			if url == "" || element.AttrPath == "" {
+				continue
+			}
+			raw, _, err := safepath.ReadRegularFileBounded(resolutionIndexPath(dir, url, element.AttrPath), 32)
+			if err != nil {
+				continue
+			}
+			if n, err := strconv.Atoi(string(raw)); err == nil && n > 0 {
+				numbers[n] = true
+			}
+		}
+	}
 	index := map[resolutionKey]realizer.Installable{}
 	add := func(item realizer.Installable) {
 		if r := item.Resolution; r != nil && r.WrapperURL != "" {
 			index[resolutionKey{r.WrapperURL, r.AttrPath}] = item
 		}
 	}
+	for _, n := range slices.Sorted(maps.Keys(numbers)) {
+		data, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("%06d.json", n)))
+		var g Generation
+		if err != nil || json.Unmarshal(data, &g) != nil || g.Backend != "nix" || g.Number != n {
+			continue
+		}
+		for _, item := range g.Items {
+			add(realizer.Installable{ID: item.ID, Ref: item.Ref, Resolution: item.Resolution})
+		}
+	}
 	for _, item := range prepared {
 		add(item)
 	}
-	dir := Dir()
-	loaded := map[int]bool{}
 	for key, element := range set.Elements {
 		for _, url := range []string{element.URL, element.OriginalURL} {
-			if url == "" || element.AttrPath == "" {
-				continue
-			}
-			id := resolutionKey{url, element.AttrPath}
-			if _, ok := index[id]; !ok {
-				raw, _, err := safepath.ReadRegularFileBounded(resolutionIndexPath(dir, url, element.AttrPath), 32)
-				if err != nil {
-					continue
-				}
-				n, err := strconv.Atoi(string(raw))
-				if err != nil || n <= 0 || loaded[n] {
-					continue
-				}
-				loaded[n] = true
-				data, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("%06d.json", n)))
-				var g Generation
-				if err != nil || json.Unmarshal(data, &g) != nil || g.Backend != "nix" || g.Number != n {
-					continue
-				}
-				for _, item := range g.Items {
-					if r := item.Resolution; r != nil {
-						k := resolutionKey{r.WrapperURL, r.AttrPath}
-						if _, exists := index[k]; !exists {
-							add(realizer.Installable{ID: item.ID, Ref: item.Ref, Resolution: r})
-						}
-					}
-				}
-			}
-			if item := index[id]; realizer.ResolutionMatches(element, item.Resolution) {
+			if item := index[resolutionKey{url, element.AttrPath}]; realizer.ResolutionMatches(element, item.Resolution) {
 				element.ID, element.RequestedRef, element.Resolution = item.ID, item.Ref, item.Resolution
 				set.Elements[key] = element
 				break

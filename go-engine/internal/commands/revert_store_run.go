@@ -121,7 +121,7 @@ func (s storeRevert) revertLegacy(member configRestoreRevertMember, outcome *sto
 	legacyResults, revertErr := runDurableLegacyRevert(journal, s.backupDir, workRoot, s.replaced)
 	outcome.results = append(outcome.results, legacyResults...)
 	if revertErr != nil {
-		return envelope.NewError(envelope.ErrRestoreFailed, revertErr.Error())
+		return legacyRevertFailure(revertErr)
 	}
 	if markErr := s.guard.MarkLegacyMemberReverted(context.Background(), member.member); markErr != nil {
 		return envelope.NewError(envelope.ErrRestoreFailed, "Failed to record legacy configuration revert.").
@@ -213,8 +213,6 @@ func describeHeldUndo(held *configrestore.PendingRevert) (reason, remediation st
 			return sanitizeConfigRestoreRefusal(reason + ", so it does not know what an interrupted restore wrote."), sanitizeConfigRestoreRefusal(remediation), false
 		}
 		reason += "."
-	} else if target, step := changedTargetStep(held.Cause); target != "" {
-		reason, remediation = target+" changed after the restore.", step+". Then run the command again."
 	} else if reason, remediation, unsure = describeUndoError(held.Cause); remediation != "" {
 		remediation = capitalized(remediation) + "."
 		if !strings.Contains(remediation, "un the command") {
@@ -237,8 +235,9 @@ func unusableRecordStep(unusable *configrestore.RecoveryError) string {
 		"put it back from a backup, or move that folder to another place. " + gone + " Then run the command again."
 }
 
-// recordGone is what a person gives up with the record of a restore.
-const recordGone = "After the move, Endstate can no longer undo that restore."
+// recordGone is what a person gives up with the record of one config set. The other sets of the same
+// restore have their own.
+const recordGone = "After the move, Endstate can no longer undo the changes that this folder records."
 
 // describeUndoError says what stops an undo. step is "" when none is known, and skip
 // says that the step may not help.
@@ -273,9 +272,6 @@ func describeUndoError(err error) (reason, step string, skip bool) {
 // stoppedUndo names the file or registry value that stops an undo, with the cause and the
 // step of the person. All are empty when err names no target.
 func stoppedUndo(err error) (target, cause, step string) {
-	if target, step = changedTargetStep(err); target != "" {
-		return target, target + " changed after the restore.", step
-	}
 	var undo *configrestore.UndoError
 	if !errors.As(err, &undo) || undo.Desktop != "" {
 		return "", "", ""
@@ -286,12 +282,16 @@ func stoppedUndo(err error) (target, cause, step string) {
 
 func capitalized(text string) string { return strings.ToUpper(text[:1]) + text[1:] }
 
-// changedTargetStep names the target that something edited after the restore, and the
-// step that lets the undo go on; both are empty when err has another cause.
+// changedTargetStep names the target of a finished restore that something edited after it, and the
+// step that lets the revert go on; both are empty when err has another cause.
 func changedTargetStep(err error) (target, step string) {
 	var changed *configrestore.ChangedTargetError
 	if !errors.As(err, &changed) {
 		return "", ""
 	}
-	return changed.Target, "Change " + changed.Target + " back to the state the restore wrote or to its earlier state"
+	step = "Change " + changed.Target + " back to the state the restore wrote or to its earlier state"
+	if changed.Copy != "" {
+		step += ", which is in " + changed.Copy
+	}
+	return changed.Target, step
 }
