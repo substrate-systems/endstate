@@ -4,11 +4,14 @@
 package commands
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -41,6 +44,9 @@ func TestTheUserPathKeepsWhatItHas(t *testing.T) {
 		"more than setx has":  {registry.EXPAND_SZ, long + `C:\Last`, long + `C:\Last;` + dir, true},
 		"there already":       {registry.EXPAND_SZ, `C:\Tools;c:\users\someone\endstate\BIN\;D:\x`, `C:\Tools;c:\users\someone\endstate\BIN\;D:\x`, false},
 		"there by a variable": {registry.EXPAND_SZ, `%ENDSTATE_PATH_TEST%\Endstate\bin`, `%ENDSTATE_PATH_TEST%\Endstate\bin`, false},
+		"a quoted entry":      {registry.EXPAND_SZ, `"C:\a;b";C:\Tools`, `"C:\a;b";C:\Tools;` + dir, true},
+		"an open quote":       {registry.EXPAND_SZ, `C:\Tools;"C:\Program Files\App`, dir + `;C:\Tools;"C:\Program Files\App`, true},
+		"a long script":       {registry.EXPAND_SZ, strings.Repeat("д", longestUserPath/2), strings.Repeat("д", longestUserPath/2) + ";" + dir, true},
 		"no room":             {registry.EXPAND_SZ, full, full, false},
 	} {
 		t.Run(title, func(t *testing.T) {
@@ -78,8 +84,8 @@ func TestTheUserPathKeepsWhatItHas(t *testing.T) {
 	}
 }
 
-// A PATH of another type is not Endstate's to write.
-func TestAUserPathOfAnotherTypeStaysAsItIs(t *testing.T) {
+// A PATH that is not a plain text is not Endstate's to write.
+func TestAUserPathThatIsNoPlainTextStaysAsItIs(t *testing.T) {
 	name := fmt.Sprintf(`Software\Endstate PATH Test %d`, os.Getpid())
 	previous := userEnvironmentKey
 	userEnvironmentKey = name
@@ -92,13 +98,26 @@ func TestAUserPathOfAnotherTypeStaysAsItIs(t *testing.T) {
 		_ = key.Close()
 		_ = registry.DeleteKey(registry.CURRENT_USER, name)
 	})
-	if err := key.SetBinaryValue("Path", []byte{1, 2, 3}); err != nil {
-		t.Fatal(err)
-	}
-	if added, err := addToUserPath(`C:\Endstate`); added || err == nil {
-		t.Errorf("added = %v, %v", added, err)
-	}
-	if data, _, err := key.GetBinaryValue("Path"); err != nil || string(data) != "\x01\x02\x03" {
-		t.Errorf("PATH = %v, %v", data, err)
+	set := windows.NewLazySystemDLL("advapi32.dll").NewProc("RegSetValueExW")
+	valueName, _ := windows.UTF16PtrFromString("Path")
+	for title, test := range map[string]struct {
+		kind uint32
+		data []byte
+	}{
+		"bytes":                 {registry.BINARY, []byte{1, 2, 3}},
+		"more behind the text":  {registry.EXPAND_SZ, []byte{'a', 0, 0, 0, 'b', 0, 0, 0}},
+		"half a surrogate pair": {registry.SZ, []byte{0x3d, 0xd8, 0, 0}},
+	} {
+		if code, _, _ := set.Call(uintptr(key), uintptr(unsafe.Pointer(valueName)), 0, uintptr(test.kind), uintptr(unsafe.Pointer(&test.data[0])), uintptr(len(test.data))); code != 0 {
+			t.Fatalf("%s: RegSetValueExW gives %d", title, code)
+		}
+		if added, err := addToUserPath(`C:\Endstate`); added || err == nil {
+			t.Errorf("%s: added = %v, %v", title, added, err)
+		}
+		data := make([]byte, 64)
+		size, kind, err := key.GetValue("Path", data)
+		if err != nil || kind != test.kind || !bytes.Equal(data[:size], test.data) {
+			t.Errorf("%s: PATH = %v, %d, %v", title, data[:size], kind, err)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -107,8 +108,11 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 	// Check if installDir is already in the user PATH and add it if not.
 	addedToPath := false
 	if !isInUserPath(installDir) {
-		// A failure is not fatal, and the PATH is then unchanged. addedToPath stays false.
-		addedToPath, _ = addToUserPath(installDir)
+		var err error
+		if addedToPath, err = addToUserPath(installDir); err != nil {
+			// Not fatal, and the PATH is unchanged.
+			fmt.Fprintf(os.Stderr, "bootstrap: could not add %s to your PATH (%v). Add it yourself to use endstate in a terminal.\n", installDir, err)
+		}
 	}
 
 	return &BootstrapData{
@@ -139,7 +143,7 @@ var userEnvironmentKey = "Environment"
 // longestUserPath is the most characters that Windows gives to one variable.
 const longestUserPath = 32766
 
-// addToUserPath adds dir at the end of the person's own PATH in the registry, and reports whether it was
+// addToUserPath adds dir to the person's own PATH in the registry, and reports whether it was
 // missing there. It keeps what the value holds, with its type and its variables. The PATH of this process
 // is no source for it: that one also has the entries of the machine. setx is no way to write it, because
 // setx cuts a value at 1024 characters.
@@ -167,11 +171,15 @@ func addToUserPath(dir string) (bool, error) {
 		}
 	}
 	text := path.Data
-	if text != "" && !strings.HasSuffix(text, ";") {
-		text += ";"
+	switch {
+	case text == "":
+		text = dir
+	case strings.Count(text, `"`)%2 == 1:
+		text = dir + ";" + text // behind an open quote it would be a part of the last entry
+	default:
+		text = strings.TrimSuffix(text, ";") + ";" + dir
 	}
-	text += dir
-	if len(text) > longestUserPath {
+	if len(utf16.Encode([]rune(text))) > longestUserPath {
 		return false, fmt.Errorf("the user PATH has no room for another folder")
 	}
 	key, _, err := registry.CreateKey(registry.CURRENT_USER, userEnvironmentKey, registry.SET_VALUE)
