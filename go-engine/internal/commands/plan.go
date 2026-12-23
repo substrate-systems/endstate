@@ -75,7 +75,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			}
 			actions = append(actions, ApplyAction{ID: a.ID, Driver: a.Driver, Status: status})
 		}
-		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrotePreferences(catalog, p.Settings, nil), true)...)
+		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrotePreferences(catalog, p.Settings, nil, true), true)...)
 	}()
 	if flags.Choices != "" || needsHostResolution(mf, placementGOOS(), true) || len(mf.Settings) > 0 {
 		catalog = hostCatalog(nil, resolveRepoRootFn())
@@ -90,7 +90,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 				available := settingPackages{}
 				for _, a := range p.Actions {
 					if a.Type == "app" && (a.CurrentStatus == "present" || a.PlannedAction == "install") {
-						available.add(a.ID, a.Driver, a.Copy, "")
+						available.add(a.ID, a.Driver, a.Copy, "", a.CurrentStatus != "present")
 					}
 				}
 				running := runningApps{}

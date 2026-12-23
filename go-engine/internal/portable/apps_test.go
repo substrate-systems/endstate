@@ -421,6 +421,10 @@ func TestLibreOfficeWaitsForItsFirstStart(t *testing.T) {
 			manifest.App{ID: "app", Installed: true, Refs: map[string]string{"windows": "TheDocumentFoundation.LibreOffice"}}, true},
 		"Flatpak": {"linux", ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu",
 			manifest.App{ID: "app", Installed: true, Driver: "flatpak", Refs: flatpak}, true},
+		// The package catalogue joins this name to the Flatpak. The copy reads the
+		// file of a distribution package, and no run has shown that it takes one over.
+		"Nix package": {"linux", officeFile,
+			manifest.App{ID: "app", Installed: true, Refs: map[string]string{"linux": "libreoffice"}}, true},
 		"distribution package": {"linux", officeFile,
 			manifest.App{ID: "app", Installed: true, Driver: "flatpak", Refs: flatpak, Copy: manifest.InstalledCopy{Package: "apt:libreoffice-core"}}, false},
 	} {
@@ -472,5 +476,25 @@ func TestLibreOfficeWaitsForItsFirstStart(t *testing.T) {
 				t.Fatalf("undo left %q (%v)", data, err)
 			}
 		})
+	}
+}
+
+// The bounds of the minutes are those of LibreOffice's own dialog.
+func TestLibreOfficeCarriesMinutesOnlyWithinTheirBounds(t *testing.T) {
+	catalog, home := shippedCatalog(t), t.TempDir()
+	apps := []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": "TheDocumentFoundation.LibreOffice"}}}
+	const file = "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"
+	for minutes, carried := range map[string]bool{"0": false, "1": true, "60": true, "61": false, "90": false} {
+		putSettings(t, home, file, officeHead+officeItem("Recovery/AutoSave", "TimeIntervall", minutes)+officeTail)
+		values, notes := catalog.Capture(home, "windows", apps, nil)
+		if carried && (len(values) != 1 || string(values[0].Value) != minutes || len(notes) != 0) ||
+			!carried && (len(values) != 0 || len(notes) != 1 || notes[0].Reason != ReasonNotCarried) {
+			t.Errorf("%s minutes: captured %+v, notes %+v", minutes, values, notes)
+		}
+		putSettings(t, home, file, officeHead+officeItem("Recovery/AutoSave", "TimeIntervall", "10")+officeTail)
+		result, change := catalog.Inspect(home, "windows", apps, manifest.PortableSetting{AppID: "app", ModuleID: "apps.libreoffice", ID: "autosave.minutes", SourceOS: "linux", Value: json.RawMessage(minutes)})
+		if carried != (change != nil) || carried == (result.Reason == "invalid_setting") {
+			t.Errorf("%s minutes: plan gives %+v", minutes, result)
+		}
 	}
 }

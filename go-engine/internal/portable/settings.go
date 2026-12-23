@@ -34,6 +34,9 @@ type Result struct {
 	SourceID        string   `json:"sourceId,omitempty"`
 	PlaybackDevices []string `json:"playbackDevices,omitempty"`
 	Reason          string   `json:"reason,omitempty"`
+	// Refused: the settings file as a whole is not understood or cannot be opened.
+	// Without it, setting_unreadable is about this value or a file that was replaced.
+	Refused bool `json:"-"`
 }
 
 // Change is one write as its undo record keeps it.
@@ -85,6 +88,7 @@ type Unread struct {
 	ModuleID string
 	Reason   string
 	Copy     manifest.InstalledCopy // the copy that the reason is about
+	Driver   string                 // what installs that copy, unless Copy names a package
 	Listed   string                 // the app's name in the system's own list
 	IDs      []string
 	Kept     []string
@@ -121,7 +125,7 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 			}
 			if reason != "" {
 				note := add(m.ID, reason, id)
-				note.Copy = app.Copy
+				note.Copy, note.Driver = app.Copy, app.Driver
 				note.Copy.Version = versionOf(app)
 				note.Listed = app.DisplayName
 			} else if value != nil {
@@ -369,6 +373,7 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 	if err != nil {
 		r.Status = "failed"
 		r.Reason = ReasonUnreadable
+		r.Refused = !IsConflict(err)
 		return r, nil
 	}
 	if waits {
@@ -530,8 +535,8 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 		return nil
 	}
 	if !undo && d.data == nil {
-		// LibreOffice's file was there at the check, or the app has to make it.
-		if d.xcu != nil && (!c.Created || at.needsStart()) {
+		// LibreOffice's file was there at the check.
+		if d.xcu != nil && !c.Created {
 			return errConflict
 		}
 		if waits, err := at.waits(home); err != nil || waits {

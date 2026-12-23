@@ -50,11 +50,6 @@ func (p placement) readLibreOffice(data []byte, mode os.FileMode, def modules.Po
 		return d, err
 	}
 	d.value = json.RawMessage(text)
-	if def.Type == "choice" {
-		if d.value, err = json.Marshal(text); err != nil {
-			return nil, err
-		}
-	}
 	if !def.Accepts(d.value) {
 		return nil, errUnsupportedValue
 	}

@@ -35,6 +35,7 @@ type placement struct {
 	older  modules.OlderSettingsFile
 	since  string // the first version of the app that reads the file
 	module *modules.Module
+	nix    bool // the file of the app's Nix package
 }
 
 // placements lists where the copies of an app keep target: as the module
@@ -143,6 +144,7 @@ func place(m *modules.Module, app manifest.App, platform string, target modules.
 	case isFlatpak(app):
 		return options[0], true
 	case named && len(options) > 1:
+		options[1].nix = copied == ""
 		return options[1], true
 	}
 	return placement{}, false
@@ -210,9 +212,9 @@ func (p placement) waits(home string) (bool, error) {
 
 // needsStart reports that p's app has to make p's file itself. A run with the
 // real app has shown that LibreOffice takes a file that Endstate made only for a
-// distribution's package, which keeps it in the person's configuration directory.
+// distribution's package. Its Nix package has the same file and no such run.
 func (p placement) needsStart() bool {
-	return p.target.Format == modules.FormatLibreOffice && !strings.HasPrefix(p.target.File, xdgConfig)
+	return p.target.Format == modules.FormatLibreOffice && (p.nix || !strings.HasPrefix(p.target.File, xdgConfig))
 }
 
 // readBy reports whether version of the app reads p's file. An unknown version

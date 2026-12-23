@@ -15,14 +15,15 @@ security and stored passwords.
 - A file that the reader does not understand in full gives none of the app's
   preferences, with the warning `setting_unreadable`.
 - Catalogue validation accepts for this format only listed groups of
-  preferences, the file of the normal user profile, the types `boolean`,
-  `integer` and `choice`, and a module that requires its app to be closed. Macro
+  preferences, the file of the normal user profile, the types `boolean`
+  and `integer`, and a module that requires its app to be closed. Macro
   security, trusted places and passwords cannot be declared.
 - The `libreoffice` module declares preferences of saving, help, AutoCorrect,
   Writer, Calc and Impress, and names the distribution packages of the app. So
   does the package catalogue, so that a capture knows them.
-- The engine creates a missing file only for a distribution package. On Windows
-  and for the Flatpak the preferences wait for the first start of LibreOffice.
+- The engine creates a missing file only for a distribution package. On Windows,
+  for the Flatpak and for the Nix package the preferences wait for the first
+  start of LibreOffice, and the warning names the copy to start.
 
 ## Capabilities
 

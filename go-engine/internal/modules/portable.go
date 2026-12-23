@@ -118,8 +118,7 @@ func (m *Module) validatePortableSettings() error {
 			}
 			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
 			// JSONC stores a choice as a quoted string, and the others as a bare word.
-			bare := target.Format == "ini" || target.Format == FormatLibreOffice
-			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || bare && bareWords(def.Values))
+			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || target.Format == "ini" && bareWords(def.Values))
 			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
 				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
 			}
@@ -180,7 +179,7 @@ var libreOfficeProfiles = map[string][]string{
 }
 
 func libreOfficeTarget(os, kind string, target SettingTarget) bool {
-	return slices.Contains([]string{"boolean", "integer", "choice"}, kind) && target.RegistryKey == "" &&
+	return (kind == "boolean" || kind == "integer") && target.RegistryKey == "" &&
 		slices.Contains(libreOfficeProfiles[os], target.File) &&
 		configdoc.ValidateXCUAddress(target.Section, target.Key) == nil &&
 		libreOfficeGroups[target.Section] && !libreOfficeRefused.MatchString(target.Key)

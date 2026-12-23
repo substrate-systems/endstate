@@ -24,19 +24,18 @@ const (
 
 var officeApps = []manifest.App{{ID: "app", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "org.example.Office"}}}
 
-// officeCatalog has one preference of each type.
+// officeCatalog has a preference of each type.
 func officeCatalog() Catalog {
 	low, high := int64(0), int64(3)
 	def := func(kind, group, key string) modules.PortableSettingDef {
 		target := modules.SettingTarget{Format: modules.FormatLibreOffice, File: officeFile, Section: "/org.openoffice.Office." + group, Key: key}
 		return modules.PortableSettingDef{Type: kind, Targets: map[string]modules.SettingTarget{"linux": target, "windows": target}}
 	}
-	move, direction, style := def("boolean", "Calc/Input", "MoveSelection"), def("integer", "Calc/Input", "MoveSelectionDirection"), def("choice", "Common/Misc", "SymbolStyle")
+	move, direction, tips := def("boolean", "Calc/Input", "MoveSelection"), def("integer", "Calc/Input", "MoveSelectionDirection"), def("boolean", "Common/Misc", "ShowTipOfTheDay")
 	direction.Minimum, direction.Maximum = &low, &high
-	style.Values = []string{"auto", "colibre"}
 	return Catalog{"apps.office": {
 		ID: "apps.office", PortableSettingsRequireAppClosed: true,
-		PortableSettings: map[string]modules.PortableSettingDef{"move": move, "direction": direction, "style": style},
+		PortableSettings: map[string]modules.PortableSettingDef{"move": move, "direction": direction, "tips": tips},
 		Platforms:        map[string]modules.PlatformVariant{"linux": {Install: &modules.PlatformInstall{Ref: "org.example.Office", Driver: "flatpak"}}},
 	}}
 }
@@ -72,15 +71,15 @@ func TestLibreOfficeValuesOfEachTypeAndTheWayBack(t *testing.T) {
 	}
 	catalog, home := officeCatalog(), t.TempDir()
 	putSettings(t, home, officeFile, strings.Replace(string(real), officeTail,
-		officeItem("Calc/Input", "MoveSelection", "true")+officeItem("Common/Misc", "SymbolStyle", "auto")+officeTail, 1))
+		officeItem("Calc/Input", "MoveSelection", "true")+officeItem("Common/Misc", "ShowTipOfTheDay", "true")+officeTail, 1))
 	before, err := os.ReadFile(filepath.Join(home, officeFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	changes := applyAll(t, catalog, home, officeApps, officeSettings("move", "false", "direction", "2", "style", `"colibre"`))
+	changes := applyAll(t, catalog, home, officeApps, officeSettings("move", "false", "direction", "2", "tips", "false"))
 	after, _ := os.ReadFile(filepath.Join(home, officeFile))
 	want := strings.Replace(string(before), `"MoveSelection" oor:op="fuse"><value>true<`, `"MoveSelection" oor:op="fuse"><value>false<`, 1)
-	want = strings.Replace(want, "<value>auto<", "<value>colibre<", 1)
+	want = strings.Replace(want, `"ShowTipOfTheDay" oor:op="fuse"><value>true<`, `"ShowTipOfTheDay" oor:op="fuse"><value>false<`, 1)
 	want = strings.Replace(want, officeTail, officeItem("Calc/Input", "MoveSelectionDirection", "2")+officeTail, 1)
 	if string(after) != want {
 		t.Fatal("the write changed something else than the three values")
@@ -90,7 +89,7 @@ func TestLibreOfficeValuesOfEachTypeAndTheWayBack(t *testing.T) {
 	for _, v := range values {
 		got[v.ID] = string(v.Value)
 	}
-	if len(notes) != 0 || len(got) != 3 || got["move"] != "false" || got["direction"] != "2" || got["style"] != `"colibre"` {
+	if len(notes) != 0 || len(got) != 3 || got["move"] != "false" || got["direction"] != "2" || got["tips"] != "false" {
 		t.Fatalf("captured %v, notes %+v", got, notes)
 	}
 	undoAll(t, catalog, home, changes)
@@ -116,8 +115,8 @@ func TestLibreOfficeWithoutAProfile(t *testing.T) {
 	officeLeft(t, home, officeHead+own+officeTail)
 
 	// Both values are gone already and nothing else came: the file goes too.
-	changes = applyAll(t, catalog, home, officeApps, officeSettings("style", `"auto"`))
-	officeLeft(t, home, officeHead+own+officeItem("Common/Misc", "SymbolStyle", "auto")+officeTail)
+	changes = applyAll(t, catalog, home, officeApps, officeSettings("tips", "false"))
+	officeLeft(t, home, officeHead+own+officeItem("Common/Misc", "ShowTipOfTheDay", "false")+officeTail)
 	undoAll(t, catalog, home, changes)
 	if err := os.Remove(filepath.Join(home, officeFile)); err != nil {
 		t.Fatal(err)
@@ -132,7 +131,7 @@ func TestLibreOfficeWithoutAProfile(t *testing.T) {
 // unwritten. A value that is understood and not carried stays behind alone.
 func TestLibreOfficeIsReadAsAWholeOrNotAtAll(t *testing.T) {
 	move := officeItem("Calc/Input", "MoveSelection", "true")
-	const direction, style = "MoveSelectionDirection", "SymbolStyle"
+	const direction = "MoveSelectionDirection"
 	for name, tc := range map[string]struct {
 		items string
 		want  string // what capture says of "move" beside the one that is odd
@@ -175,22 +174,6 @@ func TestLibreOfficeIsReadAsAWholeOrNotAtAll(t *testing.T) {
 			t.Errorf("%s: plan gives %+v", name, result)
 		}
 		officeLeft(t, home, content)
-	}
-
-	// A word that the module does not list, and one in a form that no word has.
-	for word, want := range map[string]string{"sifr": ReasonNotCarried, "My &amp; icons": ReasonNotCarried, "colibre": `"colibre"`} {
-		catalog, home := officeCatalog(), t.TempDir()
-		putSettings(t, home, officeFile, officeHead+officeItem("Common/Misc", style, word)+officeTail)
-		values, notes := catalog.Capture(home, "linux", officeApps, nil)
-		got := ""
-		if len(values) == 1 {
-			got = string(values[0].Value)
-		} else if len(notes) == 1 {
-			got = notes[0].Reason
-		}
-		if got != want {
-			t.Errorf("%q gives %q, want %q", word, got, want)
-		}
 	}
 }
 

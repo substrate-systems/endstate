@@ -30,8 +30,8 @@ a profile that was moved elsewhere, managed installations, macOS.
 One shape: an `item` whose only attribute is `oor:path`, with a `prop` that has
 exactly `oor:name` and `oor:op="fuse"`, with one `value` without attributes that
 holds text only. White space and comments may stand between the elements. A
-`boolean` is `true` or `false`, an `integer` is written in decimals without a
-sign for plus and without leading zeros, and a `choice` is a listed bare word.
+`boolean` is `true` or `false`, and an `integer` is written in decimals without a
+sign for plus and without leading zeros. No other type is needed.
 
 ### What is passed over and what makes the file unreadable
 
@@ -47,7 +47,7 @@ consists of what LibreOffice's writer can write:
 | a comment between elements | passed over |
 | any of these at the place of a declared preference, or at a node above it | unreadable |
 | a declared preference with text that is not of its type, such as `yes` for a `boolean` | unreadable |
-| two properties with the same path and name, whichever they are | unreadable |
+| two properties with the same path and name, whichever they are, also in nested nodes | unreadable |
 | `oor:finalized`, `oor:mandatory`, `oor:external` or any other attribute or element | unreadable |
 | DOCTYPE, CDATA, a processing instruction, another entity or character reference | unreadable |
 | a namespace prefix that is missing, bound to another name, or bound again | unreadable |
@@ -55,9 +55,16 @@ consists of what LibreOffice's writer can write:
 | `oor:component-data` or an empty-element tag as the root | unreadable |
 | more than 50,000 items, or elements nested deeper than 32 | unreadable |
 
-"Unreadable" holds for all preferences of the app, not for one. A value of the
-right type outside the bounds or the list is understood. It stays behind alone,
-as in the other formats, with `setting_value_not_carried`.
+"Unreadable" holds for all preferences of the app, not for one. LibreOffice
+usually writes the file anew at one start and close, so the messages of capture,
+plan, apply, verify and undo say that and name the copy.
+
+A value of the right type outside the bounds is understood. It stays behind
+alone, as in the other formats, with `setting_unreadable`. LibreOffice keeps it,
+so there the messages do not ask for a start.
+
+The reader keeps the names as a tree, so its work grows with the size of the file
+and not with its square.
 
 A path can spell a name as `Name` or as `Template['Name']`. The reader compares
 the names, so another spelling of a declared place is found and refused.
@@ -78,14 +85,23 @@ otherwise takes back only its own items.
 
 ### Where the first start comes first
 
-No run has shown that LibreOffice takes over a created file on Windows or in the
-Flatpak. There the engine creates nothing. The preferences wait with the reason
+No run has shown that LibreOffice takes over a created file on Windows, in the
+Flatpak or from the Nix package, which reads the same path as a distribution
+package. There the engine creates nothing. The preferences wait with the reason
 that already says that an app has to make its settings file,
 `app_migration_pending`, and the warning says to start LibreOffice once, close it
 and apply again. A closed first start leaves the file behind, even when nothing
 was chosen. Capture has nothing to read then and stays silent, as for every app
 that was never set up. When the file goes away between the check and the write,
 nothing is written on any system.
+
+On Linux another copy can stand beside the Flatpak: a snap, a program of Nix or
+the distribution's package. Its start makes another file, and the person who
+starts the copy that they know would wait for ever. So the warning names the copy
+that is meant and gives the command that starts the Flatpak, and
+`two_copies_installed` names the other one, also when every preference waits.
+Before LibreOffice is installed, a plan says that apply installs it and asks for
+no start.
 
 ### Finalized and managed values
 
@@ -101,8 +117,8 @@ file unreadable, so it is neither read nor written. The engine does not see:
 There LibreOffice ignores the item in the person's file and can drop it at the
 next write. `apply` then reports `applied` and a later `verify` reports the
 difference. Its message says that LibreOffice dropped a value that Endstate wrote
-because the app or an administrator has its own, and that the engine cannot see
-that other value. It never says that a lock was found. A run with LibreOffice 24.2 and a finalized value in
+because the app or an administrator has its own, or that it was reset, and that the
+engine cannot see another value. It never says that a lock was found. A run with LibreOffice 24.2 and a finalized value in
 `/etc/libreoffice/registry` showed this.
 
 ### Validation
@@ -130,8 +146,10 @@ out of scope.
 The module and `catalog/packages/libreoffice.jsonc` name only packages found at
 their source: the index of the Ubuntu archive for `apt`, the package recipe of
 CentOS Stream 9 for `dnf`, and the recipes of Arch Linux for `pacman`. A capture
-that finds one of them reads the preferences. The name `libreoffice` for `zypper`
-in the module comes without such a source, as do the names in Fedora itself.
+that finds one of them reads the preferences. The catalogue also names the
+Flatpak, which joins the Nix package to the module. The name `libreoffice` for `zypper`
+in the module was proven later. The names in Fedora itself come
+without such a source.
 
 ## Risks
 

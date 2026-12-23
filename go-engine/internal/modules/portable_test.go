@@ -184,7 +184,7 @@ func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
 	}{
 		"windows":            {yesNo, "windows", SettingTarget{File: windows, Section: saving, Key: "CreateBackup"}, false, true},
 		"linux":              {number, "linux", SettingTarget{File: linux, Section: office + "Calc/Input", Key: "MoveSelectionDirection"}, false, true},
-		"flatpak":            {word("auto", "colibre_dark"), "linux", SettingTarget{File: flatpak, Section: office + "Common/Misc", Key: "SymbolStyle"}, false, true},
+		"flatpak":            {yesNo, "linux", SettingTarget{File: flatpak, Section: office + "Common/Misc", Key: "ShowTipOfTheDay"}, false, true},
 		"macOS":              {yesNo, "darwin", SettingTarget{File: linux, Section: saving, Key: "CreateBackup"}, false, false},
 		"app may run":        {yesNo, "linux", SettingTarget{File: linux, Section: saving, Key: "CreateBackup"}, true, false},
 		"another file":       {yesNo, "linux", SettingTarget{File: ".config/other/registrymodifications.xcu", Section: saving, Key: "CreateBackup"}, false, false},
@@ -197,7 +197,7 @@ func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
 		"a group below":      {yesNo, "linux", SettingTarget{File: linux, Section: saving + "/More", Key: "CreateBackup"}, false, false},
 		"a path in the name": {yesNo, "linux", SettingTarget{File: linux, Section: office + "Common/Misc", Key: "../Security/Scripting/MacroSecurityLevel"}, false, false},
 		"a spelled member":   {yesNo, "linux", SettingTarget{File: linux, Section: office + "Common/Save/T['Document']", Key: "CreateBackup"}, false, false},
-		"a word with spaces": {word("a b"), "linux", SettingTarget{File: linux, Section: office + "Common/Misc", Key: "SymbolStyle"}, false, false},
+		"a word":             {word("auto", "colibre"), "linux", SettingTarget{File: linux, Section: office + "Common/Misc", Key: "SymbolStyle"}, false, false},
 		"another type":       {PortableSettingDef{Type: "direct-playback"}, "linux", SettingTarget{File: linux, Section: saving, Key: "CreateBackup"}, false, false},
 	} {
 		if err := check(tc.def, tc.os, tc.target, !tc.open); (err == nil) != tc.ok {

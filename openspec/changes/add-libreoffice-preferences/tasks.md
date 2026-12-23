@@ -27,3 +27,12 @@
 - [x] 5.1 No created file on Windows and for the Flatpak; the preferences wait for the first start
 - [x] 5.2 The text of `verify` for a value that LibreOffice dropped
 - [x] 5.3 `catalog/packages/libreoffice.jsonc` and the package names of the module
+
+## 6. After the second review
+
+- [x] 6.1 Another copy beside a Flatpak that never ran: both warnings, the name of the copy, and no request to start an app that is not installed
+- [x] 6.2 Reading in linear work, and doubled properties in nested nodes
+- [x] 6.3 The way out of a refused file in capture, plan, apply, verify and undo
+- [x] 6.4 The Flatpak in `catalog/packages/libreoffice.jsonc`; no created file for the Nix package
+- [x] 6.5 Without `choice` for this format
+- [x] 6.6 Tests for the breaks that the review found unseen

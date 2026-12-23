@@ -564,7 +564,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields), flags.DryRun)...)
+		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields, flags.EnableRestore), flags.DryRun)...)
 		var arriving map[string]bool
 		if flags.DryRun {
 			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
