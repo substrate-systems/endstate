@@ -247,6 +247,58 @@ func TestPutBackFileMovesACopyWithoutChangingItsValues(t *testing.T) {
 	}
 }
 
+// Two exports have the same content when they have the same keys and values, whatever their form.
+func TestContentHasEveryCharacterOfAValueAndNothingElse(t *testing.T) {
+	const sub, last = "[HKEY_CURRENT_USER\\Software\\Vendor\\App\\Sub]\r\n", "[HKEY_CURRENT_USER\\Software\\Vendor\\App\\Zoom]\r\n"
+	const text = "one\r\n; two\r\n\r\n  three  \r\nh\u00e9"
+	content := func(data []byte) string {
+		t.Helper()
+		got, err := Content(data, testTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	export := func(value string) []byte {
+		return testEncodeUTF16LE(testHeader + testKey + "\"A\"=\"" + value + "\"\r\n\"B\"=dword:0000000a\r\n\r\n" + sub + "\"A\"=hex:01\r\n\r\n" + last)
+	}
+	want := content(export(text))
+	for name, same := range map[string][]byte{
+		"the values in another order": testEncodeUTF16LE(testHeader + testKey + "\"B\"=dword:0000000a\r\n\"A\"=\"" + text + "\"\r\n" + sub + "\"A\"=hex:01\r\n" + last),
+		"the keys in another order":   testEncodeUTF16LE(testHeader + testKey + "\"A\"=\"" + text + "\"\r\n\"B\"=dword:0000000a\r\n" + last + sub + "\"A\"=hex:01\r\n"),
+		"another form": []byte("\ufeff\n" + strings.TrimRight(testHeader, "\r\n") + "\n; a comment\n[hkcu\\software\\vendor\\APP]\n\"A\"=\"" + text + "\"\n\"B\" = dword:A ; ten\n" +
+			strings.TrimSpace(sub) + "\n\"A\"=hex:1\n" + strings.TrimSpace(last)),
+	} {
+		if got := content(same); got != want {
+			t.Errorf("%s:\n got: %q\nwant: %q", name, got, want)
+		}
+	}
+	for name, other := range map[string]string{
+		"a line with a semicolon":     "one\r\n; 2\r\n\r\n  three  \r\nh\u00e9",
+		"an empty line":               "one\r\n; two\r\n  three  \r\nh\u00e9",
+		"an indentation":              "one\r\n; two\r\n\r\nthree  \r\nh\u00e9",
+		"blanks at the end of a line": "one\r\n; two\r\n\r\n  three\r\nh\u00e9",
+		"a line end":                  "one\n; two\r\n\r\n  three  \r\nh\u00e9",
+		"the order of the lines":      "; two\r\none\r\n\r\n  three  \r\nh\u00e9",
+		"a letter":                    "one\r\n; two\r\n\r\n  three  \r\nh\u00e8",
+	} {
+		if content(export(other)) == want {
+			t.Errorf("%s makes no difference", name)
+		}
+	}
+	halves := bytes.ReplaceAll(export("?"), []byte{'?', 0}, []byte{0x3d, 0xd8})
+	if content(halves) == content(bytes.ReplaceAll(halves, []byte{0x3d, 0xd8}, []byte{0x3e, 0xd8})) {
+		t.Error("two halves of a pair count as one")
+	}
+	below := testEncodeUTF16LE(testHeader + testKey + "\"A\"=\"" + text + "\"\r\n\"B\"=dword:0000000a\r\n\r\n" + sub + "\r\n" + last + "\"A\"=hex:01\r\n")
+	if content(below) == want {
+		t.Error("a value in another key makes no difference")
+	}
+	if _, err := Content(export(text), `HKCU\Software\Vendor\Other`); err == nil {
+		t.Error("the export of another key: want an error")
+	}
+}
+
 func TestPutBackFileRefusesWhatIsNoCopyOfTheKey(t *testing.T) {
 	for name, body := range map[string]string{
 		"nothing":                       "",

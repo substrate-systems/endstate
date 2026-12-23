@@ -2196,6 +2196,8 @@ A config set changes back as a whole or not at all, so it is refused when one of
 
 In a restore without a config set, what a stopped revert had moved aside can come to hold something that cannot be copied, such as a socket. The next revert then leaves it, names it in `reason`, and finishes. A revert does the same with a registry key beside the target that Endstate cannot read, copy or delete and, when the copy is lost, with one that holds the whole earlier key.
 
+A revert takes a registry key for the earlier one, or for one that it saved, only when each value has the same type and the same bytes, also in each line of a text. When the copy is lost, the record of a stopped revert decides. That record leaves out empty lines, lines that begin with `;` and blanks at both ends of a line, also inside a text.
+
 ### Restores that stopped early
 
 An inline `restore` list and the module restore of an older bundle copy each target and record the change on the disk before they write it, also without `backup: true`. When the target cannot be copied, the entry is `failed` and its target is unchanged. When such a restore stops, for example at a crash or a power cut, the next live command that restores or reverts puts it into the history and gives the warning `restore_stopped_early`. It changes no target for this. `revert` undoes that restore in the usual order, and the same restore, run again, writes what is not up to date. A write that failed is reported as `failed`, and `revert` undoes it too.

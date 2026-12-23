@@ -235,7 +235,7 @@ func proveRegistryKeyCopy(target, backup, workRoot string, boundary legacyValida
 		TargetPath: target, TargetExistedBefore: true, BackupCreated: true, BackupPath: backup, RestoreType: "registry-import",
 	}
 	now, afterRevert, err := durableLegacyRegistryStates(copied, workRoot, boundary)
-	if err == nil && now != afterRevert {
+	if err == nil && !now.same(afterRevert) {
 		err = errors.New("its copy differs from it")
 	}
 	if err != nil {

@@ -119,7 +119,7 @@ func replaceDurableRegistryValue(entry JournalEntry, prepared durableLegacyRever
 	if err != nil {
 		return fmt.Errorf("read the current value of %s: %w", entry.TargetPath, err)
 	}
-	if digestDurableRegistryValue(backup.Key, backup.ValueName, existed, priorType, priorData) == prepared.Desired {
+	if digestDurableRegistryValue(backup.Key, backup.ValueName, existed, priorType, priorData).same(prepared.Desired) {
 		return nil
 	}
 	valueType, data, found, err := registrySetReadRawNative(nativeKey, backup.ValueName)

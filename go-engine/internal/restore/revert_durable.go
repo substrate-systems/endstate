@@ -30,6 +30,17 @@ var durableRevertCheckpoint = func(string, int) error { return nil }
 type durableLegacyRevertState struct {
 	Kind   string `json:"kind"`
 	Digest string `json:"digest"`
+	exact  string // the digest of all of a registry key, only for a state that was read in this run
+}
+
+// same says whether two states have the same content. Digest leaves some lines out of a registry key,
+// also lines of a text, and cannot change, because it is in the records of stopped reverts. So it
+// decides about a key only when one of the two states comes from such a record.
+func (state durableLegacyRevertState) same(other durableLegacyRevertState) bool {
+	if state.exact != "" && other.exact != "" {
+		return state.exact == other.exact
+	}
+	return state.Kind == other.Kind && state.Digest == other.Digest
 }
 
 type durableLegacyRevertPrepared struct {
@@ -142,12 +153,13 @@ func durableLegacyEntryDone(entry JournalEntry, index int, workRoot string, boun
 		return "", false
 	}
 	var current durableLegacyRevertState
+	desired := prepared.Desired
 	if durableLegacyRegistryEntry(entry) {
-		current, _, err = durableLegacyRegistryStates(entry, workRoot, boundary)
+		current, desired, err = durableLegacyRegistryStates(entry, workRoot, boundary)
 	} else {
 		current, err = scanDurableLegacyFilesystemState(prepared.Target, boundary)
 	}
-	return legacyRevertAction(prepared.Desired.Kind != "absent"), err == nil && current == prepared.Desired
+	return legacyRevertAction(prepared.Desired.Kind != "absent"), err == nil && current.same(desired)
 }
 
 // prepareDurableLegacyRevertEntries durably records the complete undo plan
@@ -280,13 +292,13 @@ func RevertScratchSuffixes(workRoot string, index int, entryDigest string) [2]st
 // back what the copy holds now, and a refusal would come again on every later revert.
 func renewDurableLegacyPrepared(path string, prepared, expected durableLegacyRevertPrepared) error {
 	expected.Before = prepared.Before
-	if prepared == expected {
-		return nil
-	}
 	bound := prepared
 	bound.Desired = expected.Desired
 	if bound != expected {
 		return fmt.Errorf("the record of a stopped revert is about another target or copy")
+	}
+	if prepared.Desired.same(expected.Desired) {
+		return nil
 	}
 	return writeDurableJSON(path, expected, os.Rename)
 }
@@ -355,10 +367,11 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 		return RevertResult{}, fmt.Errorf("legacy registry revert entry %d was not durably prepared", index)
 	}
 	if prepared.Version != durableLegacyRevertVersion || prepared.EntryIndex != index ||
-		prepared.EntryDigest != entryDigest || prepared.Target != entry.TargetPath || prepared.Desired != desired ||
+		prepared.EntryDigest != entryDigest || prepared.Target != entry.TargetPath || !prepared.Desired.same(desired) ||
 		prepared.DesiredSource != entry.BackupPath {
 		return RevertResult{}, fmt.Errorf("legacy registry revert prepared record differs from journal entry %d", index)
 	}
+	prepared.Desired = desired // as it was read now, so that every byte of it counts
 
 	var left []string
 	if entry.RestoreType == "registry-import" && entry.BackupCreated && entry.BackupPath != "" {
@@ -382,7 +395,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	} else if err != nil {
 		return RevertResult{}, err
 	}
-	if current != prepared.Desired {
+	if !current.same(prepared.Desired) {
 		return RevertResult{}, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
 	}
 	action := legacyRevertAction(desired.Kind != "absent")

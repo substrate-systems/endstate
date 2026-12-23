@@ -133,6 +133,55 @@ func TestWindowsPutsAKeyBackWhereverItLies(t *testing.T) {
 	}
 }
 
+// Windows exports a text as it is. So a key in which only one line of a text differs is not the earlier
+// one, and the revert puts each character back.
+func TestWindowsPutsBackEveryCharacterOfAText(t *testing.T) {
+	for _, texts := range [][2]string{
+		{"[a]\r\n; one\r\n\r\n  b  \r\nc", "[a]\r\n; two\r\n\r\n  b  \r\nc"},
+		{"[a]\r\n; one\r\n\r\n  b  \r\nc", "[a]\r\n; one\r\nb\r\nc"},
+		{"[a]\n; one\n\n  b  \nc\n", "[a]\n\n  b  \nc\n"},
+		{"[a]\r; one\rb \r", "[a]\r; one\rb"},
+	} {
+		t.Run(fmt.Sprintf("%q", texts), func(t *testing.T) {
+			key := `Software\` + disposableKeyName(t)
+			opened := func() registry.Key {
+				t.Helper()
+				made, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.ALL_ACCESS)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return made
+			}
+			write := func(text string) {
+				t.Helper()
+				made := opened()
+				defer made.Close()
+				if err := made.SetStringValue("Text", text); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(texts[0])
+			result := restoreKey(t, `HKCU\`+key, key, "after", false)
+			if result.Status != "restored" {
+				t.Fatalf("restore = %+v", result)
+			}
+			if output, err := exec.Command("reg", "delete", `HKCU\`+key, "/f").CombinedOutput(); err != nil {
+				t.Fatalf("delete: %v: %s", err, output)
+			}
+			write(texts[1])
+			results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir())
+			if err != nil || len(results) != 1 || results[0].Action != "reverted" || results[0].Unchanged || len(results[0].MovedAside) != 0 {
+				t.Fatalf("revert = %+v, %v", results, err)
+			}
+			made := opened()
+			defer made.Close()
+			if got, _, err := made.GetStringValue("Text"); err != nil || got != texts[0] {
+				t.Errorf("the text is %q, %v, want %q", got, err, texts[0])
+			}
+		})
+	}
+}
+
 // A target that a restore refuses is refused before Windows has any part of it.
 func TestWindowsHasNothingOfARefusedTarget(t *testing.T) {
 	name := disposableKeyName(t)

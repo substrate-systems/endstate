@@ -218,6 +218,19 @@ A journal can name a registry key that a `registry-import` entry may not replace
 - **WHEN** engine 2.37.0 left a `revert` of `HKCU\Environment` half-done, and `revert` runs
 - **THEN** the key is the earlier one, and no scratch key is left
 
+### Requirement: An Earlier Registry Key Has Every Byte Of Its Values
+
+`revert` SHALL take a registry key for the earlier one, or for one that it saved, only when the key has the same keys and values and each value has the same type and the same bytes, also in each line of a text. Only when the copy is lost SHALL the record of a stopped `revert` decide.
+
+#### Scenario: One line of a text differs
+- **WHEN** a restore changed only a line that begins with `;`, an empty line or the blanks of a line in a text of several lines, and `revert` runs
+- **THEN** the text has every character of the earlier one
+- **AND** the backup folder of the `revert` has the text that was replaced
+
+#### Scenario: The replaced key differs in one line
+- **WHEN** the earlier key is back, and the replaced key beside it differs only in such a line
+- **THEN** the backup folder of the `revert` has the replaced key before it is deleted
+
 ### Requirement: A Key Beside The Target Is Removed Or Named
 
 When a registry key is undone, or is `kept` because its copy is lost, `revert` SHALL delete the keys that it or a stopped `revert` put beside it. It SHALL first read each key and save what no other place has. A key that it cannot read, save or delete SHALL stay and SHALL be named in the result, and the undo SHALL go on. When the copy is lost, a key beside the target that is the whole earlier key SHALL stay and SHALL be named.

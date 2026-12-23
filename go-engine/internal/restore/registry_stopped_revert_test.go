@@ -410,6 +410,138 @@ func TestAStageOfACopyThatWasEditedIsSaved(t *testing.T) {
 	}
 }
 
+// A text of several lines can differ from the earlier one in a line that begins with a semicolon, in an
+// empty line, in a blank or in a line end. The setup wrote that text, or an app did, so a revert neither
+// takes a key with it for the earlier key nor lets it go without a copy.
+func TestARevertComparesEveryCharacterOfAText(t *testing.T) {
+	const earlier = "[a]\r\n; note\r\n\r\n  b  \r\nc"
+	begin := func(t *testing.T) *stoppedRegistryRevert {
+		s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+		if err := os.WriteFile(s.backup, registryTestFile(registryTestExport(s.key, earlier)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	places := map[string]struct {
+		prepare   func(t *testing.T, s *stoppedRegistryRevert, other string)
+		unchanged bool
+	}{
+		"the target": {func(_ *testing.T, s *stoppedRegistryRevert, other string) {
+			s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, other)
+		}, false},
+		"the target of a stopped revert": {func(t *testing.T, s *stoppedRegistryRevert, other string) {
+			s.stopAt(t, "after_target_replaced")
+			s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, other)
+		}, false},
+		"the target, while the copy is imported": {func(_ *testing.T, s *stoppedRegistryRevert, other string) {
+			registryImportApplyNative = func(path string) error {
+				s.put(fakeKey(s.target), other)
+				return s.fake.importFile(path)
+			}
+		}, false},
+		"the stage": {func(t *testing.T, s *stoppedRegistryRevert, other string) {
+			s.stopAt(t, "after_registry_target_held")
+			s.put(s.scratch(t, "stage"), other)
+		}, false},
+		"the stage beside a target": {func(t *testing.T, s *stoppedRegistryRevert, other string) {
+			s.stopAt(t, "after_registry_target_held")
+			delete(s.fake.exports, s.scratch(t, "held"))
+			s.put(s.scratch(t, "stage"), other)
+			s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, "after")
+		}, false},
+		"the held key, while it is held": {func(t *testing.T, s *stoppedRegistryRevert, other string) {
+			checkpoint := durableRevertCheckpoint
+			t.Cleanup(func() { durableRevertCheckpoint = checkpoint })
+			s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, strings.ReplaceAll(other, "c", "d"))
+			durableRevertCheckpoint = func(step string, _ int) error {
+				if step == "after_registry_target_held" {
+					s.put(s.scratch(t, "held"), other)
+				}
+				return nil
+			}
+		}, false},
+		"the held key beside the earlier key": {func(t *testing.T, s *stoppedRegistryRevert, other string) {
+			s.stopAt(t, "after_target_replaced")
+			s.put(s.scratch(t, "held"), other)
+		}, true},
+		"the held key beside the earlier key, without the copy": {func(t *testing.T, s *stoppedRegistryRevert, other string) {
+			s.stopAt(t, "after_target_replaced")
+			s.put(s.scratch(t, "held"), other)
+			s.moveCopyAway(t)
+		}, false},
+	}
+	for difference, other := range map[string]string{
+		"a line with a semicolon": "[a]\r\n; text\r\n\r\n  b  \r\nc",
+		"an empty line":           "[a]\r\n; note\r\n  b  \r\nc",
+		"an indentation":          "[a]\r\n; note\r\n\r\nb  \r\nc",
+		"blanks at a line's end":  "[a]\r\n; note\r\n\r\n  b\r\nc",
+		"a line end":              "[a]\r\n; note\r\n\r\n  b  \nc",
+	} {
+		for name, place := range places {
+			t.Run(name+", "+difference, func(t *testing.T) {
+				s := begin(t)
+				place.prepare(t, s, other)
+				results, err := s.revert()
+				if err != nil || len(results) != 1 || results[0].Action != "reverted" || results[0].Unchanged != place.unchanged || len(results[0].MovedAside) != 0 {
+					t.Fatalf("revert = %+v, %v", results, err)
+				}
+				if got := s.where(t, earlier); !slices.Contains(got, fakeKey(s.target)) || len(s.fake.exports) != 1 {
+					t.Errorf("the earlier text is in %v, and the registry has %q", got, s.fake.exports)
+				}
+				if got := s.where(t, other); !slices.Equal(got, []string{"a saved key"}) {
+					t.Errorf("the other text is in %v", got)
+				}
+			})
+		}
+		t.Run("the import, "+difference, func(t *testing.T) {
+			s := begin(t)
+			registryImportApplyNative = func(string) error {
+				s.put(s.scratch(t, "stage"), other)
+				return nil
+			}
+			if results, err := s.revert(); err == nil {
+				t.Errorf("revert = %+v, want an error", results)
+			}
+			s.requireKey(t, "after")
+		})
+		t.Run("the earlier key after the exchange, "+difference, func(t *testing.T) {
+			s := begin(t)
+			durableRegistryRenameNative = func(from, to registryfile.Place) error {
+				err := s.fake.rename(from, to)
+				if fakeKey(to.Key()) == fakeKey(s.target) {
+					s.put(fakeKey(s.target), other)
+				}
+				return err
+			}
+			if results, err := s.revert(); err == nil {
+				t.Errorf("revert = %+v, want an error", results)
+			}
+			if got := s.where(t, "after"); !slices.Contains(got, s.scratch(t, "held")) {
+				t.Errorf("the replaced key is in %v", got)
+			}
+		})
+		t.Run("the earlier key at the end, "+difference, func(t *testing.T) {
+			s := begin(t)
+			checkpoint := durableRevertCheckpoint
+			t.Cleanup(func() { durableRevertCheckpoint = checkpoint })
+			durableRevertCheckpoint = func(step string, _ int) error {
+				if step == "after_target_replaced" {
+					s.put(fakeKey(s.target), other)
+				}
+				return nil
+			}
+			if results, err := s.revert(); err == nil {
+				t.Errorf("revert = %+v, want an error", results)
+			}
+		})
+	}
+}
+
+// put gives the key at place, a name of the fake, the same value in both of its keys.
+func (s *stoppedRegistryRevert) put(place, value string) {
+	s.fake.exports[place] = registryTestExport(strings.TrimPrefix(place, `hkcu\`), value)
+}
+
 // A stage that Windows does not let the revert read has no proof of what it is, so it only is named.
 func TestAStageThatCannotBeReadIsNoEarlierKey(t *testing.T) {
 	s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)

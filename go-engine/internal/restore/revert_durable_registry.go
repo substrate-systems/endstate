@@ -93,7 +93,7 @@ func durableLegacyRegistryStates(entry JournalEntry, workRoot string, boundary l
 		} else if moved, err := registryfile.MoveExport(data, place.Key(), place.Key()); err == nil {
 			data = moved // an engine up to 2.37.0 wrote the key as the target spelled it
 		}
-		return now, digestDurableRegistryExport(data), nil
+		return now, registryKeyState(data, place), nil
 	default:
 		return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("unsupported durable registry revert type %q", entry.RestoreType)
 	}
@@ -111,7 +111,7 @@ func replaceDurableLegacyRegistryState(
 			return err
 		}
 		state, data, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
-		if err != nil || state == prepared.Desired {
+		if err != nil || state.same(prepared.Desired) {
 			return err
 		}
 		if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
@@ -152,7 +152,7 @@ func finishLegacyRegistryExchange(prepared durableLegacyRevertPrepared, workRoot
 	if _, exists, err := nativeRegistryKey(held, boundary); err != nil || !exists {
 		return err
 	}
-	if state, _, err := exportDurableRegistryKeyAs(stage, target, workRoot, boundary); err != nil || state != prepared.Desired {
+	if state, _, err := exportDurableRegistryKeyAs(stage, target, workRoot, boundary); err != nil || !state.same(prepared.Desired) {
 		return returnHeldLegacyRegistryKey(held, target, boundary)
 	}
 	return releaseLegacyRegistryStage(stage, held, target, boundary)
@@ -182,7 +182,7 @@ func returnHeldLegacyRegistryKey(held, target registryfile.Place, boundary legac
 func legacyRegistryKeyIsBack(prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary) bool {
 	place := registryfile.RecordedPlace(prepared.HeldPath).ScratchTarget()
 	now, _, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
-	return err == nil && now == prepared.Desired
+	return err == nil && now.same(prepared.Desired)
 }
 
 // keepRefusedRegistryKey is the outcome for a key whose target a restore refuses. A revert changes nothing
@@ -220,7 +220,7 @@ func keepLegacyRegistryKey(entry JournalEntry, prepared durableLegacyRevertPrepa
 	result := lostRevertResult(entry, lost)
 	stage, held := registryfile.RecordedPlace(prepared.StagePath), registryfile.RecordedPlace(prepared.HeldPath)
 	scratch := []registryfile.Place{held, stage}
-	if staged, _, err := exportDurableRegistryKeyAs(stage, held.ScratchTarget(), workRoot, boundary); err == nil && staged == prepared.Desired {
+	if staged, _, err := exportDurableRegistryKeyAs(stage, held.ScratchTarget(), workRoot, boundary); err == nil && staged.same(prepared.Desired) {
 		result.Reason += ". The registry key " + stage.Key() + ", which a stopped revert made from that content, stays"
 		scratch = scratch[:1]
 	}
@@ -251,7 +251,7 @@ func deleteLegacyRegistryScratch(
 	if err != nil || state.Kind == "absent" {
 		return err
 	}
-	if !slices.Contains(saved, state) {
+	if !slices.ContainsFunc(saved, state.same) {
 		if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
 			return err
 		}
@@ -274,8 +274,8 @@ func applyDurableLegacyRegistryImportSwap(
 	if err != nil {
 		return nil, err
 	}
-	saved := []durableLegacyRevertState{prepared.Desired}
-	if target != prepared.Desired {
+	saved := target
+	if !target.same(prepared.Desired) {
 		if err := deleteLegacyRegistryScratch(entry, held, place, workRoot, boundary); err != nil {
 			return nil, err // it is in the way of the exchange
 		}
@@ -283,7 +283,7 @@ func applyDurableLegacyRegistryImportSwap(
 		if err != nil {
 			return nil, err
 		}
-		if staged != prepared.Desired {
+		if !staged.same(prepared.Desired) {
 			if err := deleteLegacyRegistryScratch(entry, stage, place, workRoot, boundary); err != nil {
 				return nil, err
 			}
@@ -300,7 +300,6 @@ func applyDurableLegacyRegistryImportSwap(
 			if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
 				return nil, err
 			}
-			saved = append(saved, target)
 			if err := renameDurableRegistryKey(place, held, boundary); err != nil {
 				return nil, err
 			}
@@ -315,11 +314,12 @@ func applyDurableLegacyRegistryImportSwap(
 		if err != nil {
 			return nil, err
 		}
-		if actual != prepared.Desired {
+		if !actual.same(prepared.Desired) {
 			return nil, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
 		}
+		saved = target
 	}
-	return discardLegacyRegistryScratch(entry, []registryfile.Place{held, stage}, place, workRoot, boundary, saved...), nil
+	return discardLegacyRegistryScratch(entry, []registryfile.Place{held, stage}, place, workRoot, boundary, saved), nil
 }
 
 func stageDurableLegacyRegistryImport(
@@ -346,7 +346,7 @@ func stageDurableLegacyRegistryImport(
 		err = fmt.Errorf("cannot import registry file %s: %w", path, err)
 	}
 	state, _, readErr := exportDurableRegistryKeyAs(stage, target, workRoot, boundary)
-	if readErr != nil || state == prepared.Desired {
+	if readErr != nil || state.same(prepared.Desired) {
 		return errors.Join(err, readErr)
 	}
 	if err == nil {
@@ -398,7 +398,7 @@ func exportDurableRegistryKeyAs(actual, semantic registryfile.Place, workRoot st
 			data = moved
 		}
 	}
-	return digestDurableRegistryExport(data), data, nil
+	return registryKeyState(data, semantic), data, nil
 }
 
 func renameDurableRegistryKey(source, destination registryfile.Place, boundary legacyValidationBoundary) error {
@@ -428,6 +428,19 @@ func deleteDurableLegacyRegistryKey(place registryfile.Place, boundary legacyVal
 		}
 	}
 	return nil
+}
+
+// registryKeyState gives the state of a key that was read in this run, from its export as the one of
+// place. An export that cannot be parsed counts by its bytes.
+func registryKeyState(export []byte, place registryfile.Place) durableLegacyRevertState {
+	state := digestDurableRegistryExport(export)
+	content, err := registryfile.Content(export, place.Key())
+	if err != nil {
+		content = string(export)
+	}
+	sum := sha256.Sum256([]byte(content))
+	state.exact = hex.EncodeToString(sum[:])
+	return state
 }
 
 // digestDurableRegistryExport is part of the record of a stopped revert, which a later release goes on

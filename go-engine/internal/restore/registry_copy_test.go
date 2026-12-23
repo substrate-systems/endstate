@@ -347,6 +347,15 @@ func TestEachCopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
 	}
 }
 
+func registryTestContent(t *testing.T, export string) string {
+	t.Helper()
+	content, err := registryfile.Content(registryTestFile(export), registryTestTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
+
 // restoreAndRevertKey restores a file over the present key, whose export is given. It reports whether
 // the restore wrote, and checks that the preview and the revert then put the key back, or that nothing
 // changed.
@@ -381,7 +390,7 @@ func restoreAndRevertKey(t *testing.T, present string) bool {
 		t.Errorf("revert = %+v, %v", reverted, err)
 		return true
 	}
-	if got := fake.exports[fakeKey(registryTestTarget)]; digestDurableRegistryExport(registryTestFile(got)) != digestDurableRegistryExport(registryTestFile(present)) {
+	if got := fake.exports[fakeKey(registryTestTarget)]; registryTestContent(t, got) != registryTestContent(t, present) {
 		t.Errorf("the key has %q, want %q", got, present)
 	}
 	if len(fake.exports) != 1 {
@@ -500,5 +509,39 @@ func TestTheDigestOfAnExportStaysTheSame(t *testing.T) {
 		if state := digestDurableRegistryExport(data); state.Kind != "registry-key" || state.Digest != want {
 			t.Errorf("%s = %+v, want %s", name, state, want)
 		}
+	}
+}
+
+// An export that is not in the form of reg.exe has no values to compare, so each of its bytes counts.
+func TestAnExportWithoutTheFormCountsByItsBytes(t *testing.T) {
+	place := registryfile.RecordedPlace(registryTestTarget)
+	export := registryTestHeader + registryTestKey + "a line of no value\r\n"
+	if _, err := registryfile.Content(registryTestFile(export), registryTestTarget); err == nil {
+		t.Fatal("this export has values")
+	}
+	first := registryKeyState(registryTestFile(export), place)
+	if !first.same(registryKeyState(registryTestFile(export), place)) {
+		t.Error("the same bytes are not the same content")
+	}
+	if first.same(registryKeyState(registryTestFile(export+"\r\n"), place)) {
+		t.Error("another byte is the same content")
+	}
+}
+
+// A key can change while a restore copies it. The restore then does not write, also when only one line
+// of a text differs.
+func TestARestoreComparesEveryCharacterWithItsCopy(t *testing.T) {
+	fake := newFakeRegistry(t)
+	export := func(line string) string { return registryTestExport(`Software\Vendor\App`, "a\r\n; "+line+"\r\nb") }
+	fake.exports[fakeKey(registryTestTarget)] = export("note")
+	fake.refuse = func(step, _ string) error {
+		if step == "export" {
+			fake.exports[fakeKey(registryTestTarget)] = export("text")
+		}
+		return nil
+	}
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"New\"=\"value\"\r\n", RestoreOptions{BackupDir: t.TempDir()})
+	if result.Status != "failed" || !strings.Contains(result.Error, "its copy differs from it") || len(fake.imported) != 0 {
+		t.Errorf("result = %+v, imported %q", result, fake.imported)
 	}
 }

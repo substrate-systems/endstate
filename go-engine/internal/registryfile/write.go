@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -53,6 +54,29 @@ func MoveExport(export []byte, from, to string) ([]byte, error) {
 		return nil, err
 	}
 	return encodeFile(text), nil
+}
+
+// Content gives the keys and values of export, the copy of key that reg.exe made. Two exports have the
+// same content only when each byte of each value is the same. The order of the keys and values, the line
+// ends of the file and its comments make no difference.
+func Content(export []byte, key string) (string, error) {
+	read, err := parseCopy(export, key)
+	if err != nil {
+		return "", err
+	}
+	lines := make([]string, len(read.entries))
+	for index, item := range read.entries {
+		place, err := moved(item.key, key, key)
+		if err != nil {
+			return "", err
+		}
+		lines[index] = fmt.Sprintf("%q ", place)
+		if item.value {
+			lines[index] += writtenValue(item)
+		}
+	}
+	slices.Sort(lines)
+	return strings.Join(lines, "\n"), nil
 }
 
 // parseCopy reads an export of key, which begins with key and removes nothing.
