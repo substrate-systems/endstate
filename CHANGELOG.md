@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.38.0](https://github.com/substrate-systems/endstate/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+
+### Features
+
+* **engine:** make every restore reversible and list what it writes ([#289](https://github.com/substrate-systems/endstate/issues/289)) ([df03a11](https://github.com/substrate-systems/endstate/commit/df03a11ca9961ef33df0ae8e29482445dc7aca11))
+
 ## [2.37.0](https://github.com/substrate-systems/endstate/compare/v2.36.0...v2.37.0) (2026-12-22)
 
 
