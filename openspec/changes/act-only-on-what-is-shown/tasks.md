@@ -42,6 +42,7 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.8 One name for an entry of an archive in every reader and in the extraction; two manifests are refused
 - [x] 5.9 On a Mac, the route and the setup of Nix stay as they were
 - [x] 5.10 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
+- [x] 5.11 The result and an event of `restore`, `apply` and `rebuild` name an entry whose registry file is refused, and the line
 
 ## 6. Release
 

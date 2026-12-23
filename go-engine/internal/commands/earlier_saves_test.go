@@ -65,7 +65,7 @@ type earlierSave struct {
 
 	want        map[string]string // every target file after the run
 	rows        []restore.RestoreResult
-	payloads    bool // apply and rebuild report rows and resolutions
+	payloads    bool // apply and rebuild report rows and resolutions; they do so too when a row failed
 	resolutions []string
 }
 
@@ -475,8 +475,9 @@ func (s earlierSave) check(t *testing.T, command, filter string) {
 	if command == "restore" {
 		assertSavedRows(t, rows, s.rows, folder, config)
 	}
-	if (fields != nil) != s.payloads {
-		t.Fatalf("config fields = %+v, want them: %t", fields, s.payloads)
+	want := s.payloads || command != "restore" && slices.ContainsFunc(s.rows, func(row restore.RestoreResult) bool { return row.Status == "failed" })
+	if (fields != nil) != want {
+		t.Fatalf("config fields = %+v, want them: %t", fields, want)
 	}
 	if fields == nil {
 		return

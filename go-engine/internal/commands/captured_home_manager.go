@@ -396,7 +396,7 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 			emitGenerationConfigResolution(emitter, *set)
 		}
 	}
-	if !session.runtime.inputs.hasConfigPayloads {
+	if !session.runtime.inputs.hasConfigPayloads && !session.runtime.itemFailed {
 		return nil, envErr
 	}
 	return NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems), envErr

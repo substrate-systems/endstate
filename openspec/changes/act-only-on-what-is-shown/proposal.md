@@ -87,6 +87,7 @@ Without a filter a restore writes the same as before, also for older saves.
 - `platform-backend-selection`: one reference for one app on one system; manual apps.
 - `capture-app-subset`: what an id in `--only` selects in a manifest.
 - `registry-values`: a `registry-import` file is imported as it was read.
+- `apply-restore-envelope`: the result names an entry that failed its check, and the cause.
 - `cli-source-of-truth`: output for people has no control characters.
 - `nix-package-backend`: the package check is pure.
 - `nix-home-manager-config`: the filter governs the configuration stage.

@@ -1005,6 +1005,7 @@ type configRestoreBlock struct {
 	held          *configrestore.PendingRevert
 	kept          string
 	cause, remedy string
+	fault         string // with staging_validation_failed: the entry that failed its check, and why
 }
 
 // leaves says what this block leaves alone, and what the person does next. cause is ""
@@ -1025,6 +1026,8 @@ func (b configRestoreBlock) mark(set *planner.PlanSet) {
 	if cause, remediation := b.leaves(); cause != "" {
 		outcome.Status = planner.StatusSkipped
 		outcome.Refusal, set.ExecutionRemediation = cause, remediation
+	} else if b.fault != "" {
+		outcome.Refusal = b.fault
 	}
 	applyConfigRestoreSetOutcome(set, outcome)
 }
@@ -1032,10 +1035,13 @@ func (b configRestoreBlock) mark(set *planner.PlanSet) {
 // text is the block for an owner that has no config set to carry it.
 func (b configRestoreBlock) text() string {
 	cause, remediation := b.leaves()
-	if cause == "" {
-		return b.reason.String()
+	switch {
+	case cause != "":
+		return b.reason.String() + ": " + cause + " " + remediation
+	case b.fault != "":
+		return b.reason.String() + ": " + b.fault
 	}
-	return b.reason.String() + ": " + cause + " " + remediation
+	return b.reason.String()
 }
 
 // homeManagerBlock is empty unless the selected Home Manager activation must not run.
@@ -1111,7 +1117,10 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		for _, action := range convertToActions(lane.restoreEntries) {
 			claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 			if err != nil {
-				state.legacyCaptures[lane.captureID] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
+				state.legacyCaptures[lane.captureID] = configRestoreBlock{
+					reason: planner.ReasonStagingValidationFailed,
+					fault:  sanitizeConfigRestoreDetectionDetail(cmp.Or(action.Target, action.Key) + ": " + err.Error()),
+				}
 				valid = false
 				break
 			}
@@ -1127,7 +1136,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	for index, action := range ordinary {
 		claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 		if err != nil {
-			state.ordinaryActions[index] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
+			state.ordinaryActions[index] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed, fault: err.Error()}
 			continue
 		}
 		if claim != "" {

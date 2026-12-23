@@ -60,7 +60,7 @@ func executePreparedApplyConfigRestore(
 		execution.HomeManagerBlock = home.forceBlock
 	}
 	flags.configRestoreRuntime.itemFailed = slices.ContainsFunc(execution.RestoreItems, func(item restore.RestoreResult) bool { return item.Status == "failed" })
-	if !inputs.hasConfigPayloads {
+	if !inputs.hasConfigPayloads && !flags.configRestoreRuntime.itemFailed {
 		return nil, execution.HomeManagerBlock, envErr
 	}
 	return NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems), execution.HomeManagerBlock, envErr

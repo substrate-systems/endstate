@@ -181,7 +181,7 @@ Envelope status is independent from compatibility resolution and is exactly one 
 
 For failure statuses, `reason` retains the primary integrity, staging, backup, journal, commit, or validation failure. Rollback outcome is represented by `status`, not by replacing that cause.
 
-When restore-capable input contains config payloads, command data includes `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]`; every result's `targetCandidates[]`, `migrationPath[]`, and `resolvedTargets[]` is also present. These arrays serialize as `[]`, never `null`, when empty. Config-free input omits the config fields entirely. Rebuild's canonical config fields are top-level command data; its nested apply result may mirror them.
+When restore-capable input contains config payloads, command data includes `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]`; every result's `targetCandidates[]`, `migrationPath[]`, and `resolvedTargets[]` is also present. These arrays serialize as `[]`, never `null`, when empty. Config-free input omits the config fields, unless a restore entry of `apply` or `rebuild` failed. Rebuild's canonical config fields are top-level command data; its nested apply result may mirror them.
 
 ---
 

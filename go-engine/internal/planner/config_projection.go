@@ -58,7 +58,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
 	if set.CauseDetail != "" && projected.Reason != nil {
 		switch *projected.Reason {
-		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused:
+		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:
 			projected.Message += " Cause: " + set.CauseDetail
 		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved:
 			projected.Message = set.CauseDetail
