@@ -1,0 +1,119 @@
+## Context
+
+LibreOffice layers its configuration: files of the installation, managed values,
+extensions, and last the person's file. On exit and shortly after a change it
+writes the person's file again as a whole from memory, to a temporary file that
+it renames. The writer (`configmgr/source/writemodfile.cxx`) knows a small set of
+elements and attributes and puts one `<item>` on each line:
+
+```xml
+<item oor:path="/org.openoffice.Office.Calc/Input"><prop oor:name="MoveSelection" oor:op="fuse"><value>false</value></prop></item>
+```
+
+What the other formats already have stays as it is and is used here: a regular
+file only, no link, 8 MiB at most, one path resolver with `XDG_CONFIG_HOME`, a
+record of the earlier value before the first write, a temporary file with an
+atomic rename, a check after the write, undo by run, and `app_running`.
+
+## Goals / Non-Goals
+
+**Goals:** carry a preference that a person sees and chooses and that means the
+same on both systems. Keep every other byte. Refuse instead of guessing.
+
+**Non-Goals:** XML in general, lists, localized values, set members, text values,
+a profile that was moved elsewhere, managed installations, macOS.
+
+## Decisions
+
+### What is read and written
+
+One shape: an `item` whose only attribute is `oor:path`, with a `prop` that has
+exactly `oor:name` and `oor:op="fuse"`, with one `value` without attributes that
+holds text only. White space and comments may stand between the elements. A
+`boolean` is `true` or `false`, an `integer` is written in decimals without a
+sign for plus and without leading zeros, and a `choice` is a listed bare word.
+
+### What is passed over and what makes the file unreadable
+
+The reader checks the whole file. An item is passed over byte for byte when it
+consists of what LibreOffice's writer can write:
+
+| In the file | Outcome |
+|---|---|
+| a `prop` with `oor:type`, with `xsi:nil`, with `xml:lang` values, with `it` lists or `unicode` | passed over |
+| an `item` that ends at a localized value or at a set member, with nested `node` | passed over |
+| `oor:op` with `replace`, `remove` or `modify` | passed over |
+| `&#9;`, `&#xA;` and `&#xD;`, which the writer uses for control characters | passed over |
+| a comment between elements | passed over |
+| any of these at the place of a declared preference, or at a node above it | unreadable |
+| a declared preference with text that is not of its type, such as `yes` for a `boolean` | unreadable |
+| two properties with the same path and name, whichever they are | unreadable |
+| `oor:finalized`, `oor:mandatory`, `oor:external` or any other attribute or element | unreadable |
+| DOCTYPE, CDATA, a processing instruction, another entity or character reference | unreadable |
+| a namespace prefix that is missing, bound to another name, or bound again | unreadable |
+| a byte order mark, an encoding other than UTF-8, a control character | unreadable |
+| `oor:component-data` or an empty-element tag as the root | unreadable |
+| more than 50,000 items, or elements nested deeper than 32 | unreadable |
+
+"Unreadable" holds for all preferences of the app, not for one. A value of the
+right type outside the bounds or the list is understood. It stays behind alone,
+as in the other formats, with `setting_value_not_carried`.
+
+A path can spell a name as `Name` or as `Template['Name']`. The reader compares
+the names, so another spelling of a declared place is found and refused.
+
+### Writing
+
+A present value changes between `<value>` and `</value>`. A new item goes before
+`</oor:items>`, on a line of its own with the line end that stands there, or
+without a line end in a file on one line. LibreOffice reads the items in any
+order and sorts them when it writes. Undo of an added item removes the item and
+its line end, so an unchanged file comes back byte for byte.
+
+A missing file is created with the head that LibreOffice writes. LibreOffice
+24.2 from the Ubuntu archive accepts such a file on its first start and writes
+the items again as they were. Undo removes a file that apply created once no item is left in it, and
+otherwise takes back only its own items.
+
+### Finalized and managed values
+
+The engine sees only the person's file. In it a finalized attribute makes the
+file unreadable, so it is neither read nor written. The engine does not see:
+
+- a finalized value in the installation (`share/registry` or
+  `/etc/libreoffice/registry`) or in an extension,
+- a managed value from the Windows policies (`Software\Policies\LibreOffice`),
+- a value from dconf, and the switch file `dconfwrite`, with which LibreOffice
+  keeps its changes in dconf and does not read this file.
+
+There LibreOffice ignores the item in the person's file and can drop it at the
+next write. `apply` then reports `applied` and a later `verify` reports the
+difference. A run with LibreOffice 24.2 and a finalized value in
+`/etc/libreoffice/registry` showed this.
+
+### Validation
+
+A closed list of groups decides which paths a module can name, so a new name
+below `Security` or `Passwords` in a later version stays out too. Words such as
+`macro`, `password` and `trust` are refused in a property as well, because
+`Common/Misc` also holds the switch of the macro recorder. A new group needs a
+change of the engine and a review.
+
+### The app must be closed
+
+LibreOffice writes from memory, so validation requires
+`portableSettingsRequireAppClosed`. The process is `soffice.bin` on both systems.
+
+### Preferences that stay behind
+
+`Misc/Appearance` exists in 24.2 only. The icon theme depends on the installed
+themes and the desktop. The measurement unit has no default and depends on the
+locale. User data, paths, printers, fonts, recent files, security and macros are
+out of scope.
+
+## Risks
+
+- LibreOffice can write an element that is not in the table in a later version.
+  The preferences then stay behind with a warning and nothing is written.
+- The Flatpak and Windows use the same writer. A run with the real app is proven
+  only for the Ubuntu package.
