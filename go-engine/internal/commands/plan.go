@@ -64,6 +64,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if mf.DroppedConfig {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
+	defer func() { appendCommandWarnings(result, verifyShareWarning(mf.Verify)) }()
 	var catalog map[string]*modules.Module
 	defer func() {
 		if p, ok := result.(*PlanResult); ok && p != nil && len(mf.Restore)+len(mf.ConfigCaptures) > 0 {

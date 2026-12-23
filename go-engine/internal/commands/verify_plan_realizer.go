@@ -82,7 +82,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	}
 
 	// Manifest verify entries run through the same verifier dispatcher.
-	verifyEntries, notRestored := scopeRestoredVerifies(mf.Verify, flags.restoredRegistryValues)
+	verifyEntries, notChecked := scopeVerifies(mf.Verify, flags)
 	if len(verifyEntries) > 0 {
 		verifyResults, verifyErr := runVerifierFn(verifyEntries, currentValidationMode)
 		if verifyErr != nil {
@@ -125,7 +125,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	results = append(results, sideResults...)
 	unsupportedResults := verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
 	results = append(results, unsupportedResults...)
-	results = append(results, notRestored...)
+	results = append(results, notChecked...)
 
 	configManifest := *mf
 	configManifest.Apps = append(append([]manifest.App(nil), mf.Apps...), brewApps...)

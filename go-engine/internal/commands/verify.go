@@ -76,7 +76,8 @@ type VerifyFlags struct {
 	// Rebuild retains its selected configuration scope for the fresh comparison.
 	selectedModules []*modules.Module
 	// RestoreFilter limits the settings and captured configuration that verify
-	// checks to the modules a run restored.
+	// checks to the modules a run restored. Without the reserved word it also
+	// leaves out the checks of paths on a network share.
 	RestoreFilter  string
 	restoreTargets []string
 	// NoRestore reports portable settings as not checked, for a setup that left
@@ -389,7 +390,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 
 	// --- 4. Run manifest verify entries through verifier dispatcher ---
-	verifyEntries, notRestored := scopeRestoredVerifies(mf.Verify, flags.restoredRegistryValues)
+	verifyEntries, notChecked := scopeVerifies(mf.Verify, flags)
 	if len(verifyEntries) > 0 {
 		verifyResults, verifyErr := runVerifierFn(verifyEntries, currentValidationMode)
 		if verifyErr != nil {
@@ -407,7 +408,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			results = append(results, item)
 		}
 	}
-	results = append(results, notRestored...)
+	results = append(results, notChecked...)
 
 	configResults, configErr := verifyCapturedConfigurations(flags, mf, emitter)
 	if configErr != nil {

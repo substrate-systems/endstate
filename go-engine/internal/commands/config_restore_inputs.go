@@ -347,12 +347,19 @@ func CheckRestoreFilter(value string) *envelope.Error {
 // and no module owns.
 const manifestEntriesWord = "_manifest"
 
+// leavesOutManifestEntries reports whether a restore filter was given without the word
+// that selects what belongs to no module.
+func leavesOutManifestEntries(restoreFilter string) bool {
+	filter := parseConfigRestoreFilter(restoreFilter)
+	_, named := filter[manifestEntriesWord]
+	return len(filter) > 0 && !named
+}
+
 // leaveOutHomeManager takes the homeManager configuration out of a manifest when a
 // restore filter does not select it, and reports whether it did. Nothing after this
 // step then prepares, evaluates, activates or verifies that configuration.
 func leaveOutHomeManager(mf *manifest.Manifest, restoreFilter string) bool {
-	filter := parseConfigRestoreFilter(restoreFilter)
-	if _, named := filter[manifestEntriesWord]; named || len(filter) == 0 || mf.HomeManager == nil {
+	if mf.HomeManager == nil || !leavesOutManifestEntries(restoreFilter) {
 		return false
 	}
 	mf.HomeManager = nil

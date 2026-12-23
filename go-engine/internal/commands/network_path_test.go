@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -133,4 +134,99 @@ func TestRunRestore_PreviewNamesAnUncheckedNetworkTarget(t *testing.T) {
 	if len(got) != 1 || got[0].Status != "restored" || got[0].Reason != restore.ReasonNetworkPathNotChecked {
 		t.Errorf("results = %+v, want one restored with %s", got, restore.ReasonNetworkPathNotChecked)
 	}
+}
+
+// checksOnShare returns a manifest with two checks of its own that name existing files in
+// the form of a network path, as manualToolOnShare does, and those two paths.
+func checksOnShare(t *testing.T) (text string, paths []string) {
+	t.Helper()
+	paths = []string{`\\server.invalid\share\settings.json`, `\\server.invalid\share\tool.exe`}
+	if runtime.GOOS != "windows" {
+		for i, name := range []string{"settings.json", "tool"} {
+			file := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(file, []byte("x"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			paths[i] = "/" + file
+		}
+	}
+	return `{"version": 1, "name": "demo", "apps": [], "verify": [
+  {"type": "file-exists", "path": ` + strconv.Quote(paths[0]) + `},
+  {"type": "command-exists", "command": ` + strconv.Quote(paths[1]) + `}
+]}`, paths
+}
+
+// A check of a path on a network share belongs to no module, so a restore filter without
+// the reserved word leaves it out and says so.
+func TestRunVerify_AFilterLeavesChecksOnANetworkShareOut(t *testing.T) {
+	text, paths := checksOnShare(t)
+	manifestPath := writeTempManifest(t, text)
+	verify := func(filter string) (interface{}, *envelope.Error) {
+		return RunVerify(VerifyFlags{Manifest: manifestPath, RestoreFilter: filter})
+	}
+	lanes := map[string]func(filter string) (interface{}, *envelope.Error){
+		"driver lanes": func(filter string) (raw interface{}, envErr *envelope.Error) {
+			withMockDriver(&mockDriver{}, func() { raw, envErr = verify(filter) })
+			return raw, envErr
+		},
+		"realizer lane": func(filter string) (raw interface{}, envErr *envelope.Error) {
+			withRealizerAndBrew(&fakeRealizer{}, nil, func() { raw, envErr = verify(filter) })
+			return raw, envErr
+		},
+		"rebuild": func(filter string) (raw interface{}, envErr *envelope.Error) {
+			withMockDriver(&mockDriver{}, func() {
+				raw, envErr = RunRebuild(RebuildFlags{From: manifestPath, Confirm: true, RestoreFilter: filter})
+			})
+			if envErr != nil {
+				return nil, envErr
+			}
+			return raw.(*RebuildResult).Verify, nil
+		},
+	}
+	for name, run := range lanes {
+		t.Run(name, func(t *testing.T) {
+			raw, envErr := run("apps.demo")
+			if envErr != nil {
+				t.Fatalf("verify: %+v", envErr)
+			}
+			result := raw.(*VerifyResult)
+			if len(result.Results) != 2 || result.Summary.Skipped != 2 || result.Summary.Pass+result.Summary.Fail != 0 {
+				t.Fatalf("results = %+v, summary = %+v; want two skipped checks", result.Results, result.Summary)
+			}
+			for i, item := range result.Results {
+				if item.Status != driver.StatusSkipped || item.Reason != restore.ReasonNetworkPathNotChecked || !strings.Contains(item.Message, paths[i]) {
+					t.Errorf("item = %+v, want skipped with %s and %s", item, restore.ReasonNetworkPathNotChecked, paths[i])
+				}
+			}
+			if runtime.GOOS == "windows" {
+				return // a local file has no network name here
+			}
+			for _, filter := range []string{"", "apps.demo,_manifest"} {
+				raw, envErr := run(filter)
+				if envErr != nil {
+					t.Fatalf("verify with filter %q: %+v", filter, envErr)
+				}
+				if got := raw.(*VerifyResult).Summary; got.Pass != 2 || got.Skipped != 0 {
+					t.Errorf("filter %q: summary = %+v, want two checks that pass", filter, got)
+				}
+			}
+		})
+	}
+}
+
+// A plan checks nothing of the verify part, and names each of its paths that a verify
+// looks for on a network share.
+func TestRunPlan_NamesTheChecksOnANetworkShare(t *testing.T) {
+	text, paths := checksOnShare(t)
+	withMockDriver(&mockDriver{}, func() {
+		var got []CommandWarning
+		for _, warning := range planForRows(t, text).Warnings {
+			if warning.Code == restore.ReasonNetworkPathNotChecked {
+				got = append(got, warning)
+			}
+		}
+		if len(got) != 1 || !strings.Contains(got[0].Message, paths[0]) || !strings.Contains(got[0].Message, paths[1]) {
+			t.Errorf("warnings = %+v, want one that names %v", got, paths)
+		}
+	})
 }

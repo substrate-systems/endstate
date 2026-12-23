@@ -139,7 +139,7 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 
 ### Requirement: Manifest paths on a network share
 
-A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share.
+A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share. An entry of `verify` whose path or command is on a network share belongs to no module: with a filter that lacks `_manifest`, `verify` and `rebuild` SHALL NOT look it up, and SHALL report its item as skipped with the reason `network_path_not_checked`. `plan` SHALL name every such path in a warning.
 
 #### Scenario: Include from a share
 
@@ -160,6 +160,22 @@ A manifest SHALL NOT include a file from a network share unless the including ma
 
 - **WHEN** the source or the target of a restore entry names a network share
 - **THEN** a preview does not open it, and lists the entry as planned with the reason `network_path_not_checked`
+
+#### Scenario: Verify entry with a filter
+
+- **WHEN** `verify` or `rebuild` runs with `--restore-filter apps.demo`, and an entry of `verify` has a path or a command on a network share
+- **THEN** the path is not opened, and the item is `skipped` with the reason `network_path_not_checked`
+- **AND** the entries of `verify` with other paths are checked
+
+#### Scenario: Verify entry without a filter or with the reserved word
+
+- **WHEN** `verify` or `rebuild` runs without a filter, or with one that contains `_manifest`
+- **THEN** the entry on the network share is checked
+
+#### Scenario: Verify entry in a plan
+
+- **WHEN** a manifest has entries of `verify` with a path or a command on a network share
+- **THEN** `plan` opens none of them, and one warning `network_path_not_checked` names each path
 
 ### Requirement: Capabilities give the reserved word
 

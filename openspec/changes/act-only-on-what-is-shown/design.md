@@ -14,7 +14,8 @@ restore" means only with `--enable-restore`. **New** marks what this change adds
 | Config sets (`configCaptures`) | all | on restore | **new** | filter |
 | App and desktop `settings` | all | on restore | yes | filter |
 | `homeManager` | Linux, macOS | on restore | **new** | filter **new** |
-| `verify`, `manual.verifyPath` | all | only reads | - | - |
+| `verify` | all | only reads, in `verify` and `rebuild` | paths on a network share, in a warning **new** | filter, for paths on a network share **new** |
+| `manual.verifyPath` | all | only reads, in `apply` and `verify` | in the row of its app, where `plan` has one | `--only` |
 | `includes` | all | only reads, on load | - | bundles refuse them; network shares **new** |
 | `manual` address and instructions | all | never; text for the app | no | - |
 | Bundled module definitions | all | never; evidence only | - | - |
@@ -125,7 +126,8 @@ out and the modules they name. This concerns older saves whose module changed it
 since; their registry values without a module name need `_manifest` as well. Without a
 catalogue no name counts.
 
-`verify` follows the same filter. `--only` does not limit entries without a module.
+`verify` follows the same filter. It still checks the manifest's own `verify` entries, except
+those on a network share (section 7). `--only` does not limit entries without `fromModule`.
 
 ### 6. Home Manager
 
@@ -145,6 +147,11 @@ person chose. A preview without a filter evaluates the configuration, as now.
 On Windows, opening `\\server\share` contacts the server. An include from a share fails
 validation, unless the including manifest lies on that share. `plan` and a preview do not
 look up other manifest paths on a share; they answer `network_path_not_checked`.
+
+A path on a share in the manifest's own `verify` entries belongs to no module. So a filter
+without `_manifest` leaves it unchecked, with that same reason, and `plan` names it in a
+warning. The share of the manifest itself is no exception. `manual.verifyPath` belongs to an
+app: `--only` limits it, and `apply` and `verify` look at it as before.
 
 ### 8. Support
 

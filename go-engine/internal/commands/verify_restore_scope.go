@@ -5,12 +5,15 @@ package commands
 
 import (
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // verifyReasonNotRestored marks a verify assertion about a captured value that
@@ -39,6 +42,60 @@ func restoredRegistryValues(items []restore.RestoreResult) []registryValueIdenti
 		}
 	}
 	return restored
+}
+
+// verifySharePath returns the path of a verify entry that lies on a network share, in the
+// form in which the check opens it, or "".
+func verifySharePath(entry manifest.VerifyEntry) string {
+	for _, path := range []string{os.ExpandEnv(entry.Path), entry.Command} {
+		if safepath.NetworkShare(path) != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+// verifyShareWarning names the paths on a network share that the verify entries of a
+// manifest check. A plan does not check them.
+func verifyShareWarning(entries []manifest.VerifyEntry) []CommandWarning {
+	var paths []string
+	for _, entry := range entries {
+		if path := verifySharePath(entry); path != "" && !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return []CommandWarning{{
+		Code: restore.ReasonNetworkPathNotChecked,
+		Message: fmt.Sprintf("Verify checks paths on a network share: %s. With a restore filter, it checks them only when the filter contains %s.",
+			strings.Join(paths, ", "), manifestEntriesWord),
+	}}
+}
+
+// scopeVerifies splits manifest verify entries into those to evaluate and visible skipped
+// results. A path on a network share belongs to no module, so a restore filter without
+// the reserved word leaves it unchecked.
+func scopeVerifies(entries []manifest.VerifyEntry, flags VerifyFlags) ([]manifest.VerifyEntry, []VerifyItem) {
+	var skipped []VerifyItem
+	if leavesOutManifestEntries(flags.RestoreFilter) {
+		local := make([]manifest.VerifyEntry, 0, len(entries))
+		for _, entry := range entries {
+			path := verifySharePath(entry)
+			if path == "" {
+				local = append(local, entry)
+				continue
+			}
+			skipped = append(skipped, VerifyItem{
+				Type: entry.Type, Status: driver.StatusSkipped,
+				Reason: restore.ReasonNetworkPathNotChecked, Message: networkPathNotCheckedMessage(path),
+			})
+		}
+		entries = local
+	}
+	evaluate, notRestored := scopeRestoredVerifies(entries, flags.restoredRegistryValues)
+	return evaluate, append(skipped, notRestored...)
 }
 
 // scopeRestoredVerifies splits manifest verify entries into those to evaluate

@@ -339,7 +339,7 @@ Large manifests can be split into reusable modules:
 - Circular includes are detected and rejected with a clear error
 - An include on a network share is refused, unless the manifest lies on that share too
 
-`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share. They report `network_path_not_checked`.
+`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share. They report `network_path_not_checked`. With a restore filter that does not contain `_manifest`, `verify` and `rebuild` report the same for an entry in `verify` whose path is on a network share. `plan` names these paths in a warning.
 
 ---
 
