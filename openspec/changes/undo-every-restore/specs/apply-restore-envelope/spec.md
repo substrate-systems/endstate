@@ -149,7 +149,8 @@ When a restore changed a target that existed before that change, and no copy of 
 
 #### Scenario: The backup folder is missing
 - **WHEN** the whole `state/backups` folder is gone and `revert` runs
-- **THEN** each target that the restore replaced is reported as `kept`, and a target that the restore created is removed
+- **THEN** each target that the restore replaced is reported as `kept`, and a file, folder or registry key that the restore created is removed
+- **AND** a registry value that `registry-set` created is reported as `kept`, because the record that it did not exist is in that folder too
 
 #### Scenario: The copy of a registry value is damaged
 - **WHEN** the copy of one registry value or key is cut off, and `revert` runs

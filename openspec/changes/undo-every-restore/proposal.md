@@ -122,3 +122,7 @@ goes on to an older restore.
   form of a record ID that is called foreign, a record of a newer version, and a stray
   file in the work folder of a revert.
 - A `revert` flag that gives up an interrupted restore which can never be undone.
+- A digest of each copy in the restore journal, so that `revert` notices a copy that was
+  changed, cut off or emptied.
+- A copy of a registry key that holds a value whose name spans lines is taken for a
+  damaged one. `revert` keeps the key and names the place of the copy.
