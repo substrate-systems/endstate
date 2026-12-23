@@ -179,7 +179,7 @@ func (l *packageLane) plan() (present, toInstall int) {
 			l.refs[i], l.names[i] = ref, itemName
 			l.actions[i] = ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: name, Name: itemName,
 				Status: "skipped", Reason: "filtered", Message: l.spec.unavailable}
-			l.emitter.EmitItem(brewEventID(app.ID, ref), name, "skipped", "filtered", l.actions[i].Message, itemName)
+			l.emitter.EmitPackage(brewEventID(app.ID, ref), name, "skipped", "filtered", l.actions[i].Message, itemName)
 		}
 		return 0, 0
 	}
@@ -203,11 +203,11 @@ func (l *packageLane) plan() (present, toInstall int) {
 		a := ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: name, Name: itemName, Version: res.Version}
 		if res.Installed {
 			a.Status, a.Reason = "present", driver.ReasonAlreadyInstalled
-			l.emitter.EmitItem(ref, name, "present", driver.ReasonAlreadyInstalled, "Already installed", itemName)
+			l.emitter.EmitPackage(ref, name, "present", driver.ReasonAlreadyInstalled, "Already installed", itemName)
 			present++
 		} else {
 			a.Status, a.Reason = "to_install", driver.ReasonMissing
-			l.emitter.EmitItem(ref, name, "to_install", driver.ReasonMissing, "Will be installed", itemName)
+			l.emitter.EmitPackage(ref, name, "to_install", driver.ReasonMissing, "Will be installed", itemName)
 			toInstall++
 		}
 		l.actions[i] = a
@@ -233,13 +233,13 @@ func (l *packageLane) apply() (installed, skipped, failed int) {
 			skipped++
 			continue
 		}
-		l.emitter.EmitItem(ref, name, "installing", "", fmt.Sprintf("Installing %s", ref), itemName)
+		l.emitter.EmitPackage(ref, name, "installing", "", fmt.Sprintf("Installing %s", ref), itemName)
 		result, installErr := l.spec.drv.Install(ref)
 		if installErr != nil {
 			l.actions[i].Status = driver.StatusFailed
 			l.actions[i].Reason = driver.ReasonInstallFailed
 			l.actions[i].Message = installErr.Error()
-			l.emitter.EmitItem(ref, name, "failed", driver.ReasonInstallFailed, installErr.Error(), itemName)
+			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonInstallFailed, installErr.Error(), itemName)
 			failed++
 			continue
 		}
@@ -249,13 +249,13 @@ func (l *packageLane) apply() (installed, skipped, failed int) {
 		l.actions[i].Message = result.Message
 		switch result.Status {
 		case driver.StatusInstalled:
-			l.emitter.EmitItem(ref, name, "installed", "", result.Message, itemName)
+			l.emitter.EmitPackage(ref, name, "installed", "", result.Message, itemName)
 			installed++
 		case driver.StatusPresent:
-			l.emitter.EmitItem(ref, name, "present", result.Reason, result.Message, itemName)
+			l.emitter.EmitPackage(ref, name, "present", result.Reason, result.Message, itemName)
 			skipped++
 		default:
-			l.emitter.EmitItem(ref, name, result.Status, result.Reason, result.Message, itemName)
+			l.emitter.EmitPackage(ref, name, result.Status, result.Reason, result.Message, itemName)
 			failed++
 		}
 	}
@@ -284,10 +284,10 @@ func (l *packageLane) verify() (pass, fail, skipped int) {
 		ref := l.refs[i]
 		itemName := l.names[i]
 		if batch[ref].Installed {
-			l.emitter.EmitItem(ref, name, "present", "", "Verified installed", itemName)
+			l.emitter.EmitPackage(ref, name, "present", "", "Verified installed", itemName)
 			pass++
 		} else {
-			l.emitter.EmitItem(ref, name, "failed", driver.ReasonMissing, "Missing after apply", itemName)
+			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonMissing, "Missing after apply", itemName)
 			fail++
 		}
 	}

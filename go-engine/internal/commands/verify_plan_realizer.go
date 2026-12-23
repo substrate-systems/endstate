@@ -55,13 +55,13 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Driver: driverName, Name: name}
 			if unavailable {
 				item.Status, item.Reason, item.Message = "skip", "backend_unavailable", "The package backend is unavailable."
-				emitter.EmitItem(ref, driverName, "skipped", item.Reason, item.Message, name)
+				emitter.EmitPackage(ref, driverName, "skipped", item.Reason, item.Message, name)
 			} else if _, present := installedElement(cur, realizer.Installable{ID: app.ID, Ref: ref}); present {
 				item.Status = "pass"
-				emitter.EmitItem(ref, driverName, "present", "", "Verified installed", name)
+				emitter.EmitPackage(ref, driverName, "present", "", "Verified installed", name)
 			} else {
 				item.Status, item.Reason, item.Message = "fail", "missing", "Missing - not installed"
-				emitter.EmitItem(ref, driverName, "failed", "missing", item.Message, name)
+				emitter.EmitPackage(ref, driverName, "failed", "missing", item.Message, name)
 			}
 			results = append(results, item)
 		case app.Manual != nil && app.Manual.VerifyPath != "":
@@ -165,7 +165,7 @@ func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []V
 			name := brewItemName(app, ref)
 			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, Name: name,
 				Status: driver.StatusSkipped, Reason: driver.ReasonFiltered, Message: spec.unavailable}
-			emitter.EmitItem(brewEventID(app.ID, ref), laneDriver, driver.StatusSkipped, driver.ReasonFiltered, item.Message, name)
+			emitter.EmitPackage(brewEventID(app.ID, ref), laneDriver, driver.StatusSkipped, driver.ReasonFiltered, item.Message, name)
 			items = append(items, item)
 			skipped++
 		}
@@ -198,18 +198,18 @@ func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []V
 			item.Version = strings.TrimSpace(res.Version)
 			item.Expected = strings.TrimSpace(app.Version)
 			item.Message = fmt.Sprintf("installed %s, want %s (advisory; %s pinning is weak)", res.Version, app.Version, laneDriver)
-			emitter.EmitItem(ref, laneDriver, "failed", driver.ReasonVersionDrift, item.Message, name)
+			emitter.EmitPackage(ref, laneDriver, "failed", driver.ReasonVersionDrift, item.Message, name)
 			fail++
 		case res.Installed:
 			item.Status = "pass"
 			item.Version = strings.TrimSpace(res.Version)
-			emitter.EmitItem(ref, laneDriver, "present", "", "Verified installed", name)
+			emitter.EmitPackage(ref, laneDriver, "present", "", "Verified installed", name)
 			pass++
 		default:
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
 			item.Message = "Missing - not installed"
-			emitter.EmitItem(ref, laneDriver, "failed", driver.ReasonMissing, item.Message, name)
+			emitter.EmitPackage(ref, laneDriver, "failed", driver.ReasonMissing, item.Message, name)
 			fail++
 		}
 		items = append(items, item)
@@ -352,12 +352,12 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	toInstall, present := 0, 0
 	for _, ins := range diff.Present {
 		actions = append(actions, planner.PlanAction{Type: "app", ID: ins.ID, Ref: ins.Ref, Driver: driverName, CurrentStatus: "present", PlannedAction: "none", DisplayName: name(ins)})
-		emitter.EmitItem(ins.Ref, driverName, "present", "", "none", name(ins))
+		emitter.EmitPackage(ins.Ref, driverName, "present", "", "none", name(ins))
 		present++
 	}
 	for _, ins := range diff.ToAdd {
 		actions = append(actions, planner.PlanAction{Type: "app", ID: ins.ID, Ref: ins.Ref, Driver: driverName, CurrentStatus: "missing", PlannedAction: "install", DisplayName: name(ins)})
-		emitter.EmitItem(ins.Ref, driverName, "missing", "", "install", name(ins))
+		emitter.EmitPackage(ins.Ref, driverName, "missing", "", "install", name(ins))
 		toInstall++
 	}
 
@@ -379,7 +379,7 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	for _, item := range unavailable {
 		message := "The package backend is unavailable."
 		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name(item), Reason: "backend_unavailable", Message: message})
-		emitter.EmitItem(item.Ref, driverName, "skipped", "backend_unavailable", message, name(item))
+		emitter.EmitPackage(item.Ref, driverName, "skipped", "backend_unavailable", message, name(item))
 	}
 	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
 
@@ -419,7 +419,7 @@ func planPackageLane(spec packageLaneSpec, emitter *events.Emitter) (actions []p
 			name := brewItemName(app, ref)
 			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver,
 				CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name})
-			emitter.EmitItem(brewEventID(app.ID, ref), laneDriver, "skipped", "filtered", spec.unavailable, name)
+			emitter.EmitPackage(brewEventID(app.ID, ref), laneDriver, "skipped", "filtered", spec.unavailable, name)
 		}
 		return actions, 0, 0
 	}
@@ -442,11 +442,11 @@ func planPackageLane(spec packageLaneSpec, emitter *events.Emitter) (actions []p
 		}
 		if res.Installed {
 			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, CurrentStatus: "present", PlannedAction: "none", DisplayName: name})
-			emitter.EmitItem(ref, laneDriver, "present", "", "none", name)
+			emitter.EmitPackage(ref, laneDriver, "present", "", "none", name)
 			present++
 		} else {
 			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, CurrentStatus: "missing", PlannedAction: "install", DisplayName: name})
-			emitter.EmitItem(brewEventID(app.ID, ref), laneDriver, "missing", "", "install", name)
+			emitter.EmitPackage(brewEventID(app.ID, ref), laneDriver, "missing", "", "install", name)
 			toInstall++
 		}
 	}

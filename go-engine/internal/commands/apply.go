@@ -403,11 +403,12 @@ type ApplyAction struct {
 	Ref            *string             `json:"ref"`
 	Driver         string              `json:"driver"`
 	Source         string              `json:"source,omitempty"`
+	OtherSource    string              `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
 	Name           string              `json:"name,omitempty"`
 	Status         string              `json:"status"`
 	Reason         string              `json:"reason,omitempty"`
 	Message        string              `json:"message,omitempty"`
-	Version        string              `json:"version,omitempty"` // installed/pinned version (best-effort; backend-provided)
+	Version        string              `json:"version,omitempty"` // installed version (best-effort; backend-provided), or the requested one of a package that is not there
 	RebootRequired bool                `json:"rebootRequired,omitempty"`
 	Manual         *manifest.ManualApp `json:"manual"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
@@ -557,6 +558,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
+	defer func() { describePackages(result, mf.Apps) }() // last, when nothing reads a version as installed any more
 	defer func() {
 		v, ok := result.(*ApplyResult)
 		if !ok || v == nil {

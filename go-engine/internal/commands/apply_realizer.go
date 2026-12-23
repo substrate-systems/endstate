@@ -469,11 +469,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					a.Resolution = el.Resolution
 					a.Version = nix.StorePathVersion(el.Name, el.StorePaths)
 				}
-				emitter.EmitItem(ref, driverName, "present", "already_installed", "Already installed", e.name)
+				emitter.EmitPackage(ref, driverName, "present", "already_installed", "Already installed", e.name)
 				presentCount++
 			} else {
 				a.Status, a.Reason = "to_install", "missing"
-				emitter.EmitItem(ref, driverName, "to_install", "missing", "Will be installed", e.name)
+				emitter.EmitPackage(ref, driverName, "to_install", "missing", "Will be installed", e.name)
 				toInstallCount++
 			}
 			rows[ref] = append(rows[ref], len(actions))
@@ -664,7 +664,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			msg = fmt.Sprintf("The package source %s could not be read, so this app was not installed.", ins.why.Source)
 		}
 		for _, i := range rows[ins.Ref] {
-			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
+			emitter.EmitPackage(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 			actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
 			failedCount++
 		}
@@ -686,7 +686,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		for _, ins := range toAdd {
 			for _, i := range rows[ins.Ref] {
-				emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
+				emitter.EmitPackage(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
 			}
 		}
 		res, realizeErr := r.Realize(toAdd)
@@ -696,7 +696,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		failItem := func(ins realizer.Installable, failure realizer.ItemFailure) {
 			reason, msg := itemFailureText(failure, names[ins.Ref], names)
 			for _, i := range rows[ins.Ref] {
-				emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
+				emitter.EmitPackage(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 				actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
 				failedCount++
 			}
@@ -734,7 +734,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					continue
 				}
 				for _, i := range rows[ins.Ref] {
-					emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, actions[i].Name)
+					emitter.EmitPackage(ins.Ref, driverName, "failed", "install_failed", msg, actions[i].Name)
 					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
 					failedCount++
 				}
@@ -746,7 +746,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					continue
 				}
 				for _, i := range rows[ins.Ref] {
-					emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", actions[i].Name)
+					emitter.EmitPackage(ins.Ref, driverName, "installed", "", "Installed", actions[i].Name)
 					actions[i].Status, actions[i].Reason = "installed", ""
 					// Best-effort: parse the installed version from the post-realize set.
 					if el, ok := installedElement(res.After, ins); ok {
@@ -852,10 +852,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			}
 		case e.isNix:
 			if _, present := installedElement(cur, e.ins); present {
-				emitter.EmitItem(e.ins.Ref, driverName, "present", "", "Verified installed", e.name)
+				emitter.EmitPackage(e.ins.Ref, driverName, "present", "", "Verified installed", e.name)
 				verifyPass++
 			} else {
-				emitter.EmitItem(e.ins.Ref, driverName, "failed", "missing", "Missing after apply", e.name)
+				emitter.EmitPackage(e.ins.Ref, driverName, "failed", "missing", "Missing after apply", e.name)
 				verifyFail++
 			}
 		}

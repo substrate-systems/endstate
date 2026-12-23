@@ -1,0 +1,127 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+)
+
+// The rows of plan and preview name the package itself: its reference, the version
+// that the setup asks for, and a source that is not the driver's standard one.
+func TestPackageRowsNameVersionAndSource(t *testing.T) {
+	placeOnHostOS(t, "darwin")
+	path := writeTempManifest(t, `{
+  "version": 1, "name": "demo",
+  "apps": [
+    { "id": "hello", "displayName": "Hello", "version": "2.12", "refs": { "darwin": "nixpkgs#hello" } },
+    { "id": "demo", "refs": { "darwin": "github:example/tools#demo" } },
+    { "id": "editor", "version": "3.1", "driver": "brew", "refs": { "darwin": "example/tools/editor" } },
+    { "id": "player", "driver": "brew", "refs": { "darwin": "cask:player" } }
+  ]
+}`)
+	type row struct{ ref, version, otherSource string }
+	want := map[string]row{
+		"hello":  {ref: "nixpkgs#hello", version: "2.12"},
+		"demo":   {ref: "github:example/tools#demo", otherSource: "github:example/tools"},
+		"editor": {ref: "example/tools/editor", version: "3.1", otherSource: "example/tools"},
+		"player": {ref: "cask:player"},
+	}
+	check := func(t *testing.T, got map[string]row) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Errorf("rows = %+v, want %+v", got, want)
+		}
+		for id, expected := range want {
+			if got[id] != expected {
+				t.Errorf("%s: row = %+v, want %+v", id, got[id], expected)
+			}
+		}
+	}
+	backend := func() *fakeRealizer {
+		return &fakeRealizer{planDiff: realizer.Diff{ToAdd: []realizer.Installable{{ID: "hello", Ref: "nixpkgs#hello"}, {ID: "demo", Ref: "github:example/tools#demo"}}}}
+	}
+	brew := func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }
+
+	t.Run("plan", func(t *testing.T) {
+		withRealizerAndBrew(backend(), brew, func() {
+			got := map[string]row{}
+			for _, a := range planForPath(t, path).Actions {
+				got[a.ID] = row{a.Ref, a.Version, a.OtherSource}
+			}
+			check(t, got)
+		})
+	})
+	t.Run("preview", func(t *testing.T) {
+		var buf bytes.Buffer
+		original := newApplyEmitterFn
+		newApplyEmitterFn = func(runID string, enabled bool) *events.Emitter {
+			return events.NewEmitterWithWriter(runID, enabled, &buf)
+		}
+		t.Cleanup(func() { newApplyEmitterFn = original })
+		withRealizerAndBrew(backend(), brew, func() {
+			raw, envErr := RunApply(ApplyFlags{Manifest: path, DryRun: true, Events: "jsonl"})
+			if envErr != nil {
+				t.Fatalf("RunApply: %+v", envErr)
+			}
+			got := map[string]row{}
+			for _, a := range raw.(*ApplyResult).Actions {
+				got[a.ID] = row{derefRef(a.Ref), a.Version, a.OtherSource}
+			}
+			check(t, got)
+		})
+		sources := map[string]string{}
+		for _, line := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
+			var event struct{ Event, ID, OtherSource string }
+			if err := json.Unmarshal(line, &event); err != nil {
+				t.Fatal(err)
+			}
+			if event.Event == "item" {
+				sources[event.ID] = event.OtherSource
+			}
+		}
+		for _, expected := range want {
+			if got, seen := sources[expected.ref]; !seen || got != expected.otherSource {
+				t.Errorf("event of %s: seen %t, source %q, want %q", expected.ref, seen, got, expected.otherSource)
+			}
+		}
+	})
+}
+
+// On a package that is there, version stays the version that is installed.
+func TestRequestedVersionNeverHidesTheInstalledOne(t *testing.T) {
+	ref := "Example.Demo"
+	apps := []manifest.App{{ID: "demo", Version: "2.0", Refs: map[string]string{"windows": ref}}}
+	for status, want := range map[string]string{
+		driver.StatusPresent: "", driver.StatusInstalled: "",
+		"to_install": "2.0", driver.StatusFailed: "2.0", driver.StatusSkipped: "2.0",
+	} {
+		result := &ApplyResult{Actions: []ApplyAction{
+			{ID: "demo", Ref: &ref, Driver: "winget", Status: status},
+			{ID: "demo", Ref: &ref, Driver: "winget", Status: status, Version: "1.0"},
+		}}
+		describePackages(result, apps)
+		if got := result.Actions[0].Version; got != want {
+			t.Errorf("%s: version = %q, want %q", status, got, want)
+		}
+		if got := result.Actions[1].Version; got != "1.0" {
+			t.Errorf("%s: version = %q, want the known 1.0", status, got)
+		}
+	}
+}
+
+func planForPath(t *testing.T, path string) *PlanResult {
+	t.Helper()
+	raw, envErr := RunPlan(PlanFlags{Manifest: path})
+	if envErr != nil {
+		t.Fatalf("RunPlan: %+v", envErr)
+	}
+	return raw.(*PlanResult)
+}

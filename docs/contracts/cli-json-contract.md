@@ -550,7 +550,7 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 ## Command: `plan`
 
-Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app.
+Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`).
 
 `data.restoreEntries` has a row for each restore entry that `apply --enable-restore` can run on this system, with or without a module. It is absent when there are none. Config sets (`configCaptures`) and `homeManager` are not in the list yet. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it.
 
@@ -684,6 +684,25 @@ generation, so the run ends `partial` instead of installing nothing. When no
 single package is the cause, every package of the set reports `install_failed`. A
 consumer that does not recognize the reason still handles the action as a normal
 `failed` item.
+
+### Package sources
+
+A row in `actions[]` of `plan`, `apply` and `apply --dry-run`, and a package's item
+event, has `otherSource` when the reference does not prove that the package comes from
+the standard source of its driver. The value names the other source. A consumer that
+offers a setup for review shows it. A reference that the engine does not recognize is
+named in full, never assumed to be standard.
+
+| Driver | Standard, so without `otherSource` | `otherSource` otherwise |
+|--------|------------------------------------|-------------------------|
+| `nix` | a plain package name; `nixpkgs#name`; the Nixpkgs revision of the engine release, with a matching `narHash` if it has one | the part before `#`, for example `github:example/tools` |
+| `winget` | always; the Microsoft Store shows in `source` as `msstore` | - |
+| `chocolatey` | a plain package ID | the reference |
+| `brew` | a plain name, `homebrew/core/...`, `homebrew/cask/...`, each also after `cask:` | the tap, for example `example/tools`, or the reference |
+| `flatpak` | always; the engine installs from Flathub | - |
+
+In `apply`, `version` is the installed version of a package that is there, when the
+driver reports it. On any other row it is the version that the manifest asks for.
 
 ### `restoreModulesAvailable`
 

@@ -34,6 +34,8 @@ type PlanAction struct {
 	Ref           string `json:"ref"`
 	Driver        string `json:"driver"`
 	Source        string `json:"source,omitempty"`
+	OtherSource   string `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
+	Version       string `json:"version,omitempty"`     // the version that the manifest asks for
 	CurrentStatus string `json:"currentStatus"`
 	PlannedAction string `json:"plannedAction"`
 	DisplayName   string `json:"displayName,omitempty"`

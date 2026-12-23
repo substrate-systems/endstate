@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -32,6 +33,26 @@ func NixpkgsAttribute(ref string) (string, bool) {
 		return "", false
 	}
 	return attr, true
+}
+
+// IsReleaseNixpkgs reports whether source, the part of a reference before "#", is the
+// Nixpkgs input of a release. A narHash in it must agree; no other parameter may stand
+// there.
+func IsReleaseNixpkgs(source string) bool {
+	inputs, err := Load()
+	if err != nil {
+		return false
+	}
+	address, query, queried := strings.Cut(source, "?")
+	if address != inputs.Nixpkgs.FlakeRef {
+		return false
+	}
+	if !queried {
+		return true
+	}
+	hash, named := strings.CutPrefix(query, "narHash=")
+	hash, err = url.PathUnescape(hash)
+	return named && err == nil && hash == inputs.Nixpkgs.NarHash
 }
 
 var nixpkgsPrefix = func() string {

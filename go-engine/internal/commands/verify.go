@@ -327,7 +327,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Status = driver.StatusSkipped
 			item.Reason = driver.ReasonFiltered
 			item.Message = route.err.Error()
-			emitter.EmitItem(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
 			results = append(results, item)
 			continue
 		}
@@ -363,7 +363,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Status = "fail"
 			item.Reason = driver.ReasonInstallFailed
 			item.Message = detectErr.Error()
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
 		} else if got, want := presence.Version, strings.TrimSpace(app.Version); presence.Present && want != "" && got != "" && got != want {
 			// Installed, but at a version different from the one the manifest
 			// declares: version drift (a failure distinct from "missing"). Only
@@ -373,16 +373,16 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Version = got
 			item.Expected = want
 			item.Message = fmt.Sprintf("installed %s, want %s", got, want)
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
 		} else if presence.Present {
 			item.Status = "pass"
 			item.Version = presence.Version
-			emitter.EmitItem(ref, route.driverName, "present", "", "Verified installed", itemName)
+			emitter.EmitPackage(ref, route.driverName, "present", "", "Verified installed", itemName)
 		} else {
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
 			item.Message = "Missing - not installed"
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
 		}
 
 		results = append(results, item)

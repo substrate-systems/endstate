@@ -162,6 +162,7 @@ Tracks progress of individual items (apps, configs, etc.).
 - `id` (string, required): Item identifier
 - `driver` (string, required for package items): Resolved stable driver/backend name (e.g., `"winget"`, `"chocolatey"`, `"brew"`, or `"nix"`)
 - During verification, a captured setting set uses `driver:"config"` and its capture ID. A match emits `present`. Drift emits `failed`.
+- `otherSource` (string, optional): Package items only: the source of the package when it is not the standard one of its driver, for example `"github:example/tools"`. See *Package sources* in `cli-json-contract.md`.
 - `name` (string, optional): Human-readable display name (e.g., `"Visual Studio Code"`). When absent, consumers should format the `id` field for display.
 - `status` (string, required): One of:
   - `"to_install"` - Preview: will be installed

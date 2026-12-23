@@ -148,10 +148,10 @@ func runApplyDriverLanes(
 				entry.action.Status = driver.StatusFailed
 				entry.action.Reason = driver.ReasonInstallFailed
 				planFailed++
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
 			} else {
 				planSkipped++
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, entry.action.Message, entry.displayName)
 			}
 			planEntries = append(planEntries, entry)
 			continue
@@ -183,7 +183,7 @@ func runApplyDriverLanes(
 			entry.action.Reason = driver.ReasonInstallFailed
 			entry.action.Message = entry.detectErr.Error()
 			planFailed++
-			emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
+			emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
 		} else if presence.Present {
 			entry.action.Status = driver.StatusPresent
 			entry.action.Reason = driver.ReasonAlreadyInstalled
@@ -191,10 +191,10 @@ func runApplyDriverLanes(
 				entry.repin = true
 				entry.action.Reason = driver.ReasonVersionDrift
 				entry.action.Message = fmt.Sprintf("Version drift: installed %s, want %s", presence.Version, app.Version)
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusPresent, driver.ReasonVersionDrift, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusPresent, driver.ReasonVersionDrift, entry.action.Message, entry.displayName)
 			} else {
 				entry.action.Message = "Already installed"
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusPresent, driver.ReasonAlreadyInstalled, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusPresent, driver.ReasonAlreadyInstalled, entry.action.Message, entry.displayName)
 			}
 			presentCount++
 		} else {
@@ -202,7 +202,7 @@ func runApplyDriverLanes(
 			entry.action.Reason = driver.ReasonMissing
 			entry.action.Message = "Will be installed"
 			toInstallCount++
-			emitter.EmitItem(route.ref, route.driverName, "to_install", driver.ReasonMissing, entry.action.Message, entry.displayName)
+			emitter.EmitPackage(route.ref, route.driverName, "to_install", driver.ReasonMissing, entry.action.Message, entry.displayName)
 		}
 		planEntries = append(planEntries, entry)
 	}
@@ -257,12 +257,12 @@ func runApplyDriverLanes(
 				continue
 			}
 			if entry.action.Status == driver.StatusSkipped {
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusSkipped, entry.action.Reason, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, entry.action.Reason, entry.action.Message, entry.displayName)
 				skippedCount++
 				continue
 			}
 			if entry.action.Status == driver.StatusFailed {
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, entry.action.Reason, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, entry.action.Reason, entry.action.Message, entry.displayName)
 				failedCount++
 				continue
 			}
@@ -273,7 +273,7 @@ func runApplyDriverLanes(
 					skippedCount++
 					continue
 				}
-				emitter.EmitItem(route.ref, route.driverName, "installing", "", fmt.Sprintf("Re-pinning %s to %s", route.ref, route.app.Version), entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, "installing", "", fmt.Sprintf("Re-pinning %s to %s", route.ref, route.app.Version), entry.displayName)
 				mutated = true
 				var result *driver.InstallResult
 				var err error
@@ -284,7 +284,7 @@ func runApplyDriverLanes(
 				}
 				if err != nil {
 					finalActions[i].Status, finalActions[i].Reason, finalActions[i].Message = driver.StatusFailed, driver.ReasonInstallFailed, err.Error()
-					emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, err.Error(), entry.displayName)
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, err.Error(), entry.displayName)
 					failedCount++
 					continue
 				}
@@ -308,7 +308,7 @@ func runApplyDriverLanes(
 				skippedCount++
 				continue
 			}
-			emitter.EmitItem(route.ref, route.driverName, "installing", "", fmt.Sprintf("Installing %s", route.ref), entry.displayName)
+			emitter.EmitPackage(route.ref, route.driverName, "installing", "", fmt.Sprintf("Installing %s", route.ref), entry.displayName)
 			mutated = true
 			pinned := route.app.Version != ""
 			var result *driver.InstallResult
@@ -324,7 +324,7 @@ func runApplyDriverLanes(
 			}
 			if installErr != nil {
 				finalActions[i].Status, finalActions[i].Reason, finalActions[i].Message = driver.StatusFailed, driver.ReasonInstallFailed, installErr.Error()
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, installErr.Error(), entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, installErr.Error(), entry.displayName)
 				failedCount++
 				continue
 			}
@@ -401,10 +401,10 @@ func runApplyDriverLanes(
 			}
 			if route.err != nil || route.drv == nil {
 				if route.failed {
-					emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, route.err.Error(), entry.displayName)
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, route.err.Error(), entry.displayName)
 					verifyFail++
 				} else {
-					emitter.EmitItem(route.ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, route.err.Error(), entry.displayName)
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, route.err.Error(), entry.displayName)
 					verifySkip++
 				}
 				continue
@@ -426,13 +426,13 @@ func runApplyDriverLanes(
 				detected, verifyName, detectErr = route.drv.Detect(route.ref)
 			}
 			if detectErr != nil {
-				emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, detectErr.Error(), entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, detectErr.Error(), entry.displayName)
 				verifyFail++
 			} else {
 				presence := observeAppPresence(detected, verifyVersion, route.app, inventory)
 				if got, want := presence.Version, strings.TrimSpace(route.app.Version); presence.Present && want != "" && got != "" && got != want {
 					message := fmt.Sprintf("installed %s, want %s", got, want)
-					emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonVersionDrift, message, resolveItemDisplayName(verifyName, route.app, route.ref))
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonVersionDrift, message, resolveItemDisplayName(verifyName, route.app, route.ref))
 					if verifyName != "" {
 						finalActions[i].Name = verifyName
 					}
@@ -441,7 +441,7 @@ func runApplyDriverLanes(
 					finalActions[i].Message = message
 					verifyFail++
 				} else if presence.Present {
-					emitter.EmitItem(route.ref, route.driverName, driver.StatusPresent, "", "Verified installed", resolveItemDisplayName(verifyName, route.app, route.ref))
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusPresent, "", "Verified installed", resolveItemDisplayName(verifyName, route.app, route.ref))
 					if verifyName != "" {
 						finalActions[i].Name = verifyName
 					}
@@ -450,7 +450,7 @@ func runApplyDriverLanes(
 					}
 					verifyPass++
 				} else {
-					emitter.EmitItem(route.ref, route.driverName, driver.StatusFailed, driver.ReasonMissing, "Missing after apply", entry.displayName)
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonMissing, "Missing after apply", entry.displayName)
 					verifyFail++
 				}
 			}

@@ -85,7 +85,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		msg := "Package backend is not set up; skipped"
 		a := ApplyAction{ID: e.app.ID, Ref: stringPtr(e.ref), Driver: "nix", Name: e.name,
 			Status: "skipped", Reason: "backend_unavailable", Message: msg}
-		emitter.EmitItem(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
+		emitter.EmitPackage(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
 		idx[e.app.ID] = len(actions)
 		actions = append(actions, a)
 		skippedRealizer++

@@ -60,6 +60,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	defer func() { describePackages(result, mf.Apps) }()
 	if mf.DroppedConfig {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
@@ -145,7 +146,7 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		if action.CurrentStatus == driver.StatusSkipped {
 			reason = driver.ReasonFiltered
 		}
-		emitter.EmitItem(action.Ref, action.Driver, action.CurrentStatus, reason, action.PlannedAction, action.DisplayName)
+		emitter.EmitPackage(action.Ref, action.Driver, action.CurrentStatus, reason, action.PlannedAction, action.DisplayName)
 	}
 
 	// --- 4. Summary event ---

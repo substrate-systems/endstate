@@ -7,7 +7,10 @@ package packagesource
 
 import (
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 const (
@@ -40,4 +43,62 @@ func ResolveWinget(ref, explicit string) string {
 		return MSStore
 	}
 	return Winget
+}
+
+// plainName is a package name without a path, a URL or a tap.
+var plainName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@+_.-]*$`)
+
+// Other names the place that a package comes from when the reference does not prove
+// that it is the standard collection of its driver, and is empty when it does. A form
+// that it does not know is named in full. The Microsoft Store is a source of its own
+// (ResolveWinget), and the engine always passes Flathub to Flatpak.
+func Other(driver, ref string) string {
+	ref = strings.TrimSpace(ref)
+	switch driver {
+	case "nix":
+		source, _, installable := strings.Cut(ref, "#")
+		if !installable && !strings.Contains(ref, ":") && !strings.HasPrefix(ref, "/") && !strings.HasPrefix(ref, ".") {
+			return "" // the backend looks the name up in its own pin
+		}
+		if source == "nixpkgs" && installable || releaseinputs.IsReleaseNixpkgs(source) {
+			return ""
+		}
+		if source == "" { // the flake of the working directory
+			return ref
+		}
+		return source
+	case "chocolatey":
+		if plainName.MatchString(ref) && !hasSuffix(ref, ".config", ".nupkg") {
+			return ""
+		}
+		return ref
+	case "brew":
+		name := ref
+		if kind, rest, found := strings.Cut(ref, ":"); found && strings.EqualFold(kind, "cask") {
+			name = strings.TrimSpace(rest)
+		}
+		parts := strings.Split(name, "/")
+		for _, part := range parts {
+			if !plainName.MatchString(part) || hasSuffix(part, ".rb", ".json", ".gz") {
+				return ref // a file or an address
+			}
+		}
+		switch {
+		case len(parts) == 1:
+			return ""
+		case len(parts) != 3:
+			return ref
+		}
+		if tap := strings.ToLower(parts[0] + "/" + parts[1]); tap == "homebrew/core" || tap == "homebrew/cask" {
+			return ""
+		}
+		return parts[0] + "/" + parts[1]
+	}
+	return ""
+}
+
+// hasSuffix reports a file name that the package manager would read as a file.
+func hasSuffix(name string, suffixes ...string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc(suffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }

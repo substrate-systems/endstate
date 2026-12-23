@@ -525,7 +525,7 @@ func exactEventFields(eventType string, event map[string]any) bool {
 	fields := map[string][]string{
 		"phase":             {"phase"},
 		"progress":          {"phase", "stage"},
-		"item":              {"id", "driver", "name", "status", "reason", "message", "rebootRequired"},
+		"item":              {"id", "driver", "otherSource", "name", "status", "reason", "message", "rebootRequired"},
 		"summary":           {"phase", "total", "success", "skipped", "failed"},
 		"error":             {"scope", "message", "id"},
 		"artifact":          {"phase", "kind", "path"},
