@@ -133,7 +133,7 @@ func validateLiveApply(output liveCommandOutput, definition LiveDefinition, conv
 	if failure := decodeLiveEvents(output.Stderr, "apply", envelope.RunID); failure != nil {
 		return failure
 	}
-	data, err := liveObjectAllowed(envelope.Data, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
+	data, err := liveObjectAllowed(envelope.Data, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
 	if err != nil {
 		return liveDecodeFailure("apply", "data")
 	}
@@ -277,7 +277,7 @@ func validateLiveRebuild(output liveCommandOutput, definition LiveDefinition, ex
 	if failure := decodeLiveEvents(output.Stderr, "rebuild", envelope.RunID); failure != nil {
 		return failure
 	}
-	data, err := liveObjectAllowed(envelope.Data, []string{"from", "dryRun", "restore", "apply", "configResolutionSummary", "configResolutions", "restoreItems", "verify"}, []string{"from", "bundle", "dryRun", "restore", "apply", "configResolutionSummary", "configResolutions", "restoreItems", "verify"})
+	data, err := liveObjectAllowed(envelope.Data, []string{"from", "dryRun", "restore", "apply", "configResolutionSummary", "configResolutions", "restoreItems", "verify"}, []string{"from", "bundle", "dryRun", "restore", "restoreEntries", "apply", "configResolutionSummary", "configResolutions", "restoreItems", "verify"})
 	if err != nil {
 		return liveDecodeFailure("rebuild", "data")
 	}
@@ -287,7 +287,7 @@ func validateLiveRebuild(output liveCommandOutput, definition LiveDefinition, ex
 	if json.Unmarshal(envelope.Data, &wire) != nil || json.Unmarshal(wire.Apply, &officialApply) != nil || json.Unmarshal(wire.Verify, &officialVerify) != nil {
 		return liveDecodeFailure("rebuild", "data")
 	}
-	nested, err := liveObjectAllowed(wire.Apply, []string{"dryRun", "manifest", "summary", "actions", "configResolutions", "configResolutionSummary", "restoreItems"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
+	nested, err := liveObjectAllowed(wire.Apply, []string{"dryRun", "manifest", "summary", "actions", "configResolutions", "configResolutionSummary", "restoreItems"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
 	if err != nil || officialApply.ConfigResultFields == nil || !reflect.DeepEqual(commands.ConfigResultFields{
 		ConfigResolutions: wire.ConfigResolutions, ConfigResolutionSummary: wire.ConfigResolutionSummary, RestoreItems: wire.RestoreItems,
 	}, *officialApply.ConfigResultFields) {
@@ -766,7 +766,7 @@ func liveEventSegment(records []liveEventRecord, phases []string) bool {
 func validateLiveApplyData(raw json.RawMessage, definition LiveDefinition, converged, includePruned bool) *Failure {
 	var data map[string]json.RawMessage
 	var err error
-	data, err = liveObjectAllowed(raw, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
+	data, err = liveObjectAllowed(raw, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
 	if err != nil {
 		return liveDecodeFailure("rebuild", "apply")
 	}

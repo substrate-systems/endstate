@@ -552,7 +552,9 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`).
 
-`data.restoreEntries` has a row for each restore entry that `apply --enable-restore` can run on this system, with or without a module. It is absent when there are none. Config sets (`configCaptures`) and `homeManager` are not in the list yet. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it.
+`data.restoreEntries` has a row for everything that `apply --enable-restore` can write on this system: each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. It is absent when there is nothing. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it, and evaluates no configuration.
+
+`apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
 
 ```json
 {
@@ -560,20 +562,27 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
     { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "claimedModule": "apps.demo" },
     { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "claimedModule": "apps.player" },
     { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
-    { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" }
+    { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" },
+    { "type": "config-set", "source": "./configs/capture-1", "captureId": "capture-1", "configSetId": "settings", "module": "apps.example" },
+    { "type": "home-manager", "runsPrograms": true, "replacesActive": true, "contentsUnknown": true },
+    { "type": "home-manager-file", "target": "/home/user/.demorc", "source": "./demorc" }
   ]
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `type` | The type of the entry. An entry without a type is `copy`. |
-| `target` | The target, expanded as the restore expands it. |
+| `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` declare is `home-manager-file`. |
+| `target` | The target, expanded as the restore expands it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. |
 | `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. |
-| `source` | The source as the manifest gives it. |
+| `source` | The source as the manifest gives it: a file, the payload folder of a config set, or the flake or file of a `homeManager` configuration. |
 | `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
 | `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
-| `claimedModule` | The module that the manifest names for the entry. The engine has not confirmed that the entry belongs to it. |
+| `captureId`, `configSetId` | `config-set` only: the identity of the set, as in `configResolutions[]`. |
+| `module` | `config-set` only: the module, when the engine's catalogue has it. Its definition decides what is written. |
+| `claimedModule` | The module that the manifest names. For an entry, the engine has not confirmed that the entry belongs to it; for a config set, the catalogue does not have it. |
+| `runsPrograms`, `replacesActive`, `contentsUnknown` | `home-manager` only, always `true`: an activation runs a program that the configuration builds and replaces the active configuration, and only a build shows its contents. |
+| `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
 
 ---
 
@@ -1624,6 +1633,7 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 
 - `bundle` is present only for a bundle input (with `extracted: true`); it is omitted for a bare-manifest rebuild. The metadata fields under `bundle` are best-effort (read from the bundle's `metadata.json`) and omitted when unavailable.
 - For bundle input containing config payloads, `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]` at the top level of rebuild `data` are canonical. The nested `apply` result may mirror them. Config-free input omits all three fields; payload-bearing input keeps the arrays present as `[]` when empty.
+- `restoreEntries` at the top level of rebuild `data` is the list that `plan` describes, with `selected`; the nested `apply` result mirrors it.
 - `apply` carries the underlying `apply` command result; `verify` carries the underlying `verify` command result and is omitted on `--dry-run`.
 - `restore` reflects the configured posture (`"enabled"` unless `--no-restore`), not whether restore executed — a `--dry-run` reports `"enabled"` while executing nothing.
 

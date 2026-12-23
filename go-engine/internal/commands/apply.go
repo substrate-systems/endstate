@@ -261,6 +261,8 @@ type ApplyResult struct {
 	PackageModuleMap        map[string][]string `json:"packageModuleMap,omitempty"`
 	Warnings                []CommandWarning    `json:"warnings,omitempty"`
 	RestoreModulesAvailable []RestoreModuleRef  `json:"restoreModulesAvailable,omitempty"`
+	// RestoreEntries lists what a restore of this manifest can write.
+	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	// Pruned lists the engine-managed element names removed by --prune
 	// convergence (or, on --dry-run, that would be removed). Omitted when empty.
 	Pruned []string `json:"pruned,omitempty"`
@@ -478,6 +480,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	declaredHome := mf.HomeManager
 	flags.homeLeftOut = leaveOutHomeManager(mf, flags.RestoreFilter)
 	if !flags.DryRun && currentValidationMode == nil {
 		unlock, e := lockMachineState()
@@ -619,6 +622,19 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if flags.Only != "" {
 		scopeConfigRestoreRuntimeForOnly(configRuntime, matchedModules)
 	}
+	// The list names what the flags leave out as well.
+	listed := *mf
+	listed.HomeManager = declaredHome
+	listCatalog := placementCatalog
+	if listCatalog == nil {
+		listCatalog = catalog
+	}
+	restoreRows := hostRestoreRows(&listed, listCatalog, newRestoreSelection(configRuntime.inputs, !flags.homeLeftOut))
+	defer func() {
+		if v, ok := result.(*ApplyResult); ok && v != nil {
+			v.RestoreEntries = restoreRows
+		}
+	}()
 	if currentValidationMode != nil {
 		instances, instanceErr := validationDiscoverCommandInstances(matchedModules, mf.Apps)
 		if instanceErr != nil {

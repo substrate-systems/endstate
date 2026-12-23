@@ -41,6 +41,8 @@ type RestoreData struct {
 	JournalPath string                  `json:"journalPath,omitempty"`
 	DryRun      bool                    `json:"dryRun"`
 	Warnings    []CommandWarning        `json:"warnings,omitempty"`
+	// RestoreEntries lists what a restore of this manifest can write.
+	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	*ConfigResultFields
 }
 
@@ -147,7 +149,15 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		configFields = NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems)
 	}
 
+	// This command activates no homeManager configuration, so the list has none.
+	listed := *mf
+	listed.HomeManager = nil
+	catalog := configRuntime.catalog.ModuleCatalog()
+	if len(catalog) == 0 {
+		catalog = hostCatalog(nil, repoRoot)
+	}
 	data := &RestoreData{
+		RestoreEntries:     hostRestoreRows(&listed, catalog, newRestoreSelection(configRuntime.inputs, false)),
 		Results:            execution.Results,
 		JournalPath:        execution.JournalPath,
 		DryRun:             flags.DryRun,

@@ -5,16 +5,32 @@ package commands
 
 import (
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
-// RestoreEntryRow says what one restore entry writes, before anything runs.
+// The types of the rows that are not a restore entry.
+const (
+	rowConfigSet       = "config-set"
+	rowHomeManager     = "home-manager"
+	rowHomeManagerFile = "home-manager-file"
+)
+
+// RestoreEntryRow says what a restore can write, before anything runs: one restore
+// entry, one captured config set, the homeManager configuration, or a file that this
+// configuration declares.
 type RestoreEntryRow struct {
-	Type   string `json:"type"`
-	Target string `json:"target"` // expanded as the restore expands it
+	Type string `json:"type"`
+	// Target is expanded as the restore expands it. A config set takes its targets
+	// from the catalogue, and a configuration names none.
+	Target string `json:"target,omitempty"`
 	// OtherTarget is the place that the entry writes instead of Target when a
 	// package other than the module's Flatpak provides the app.
 	OtherTarget string `json:"otherTarget,omitempty"`
@@ -26,39 +42,144 @@ type RestoreEntryRow struct {
 	ValueName string `json:"valueName,omitempty"`
 	ValueType string `json:"valueType,omitempty"`
 	Data      string `json:"data,omitempty"`
+	// CaptureID and ConfigSetID identify a config set in configResolutions too.
+	CaptureID   string `json:"captureId,omitempty"`
+	ConfigSetID string `json:"configSetId,omitempty"`
+	// Module is the module whose catalogue definition decides what is written.
+	Module string `json:"module,omitempty"`
 	// ClaimedModule is the module that the setup names for the entry. The
 	// catalogue has not confirmed it.
 	ClaimedModule string `json:"claimedModule,omitempty"`
+	// An activation of the homeManager configuration runs a program that the
+	// configuration builds, and replaces the active one. Only a build shows its contents.
+	RunsPrograms    bool `json:"runsPrograms,omitempty"`
+	ReplacesActive  bool `json:"replacesActive,omitempty"`
+	ContentsUnknown bool `json:"contentsUnknown,omitempty"`
+	// Selected says whether --restore-filter and --only select the row. A command
+	// that takes no filter leaves it out.
+	Selected *bool `json:"selected,omitempty"`
 }
 
-// restoreEntryRows returns a row for each restore entry that apply can run on
-// this system, the entries of schema 2 legacy lanes included. It reads only the
-// manifest and the catalogue, and looks up neither a source nor a target.
-func restoreEntryRows(mf *manifest.Manifest, catalog map[string]*modules.Module) []RestoreEntryRow {
-	if len(mf.Restore) == 0 {
+// restoreSelection is what the flags of a run select. It is nil for a command that takes
+// no filter.
+type restoreSelection struct {
+	captures map[string]bool // config sets and lanes, by capture ID
+	home     bool
+}
+
+func newRestoreSelection(inputs configRestoreInputs, home bool) *restoreSelection {
+	selection := &restoreSelection{captures: map[string]bool{}, home: home}
+	for _, source := range inputs.generationSources {
+		selection.captures[source.source.CaptureID] = source.selected
+	}
+	for _, lane := range inputs.legacyLanes {
+		selection.captures[lane.captureID] = lane.selected
+	}
+	return selection
+}
+
+// capture reports a config set or a lane. An entry without a lane always runs.
+func (s *restoreSelection) capture(id string) *bool {
+	if s == nil {
 		return nil
 	}
+	selected, inLane := s.captures[id]
+	selected = selected || !inLane
+	return &selected
+}
+
+func (s *restoreSelection) homeManager() *bool {
+	if s == nil {
+		return nil
+	}
+	selected := s.home
+	return &selected
+}
+
+// restoreEntryRows returns the rows of a manifest that is not yet projected for this
+// system. It reads only the manifest and the catalogue, and looks up neither a source
+// nor a target.
+func restoreEntryRows(mf *manifest.Manifest, catalog map[string]*modules.Module) []RestoreEntryRow {
 	host := *mf
 	projectHostConfig(&host, catalog)
+	return hostRestoreRows(&host, catalog, nil)
+}
+
+// hostRestoreRows returns a row for each restore entry that the manifest has for this
+// system, the entries of schema 2 legacy lanes included, for each config set and for
+// the homeManager configuration, whether or not the run selects it.
+func hostRestoreRows(mf *manifest.Manifest, catalog map[string]*modules.Module, selection *restoreSelection) []RestoreEntryRow {
 	home, _ := os.UserHomeDir()
-	rows := make([]RestoreEntryRow, 0, len(host.Restore))
-	for i, action := range convertToActions(host.Restore, "") {
+	var rows []RestoreEntryRow
+	for i, action := range convertToActions(mf.Restore, "") {
+		entry := mf.Restore[i]
+		lane := entry.LegacyCaptureID
+		if lane == "" && entry.FromModule != "" {
+			lane = bundle.LegacyCaptureID(entry.FromModule)
+		}
 		row := RestoreEntryRow{
 			Type: action.Type, Target: restore.DescribeTarget(action), Source: action.Source, Pattern: action.Pattern,
 			Key: action.Key, ValueName: action.ValueName, ValueType: action.ValueType, Data: action.Data,
-			ClaimedModule: resolveRestoreEntryModule(host.Restore[i], catalog),
+			ClaimedModule: resolveRestoreEntryModule(entry, catalog), Selected: selection.capture(lane),
 		}
 		if row.Type == "" {
 			row.Type = "copy"
 		}
 		// placeFiles moves only the entries that name their module.
-		if hostOSFn() == "linux" && flatpakModule(catalog, host.Restore[i].FromModule) != nil {
+		if hostOSFn() == "linux" && flatpakModule(catalog, entry.FromModule) != nil {
 			if personal, ok := personalTarget(home, action.Target); ok {
 				action.Target = personal
 				row.OtherTarget = restore.DescribeTarget(action)
 			}
 		}
 		rows = append(rows, row)
+	}
+	for _, capture := range mf.ConfigCaptures {
+		row := RestoreEntryRow{
+			Type: rowConfigSet, Source: capture.PayloadRoot, CaptureID: capture.CaptureID, ConfigSetID: capture.ConfigSetID,
+			Selected: selection.capture(capture.CaptureID),
+		}
+		if catalog[capture.ModuleID] != nil {
+			row.Module = capture.ModuleID
+		} else {
+			row.ClaimedModule = capture.ModuleID
+		}
+		rows = append(rows, row)
+	}
+	return append(rows, homeManagerRows(mf.HomeManager, home, selection.homeManager())...)
+}
+
+// homeManagerRows returns a row for the configuration and one for each file that its
+// settings declare. Windows has no Home Manager.
+func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected *bool) []RestoreEntryRow {
+	if declared == nil || hostOSFn() == modules.PlatformWindows {
+		return nil
+	}
+	source := declared.Flake
+	if source == "" {
+		source = declared.Config
+	}
+	rows := []RestoreEntryRow{{
+		Type: rowHomeManager, Source: source, RunsPrograms: true, ReplacesActive: true, ContentsUnknown: true, Selected: selected,
+	}}
+	if declared.Settings == nil {
+		return rows
+	}
+	targets := make([]string, 0, len(declared.Settings.Files))
+	for target := range declared.Settings.Files {
+		targets = append(targets, target)
+	}
+	slices.Sort(targets)
+	for _, target := range targets {
+		// Home Manager reads any other form as a path below the home folder.
+		expanded := filepath.Join(home, strings.TrimPrefix(target, "~/"))
+		if strings.HasPrefix(target, "${") {
+			expanded = target // the activation refuses one that does not resolve
+			if resolved, err := config.ResolveHostEnginePath(target); err == nil {
+				expanded = resolved
+			}
+		}
+		rows = append(rows, RestoreEntryRow{Type: rowHomeManagerFile, Target: expanded, Source: declared.Settings.Files[target], Selected: selected})
 	}
 	return rows
 }
