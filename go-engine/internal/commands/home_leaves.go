@@ -225,9 +225,9 @@ func (home *preparedHomeManager) keepActiveFiles(r realizer.Realizer, prepared *
 	if more := len(removed) - len(named); more > 0 {
 		cause += fmt.Sprintf(" and %d more", more)
 	}
-	remedy := "Run the command without a restore filter, or name in the filter every module whose settings Home Manager places."
+	remedy := "Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter."
 	if flags.homeLeftOut {
-		remedy += " Add " + manifestEntriesWord + " to the filter to include the Home Manager configuration of this setup."
+		remedy += " If the Home Manager configuration of this setup placed them, add " + manifestEntriesWord + " to the filter."
 	}
 	return configRestoreBlock{reason: planner.ReasonHomeFilesWouldBeRemoved, cause: cause + ".", remedy: remedy}
 }

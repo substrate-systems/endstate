@@ -114,6 +114,9 @@ func TestFilteredActivationKeepsTheActiveHomeManagerFiles(t *testing.T) {
 				if !strings.Contains(err.Message, ".explicitrc") || strings.Contains(err.Message, ".ripgreprc") || strings.Contains(err.Remediation, "_manifest") != test.word {
 					t.Errorf("dry run %t: message = %q, remediation = %q; want the file, and the word: %t", dryRun, err.Message, err.Remediation, test.word)
 				}
+				if strings.Contains(err.Remediation, "without a restore filter") {
+					t.Errorf("dry run %t: remediation = %q, want no step that removes the files", dryRun, err.Remediation)
+				}
 				assertResolution(t, resolutionFor(t, result.ConfigResultFields, "apps.ripgrep"), planner.StatusSkipped, planner.ReasonHomeFilesWouldBeRemoved)
 				if setup.backend.activated != 1 || !present(setup.explicit) {
 					t.Fatalf("dry run %t: activated %d times, the active file is there: %t", dryRun, setup.backend.activated, present(setup.explicit))

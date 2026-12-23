@@ -1488,7 +1488,8 @@ the engine compares both lists of files. If the activation would remove a file, 
 not run. Its captured sets report `status: "skipped"` with `reason:
 "home_files_would_be_removed"`, and the command returns `RESTORE_FAILED` with that
 reason in `error.detail.reason`. The message names some of the files. The remediation
-names `_manifest` only when the filter left out a declared `homeManager`. A list that
+names `_manifest` only when the filter left out a declared `homeManager`. It does not
+advise a run without a filter, because that run would remove the files. A list that
 cannot be read gives `target_detection_failed`. A dry run gives the same answers, except
 when evaluation cannot list every target; then the warning about the incomplete check
 applies. Package results and direct restores still complete. Without a filter this check

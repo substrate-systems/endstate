@@ -236,7 +236,7 @@ func TestProjectConfigResolution_AuthorsLockedReasonCopy(t *testing.T) {
 		{ReasonCommitFailed, "The settings transaction failed while writing the target configuration.", textPointer("Review the target write failure, resolve its cause, and retry.")},
 		{ReasonTargetValidationFailed, "The restored target configuration failed validation.", textPointer("Review the target validation failure before retrying.")},
 		{ReasonJournalCompletionFailed, "The restore journal could not record transaction completion.", textPointer("Review the journal storage failure before retrying.")},
-		{ReasonHomeFilesWouldBeRemoved, "Activating only the selected settings would remove files of the active Home Manager configuration.", textPointer("Run the command without a restore filter, or name in the filter every module whose settings Home Manager places.")},
+		{ReasonHomeFilesWouldBeRemoved, "Activating only the selected settings would remove files of the active Home Manager configuration.", textPointer("Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter.")},
 		{ReasonDesktopChangeRefused, "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it.", textPointer("Follow the remedy in the cause, or leave this setting out of the restore, then retry.")},
 		{ReasonSettingConflict, "A desktop setting of this config set changed after an interrupted restore, so this command leaves it as it is.", textPointer("To write over the setting, run the command again after this one.")},
 		{ReasonAlreadyUpToDate, "The target already has the desired settings.", nil},

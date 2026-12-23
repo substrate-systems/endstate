@@ -194,7 +194,7 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 		remediation = "Review the detection failure, resolve its cause, and retry."
 	case ReasonHomeFilesWouldBeRemoved:
 		message = "Activating only the selected settings would remove files of the active Home Manager configuration."
-		remediation = "Run the command without a restore filter, or name in the filter every module whose settings Home Manager places."
+		remediation = "Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter."
 	case ReasonDesktopChangeRefused:
 		message = "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
 		remediation = "Follow the remedy in the cause, or leave this setting out of the restore, then retry."
