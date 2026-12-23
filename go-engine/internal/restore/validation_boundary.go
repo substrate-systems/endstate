@@ -34,6 +34,9 @@ var (
 type legacyValidationBoundary struct {
 	context   *validationmode.Context
 	backupDir string
+	// owner is the ID in the name of a temporary file beside a target, or empty. Validation
+	// mode does without it, because its whole storage is disposable.
+	owner string
 	// replaced keeps a copy of each target that a revert replaces or deletes.
 	replaced *RevertBackup
 }
@@ -67,6 +70,15 @@ func (boundary legacyValidationBoundary) authorizeIO(operation, path string) err
 
 func (boundary legacyValidationBoundary) authorizeBackupDir(path string) error {
 	return boundary.authorizeIO("backup-directory", path)
+}
+
+// targetBoundary is the boundary for the writes of an entry.
+func targetBoundary(opts RestoreOptions) legacyValidationBoundary {
+	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	if opts.Recorder != nil {
+		boundary.owner = opts.Recorder.ID()
+	}
+	return boundary
 }
 
 func restoreBackupDirectory(opts RestoreOptions) string {
@@ -191,7 +203,7 @@ func (boundary legacyValidationBoundary) createTemp(operation, directory, patter
 
 func (boundary legacyValidationBoundary) atomicWrite(operation, target string, data []byte, mode os.FileMode) error {
 	if boundary.context == nil {
-		return atomicRestoreWrite(target, data, mode)
+		return atomicRestoreWrite(boundary.owner, target, data, mode)
 	}
 	if err := boundary.mkdirAll(operation+"-parent-mkdir", filepath.Dir(target), 0o755); err != nil {
 		return err
@@ -207,7 +219,7 @@ func (boundary legacyValidationBoundary) atomicWrite(operation, target string, d
 
 func (boundary legacyValidationBoundary) atomicCopy(operation, source, target string) error {
 	if boundary.context == nil {
-		return atomicRestoreCopy(source, target)
+		return atomicRestoreCopy(boundary.owner, source, target)
 	}
 	if err := boundary.mkdirAll(operation+"-parent-mkdir", filepath.Dir(target), 0o755); err != nil {
 		return err

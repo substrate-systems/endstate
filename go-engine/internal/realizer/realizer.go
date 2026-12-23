@@ -102,7 +102,7 @@ func Matches(element Element, desired Installable) bool {
 		// differently, and adding it again would collide with the installed files.
 		// An unchanged bare request can keep its installed pin.
 		return desired.Ref != "" &&
-			(element.RequestedRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
+			(element.RequestedRef == desired.Ref || element.DefaultRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
 	}
 	return false
 }
@@ -157,6 +157,9 @@ type Element struct {
 	// provenance instead of reducing an immutable profile entry to a bare attr.
 	OriginalURL string
 	URL         string
+	// DefaultRef is the attribute by which a bare request names this element: it comes
+	// from the source that bare attributes expand against, at any revision. Else "".
+	DefaultRef string
 }
 
 // Set is the currently-installed package set plus the active generation number.

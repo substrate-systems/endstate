@@ -72,7 +72,7 @@ func BeginPreviewWithBoundary(
 	if _, err := os.Lstat(lockPath); os.IsNotExist(err) {
 		// A store without its lock file has no running writer; opening the
 		// shared lock would create the file.
-		return guard, nil
+		return guard, guard.takeStoppedRestores(ctx)
 	}
 	processLock := flock.New(lockPath)
 	locked, err := processLock.TryRLockContext(ctx, configMutationLockPoll)
@@ -87,5 +87,9 @@ func BeginPreviewWithBoundary(
 		return nil, fmt.Errorf("validate acquired config mutation lock: %w", err)
 	}
 	guard.lock = processLock
+	if err := guard.takeStoppedRestores(ctx); err != nil {
+		_ = processLock.Unlock()
+		return nil, err
+	}
 	return guard, nil
 }

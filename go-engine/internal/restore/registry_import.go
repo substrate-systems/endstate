@@ -206,33 +206,38 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		return result, nil
 	}
 
-	// Backup the existing registry key when requested.
-	if entry.Backup {
-		if keyExists {
-			backupDir := opts.BackupDir
-			if backupDir == "" {
-				backupDir = defaultBackupDir(opts.RunID)
-			}
-			if mkErr := os.MkdirAll(backupDir, 0755); mkErr != nil {
-				result.Status = "failed"
-				result.Error = fmt.Sprintf("backup: cannot create backup directory: %v", mkErr)
-				return result, nil
-			}
-			backupPath, cleanup, reserveErr := reserveRegistryImportBackup(legacyValidationBoundary{}, backupDir, normalizeRegistryImportKey(entry.Target))
-			if reserveErr != nil {
-				result.Status = "failed"
-				result.Error = fmt.Sprintf("backup: reserve destination: %v", reserveErr)
-				return result, nil
-			}
-			if exportErr := registryImportExportNative(entry.Target, backupPath); exportErr != nil {
-				cleanup()
-				result.Status = "failed"
-				result.Error = fmt.Sprintf("backup: reg export failed: %v", exportErr)
-				return result, nil
-			}
-			result.BackupPath = backupPath
-			result.BackupCreated = true
+	// Keep the existing registry key, so that revert can put it back.
+	if keyExists {
+		backupDir := restoreBackupDirectory(opts)
+		if mkErr := (legacyValidationBoundary{}).mkdirAllDurable("registry-import-backup-directory-mkdir", backupDir, 0755); mkErr != nil {
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: cannot create backup directory: %v", mkErr)
+			return result, nil
 		}
+		backupPath, cleanup, reserveErr := reserveRegistryImportBackup(legacyValidationBoundary{}, backupDir, normalizeRegistryImportKey(entry.Target))
+		if reserveErr != nil {
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: reserve destination: %v", reserveErr)
+			return result, nil
+		}
+		if exportErr := registryImportExportNative(entry.Target, backupPath); exportErr != nil {
+			cleanup()
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: reg export failed: %v", exportErr)
+			return result, nil
+		}
+		if syncErr := syncWrittenCopy(backupPath, backupDir); syncErr != nil {
+			cleanup()
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: sync reg export: %v", syncErr)
+			return result, nil
+		}
+		result.BackupPath = backupPath
+		result.BackupCreated = true
+	}
+	finished, ok := recordWrite(entry, result, opts)
+	if !ok {
+		return result, nil
 	}
 
 	// Import the .reg file.
@@ -241,6 +246,8 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		result.Error = fmt.Sprintf("reg import failed: %v", err)
 		return result, nil
 	}
+	reachedWritten(entry.Target)
+	finished()
 
 	result.Status = "restored"
 	return result, nil
@@ -356,17 +363,14 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 		return result, nil
 	}
 
-	if entry.Backup && keyExists {
-		backupDir := opts.BackupDir
-		if backupDir == "" {
-			backupDir = defaultBackupDir(opts.RunID)
-		}
+	if keyExists {
+		backupDir := restoreBackupDirectory(opts)
 		if err := boundary.validateConcrete(backupDir); err != nil {
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("backup: invalid backup directory: %v", err)
 			return result, nil
 		}
-		if err := boundary.mkdirAll("registry-import-backup-directory-mkdir", backupDir, 0o755); err != nil {
+		if err := boundary.mkdirAllDurable("registry-import-backup-directory-mkdir", backupDir, 0o755); err != nil {
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("backup: cannot create backup directory: %v", err)
 			return result, nil
@@ -381,6 +385,12 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 			cleanup()
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("backup: write semantic export: %v", err)
+			return result, nil
+		}
+		if err := syncCopy(backupPath, backupDir); err != nil {
+			cleanup()
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: sync semantic export: %v", err)
 			return result, nil
 		}
 		result.BackupPath = backupPath
@@ -414,11 +424,17 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 		result.Error = fmt.Sprintf("revalidate disposable registry import: %v", err)
 		return result, nil
 	}
+	finished, ok := recordWrite(entry, result, opts)
+	if !ok {
+		return result, nil
+	}
 	if err := registryImportApplyNative(importPath); err != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("reg import failed: %v", err)
 		return result, nil
 	}
+	reachedWritten(entry.Target)
+	finished()
 
 	result.Status = "restored"
 	return result, nil

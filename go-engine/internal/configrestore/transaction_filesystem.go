@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -217,6 +219,26 @@ func verifyFilesystemEntryData(entry filesystemEntry, data []byte) error {
 	return nil
 }
 
+type transactionIDKey struct{}
+
+// withTransactionID puts the ID in the name of each temporary file, so that a later command knows
+// the ones that a stopped command left. A comparison and a preview ignore them.
+func withTransactionID(ctx context.Context, transactionID string) context.Context {
+	return context.WithValue(ctx, transactionIDKey{}, transactionID)
+}
+
+func transactionTemporaryPrefix(ctx context.Context) string {
+	const prefix = ".endstate-transaction-"
+	if transactionID, _ := ctx.Value(transactionIDKey{}).(string); transactionID != "" {
+		return prefix + transactionID + "-"
+	}
+	return prefix
+}
+
+func ownTransactionTemporary(ctx context.Context, entry os.DirEntry) bool {
+	return ctx.Value(transactionIDKey{}) != nil && entry.Type().IsRegular() && strings.HasPrefix(entry.Name(), transactionTemporaryPrefix(ctx))
+}
+
 func atomicWriteTransactionFile(
 	ctx context.Context,
 	destination string,
@@ -243,7 +265,7 @@ func atomicWriteTransactionFile(
 		return fmt.Errorf("transaction target parent is not a safe existing directory")
 	}
 	boundary := hostBoundaryFromContext(ctx)
-	temporary, err := createBoundaryTempFile(parent, ".endstate-transaction-*", boundary)
+	temporary, err := createBoundaryTempFile(parent, transactionTemporaryPrefix(ctx)+"*", boundary)
 	if err != nil {
 		return err
 	}
@@ -277,6 +299,7 @@ func atomicWriteTransactionFile(
 	if err := temporary.Close(); err != nil {
 		return err
 	}
+	checkpoint.Reached("temporary", temporaryPath)
 	if err := checkSnapshotContext(ctx); err != nil {
 		return err
 	}
@@ -292,6 +315,7 @@ func atomicWriteTransactionFile(
 	if err := replaceTransactionFile(temporaryPath, destination); err != nil {
 		return err
 	}
+	checkpoint.Reached("written", destination)
 	return runAfterTransactionMutation(afterMutation)
 }
 
@@ -415,16 +439,17 @@ func runAfterTransactionMutation(afterMutation func() error) error {
 // rollbackTransactionAction puts one action's target back to its prior state
 // and removes the parents the restore created. A created parent that now holds
 // entries the restore did not write stays in place; it is returned as
-// keptParent so the caller can report it.
-func rollbackTransactionAction(ctx context.Context, action JournalAction, registry RegistryMutator) (keptParent string, err error) {
+// keptParent so the caller can report it. replaceAny also replaces a file, folder or registry
+// value whose state neither the restore nor its undo is known to have written.
+func rollbackTransactionAction(ctx context.Context, action JournalAction, registry RegistryMutator, replaceAny bool) (keptParent string, err error) {
 	if action.Kind == ActionDesktopValue {
 		return "", rollbackDesktopAction(ctx, action)
 	}
 	if action.Kind == ActionRegistrySet {
-		return "", rollbackRegistryAction(ctx, action, registry)
+		return "", rollbackRegistryAction(ctx, action, registry, replaceAny)
 	}
 	classification, current, err := classifyFilesystemRollbackState(ctx, action)
-	if err != nil {
+	if err = acceptUnknown(err, replaceAny); err != nil {
 		return "", err
 	}
 	prior, err := journalFilesystemState(action.Prior)

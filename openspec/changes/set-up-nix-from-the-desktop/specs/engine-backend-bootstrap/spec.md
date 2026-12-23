@@ -122,8 +122,8 @@ On Linux the engine SHALL treat Nix as present only when a request succeeds to t
 - **WHEN** a read-only command needs Nix and the daemon does not answer
 - **THEN** the engine SHALL report Nix as absent and warn that a setup is required
 
-### Requirement: Read-only commands say once that a backend has to be set up
-When programs need Nix and it does not work on a Linux host, `plan`, `apply --dry-run` and `verify` SHALL add one warning with the number of those programs. The message SHALL say that the setup happens once and needs the administrator password. It SHALL NOT name a backend product outside a command.
+### Requirement: A command that sets up no backend says once that one has to be set up
+When programs need Nix and it does not work on a Linux host, `plan`, `apply --dry-run`, `verify` and an `apply` without a bootstrap flag SHALL add one warning with the number of those programs. The message SHALL say that the setup happens once and needs the administrator password. It SHALL NOT name a backend product outside a command.
 
 #### Scenario: Preview on a new Fedora system
 - **WHEN** a manifest with programs for Nix and for Flatpak is previewed on package-based Fedora without Nix
@@ -142,6 +142,11 @@ When programs need Nix and it does not work on a Linux host, `plan`, `apply --dr
 - **WHEN** an apply with `--bootstrap-backends` runs there without root and without a terminal
 - **THEN** the engine SHALL NOT start the installer
 - **AND** it SHALL add the same `backend_setup_manual` warning and continue the other lanes
+
+#### Scenario: An apply without an answer
+- **WHEN** an apply runs without `--bootstrap-backends` and `--no-bootstrap`
+- **THEN** it SHALL add the warning that its preview gave, with the same number and the same command
+- **AND** with `--no-bootstrap` it SHALL add none
 
 #### Scenario: Nothing depends on the absent backend
 - **WHEN** no selected program needs Nix

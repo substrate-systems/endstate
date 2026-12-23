@@ -41,7 +41,7 @@ func commitRegistryAction(
 	return runAfterTransactionMutation(afterMutation)
 }
 
-func rollbackRegistryAction(ctx context.Context, action JournalAction, registry RegistryMutator) error {
+func rollbackRegistryAction(ctx context.Context, action JournalAction, registry RegistryMutator, replaceAny bool) error {
 	if registry == nil {
 		return fmt.Errorf("registry mutator is required")
 	}
@@ -57,7 +57,7 @@ func rollbackRegistryAction(ctx context.Context, action JournalAction, registry 
 		return fmt.Errorf("registry prior backup differs from journal")
 	}
 	classification, err := classifyRegistryRollbackState(ctx, action, registry)
-	if err != nil {
+	if err = acceptUnknown(err, replaceAny); err != nil {
 		return err
 	}
 	if classification == rollbackStatePrior {

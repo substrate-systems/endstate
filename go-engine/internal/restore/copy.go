@@ -22,7 +22,7 @@ func RestoreCopy(entry RestoreAction, source, target string, opts RestoreOptions
 		Source: source,
 		Target: target,
 	}
-	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	boundary := targetBoundary(opts)
 
 	// Check source exists.
 	srcInfo, err := boundary.stat("source-stat", source)
@@ -47,7 +47,7 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 		Source: source,
 		Target: target,
 	}
-	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	boundary := targetBoundary(opts)
 
 	// Up-to-date detection via hash comparison.
 	upToDate, err := isUpToDateWithBoundary(source, target, boundary)
@@ -66,19 +66,9 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 		result.Status = "restored"
 		return result, nil
 	}
-	// Backup target if it exists and backup is requested.
-	if entry.Backup {
-		if _, statErr := boundary.stat("target-backup-stat", target); statErr == nil {
-			backupDir := restoreBackupDirectory(opts)
-			backupPath, backupErr := CreateBackupWithValidation(target, backupDir, opts.ValidationContext)
-			if backupErr != nil {
-				result.Status = "failed"
-				result.Error = fmt.Sprintf("backup failed: %v", backupErr)
-				return result, nil
-			}
-			result.BackupPath = backupPath
-			result.BackupCreated = true
-		}
+	finished, ok := beginFileWrite(entry, target, result, opts)
+	if !ok {
+		return result, nil
 	}
 
 	// Ensure target directory exists.
@@ -93,6 +83,7 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 	if err := boundary.atomicCopy("target-atomic-copy", source, target); err != nil {
 		// Check for sharing violation (locked file).
 		if isSharingViolation(err) {
+			finished()
 			result.Status = "restored"
 			result.Warnings = append(result.Warnings, fmt.Sprintf("WARN: Skipped locked file (sharing violation): %s", target))
 			return result, nil
@@ -101,6 +92,7 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 		result.Error = fmt.Sprintf("copy failed: %v", err)
 		return result, nil
 	}
+	finished()
 
 	result.Status = "restored"
 	return result, nil
@@ -113,7 +105,7 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 		Source: source,
 		Target: target,
 	}
-	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	boundary := targetBoundary(opts)
 	excludePatterns := entry.Exclude
 	excludeFunc := func(relPath string) bool {
 		return isPathExcluded(relPath, excludePatterns)
@@ -139,19 +131,9 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 		result.Status = "restored"
 		return result, nil
 	}
-	// Backup target if it exists and backup is requested.
-	if entry.Backup {
-		if _, statErr := boundary.stat("target-backup-stat", target); statErr == nil {
-			backupDir := restoreBackupDirectory(opts)
-			backupPath, backupErr := CreateBackupWithValidation(target, backupDir, opts.ValidationContext)
-			if backupErr != nil {
-				result.Status = "failed"
-				result.Error = fmt.Sprintf("backup failed: %v", backupErr)
-				return result, nil
-			}
-			result.BackupPath = backupPath
-			result.BackupCreated = true
-		}
+	finished, ok := beginFileWrite(entry, target, result, opts)
+	if !ok {
+		return result, nil
 	}
 
 	// Ensure target directory exists.
@@ -218,6 +200,7 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 		result.Error = fmt.Sprintf("directory copy failed: %v", err)
 		return result, nil
 	}
+	finished()
 
 	result.Status = "restored"
 	result.Warnings = warnings

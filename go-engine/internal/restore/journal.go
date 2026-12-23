@@ -18,12 +18,15 @@ import (
 
 // Journal records the results of a restore run for use by the revert command.
 type Journal struct {
-	RunID        string         `json:"runId"`
-	Timestamp    string         `json:"timestamp"`
-	ManifestPath string         `json:"manifestPath"`
-	ManifestDir  string         `json:"manifestDir"`
-	ExportRoot   string         `json:"exportRoot,omitempty"`
-	Entries      []JournalEntry `json:"entries"`
+	RunID        string `json:"runId"`
+	Timestamp    string `json:"timestamp"`
+	ManifestPath string `json:"manifestPath"`
+	ManifestDir  string `json:"manifestDir"`
+	ExportRoot   string `json:"exportRoot,omitempty"`
+	// OpenRecordsID names the folder of records that the journal was built from, so that a
+	// command which was stopped after it wrote the journal does not write it twice.
+	OpenRecordsID string         `json:"openRecordsId,omitempty"`
+	Entries       []JournalEntry `json:"entries"`
 }
 
 // JournalEntry records the outcome of a single restore action in the journal.
@@ -72,20 +75,7 @@ func WriteJournalWithValidation(
 
 	entries := make([]JournalEntry, 0, len(results))
 	for _, r := range results {
-		entry := JournalEntry{
-			ResolvedSourcePath:  r.Source,
-			TargetPath:          r.Target,
-			TargetExistedBefore: r.TargetExistedBefore,
-			BackupRequested:     r.BackupCreated || r.BackupPath != "", // infer from result
-			BackupCreated:       r.BackupCreated,
-			BackupPath:          r.BackupPath,
-			Action:              r.Status,
-			RestoreType:         r.RestoreType,
-		}
-		if r.Status == "failed" {
-			entry.Error = r.Error
-		}
-		entries = append(entries, entry)
+		entries = append(entries, NewJournalEntry(r))
 	}
 
 	if context != nil {
@@ -100,18 +90,16 @@ func WriteJournalWithValidation(
 			return err
 		}
 	}
-	journal := Journal{
+	data, err := EncodeJournal(Journal{
 		RunID:        runID,
 		Timestamp:    time.Now().UTC().Format(time.RFC3339),
 		ManifestPath: manifestPath,
 		ManifestDir:  manifestDir,
 		ExportRoot:   exportRoot,
 		Entries:      entries,
-	}
-
-	data, err := json.MarshalIndent(journal, "", "  ")
+	})
 	if err != nil {
-		return fmt.Errorf("cannot marshal journal: %w", err)
+		return err
 	}
 
 	journalFile := filepath.Join(logsDir, fmt.Sprintf("restore-journal-%s.json", runID))
@@ -127,6 +115,33 @@ func WriteJournalWithValidation(
 	}
 
 	return nil
+}
+
+// NewJournalEntry returns what the journal keeps of a result.
+func NewJournalEntry(r RestoreResult) JournalEntry {
+	entry := JournalEntry{
+		ResolvedSourcePath:  r.Source,
+		TargetPath:          r.Target,
+		TargetExistedBefore: r.TargetExistedBefore,
+		BackupRequested:     r.BackupCreated || r.BackupPath != "", // infer from result
+		BackupCreated:       r.BackupCreated,
+		BackupPath:          r.BackupPath,
+		Action:              r.Status,
+		RestoreType:         r.RestoreType,
+	}
+	if r.Status == "failed" {
+		entry.Error = r.Error
+	}
+	return entry
+}
+
+// EncodeJournal returns the bytes of a journal file.
+func EncodeJournal(journal Journal) ([]byte, error) {
+	data, err := json.MarshalIndent(journal, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("cannot marshal journal: %w", err)
+	}
+	return data, nil
 }
 
 func semanticJournalPath(context *validationmode.Context, value string) (string, error) {

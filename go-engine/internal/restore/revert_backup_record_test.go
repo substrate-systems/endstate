@@ -7,8 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
 // Two chained registry entries for one value are two reverts of one identity,
@@ -79,5 +82,33 @@ func TestForgetTakesBackOnlyItsOwnRecord(t *testing.T) {
 	forget[0]()
 	if _, err := os.Stat(dir); !os.IsNotExist(err) || backup.Saved() {
 		t.Fatalf("an empty backup folder stays: %v, saved %v", err, backup.Saved())
+	}
+}
+
+// A revert writes over the value as soon as its record is saved, so the record must be on the disk
+// by then, with the folders that lead to it.
+func TestSaveRecordReturnsAfterTheRecordIsOnTheDisk(t *testing.T) {
+	root := t.TempDir()
+	backup, err := NewRevertBackup(filepath.Join(root, "backups", "run"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var synced []string
+	defer checkpoint.Observe(func(step, path string) {
+		if step == "synced" {
+			synced = append(synced, path)
+		}
+	})()
+	if _, err := backup.SaveRecord("setting", "current-value.json", []byte("value")); err != nil {
+		t.Fatal(err)
+	}
+	records, _ := filepath.Glob(filepath.Join(backup.Dir(), "*", "current-value.json"))
+	if len(records) != 1 {
+		t.Fatalf("records = %q", records)
+	}
+	for _, path := range []string{records[0], filepath.Dir(records[0]), backup.Dir(), filepath.Dir(backup.Dir()), root} {
+		if !slices.Contains(synced, path) {
+			t.Errorf("%s is not synced; synced: %q", path, synced)
+		}
 	}
 }

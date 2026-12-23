@@ -13,8 +13,7 @@ import (
 
 // RestoreDeleteGlob implements the delete-glob restore strategy. It deletes
 // files matching a glob pattern inside the target directory. Each deleted file
-// is backed up first (when BackupDir is set) so that revert can undo the
-// deletions. In dry-run mode, matching files are reported but not deleted.
+// is backed up first so that revert can undo the deletions. In dry-run mode, matching files are reported but not deleted.
 func RestoreDeleteGlob(entry RestoreAction, target string, opts RestoreOptions) ([]RestoreResult, error) {
 	if err := ValidateDeleteGlobPattern(entry.Pattern); err != nil {
 		return nil, err
@@ -22,7 +21,7 @@ func RestoreDeleteGlob(entry RestoreAction, target string, opts RestoreOptions) 
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return nil, err
 	}
-	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	boundary := targetBoundary(opts)
 	pattern := strings.ReplaceAll(entry.Pattern, `\`, "/")
 	matches, err := expandSafeDeleteGlobWithBoundary(target, strings.Split(pattern, "/"), boundary)
 	if err != nil {
@@ -63,17 +62,11 @@ func RestoreDeleteGlob(entry RestoreAction, target string, opts RestoreOptions) 
 			continue
 		}
 
-		// Back up before deleting so revert can restore the file.
-		if opts.BackupDir != "" {
-			backupPath, backupErr := CreateBackupWithValidation(f, opts.BackupDir, opts.ValidationContext)
-			if backupErr != nil {
-				r.Status = "failed"
-				r.Error = fmt.Sprintf("backup before delete failed: %v", backupErr)
-				results = append(results, r)
-				continue
-			}
-			r.BackupCreated = true
-			r.BackupPath = backupPath
+		// Back up and record before deleting so revert can restore the file.
+		finished, ok := beginFileWrite(entry, f, &r, opts)
+		if !ok {
+			results = append(results, r)
+			continue
 		}
 
 		if err := boundary.remove("delete-glob-member-remove", f); err != nil {
@@ -82,6 +75,8 @@ func RestoreDeleteGlob(entry RestoreAction, target string, opts RestoreOptions) 
 			results = append(results, r)
 			continue
 		}
+		reachedWritten(f)
+		finished()
 
 		r.Status = "restored"
 		results = append(results, r)

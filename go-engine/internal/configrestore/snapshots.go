@@ -197,7 +197,7 @@ func validateSnapshotRequest(ctx context.Context, request SnapshotRequest) (*Mat
 				return nil, "", fmt.Errorf("action[%d]: %w", index, err)
 			}
 			if err := validateSnapshotPathSeparation(root, ioAction.Target); err != nil {
-				return nil, "", fmt.Errorf("action[%d] target: %w", index, err)
+				return nil, "", fmt.Errorf("action[%d] target %s: %w", index, action.Target, err)
 			}
 			if action.Kind == ActionCopy {
 				if err := validateSnapshotPathSeparation(root, ioAction.Source); err != nil {
@@ -214,7 +214,7 @@ func validateSnapshotPathSeparation(transactionRoot, path string) error {
 		return fmt.Errorf("filesystem action path must be clean and absolute")
 	}
 	if filesystemTargetsOverlap(canonicalFilesystemTarget(transactionRoot), canonicalFilesystemTarget(path)) {
-		return fmt.Errorf("filesystem action path overlaps transaction root")
+		return fmt.Errorf("it contains the folder where Endstate keeps its state, or lies in it, so Endstate cannot keep a copy of it")
 	}
 	return nil
 }

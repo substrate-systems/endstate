@@ -170,7 +170,7 @@ endstate rebuild --from MyProfile.zip --dry-run
 endstate rebuild --from MyProfile.zip --confirm
 ```
 
-Overwritten files are backed up first and can be undone with `endstate revert`. Use `--no-restore` to install and verify without touching configuration.
+Overwritten files are backed up first and can be undone with `endstate revert`, also when the computer stopped during the restore. Use `--no-restore` to install and verify without touching configuration.
 
 ### Move a setup between operating systems
 
@@ -230,7 +230,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `restore` | Restore configuration files from manifest (requires `-EnableRestore`) |
 | `export-config` | Export config files from system to export folder (inverse of restore) |
 | `validate-export` | Validate export integrity before restore |
-| `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything). A desktop setting that you changed after the restore stays as it is. One that cannot be undone now, such as a locked one, stays pending for a later revert; `--skip-pending` goes past it to the restore before |
+| `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything). A desktop setting that you changed after the restore stays as it is. One that cannot be undone now, such as a locked one, stays pending for a later revert; `--skip-pending` goes past it to the restore before. A restore that stopped halfway, or whose write failed, is undone too. A file or folder that became a link stays as it is, and the result names the copy of its earlier content. When the copy of a change is missing, or a registry copy is damaged, that change is not undone, and the result says why; the rest is undone, also an older change of the same target. For a restore from a module with config sets, such a link, a change to a restored file, or a missing copy stops the revert instead; the message names the copy or the folder that you need to go on |
 | `verify` | Check current state against manifest without modifying |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `report` | Show history of previous runs and their outcomes |

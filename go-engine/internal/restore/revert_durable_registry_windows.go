@@ -87,24 +87,13 @@ var regRenameKeyProc = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegRena
 func durableLegacyRegistryStates(entry JournalEntry, workRoot string, boundary legacyValidationBoundary) (durableLegacyRevertState, durableLegacyRevertState, error) {
 	switch entry.RestoreType {
 	case "registry-set":
-		backupPath, err := boundary.resolveBackup(entry.BackupPath)
+		backup, nativeKey, err := durableRegistrySetBackup(entry, boundary)
 		if err != nil {
 			return durableLegacyRevertState{}, durableLegacyRevertState{}, err
-		}
-		backup, err := readRegistrySetBackup(backupPath)
-		if err != nil {
-			return durableLegacyRevertState{}, durableLegacyRevertState{}, err
-		}
-		nativeKey, err := durableRegistryNativeKey(backup.Key, boundary)
-		if err != nil {
-			return durableLegacyRevertState{}, durableLegacyRevertState{}, err
-		}
-		if boundary.context != nil && !strings.EqualFold(entry.TargetPath, registrySetTarget(RestoreAction{Key: backup.Key, ValueName: backup.ValueName})) {
-			return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("registry-set journal target differs from semantic backup identity")
 		}
 		existed, valueType, data, _, err := registrySetReadNative(nativeKey, backup.ValueName)
 		if err != nil {
-			return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("read current registry-set value: %w", err)
+			return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("read the current value of %s: %w", entry.TargetPath, err)
 		}
 		before := digestDurableRegistryValue(backup.Key, backup.ValueName, existed, valueType, data)
 		desired := digestDurableRegistryValue(
@@ -112,19 +101,15 @@ func durableLegacyRegistryStates(entry JournalEntry, workRoot string, boundary l
 		)
 		return before, desired, nil
 	case "registry-import":
+		data, exists, err := legacyRegistryKeyCopy(entry, boundary)
+		if err != nil {
+			return durableLegacyRevertState{}, durableLegacyRevertState{}, err
+		}
 		before, err := captureDurableRegistryKey(entry.TargetPath, workRoot, boundary)
 		if err != nil {
 			return durableLegacyRevertState{}, durableLegacyRevertState{}, err
 		}
-		if entry.BackupCreated && entry.BackupPath != "" {
-			backupPath, resolveErr := boundary.resolveBackup(entry.BackupPath)
-			if resolveErr != nil {
-				return durableLegacyRevertState{}, durableLegacyRevertState{}, resolveErr
-			}
-			data, _, err := safepath.ReadRegularFile(backupPath)
-			if err != nil {
-				return durableLegacyRevertState{}, durableLegacyRevertState{}, err
-			}
+		if exists {
 			if boundary.context != nil {
 				semanticKey, normalizeErr := validationmode.NormalizeHKCU(entry.TargetPath)
 				if normalizeErr != nil {
@@ -143,43 +128,84 @@ func durableLegacyRegistryStates(entry JournalEntry, workRoot string, boundary l
 	}
 }
 
-func applyDurableLegacyRegistryRevert(entry JournalEntry, index int, boundary legacyValidationBoundary) error {
-	_ = index
-	switch entry.RestoreType {
-	case "registry-set":
-		backupPath, err := boundary.resolveBackup(entry.BackupPath)
-		if err != nil {
-			return err
-		}
-		backup, err := readRegistrySetBackup(backupPath)
-		if err != nil {
-			return err
-		}
-		if boundary.context == nil {
-			return revertRegistrySet(backup)
-		}
-		if !strings.EqualFold(entry.TargetPath, registrySetTarget(RestoreAction{Key: backup.Key, ValueName: backup.ValueName})) {
-			return fmt.Errorf("registry-set journal target differs from semantic backup identity")
-		}
-		nativeKey, err := durableRegistryNativeKey(backup.Key, boundary)
-		if err != nil {
-			return err
-		}
-		if !backup.Existed {
-			return registrySetDeleteNative(nativeKey, backup.ValueName)
-		}
-		if backup.PriorType == "" {
-			return fmt.Errorf("registry-set revert prior value had an unsupported type; left in place")
-		}
-		return registrySetWriteNative(nativeKey, backup.ValueName, backup.PriorType, backup.PriorData)
-	case "registry-import":
-		return deleteDurableLegacyRegistryKey(entry.TargetPath, boundary)
-	default:
-		return fmt.Errorf("unsupported durable registry revert type %q", entry.RestoreType)
+// durableRegistrySetBackup reads the earlier value of a registry-set entry, and gives the key that
+// holds the value now.
+func durableRegistrySetBackup(entry JournalEntry, boundary legacyValidationBoundary) (*registrySetBackup, string, error) {
+	backup, err := legacyRegistryValueCopy(entry, boundary)
+	if err != nil {
+		return nil, "", err
 	}
+	nativeKey, err := durableRegistryNativeKey(backup.Key, boundary)
+	if err != nil {
+		return nil, "", err
+	}
+	if boundary.context != nil && !strings.EqualFold(entry.TargetPath, registrySetTarget(RestoreAction{Key: backup.Key, ValueName: backup.ValueName})) {
+		return nil, "", fmt.Errorf("registry-set journal target differs from semantic backup identity")
+	}
+	return backup, nativeKey, nil
 }
 
-func durableLegacyRegistryScratchTargets(entry JournalEntry, entryDigest string, boundary legacyValidationBoundary) (string, string, error) {
+// registryValueCopy is the copy of a value that a revert replaces. ValueType and Data are the
+// stored type and bytes, so it holds a value of any type. The fields of registrySetBackup hold
+// the same value in readable form, for the types that registry-set writes.
+type registryValueCopy struct {
+	registrySetBackup
+	ValueType uint32 `json:"valueType"`
+	Data      []byte `json:"data"`
+}
+
+// replaceDurableLegacyRegistryState gives a value its earlier state, or deletes a key that the
+// restore created. The last read before the write goes into the revert backup. What cannot be
+// copied stays as it is, and the error names it.
+func replaceDurableLegacyRegistryState(
+	entry JournalEntry, prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary,
+) error {
+	if entry.RestoreType == "registry-import" {
+		state, data, err := exportDurableRegistryKey(entry.TargetPath, workRoot, boundary)
+		if err != nil || state == prepared.Desired {
+			return err
+		}
+		if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
+			return err
+		}
+		return deleteDurableLegacyRegistryKey(entry.TargetPath, boundary)
+	}
+	backup, nativeKey, err := durableRegistrySetBackup(entry, boundary)
+	if err != nil {
+		return err
+	}
+	existed, priorType, priorData, _, err := registrySetReadNative(nativeKey, backup.ValueName)
+	if err != nil {
+		return fmt.Errorf("read the current value of %s: %w", entry.TargetPath, err)
+	}
+	if digestDurableRegistryValue(backup.Key, backup.ValueName, existed, priorType, priorData) == prepared.Desired {
+		return nil
+	}
+	valueType, data, found, err := registrySetReadRawNative(nativeKey, backup.ValueName)
+	if err != nil {
+		return fmt.Errorf("keep the current value of %s: %w", entry.TargetPath, err)
+	}
+	if found {
+		record, err := json.MarshalIndent(registryValueCopy{
+			registrySetBackup: registrySetBackup{
+				Key: backup.Key, ValueName: backup.ValueName, Existed: true, PriorType: priorType, PriorData: priorData,
+			},
+			ValueType: valueType, Data: data,
+		}, "", "  ")
+		if err != nil {
+			return err
+		}
+		if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-value.json", record); err != nil {
+			return err
+		}
+	}
+	if !backup.Existed {
+		return registrySetDeleteNative(nativeKey, backup.ValueName)
+	}
+	return registrySetWriteNative(nativeKey, backup.ValueName, backup.PriorType, backup.PriorData)
+}
+
+func durableLegacyRegistryScratchTargets(entry JournalEntry, suffix string, boundary legacyValidationBoundary) (string, string, error) {
 	if entry.RestoreType != "registry-import" || !entry.BackupCreated || entry.BackupPath == "" {
 		return "", "", nil
 	}
@@ -207,132 +233,87 @@ func durableLegacyRegistryScratchTargets(entry JournalEntry, entryDigest string,
 	if parent != "" {
 		prefix += parent + `\`
 	}
-	suffix := entryDigest[:16]
 	return prefix + "." + name + ".endstate-revert-" + suffix + "-stage",
 		prefix + "." + name + ".endstate-revert-" + suffix + "-held", nil
 }
 
-func validateDurableLegacyRegistryScratchAvailable(stage, held, workRoot string, boundary legacyValidationBoundary) error {
-	for _, target := range []string{stage, held} {
-		if target == "" {
-			continue
-		}
-		state, err := captureDurableRegistryKey(target, workRoot, boundary)
-		if err != nil {
-			return err
-		}
-		if state.Kind != "absent" {
-			return fmt.Errorf("legacy registry revert scratch key %q already exists", target)
-		}
-	}
-	return nil
-}
-
+// applyDurableLegacyRegistryImportSwap puts the earlier key back. Like the revert of a file, it goes on
+// from any state that a stopped revert or an app left, because it copies each key that it replaces. A
+// refusal would come again on every later revert.
 func applyDurableLegacyRegistryImportSwap(
 	entry JournalEntry, prepared durableLegacyRevertPrepared, index int, workRoot string, boundary legacyValidationBoundary,
 ) error {
-	targetState, err := captureDurableRegistryKey(entry.TargetPath, workRoot, boundary)
+	if err := discardHeldLegacyRegistryKey(entry, prepared, durableLegacyRevertState{}, workRoot, boundary); err != nil {
+		return err
+	}
+	target, err := captureDurableRegistryKey(entry.TargetPath, workRoot, boundary)
 	if err != nil {
 		return err
 	}
-	stageState, err := captureDurableRegistryKeyAs(prepared.StagePath, entry.TargetPath, workRoot, boundary)
-	if err != nil {
-		return err
-	}
-	heldState, err := captureDurableRegistryKeyAs(prepared.HeldPath, entry.TargetPath, workRoot, boundary)
-	if err != nil {
-		return err
-	}
-
-	if targetState == prepared.Desired {
-		if stageState.Kind != "absent" {
-			if stageState != prepared.Desired {
-				return fmt.Errorf("legacy registry revert stage changed after target replacement")
-			}
-			if err := deleteDurableLegacyRegistryKey(prepared.StagePath, boundary); err != nil {
-				return err
-			}
-		}
-		if heldState.Kind != "absent" {
-			if heldState != prepared.Before {
-				return fmt.Errorf("legacy registry revert held key changed after target replacement")
-			}
-			if err := deleteDurableLegacyRegistryKey(prepared.HeldPath, boundary); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	heldExists := heldState.Kind != "absent"
-	if targetState != prepared.Before {
-		if targetState.Kind != "absent" || !heldExists || heldState != prepared.Before {
-			return fmt.Errorf("legacy registry revert target %q changed after its durable before-state was recorded", entry.TargetPath)
-		}
-	}
-	if heldExists && heldState != prepared.Before {
-		return fmt.Errorf("legacy registry revert held key differs from recorded before-state")
-	}
-	if stageState.Kind != "absent" && stageState != prepared.Desired {
-		if targetState != prepared.Before || heldExists {
-			return fmt.Errorf("legacy registry revert stage differs from recorded desired state")
-		}
-		if err := deleteDurableLegacyRegistryKey(prepared.StagePath, boundary); err != nil {
-			return err
-		}
-		stageState = absentDurableRegistryState("registry-key")
-	}
-	if stageState.Kind == "absent" {
-		if err := stageDurableLegacyRegistryImport(entry, prepared, workRoot, boundary); err != nil {
-			return err
-		}
-		stageState, err = captureDurableRegistryKeyAs(prepared.StagePath, entry.TargetPath, workRoot, boundary)
+	if target != prepared.Desired {
+		stage, _, err := exportDurableRegistryKeyAs(prepared.StagePath, entry.TargetPath, workRoot, boundary)
 		if err != nil {
 			return err
 		}
-	}
-	if stageState != prepared.Desired {
-		return fmt.Errorf("legacy registry revert stage differs from recorded desired state")
-	}
-	if !heldExists && targetState.Kind != "absent" {
-		if err := renameDurableRegistryKey(entry.TargetPath, prepared.HeldPath, boundary); err != nil {
+		if stage != prepared.Desired {
+			if err := deleteDurableLegacyRegistryKey(prepared.StagePath, boundary); err != nil {
+				return err
+			}
+			if err := stageDurableLegacyRegistryImport(entry, prepared, workRoot, boundary); err != nil {
+				return err
+			}
+		}
+		// Staging takes time, so the copy is of the key as it is now.
+		target, data, err := exportDurableRegistryKeyAs(entry.TargetPath, entry.TargetPath, workRoot, boundary)
+		if err != nil {
 			return err
 		}
-		if err := durableRevertCheckpoint("after_registry_target_held", index); err != nil {
-			return err
+		if target.Kind != "absent" {
+			if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
+				return err
+			}
+			if err := renameDurableRegistryKey(entry.TargetPath, prepared.HeldPath, boundary); err != nil {
+				return err
+			}
+			if err := durableRevertCheckpoint("after_registry_target_held", index); err != nil {
+				return err
+			}
 		}
-		heldExists = true
-	}
-	targetState, err = captureDurableRegistryKey(entry.TargetPath, workRoot, boundary)
-	if err != nil {
-		return err
-	}
-	if targetState.Kind == "absent" {
 		if err := renameDurableRegistryKey(prepared.StagePath, entry.TargetPath, boundary); err != nil {
 			return err
 		}
-	}
-	actual, err := captureDurableRegistryKey(entry.TargetPath, workRoot, boundary)
-	if err != nil {
-		return err
-	}
-	if actual != prepared.Desired {
-		return fmt.Errorf("legacy registry revert target does not match staged desired state")
-	}
-	if heldExists {
-		if err := deleteDurableLegacyRegistryKey(prepared.HeldPath, boundary); err != nil {
+		actual, err := captureDurableRegistryKey(entry.TargetPath, workRoot, boundary)
+		if err != nil {
+			return err
+		}
+		if actual != prepared.Desired {
+			return fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
+		}
+		if err := discardHeldLegacyRegistryKey(entry, prepared, target, workRoot, boundary); err != nil {
 			return err
 		}
 	}
-	return nil
+	return deleteDurableLegacyRegistryKey(prepared.StagePath, boundary)
+}
+
+// discardHeldLegacyRegistryKey is discardHeldLegacyTarget for a key.
+func discardHeldLegacyRegistryKey(
+	entry JournalEntry, prepared durableLegacyRevertPrepared, copied durableLegacyRevertState, workRoot string, boundary legacyValidationBoundary,
+) error {
+	held, data, err := exportDurableRegistryKeyAs(prepared.HeldPath, entry.TargetPath, workRoot, boundary)
+	if err != nil || held.Kind == "absent" {
+		return err
+	}
+	if held != copied {
+		if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
+			return err
+		}
+	}
+	return deleteDurableLegacyRegistryKey(prepared.HeldPath, boundary)
 }
 
 func stageDurableLegacyRegistryImport(entry JournalEntry, prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary) error {
-	backupPath, err := boundary.resolveBackup(entry.BackupPath)
-	if err != nil {
-		return err
-	}
-	data, _, err := safepath.ReadRegularFile(backupPath)
+	data, _, err := legacyRegistryKeyCopy(entry, boundary)
 	if err != nil {
 		return err
 	}
@@ -348,7 +329,7 @@ func stageDurableLegacyRegistryImport(entry JournalEntry, prepared durableLegacy
 		rewritten, err = rewriteDurableRegistryExport(data, entry.TargetPath, prepared.StagePath)
 	}
 	if err != nil {
-		return err
+		return unusableCopy(entry, err)
 	}
 	path := filepath.Join(workRoot, fmt.Sprintf("entry-%06d-registry-stage.reg", prepared.EntryIndex))
 	if err := safepath.AtomicWriteFile(path, rewritten, 0o600); err != nil {
@@ -356,34 +337,36 @@ func stageDurableLegacyRegistryImport(entry JournalEntry, prepared durableLegacy
 	}
 	defer os.Remove(path)
 	if err := durableRegistryImportFile(path); err != nil {
-		return errors.Join(err, deleteDurableLegacyRegistryKey(prepared.StagePath, boundary))
+		return errors.Join(unusableCopy(entry, err), deleteDurableLegacyRegistryKey(prepared.StagePath, boundary))
 	}
-	state, err := captureDurableRegistryKeyAs(prepared.StagePath, entry.TargetPath, workRoot, boundary)
+	state, _, err := exportDurableRegistryKeyAs(prepared.StagePath, entry.TargetPath, workRoot, boundary)
 	if err != nil {
 		return err
 	}
 	if state != prepared.Desired {
 		_ = deleteDurableLegacyRegistryKey(prepared.StagePath, boundary)
-		return fmt.Errorf("staged registry import does not match recorded desired state")
+		return unusableCopy(entry, errors.New("staged registry import does not match recorded desired state"))
 	}
 	return nil
 }
 
-func captureDurableRegistryKeyAs(actual, semantic, workRoot string, boundary legacyValidationBoundary) (durableLegacyRevertState, error) {
+// exportDurableRegistryKeyAs exports the key at actual as if it were at semantic.
+func exportDurableRegistryKeyAs(actual, semantic, workRoot string, boundary legacyValidationBoundary) (durableLegacyRevertState, []byte, error) {
 	state, data, err := exportDurableRegistryKey(actual, workRoot, boundary)
 	if err != nil || state.Kind == "absent" {
-		return state, err
+		return state, nil, err
 	}
-	var rewritten []byte
-	if boundary.context != nil {
-		rewritten, err = registryfile.RewriteSubtree(data, actual, semantic)
-	} else {
-		rewritten, err = rewriteDurableRegistryExport(data, actual, semantic)
+	if actual != semantic {
+		if boundary.context != nil {
+			data, err = registryfile.RewriteSubtree(data, actual, semantic)
+		} else {
+			data, err = rewriteDurableRegistryExport(data, actual, semantic)
+		}
+		if err != nil {
+			return durableLegacyRevertState{}, nil, err
+		}
 	}
-	if err != nil {
-		return durableLegacyRevertState{}, err
-	}
-	return digestDurableRegistryExport(rewritten), nil
+	return digestDurableRegistryExport(data), data, nil
 }
 
 func rewriteDurableRegistryExport(data []byte, from, to string) ([]byte, error) {
@@ -492,11 +475,8 @@ func deleteDurableLegacyRegistryKey(target string, boundary legacyValidationBoun
 }
 
 func captureDurableRegistryKey(target, workRoot string, boundary legacyValidationBoundary) (durableLegacyRevertState, error) {
-	state, data, err := exportDurableRegistryKey(target, workRoot, boundary)
-	if err != nil || state.Kind == "absent" {
-		return state, err
-	}
-	return digestDurableRegistryExport(data), nil
+	state, _, err := exportDurableRegistryKeyAs(target, target, workRoot, boundary)
+	return state, err
 }
 
 func exportDurableRegistryKey(target, workRoot string, boundary legacyValidationBoundary) (durableLegacyRevertState, []byte, error) {
@@ -588,52 +568,4 @@ func digestDurableRegistryExport(data []byte) durableLegacyRevertState {
 func absentDurableRegistryState(kind string) durableLegacyRevertState {
 	sum := sha256.Sum256([]byte("endstate-legacy-revert-" + kind + "-v1:absent"))
 	return durableLegacyRevertState{Kind: "absent", Digest: hex.EncodeToString(sum[:])}
-}
-
-// keepReplacedLegacyRegistryState copies the registry value or key that a
-// revert is about to overwrite or delete into the revert backup. A target that
-// is absent, or already at the state the revert restores, has nothing to keep.
-func keepReplacedLegacyRegistryState(
-	entry JournalEntry, prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary,
-) error {
-	switch entry.RestoreType {
-	case "registry-set":
-		backupPath, err := boundary.resolveBackup(entry.BackupPath)
-		if err != nil {
-			return err
-		}
-		backup, err := readRegistrySetBackup(backupPath)
-		if err != nil {
-			return err
-		}
-		nativeKey, err := durableRegistryNativeKey(backup.Key, boundary)
-		if err != nil {
-			return err
-		}
-		existed, valueType, data, _, err := registrySetReadNative(nativeKey, backup.ValueName)
-		if err != nil {
-			return fmt.Errorf("read current registry-set value: %w", err)
-		}
-		current := digestDurableRegistryValue(backup.Key, backup.ValueName, existed, valueType, data)
-		if !existed || current == prepared.Desired {
-			return nil
-		}
-		record, err := json.MarshalIndent(registrySetBackup{
-			Key: backup.Key, ValueName: backup.ValueName, Existed: true, PriorType: valueType, PriorData: data,
-		}, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, err = boundary.replaced.SaveRecord(entry.TargetPath, "current-value.json", record)
-		return err
-	case "registry-import":
-		state, data, err := exportDurableRegistryKey(entry.TargetPath, workRoot, boundary)
-		if err != nil || state.Kind == "absent" || digestDurableRegistryExport(data) == prepared.Desired {
-			return err
-		}
-		_, err = boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data)
-		return err
-	default:
-		return fmt.Errorf("unsupported durable registry revert type %q", entry.RestoreType)
-	}
 }

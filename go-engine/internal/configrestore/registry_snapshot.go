@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -24,6 +25,46 @@ type registrySnapshot struct {
 	Exists    bool   `json:"exists"`
 	ValueType uint32 `json:"valueType"`
 	Data      []byte `json:"data"`
+}
+
+// registryCopy is the file of a snapshot. It also holds the value as registry-set saves it,
+// because a journal points to this file when a recovery leaves the value. PriorType is empty for
+// a value that registry-set cannot write exactly.
+type registryCopy struct {
+	registrySnapshot
+	Existed   bool   `json:"existed"`
+	PriorType string `json:"priorType,omitempty"`
+	PriorData string `json:"priorData,omitempty"`
+}
+
+func newRegistryCopy(snapshot registrySnapshot) registryCopy {
+	file := registryCopy{registrySnapshot: snapshot, Existed: snapshot.Exists}
+	value := RegistryValue{Key: snapshot.Key, ValueName: snapshot.ValueName}
+	switch snapshot.ValueType {
+	case RegistryTypeDWORD:
+		if len(snapshot.Data) != 4 {
+			return file
+		}
+		value.ValueType, value.Data = "REG_DWORD", strconv.FormatUint(uint64(binary.LittleEndian.Uint32(snapshot.Data)), 10)
+	case RegistryTypeSZ, RegistryTypeExpandSZ:
+		characters := make([]uint16, len(snapshot.Data)/2)
+		for index := range characters {
+			characters[index] = binary.LittleEndian.Uint16(snapshot.Data[index*2:])
+		}
+		value.ValueType, value.Data = "REG_SZ", strings.TrimSuffix(string(utf16.Decode(characters)), "\x00")
+		if snapshot.ValueType == RegistryTypeExpandSZ {
+			value.ValueType = "REG_EXPAND_SZ"
+		}
+		if strings.ContainsRune(value.Data, 0) {
+			return file // Windows would write the part before the zero
+		}
+	default:
+		return file
+	}
+	if written, err := desiredRegistrySnapshot(&value); err == nil && registrySnapshotsEqual(written, snapshot) {
+		file.PriorType, file.PriorData = value.ValueType, value.Data
+	}
+	return file
 }
 
 func readRegistrySnapshot(
@@ -53,8 +94,20 @@ func readRegistrySnapshot(
 	}, nil
 }
 
+// registryCopyServesRevert says whether a journal can point to the copy at path. It cannot when
+// registry-set does not write the type of the earlier value, or when an older engine made the
+// copy: a revert would take that value for one that did not exist, and delete it.
+func registryCopyServesRevert(path string) bool {
+	data, _, err := safepath.ReadRegularFile(path)
+	if err != nil {
+		return false
+	}
+	var file registryCopy
+	return json.Unmarshal(data, &file) == nil && file.Existed == file.Exists && (!file.Exists || file.PriorType != "")
+}
+
 func persistRegistrySnapshot(path string, snapshot registrySnapshot) error {
-	data, err := json.Marshal(snapshot)
+	data, err := json.Marshal(newRegistryCopy(snapshot))
 	if err != nil {
 		return err
 	}

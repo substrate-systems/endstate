@@ -166,7 +166,7 @@ func inspectTransactionParent(ctx context.Context, parent string, gone map[strin
 		return 0, err
 	}
 	for _, entry := range entries {
-		if _, removed := gone[canonicalFilesystemTarget(filepath.Join(parent, entry.Name()))]; !removed {
+		if _, removed := gone[canonicalFilesystemTarget(filepath.Join(parent, entry.Name()))]; !removed && !(gone != nil && ownTransactionTemporary(ctx, entry)) {
 			return parentHoldsEntries, nil
 		}
 	}

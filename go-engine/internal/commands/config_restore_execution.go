@@ -4,20 +4,15 @@
 package commands
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -38,7 +33,9 @@ import (
 type liveConfigRestoreGuard interface {
 	CreateTransactionRoot(captureID string) (string, error)
 	DiscardTransactionRoot(root string) error
-	RegisterLegacyJournal(path string) (*configrestore.StoreMember, error)
+	RecordEntries(journal configrestore.RestoreJournal) (restore.EntryRecorder, error)
+	FinishEntries(results []restore.RestoreResult) (journalPath string, err error)
+	StoppedRestores() []configrestore.StoppedRestore
 	SetAside() []*configrestore.PendingRevert
 	KeptInRecovery() []string
 	Recovered() []configrestore.GenerationRevertAction
@@ -79,19 +76,21 @@ type configRestoreDetectionFailureProvider interface {
 // built activation and the check calls it only when another selected owner has
 // a file or desktop claim. HomeManagerDconfKeys adds desktop claims in both modes.
 type configRestoreExecutionOptions struct {
-	RestoreEnabled     bool
-	DryRun             bool
-	RunID              string
-	StateDir           string
-	ManifestPath       string
-	ManifestDir        string
-	ExportRoot         string
-	BackupDir          string
-	JournalLogsDir     string
-	Emitter            *events.Emitter
-	Registry           configrestore.RegistryMutator
-	ProcessObserver    configrestore.ProcessObserver
-	ValidationContext  *validationmode.Context
+	RestoreEnabled    bool
+	DryRun            bool
+	RunID             string
+	StateDir          string
+	ManifestPath      string
+	ManifestDir       string
+	ExportRoot        string
+	BackupDir         string
+	JournalLogsDir    string
+	Emitter           *events.Emitter
+	Registry          configrestore.RegistryMutator
+	ProcessObserver   configrestore.ProcessObserver
+	ValidationContext *validationmode.Context
+	// recorder keeps what is needed to undo each entry before it writes. Only a live run has one.
+	recorder           restore.EntryRecorder
 	HostBoundary       configrestore.HostBoundary
 	HomeManagerTargets []string
 	HomeManagerLeaves  func() ([]string, error)
@@ -441,34 +440,51 @@ func (session *configRestoreExecutionSession) Execute(
 		result.Plan = mergeConfigRestorePlans(result.Plan, legacyPreview)
 	} else {
 		emitPlannedLegacyConfigResolutions(options.Emitter, legacyPreview)
+		if options.recorder, err = guard.RecordEntries(configrestore.RestoreJournal{
+			LogsDir: options.JournalLogsDir, ManifestPath: options.ManifestPath, ManifestDir: options.ManifestDir, ExportRoot: options.ExportRoot,
+		}); err != nil {
+			return result, configRestoreJournalError(err)
+		}
 		legacy, ordinary, eventResults, runErr := executeLegacyAndOrdinaryConfigRestores(session.runtime.inputs, options, collisions)
+		legacyItems := append(append([]restore.RestoreResult{}, legacy.RestoreItems...), ordinary...)
+		// A held item wrote nothing, so it must not become the newest restore to undo.
+		legacyItems = slices.DeleteFunc(legacyItems, func(item restore.RestoreResult) bool { return collisions.heldItems[item.ID] })
+		if allLegacyConfigRestoreResultsUpToDate(legacyItems) {
+			legacyItems = nil
+		}
+		// What was written before an error can be undone too.
+		journalPath, journalErr := guard.FinishEntries(legacyItems)
+		result.JournalPath = journalPath
 		if runErr != nil {
+			if journalErr != nil {
+				runErr.Message += " " + configRestoreJournalError(journalErr).Message
+			}
 			return result, runErr
 		}
 		result.Plan = mergeConfigRestorePlans(result.Plan, legacy.Plan)
 		result.RestoreItems = append(result.RestoreItems, legacy.RestoreItems...)
 		result.RestoreItems = append(result.RestoreItems, ordinary...)
 		result.EventResults = append(result.EventResults, eventResults...)
-		legacyItems := append(append([]restore.RestoreResult{}, legacy.RestoreItems...), ordinary...)
-		// A held item wrote nothing, so it must not become the newest restore to undo.
-		legacyItems = slices.DeleteFunc(legacyItems, func(item restore.RestoreResult) bool { return collisions.heldItems[item.ID] })
-		if len(legacyItems) > 0 && !allLegacyConfigRestoreResultsUpToDate(legacyItems) {
-			journalPath, journalErr := writeLegacyConfigRestoreJournal(options, legacyItems)
-			if journalErr != nil {
-				return result, envelope.NewError(envelope.ErrRestoreFailed, "Failed to write the configuration restore journal.").
-					WithDetail(map[string]string{"reason": journalErr.Error()}).
-					WithRemediation("Verify the Endstate journal directory is writable, then retry.")
-			}
-			result.JournalPath = journalPath
-			if _, registerErr := guard.RegisterLegacyJournal(journalPath); registerErr != nil {
-				return result, envelope.NewError(envelope.ErrRestoreFailed, "Failed to register the legacy restore journal.").
-					WithDetail(map[string]string{"reason": "legacy_journal_registration_failed", "diagnostic": registerErr.Error()}).
-					WithRemediation("Review the configuration restore store failure, then retry.")
-			}
+		if journalErr != nil {
+			return result, configRestoreJournalError(journalErr)
 		}
 	}
 	recomputeConfigPlanSummary(&result.Plan)
 	return result, nil
+}
+
+// configRestoreJournalError reports that the restore is not in the history. The next command
+// puts it there from its records.
+func configRestoreJournalError(err error) *envelope.Error {
+	var registration *configrestore.JournalRegistrationError
+	if errors.As(err, &registration) {
+		return envelope.NewError(envelope.ErrRestoreFailed, "Failed to register the legacy restore journal.").
+			WithDetail(map[string]string{"reason": "legacy_journal_registration_failed", "diagnostic": registration.Err.Error()}).
+			WithRemediation("Review the configuration restore store failure, then retry.")
+	}
+	return envelope.NewError(envelope.ErrRestoreFailed, "Failed to write the configuration restore journal.").
+		WithDetail(map[string]string{"reason": err.Error()}).
+		WithRemediation("Verify the Endstate journal directory is writable, then retry.")
 }
 
 // packagesOnlyNote ends the error of a live apply that stops before Home Manager runs.
@@ -1561,6 +1577,7 @@ func configRestoreActionOptions(options configRestoreExecutionOptions) restore.R
 	return restore.RestoreOptions{
 		DryRun: options.DryRun, BackupDir: options.BackupDir, ManifestDir: options.ManifestDir,
 		ExportRoot: options.ExportRoot, RunID: options.RunID, ValidationContext: options.ValidationContext,
+		Recorder: options.recorder,
 	}
 }
 
@@ -1760,215 +1777,4 @@ func mergeConfigRestorePlans(left, right planner.ConfigPlan) planner.ConfigPlan 
 	})
 	recomputeConfigPlanSummary(&merged)
 	return merged
-}
-
-func writeLegacyConfigRestoreJournal(
-	options configRestoreExecutionOptions,
-	results []restore.RestoreResult,
-) (string, error) {
-	if options.DryRun || len(results) == 0 {
-		return "", nil
-	}
-	logsDir := options.JournalLogsDir
-	if logsDir == "" {
-		logsDir = "logs"
-	}
-	logsDir, err := filepath.Abs(logsDir)
-	if err != nil {
-		return "", err
-	}
-	logsDir = filepath.Clean(logsDir)
-	absManifest := options.ManifestPath
-	if absManifest != "" {
-		absManifest, err = filepath.Abs(absManifest)
-		if err != nil {
-			return "", err
-		}
-	}
-	journalPath, err := publishLegacyConfigRestoreJournal(
-		logsDir, options.RunID, absManifest, options.ManifestDir, options.ExportRoot, results, options.ValidationContext,
-	)
-	if err != nil {
-		return "", err
-	}
-	info, statErr := os.Lstat(journalPath)
-	if statErr != nil {
-		return "", statErr
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("restore journal %q is not a regular file", journalPath)
-	}
-	return journalPath, nil
-}
-
-func publishLegacyConfigRestoreJournal(
-	logsDir string,
-	runID string,
-	manifestPath string,
-	manifestDir string,
-	exportRoot string,
-	results []restore.RestoreResult,
-	validationContext *validationmode.Context,
-) (string, error) {
-	if _, err := ensureDurableConfigRestoreDirectory(logsDir, 0o755); err != nil {
-		return "", err
-	}
-	stagingDir, err := os.MkdirTemp(logsDir, ".legacy-journal-staging-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(stagingDir)
-	if err := restore.WriteJournalWithValidation(stagingDir, runID, manifestPath, manifestDir, exportRoot, results, validationContext); err != nil {
-		return "", err
-	}
-	staged := filepath.Join(stagingDir, fmt.Sprintf("restore-journal-%s.json", runID))
-	stagedFile, err := os.OpenFile(staged, os.O_RDWR, 0)
-	if err != nil {
-		return "", err
-	}
-	if err := stagedFile.Sync(); err != nil {
-		_ = stagedFile.Close()
-		return "", err
-	}
-	if err := stagedFile.Close(); err != nil {
-		return "", err
-	}
-	stagedBytes, err := os.ReadFile(staged)
-	if err != nil {
-		return "", err
-	}
-	sequence, err := nextLegacyConfigRestoreJournalSequence(logsDir, runID)
-	if err != nil {
-		return "", err
-	}
-	for attempt := 0; attempt < 16; attempt++ {
-		name := fmt.Sprintf("restore-journal-%s.json", runID)
-		if attempt > 0 {
-			var suffix [8]byte
-			if _, err := rand.Read(suffix[:]); err != nil {
-				return "", err
-			}
-			name = fmt.Sprintf(
-				"restore-journal-%s_collision_%020d-%s.json",
-				runID, sequence+int64(attempt-1), hex.EncodeToString(suffix[:]),
-			)
-		}
-		destination := filepath.Join(logsDir, name)
-		if err := os.Link(staged, destination); err == nil {
-			syncErr := syncConfigRestoreDirectory(logsDir)
-			if syncErr != nil {
-				return "", errors.Join(
-					configrestore.ErrPublicationAmbiguous,
-					fmt.Errorf("restore journal %q may be published but directory durability failed: %w", destination, syncErr),
-				)
-			}
-			publishedBytes, readErr := os.ReadFile(destination)
-			if readErr != nil || !bytes.Equal(stagedBytes, publishedBytes) {
-				if readErr != nil {
-					return "", errors.Join(
-						configrestore.ErrPublicationAmbiguous,
-						fmt.Errorf("restore journal %q was published but readback failed: %w", destination, readErr),
-					)
-				}
-				return "", errors.Join(
-					configrestore.ErrPublicationAmbiguous,
-					fmt.Errorf("published restore journal %q bytes differ from staged bytes", destination),
-				)
-			}
-			return destination, nil
-		} else if !errors.Is(err, os.ErrExist) {
-			return "", err
-		}
-	}
-	return "", fmt.Errorf("could not allocate a collision-safe restore journal path")
-}
-
-// ensureDurableConfigRestoreDirectory creates a missing directory chain one
-// component at a time and syncs each parent immediately after linking its new
-// child. MkdirAll alone can leave an otherwise-written journal unreachable
-// after a crash when more than the leaf directory was newly created.
-func ensureDurableConfigRestoreDirectory(path string, permissions os.FileMode) (bool, error) {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return false, err
-	}
-	absolute = filepath.Clean(absolute)
-	missing := []string{}
-	for current := absolute; ; current = filepath.Dir(current) {
-		info, statErr := os.Lstat(current)
-		if statErr == nil {
-			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-				return false, fmt.Errorf("configuration journal path %q is not a safe directory", current)
-			}
-			break
-		}
-		if !os.IsNotExist(statErr) {
-			return false, statErr
-		}
-		missing = append(missing, current)
-		parent := filepath.Dir(current)
-		if parent == current {
-			return false, fmt.Errorf("configuration journal directory root %q does not exist", current)
-		}
-	}
-
-	created := false
-	for index := len(missing) - 1; index >= 0; index-- {
-		directory := missing[index]
-		if mkdirErr := os.Mkdir(directory, permissions); mkdirErr != nil {
-			if !os.IsExist(mkdirErr) {
-				return created, mkdirErr
-			}
-			info, statErr := os.Lstat(directory)
-			if statErr != nil {
-				return created, statErr
-			}
-			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-				return created, fmt.Errorf("configuration journal path %q is not a safe directory", directory)
-			}
-			continue
-		}
-		created = true
-		if syncErr := syncConfigRestoreDirectory(filepath.Dir(directory)); syncErr != nil {
-			return created, fmt.Errorf("sync parent of configuration journal directory %q: %w", directory, syncErr)
-		}
-	}
-	return created, nil
-}
-
-func nextLegacyConfigRestoreJournalSequence(logsDir, runID string) (int64, error) {
-	sequence := time.Now().UTC().UnixNano()
-	prefixes := []string{
-		fmt.Sprintf("restore-journal-%s_collision_", runID),
-		fmt.Sprintf("restore-journal-%s~", runID),
-	}
-	entries, err := os.ReadDir(logsDir)
-	if err != nil {
-		return 0, err
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() {
-			continue
-		}
-		tail := ""
-		for _, prefix := range prefixes {
-			if strings.HasPrefix(name, prefix) {
-				tail = strings.TrimPrefix(name, prefix)
-				break
-			}
-		}
-		if tail == "" {
-			continue
-		}
-		separator := strings.IndexByte(tail, '-')
-		if separator <= 0 {
-			continue
-		}
-		value, parseErr := strconv.ParseInt(tail[:separator], 10, 64)
-		if parseErr == nil && value >= sequence {
-			sequence = value + 1
-		}
-	}
-	return sequence, nil
 }

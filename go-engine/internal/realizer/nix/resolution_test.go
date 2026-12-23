@@ -136,3 +136,32 @@ func TestPreparedHomeRejectsPathsOutsideItsCanonicalStoreChild(t *testing.T) {
 		}
 	}
 }
+
+// A bare attribute means the default source, whatever revision of it is installed. The same
+// attribute of another source is another package.
+func TestABareRequestMeansTheDefaultSource(t *testing.T) {
+	pin := "github:Example/packages/1111111111111111111111111111111111111111"
+	for source, present := range map[string]bool{
+		pin: true,
+		"github:Example/packages/2222222222222222222222222222222222222222":                         true,
+		"github:example/Packages/2222222222222222222222222222222222222222?narHash=sha256-c29tZQ==": true,
+		"github:someone/packages/1111111111111111111111111111111111111111":                         false,
+		"gitlab:Example/packages/1111111111111111111111111111111111111111":                         false,
+		"github:Example/packages?dir=other":                                                        false,
+		"path:/srv/packages":                                                                       false,
+	} {
+		b := &Backend{Pin: pin}
+		resolution := &realizer.InputResolution{ExpandedRef: source + "#tree"}
+		element := realizer.Element{ID: "tree", RequestedRef: source + "#tree", DefaultRef: b.bareRef(resolution)}
+		if got := realizer.Matches(element, realizer.Installable{ID: "tree", Ref: "tree"}); got != present {
+			t.Errorf("%s: a bare request finds it: %t, want %t", source, got, present)
+		}
+		if realizer.Matches(element, realizer.Installable{ID: "tree", Ref: "fd"}) {
+			t.Errorf("%s: another attribute finds it", source)
+		}
+	}
+	// A default source without a repository says nothing about another path.
+	if got := (&Backend{Pin: "path:/srv/packages"}).bareRef(&realizer.InputResolution{ExpandedRef: "path:/srv/packages#tree"}); got != "" {
+		t.Errorf("a path counts as a repository: %q", got)
+	}
+}

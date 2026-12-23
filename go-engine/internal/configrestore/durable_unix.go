@@ -8,6 +8,7 @@ package configrestore
 import (
 	"fmt"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"golang.org/x/sys/unix"
 )
 
@@ -37,5 +38,9 @@ func syncUnixPath(path string, wantDirectory bool) error {
 	if (wantDirectory && kind != unix.S_IFDIR) || (!wantDirectory && kind != unix.S_IFREG) {
 		return fmt.Errorf("durability path %q has unexpected file type", path)
 	}
-	return unix.Fsync(descriptor)
+	if err := unix.Fsync(descriptor); err != nil {
+		return err
+	}
+	checkpoint.Reached("synced", path)
+	return nil
 }

@@ -125,7 +125,7 @@ Each restore entry emits a result with:
 - `--enable-restore` — required to activate restore (existing, unchanged)
 - `--restore-overwrite` — override `onConflict` to `backup-and-overwrite` for all entries
 - `--restore-target <captureId>=<targetInstanceId>` — repeatable explicit target selection for side-by-side generation-aware captures
-- No flag exists for `overwrite` without backup. Backup is always created when overwriting.
+- No flag exists for `overwrite` without backup. Backup is always created when overwriting, also for an entry without `backup: true`. When the target cannot be copied, the entry is `failed` and its target is unchanged. This includes a folder that contains the folder where Endstate keeps its state.
 
 ### Generation-Aware Staging and Config-Set Transactions
 

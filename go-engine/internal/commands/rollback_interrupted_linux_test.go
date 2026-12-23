@@ -132,7 +132,7 @@ func TestRollbackPassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
 		liveOnly   bool
 	}{
 		"edited, other file":           {hold: "edited", leaf: other},
-		"edited, same file":            {hold: "edited", leaf: same, refused: []string{"settings.json changed after the restore.", "settings.json back to the state the restore wrote", "without --enable-restore"}},
+		"edited, same file":            {hold: "edited", leaf: same}, // its earlier content is in the history
 		"read-only folder, other file": {hold: "read-only folder", leaf: other},
 		"read-only folder, same file":  {hold: "read-only folder", leaf: same, refused: []string{"Check that Endstate can read and write ", "without --enable-restore"}, liveOnly: true},
 		"damaged record, other file":   {hold: "damaged record", leaf: other},
@@ -167,11 +167,11 @@ func TestRollbackPassesAnInterruptedRestoreOfOtherFiles(t *testing.T) {
 // A rollback that stops after its recovery has no result to carry a warning, so the error
 // names the setting that the recovery kept.
 func TestStoppedRollbackNamesTheSettingThatItsRecoveryKept(t *testing.T) {
-	for leaf, cause := range map[string]string{"settings.json": "settings.json changed after the restore.", ".bashrc": "package rollback failed"} {
+	for _, leaf := range []string{"settings.json", ".bashrc"} {
 		f := newPendingRevertFixture(t)
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
 		t.Setenv("HOME", f.repoRoot)
-		copied, _ := f.copyAction(t, "settings.json")
+		copied, edited := f.copyAction(t, "settings.json")
 		f.restoreRun(t, "apply-interrupted", []configrestore.Action{copied}, []configrestore.Action{f.desktopAction(false)})
 		markers, err := filepath.Glob(filepath.Join(f.stateDir, "config-restore", "v1", "transactions", "*", "journal", "terminal-*.json"))
 		if err != nil || len(markers) != 2 || os.Remove(markers[0]) != nil || os.Remove(markers[1]) != nil {
@@ -190,8 +190,9 @@ func TestStoppedRollbackNamesTheSettingThatItsRecoveryKept(t *testing.T) {
 			t.Fatalf("%s: rollback = %+v, setting %s", leaf, envErr, f.shown())
 		}
 		detail, _ := json.Marshal(envErr)
-		if !strings.Contains(string(detail), cause) || !strings.Contains(envErr.Message, "clock-show-date changed after the restore, so it stays as it is.") {
-			t.Fatalf("%s: the error names no kept setting: %s", leaf, detail)
+		if !strings.Contains(string(detail), "package rollback failed") || !strings.Contains(envErr.Message, "clock-show-date changed after the restore, so it stays as it is.") ||
+			!strings.Contains(envErr.Message, "It may not have finished these targets: "+edited) {
+			t.Fatalf("%s: the error does not name the kept setting and the edited file: %s", leaf, detail)
 		}
 	}
 }

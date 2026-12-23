@@ -5,9 +5,11 @@ package configrestore
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -137,4 +139,38 @@ func TestRevertGenerationMemberRequiresABackup(t *testing.T) {
 	if data, err := os.ReadFile(target); err != nil || string(data) != "after" {
 		t.Fatalf("target = %q, %v, want it untouched", data, err)
 	}
+}
+
+// A stopped revert replaces a value that nothing knows, so it must have a copy of it. A read that
+// fails once must not let the undo go on without one.
+func TestAStoppedRevertReplacesNoValueWithoutACopy(t *testing.T) {
+	const key, name = `HKCU\Software\Example`, "Setting"
+	action := JournalAction{
+		Kind: ActionRegistrySet, RegistryKey: key, RegistryValueName: name,
+		Prior:   JournalActionState{Kind: StateAbsent, Digest: digestRegistrySnapshot(registrySnapshot{Key: key, ValueName: name})},
+		Desired: JournalActionState{Kind: StateRegistryValue, Digest: digestRegistrySnapshot(registrySnapshot{Key: key, ValueName: name, Exists: true, ValueType: RegistryTypeSZ})},
+	}
+	binary := RegistryReadResult{Exists: true, ValueType: 3, Data: []byte{1, 0, 2}}
+	registry := &memoryRegistryMutator{values: map[string]RegistryReadResult{key + "\x00" + name: binary}}
+
+	if _, err := keepReplacedGenerationState(context.Background(), action, testRevertBackup(t), unreadableRegistry{registry}, true); err == nil {
+		t.Error("a value that cannot be read counts as kept")
+	}
+	replaced := testRevertBackup(t)
+	if _, err := keepReplacedGenerationState(context.Background(), action, replaced, registry, true); err != nil {
+		t.Fatal(err)
+	}
+	copies, _ := filepath.Glob(filepath.Join(replaced.Dir(), "*", "current-registry.json"))
+	if len(copies) != 1 {
+		t.Fatalf("copies = %q", copies)
+	}
+	if kept, err := loadRegistrySnapshot(copies[0]); err != nil || kept.ValueType != 3 || !slices.Equal(kept.Data, binary.Data) {
+		t.Errorf("the copy = %+v, %v", kept, err)
+	}
+}
+
+type unreadableRegistry struct{ RegistryMutator }
+
+func (unreadableRegistry) ReadValue(context.Context, string, string) (RegistryReadResult, error) {
+	return RegistryReadResult{}, errors.New("access is denied")
 }

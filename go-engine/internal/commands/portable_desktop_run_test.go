@@ -355,7 +355,7 @@ func TestADamagedUndoRecordOfEitherKind(t *testing.T) {
 // the preferences of the app are written, so there is nothing to undo.
 func TestAnInterruptedRestoreOfFilesStopsThePreferencesToo(t *testing.T) {
 	withBothKinds(t, func(h bothKinds) {
-		held, content := h.holdFile(t, "edited file")
+		held, content := h.holdFile(t, "damaged record")
 		_, envErr := RunApply(ApplyFlags{Manifest: h.manifest, EnableRestore: true, NoBootstrap: true})
 		if envErr == nil || envErr.Code != envelope.ErrRestoreFailed {
 			t.Fatalf("apply = %+v", envErr)
