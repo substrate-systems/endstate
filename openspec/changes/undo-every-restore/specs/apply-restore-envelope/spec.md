@@ -54,6 +54,19 @@ Before a `revert` replaces or deletes a file, a folder, a registry value or a re
 - **WHEN** the journal of an engine before 2.32 says that there was an earlier value, but not what it was
 - **THEN** `revert` reports the value as `kept`, undoes the other targets and closes the run
 
+### Requirement: The Copy Of A Registry Key Is Compared With The Key
+A restore, its preview and a `revert` SHALL use a copy of a registry key only when it has the name of each key and value that Windows lists at and below that key. When a name is missing, or when Windows does not list them all, the copy SHALL count as failed, and the error SHALL name what is missing or cannot be read.
+
+#### Scenario: Windows leaves a key out of the copy
+- **WHEN** the target has a key or a value that Windows leaves out of an export without an error, and a user runs `restore`, its preview or `revert`
+- **THEN** the entry fails and its message names what the copy lacks
+- **AND** nothing in the registry is written, renamed or deleted
+
+#### Scenario: The key that a stopped revert moved aside
+- **WHEN** a `revert` stopped after it moved the present key aside, Windows leaves something out of the copy of that key, and `revert` runs again
+- **THEN** the earlier key is back
+- **AND** the key that was moved aside stays whole, and the result names it
+
 ### Requirement: The Next Revert Finishes A Stopped One
 
 What the `revert` of a restore without a config set puts beside a target SHALL have a name that belongs to one run and one entry. When such a `revert` was stopped, the next one SHALL copy what the stopped one moved aside before it removes it, and SHALL copy and replace a file, folder or registry key that changed since. It SHALL also finish such a `revert` that engine 2.37.0 left half-done.

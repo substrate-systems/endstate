@@ -32,6 +32,47 @@ func durableRegistryKeyExists(place registryfile.Place) (bool, error) {
 	return true, nil
 }
 
+// deepestRegistryKey is more than the number of levels that Windows gives to a tree of keys. A link to a
+// key above it would have no end.
+const deepestRegistryKey = 600
+
+// registryKeyNamesNative lists the names of the values of each key at and below place, by the path of
+// that key below place.
+func registryKeyNamesNative(place registryfile.Place) (map[string][]string, error) {
+	names := map[string][]string{}
+	var list func(parent registry.Key, path, below string, depth int) error
+	list = func(parent registry.Key, path, below string, depth int) error {
+		if depth > deepestRegistryKey {
+			return fmt.Errorf("the key %q lies too deep", below)
+		}
+		key, err := registry.OpenKey(parent, path, registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
+		if err != nil {
+			return fmt.Errorf("read the key %q below it: %w", below, err)
+		}
+		defer key.Close()
+		if names[below], err = key.ReadValueNames(0); err != nil {
+			return fmt.Errorf("read the values of the key %q below it: %w", below, err)
+		}
+		for _, name := range names[below] {
+			// The list cuts a name off at a zero character, and then no value has the name.
+			if _, _, err := key.GetValue(name, nil); err != nil {
+				return fmt.Errorf("read the value %q of the key %q below it: %w", name, below, err)
+			}
+		}
+		children, err := key.ReadSubKeyNames(0)
+		if err != nil {
+			return fmt.Errorf("read the keys of the key %q below it: %w", below, err)
+		}
+		for _, child := range children {
+			if err := list(key, child, below+`\`+child, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return names, list(registry.CURRENT_USER, strings.TrimPrefix(place.Key(), `HKCU\`), "", 0)
+}
+
 var regRenameKeyProc = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegRenameKey")
 
 // renameDurableRegistryKeyNative changes the last name of a key. RegRenameKey takes the handle of the

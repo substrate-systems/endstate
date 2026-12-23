@@ -267,8 +267,8 @@ func TestWindowsPutsAValueBackInEachSpelling(t *testing.T) {
 	}
 }
 
-// Windows takes a name of 255 characters, which reg.exe does not export by itself, and a path far longer
-// than the one that reg.exe exports. A key that has such keys below it comes back with all of them, or
+// Windows takes a name of 255 characters, which reg.exe leaves out of the copy of the key above it, and a
+// path far longer than the one that reg.exe exports by itself. A key that has such keys below it comes back with all of them, or
 // the restore and its preview refuse it.
 func TestWindowsPutsBackTheLongKeysBelowATarget(t *testing.T) {
 	for name, below := range map[string]string{
@@ -290,7 +290,9 @@ func TestWindowsPutsBackTheLongKeysBelowATarget(t *testing.T) {
 			if preview.Status != result.Status {
 				t.Errorf("preview = %+v, restore = %+v", preview, result)
 			}
-			t.Logf("restore: %s %s", result.Status, result.Error)
+			if want := map[bool]string{true: "failed", false: "restored"}[name == "255 characters"]; result.Status != want {
+				t.Errorf("restore = %+v, want %s", result, want)
+			}
 			if result.Status == "restored" {
 				results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir())
 				if err != nil || len(results) != 1 || results[0].Action != "reverted" {
@@ -309,5 +311,62 @@ func TestWindowsPutsBackTheLongKeysBelowATarget(t *testing.T) {
 				t.Errorf("the target has %d keys, want the earlier one", len(children))
 			}
 		})
+	}
+}
+
+// Windows itself copies a key whose names reg.exe writes in a special way, so the check of the copy knows
+// how each of them is written.
+func TestWindowsCopiesAKeyWithEachName(t *testing.T) {
+	for _, name := range []string{
+		"[a]", "a]", `"a"`, "=", "@", ";a", "a\nb", "a\r\nb", "a\rb", "a\tb", "é", "İ", "\U0001f600", "\xed\xa0\x80", "a/b", " a ", "%s",
+	} {
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			key := disposableKeyName(t)
+			below, _, err := registry.CreateKey(registry.CURRENT_USER, key+`\`+name, registry.ALL_ACCESS)
+			if err != nil {
+				t.Skipf("Windows takes no key of this name: %v", err)
+			}
+			err = errors.Join(below.SetStringValue(name, "a"), below.SetStringValue("", "b"), below.SetStringValue("Mode", "c"))
+			if err := errors.Join(err, below.Close()); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "copy.reg")
+			if err := registryImportExportNative(registryfile.RecordedPlace(`HKCU\`+key), path); err != nil {
+				data, _ := os.ReadFile(path)
+				t.Errorf("export: %v, the copy is %x", err, data)
+			}
+		})
+	}
+}
+
+// An app can make a key since the restore that reg.exe leaves out. A revert then changes nothing, and
+// goes on once that key is gone.
+func TestWindowsRevertsNoKeyWhoseCopyLacksAKey(t *testing.T) {
+	key := `Software\` + disposableKeyName(t)
+	target, long := `HKCU\`+key, key+`\`+strings.Repeat("c", 255)
+	for _, value := range []string{"before", "after"} {
+		if result := restoreKey(t, target, key, value, false); result.Status != "restored" {
+			t.Fatalf("restore %s = %+v", value, result)
+		} else if value == "after" {
+			made, _, err := registry.CreateKey(registry.CURRENT_USER, long, registry.ALL_ACCESS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = made.Close()
+			journal, workRoot := &Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, t.TempDir()
+			before := nativeKeyDigest(t, key)
+			if results, err := RunRevertDurable(journal, "", workRoot); err == nil {
+				t.Fatalf("revert = %+v, want an error", results)
+			}
+			if nativeKeyDigest(t, key) != before {
+				t.Error("the revert changed the key")
+			}
+			if err := registry.DeleteKey(registry.CURRENT_USER, long); err != nil {
+				t.Fatalf("the key that reg.exe leaves out is gone: %v", err)
+			}
+			if results, err := RunRevertDurable(journal, "", workRoot); err != nil || len(results) != 1 || results[0].Action != "reverted" {
+				t.Fatalf("the next revert = %+v, %v", results, err)
+			}
+		}
 	}
 }

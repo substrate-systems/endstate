@@ -38,6 +38,7 @@ type fakeRegistry struct {
 	imported []string                     // the text of each file that was imported
 	paths    []string                     // where each of these files was
 	refuse   func(step, key string) error // what Windows does not let the engine do now
+	leaveOut func(text string) string     // what reg.exe leaves out of an export and says nothing about
 }
 
 func newFakeRegistry(t *testing.T) *fakeRegistry {
@@ -88,6 +89,10 @@ func (fake *fakeRegistry) exists(place registryfile.Place) (bool, error) {
 }
 
 func (fake *fakeRegistry) export(place registryfile.Place, path string) error {
+	return exportWholeRegistryKey(place, path, fake.exportFile, fake.names)
+}
+
+func (fake *fakeRegistry) exportFile(place registryfile.Place, path string) error {
 	text, ok := fake.exports[fakeKey(place.Key())]
 	if err := fake.step("export", place.Key()); err != nil || !ok {
 		return errors.Join(err, fmt.Errorf("export %s: found %v", place.Key(), ok))
@@ -96,7 +101,35 @@ func (fake *fakeRegistry) export(place registryfile.Place, path string) error {
 		root, _, _ = strings.Cut(root, "]")
 		text = strings.ReplaceAll(text, "["+root, "["+root[:min(len(root), 295)])
 	}
+	if fake.leaveOut != nil {
+		text = fake.leaveOut(text)
+	}
 	return os.WriteFile(path, registryTestFile(text), 0o600)
+}
+
+var (
+	fakeKeyLine   = regexp.MustCompile(`^\[(.*)\]$`)
+	fakeValueLine = regexp.MustCompile(`^"((?:[^"\\\n]|\\.)*)"=`)
+)
+
+// names lists what the registry holds, whatever reg.exe exports. It leaves names with a line break out:
+// Endstate reads no such name, and CheckWhole has its own tests.
+func (fake *fakeRegistry) names(place registryfile.Place) (map[string][]string, error) {
+	names, root, below := map[string][]string{}, "", ""
+	for _, line := range strings.Split(fake.exports[fakeKey(place.Key())], "\r\n") {
+		if key := fakeKeyLine.FindStringSubmatch(line); key != nil && (root == "" || strings.HasPrefix(key[1], root)) {
+			if root == "" {
+				root = key[1]
+			}
+			below = key[1][len(root):]
+			names[below] = names[below]
+		} else if value := fakeValueLine.FindStringSubmatch(line); value != nil {
+			names[below] = append(names[below], strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(value[1]))
+		} else if strings.HasPrefix(line, "@=") {
+			names[below] = append(names[below], "")
+		}
+	}
+	return names, nil
 }
 
 func (fake *fakeRegistry) remove(place registryfile.Place) error {

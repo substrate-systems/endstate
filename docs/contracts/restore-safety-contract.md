@@ -142,6 +142,12 @@ key has now. If a step fails, the entry fails, and nothing is written. This happ
 value has a line break or a similar character in its name, and when the key changes during
 the copy. A preview decides in the same way, with a temporary copy that it removes.
 
+`reg.exe` can leave a key or a value out of a copy and still say that it succeeded, for example a key
+below the target whose name has 255 characters. So after each export, a restore, its preview and
+`revert` compare the copy with the names of all keys and values that Windows lists below the key. When
+one is missing, or when Windows does not list them all, the copy does not count: a restore writes
+nothing, and `revert` deletes no key that only this copy would hold. The message names what is missing.
+
 `revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
 and names the key, the copy and the two ways to go on. When Windows refuses to rename the replaced
 key back, the message says to rename that key instead, or only to revert again when there is a key
