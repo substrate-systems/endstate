@@ -102,7 +102,7 @@ func LocalSource(action RestoreAction) (string, bool) {
 	if action.Type == "delete-glob" || action.Type == "registry-set" {
 		return "", false
 	}
-	source := filepath.Clean(expandPath(action.Source))
+	source := safepath.TrimWindowsNames(filepath.Clean(expandPath(action.Source)))
 	return source, filepath.IsLocal(source)
 }
 

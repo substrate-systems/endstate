@@ -12,10 +12,12 @@ Package-reference resolution SHALL prefer the `App.Refs` entry keyed by the host
 - **THEN** `refs.linux` SHALL be used
 
 #### Scenario: Fallback when no OS-keyed ref exists
-- **WHEN** an app without `manual` has no ref for the host OS but has refs for two other systems
+- **WHEN** the host is Windows, and an app without `manual` has no `refs.windows` but has refs for two other systems
 - **THEN** the ref of the system that comes first in alphabetical order SHALL be used, in every command and in every run
+- **AND** on Linux and macOS such an app SHALL be skipped
 
 #### Scenario: Manual app without a package on this host
 - **WHEN** an app has `manual` and only a ref for another operating system
 - **THEN** `plan`, a preview, `apply` and `verify` SHALL treat it as a manual app, on every host
+- **AND** a list with only such apps SHALL start no setup of a package manager
 - **AND** no package manager is asked about it, also when the app names a `driver`

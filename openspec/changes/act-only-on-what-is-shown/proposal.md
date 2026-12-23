@@ -43,8 +43,12 @@ Without a filter a restore writes the same as before, also for older saves.
 - An app without a reference for Windows, with references for several other systems, gets the
   first by the name of the system. It used to be any of them.
 - A `registry-import` file fails before anything is written, in an older save too, when it has
-  a key section that not every program sees: behind an ambiguous line end or inside a continued
-  value.
+  a key section that not every program sees: inside a line or inside a continued value. So does
+  an entry whose present key has a value with the bracket of a key, because `revert` could not
+  put its copy back.
+- `rebuild` refuses an archive in which two entries are extracted to one manifest or one
+  metadata file. The last of them used to win.
+- On macOS a list with only manual apps no longer asks for Nix.
 - Output for people shows a replacement character for each control character. JSON is the same
   as before.
 - An entry without `backup: true` now fails when the content that it replaces cannot be

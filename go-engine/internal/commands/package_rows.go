@@ -42,13 +42,17 @@ func describePackages(result interface{}, apps []manifest.App) {
 
 // requestedVersions answers which version the manifest asks for in a row. Apps can share
 // an id, a reference and a driver. Their rows keep the order of the apps, so each row
-// takes the next app that fits it: first by its driver, then one that names no driver.
+// takes the next app that fits it best: by its reference for this system, then by its driver.
 func requestedVersions(apps []manifest.App) func(id, ref, driver string) string {
 	byID := map[string][]int{}
 	for i, app := range apps {
 		byID[app.ID] = append(byID[app.ID], i)
 	}
 	used := make([]bool, len(apps))
+	standard := "nix" // the lane of an app that names no driver
+	if hostOSFn() == "windows" {
+		standard = "winget"
+	}
 	return func(id, ref, driver string) string {
 		if ref == "" {
 			return ""
@@ -59,11 +63,15 @@ func requestedVersions(apps []manifest.App) func(id, ref, driver string) string 
 			if used[i] || !hasRef(app, ref) {
 				continue
 			}
-			switch named := strings.TrimSpace(app.Driver); {
-			case strings.EqualFold(named, driver):
-				rank = 2
-			case named == "":
+			named := strings.TrimSpace(app.Driver)
+			if named == "" {
+				named = standard
+			}
+			if strings.EqualFold(named, driver) {
 				rank = 1
+			}
+			if resolveAppRef(app) == ref {
+				rank += 2
 			}
 			if rank > fit {
 				best, fit = i, rank

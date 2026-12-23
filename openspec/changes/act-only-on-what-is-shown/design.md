@@ -161,11 +161,13 @@ client offers one choice for them. A person's own save runs without a filter.
 ### 7. Registry files
 
 `registry-import` checks the declared key with the engine's parser, and `reg.exe` imports. Both
-must see the same key sections, so `registryfile.CheckSections` refuses one behind a character
-that ends or hides a line for one of them alone. It does not refuse the character itself:
+must see the same key sections, and programs differ in where a line and a quoted text end. So
+`registryfile.CheckSections` refuses the bracket of a hive name anywhere but at the start of a line
+or in a comment line. It does not refuse a character that can end a line:
 `reg.exe` exports a text value as it is, with a carriage return alone if the value has one.
 Such a save restored before, and such a copy must stay usable, or a restore could not be
 undone. A value that only one of them sees stays inside a key that both see.
+A copy that `revert` would refuse is no copy, so the restore makes the same check before it writes.
 
 ### 8. Network shares
 

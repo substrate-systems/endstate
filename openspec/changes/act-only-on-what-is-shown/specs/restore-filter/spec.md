@@ -9,7 +9,7 @@
 
 ### Requirement: A restore filter limits everything that a restore writes
 
-The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs. A filter SHALL NOT limit the recovery of an earlier interrupted restore, which runs first and which the result reports.
+The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs. A filter SHALL NOT limit what the engine does about an earlier interrupted restore, which the result reports.
 
 #### Scenario: Filter restricts restore to listed modules
 
@@ -43,8 +43,9 @@ The apply, restore, rebuild and verify commands SHALL support a `--restore-filte
 #### Scenario: Interrupted restore and another filter
 
 - **WHEN** a restore with one filter was interrupted, and the next restore has another filter or none
-- **THEN** the interrupted restore is undone first, with every target that it wrote
-- **AND** then the new filter alone decides what is written
+- **THEN** a config set that was interrupted is undone first, with every target that it wrote
+- **AND** what an interrupted inline list wrote stays until `revert`, and the result names it
+- **AND** the new filter alone decides what is written
 
 #### Scenario: Value after an equals sign
 
@@ -152,6 +153,11 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 - **WHEN** `plan` runs on a `.endstate` or `.zip` file that has entries below the source of an entry or of a config set
 - **THEN** its row has `folder: true`
 - **AND** a folder of the same name beside the archive makes no difference
+
+#### Scenario: Archive with two entries for one manifest
+
+- **WHEN** two entries of an archive have different names, and both are extracted to `manifest.jsonc` or to `metadata.json`
+- **THEN** `rebuild` refuses the archive and changes nothing
 
 #### Scenario: App that can be a Flatpak or another package
 

@@ -5,6 +5,7 @@ package manifest
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unicode"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // BundleManifestEntry is the archive-root path every capture bundle stores its
@@ -129,11 +133,11 @@ func BundleHasFolder(bundlePath string) (func(path string) bool, error) {
 	}
 	defer func() { _ = archive.Close() }()
 
-	key := func(path string) string {
+	key := func(path string) string { // the path below the folder of the extraction
 		if runtime.GOOS != "linux" {
 			path = strings.ToLower(path) // the extracted files are found in any case
 		}
-		return filepath.Clean(path)
+		return safepath.TrimWindowsNames(filepath.Join(".", path))
 	}
 	names := make([]string, 0, len(archive.File))
 	for _, file := range archive.File {
@@ -145,10 +149,44 @@ func BundleHasFolder(bundlePath string) (func(path string) bool, error) {
 	}
 	slices.Sort(names)
 	return func(path string) bool {
-		below := key(path) + string(filepath.Separator)
+		name := key(path)
+		below := name + string(filepath.Separator)
 		at, _ := slices.BinarySearch(names, below)
-		return key(path) == "." || at < len(names) && strings.HasPrefix(names[at], below)
+		if name == "." || at < len(names) && strings.HasPrefix(names[at], below) {
+			return true
+		}
+		// macOS finds a name also when its accents are written in another way. So a name
+		// that is no file here can be a folder there.
+		if runtime.GOOS == "darwin" && strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+			_, isFile := slices.BinarySearch(names, name)
+			return !isFile
+		}
+		return false
 	}, nil
+}
+
+// CheckExtractedBundle refuses an extraction whose manifest or metadata is not the one that
+// the readers of the archive get. Two entries can have different names for one file.
+func CheckExtractedBundle(bundlePath, dir string) error {
+	archive, err := zip.OpenReader(bundlePath)
+	if err != nil {
+		return fmt.Errorf("manifest: cannot read bundle %q: %w", bundlePath, err)
+	}
+	defer func() { _ = archive.Close() }()
+	for _, name := range []string{BundleManifestEntry, "metadata.json"} {
+		want, err := readBundleEntry(&archive.Reader, bundlePath, name)
+		if err != nil {
+			return err
+		}
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if (want == nil) != (err != nil) || !bytes.Equal(got, want) {
+			return fmt.Errorf("%w: the bundle has more than one %s", ErrValidation, name)
+		}
+	}
+	return nil
 }
 
 func readBundleEntry(archive *zip.Reader, bundlePath, entryName string) ([]byte, error) {

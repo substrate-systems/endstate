@@ -748,7 +748,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		// backend not bootstrappable on the host (brew off
 		// darwin, anything on Windows) is filtered out by the pre-step and resolves via
 		// the existing factory gate (which no-ops it) unchanged.
+		// On macOS a list with only manual apps does not need it. On Linux see below.
 		nixNeeded := len(restApps) > 0 || configStageApplies(flags, mf)
+		if hostOSFn() != "linux" && !configStageApplies(flags, mf) && !slices.ContainsFunc(restApps, func(app manifest.App) bool { return !isManualHere(app) }) {
+			nixNeeded = false
+		}
 		brewNeeded := len(brewApps) > 0
 		needed := make([]bootstrap.Backend, 0, 2)
 		if nixNeeded {

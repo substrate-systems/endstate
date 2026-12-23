@@ -52,10 +52,11 @@ func RewriteSubtree(data []byte, expectedRoot, replacementRoot string) ([]byte, 
 		return nil, err
 	}
 
-	if err := checkBreaks(text, false); err != nil {
-		return nil, err
+	normalizedText := strings.ReplaceAll(text, "\r\n", "\n")
+	if strings.ContainsRune(normalizedText, '\r') {
+		return nil, fmt.Errorf("registry file contains ambiguous carriage returns")
 	}
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	lines := strings.Split(normalizedText, "\n")
 	if len(lines) == 0 || lines[0] != registryHeader {
 		return nil, fmt.Errorf("registry file has an invalid or misplaced header")
 	}
@@ -229,36 +230,25 @@ func validateText(value string) error {
 	return nil
 }
 
-// CheckSections refuses a registry file in which another program can find a key section
-// that a reader of its LF and CRLF lines does not see. A value can hold any character,
-// because reg.exe writes them as they are.
-func CheckSections(text string) error { return checkBreaks(text, true) }
+// hiveSection is the start of a key section: a bracket before the name of a hive.
+var hiveSection = regexp.MustCompile(`(?i)\[[^\pL\pN\]]*HK`)
 
-// checkBreaks refuses a key section behind an ambiguous line break. Unless anyValue is set
-// it also refuses each carriage return without a line feed, null, end-of-file character and
-// byte order mark inside the text.
-func checkBreaks(text string, anyValue bool) error {
-	line, behind := 1, false
-	for index, character := range text {
-		switch character {
-		case '\n':
-			line, behind = line+1, false
-		case '\r', 0, 0x1a, 0xfeff:
-			if strings.HasPrefix(text[index:], "\r\n") {
-				continue
+// ambiguousBreaks end or hide a line for some programs and not for others.
+const ambiguousBreaks = "\r\v\f\x00\x1a\u0085\u2028\u2029\ufeff"
+
+// CheckSections refuses a registry file in which another program can find a key section
+// that does not start one of its LF or CRLF lines. Programs differ in where a line and a
+// quoted text end, so the only other place for the bracket of a key is a comment that
+// nothing before the bracket can end. A value can hold any other text and character,
+// because reg.exe writes them as they are.
+func CheckSections(text string) error {
+	for index, line := range strings.Split(text, "\n") {
+		line = strings.TrimLeft(strings.TrimSuffix(line, "\r"), " \t")
+		for _, at := range hiveSection.FindAllStringIndex(line, -1) {
+			before := line[:at[0]]
+			if before != "" && (before[0] != ';' || strings.ContainsAny(before, ambiguousBreaks+`"`)) {
+				return fmt.Errorf("registry file has a hidden key section on line %d", index+1)
 			}
-			if !anyValue {
-				return fmt.Errorf("registry file has the ambiguous character %U on line %d", character, line)
-			}
-			behind = true
-		case '\v', '\f', 0x85, 0x2028, 0x2029:
-			behind = true
-		case '[':
-			if behind {
-				return fmt.Errorf("registry file has a key section behind an ambiguous line break on line %d", line)
-			}
-		default:
-			behind = behind && unicode.IsSpace(character)
 		}
 	}
 	return nil

@@ -53,6 +53,10 @@ func ExtractBundle(zipPath string) (string, error) {
 		os.RemoveAll(extractDir)
 		return "", fmt.Errorf("zip does not contain manifest.jsonc")
 	}
+	if err := manifest.CheckExtractedBundle(zipPath, extractDir); err != nil {
+		os.RemoveAll(extractDir)
+		return "", err
+	}
 
 	return manifestPath, nil
 }

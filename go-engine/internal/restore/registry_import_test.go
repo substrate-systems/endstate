@@ -274,21 +274,35 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 		{
 			name:    "section behind a carriage return without a line feed",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\r[HKCU\\Software\\Other]\r\n",
-			wantErr: "ambiguous line break on line 4",
+			wantErr: "hidden key section on line 4",
 		},
 		{
 			name:    "section behind a null character",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\x00[HKCU\\Software\\Other]\r\n",
-			wantErr: "ambiguous line break on line 4",
+			wantErr: "hidden key section on line 4",
 		},
 		{
 			name:    "section behind a byte order mark inside the file",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\ufeff[HKCU\\Software\\Other]\r\n",
-			wantErr: "ambiguous line break on line 4",
+			wantErr: "hidden key section on line 4",
 		},
 		{
 			name:    "text value with a carriage return alone, as Windows exports it",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Note\"=\"one\rtwo\"\r\n",
+		},
+		{
+			name:    "section after a value on one line",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"ok\" [HKCU\\Software\\Other]\r\n",
+			wantErr: "hidden key section on line 4",
+		},
+		{
+			name:    "section after a text that began on the line before",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"one\r\ntwo\"[HKCU\\Software\\Other]\r\n",
+			wantErr: "hidden key section on line 5",
+		},
+		{
+			name:    "comment that names a key, and text with other brackets",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n; from [HKCU\\Software\\Other]\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"say [hello] and [ hk\"\r\n",
 		},
 		{
 			name:    "UTF-16 without its last byte",

@@ -113,13 +113,15 @@ The engine checks that a `registry-import` file has only keys inside its declare
 program that imports the file must read the same keys. So the restore of a file fails, in a
 preview too, before anything is written, when it has:
 
-- a key section that starts after a character that only some readers take as the end of a line,
-  such as a carriage return without a line feed or a NUL;
+- a bracket with the name of a hive, such as `[HKEY_CURRENT_USER\…`, that does not start a line
+  and is not in a comment line. Some programs could read it as a key section;
 - a key section inside a value that continues on the next line;
 - an encoding other than UTF-8 or UTF-16 little endian, or a UTF-16 file with an odd length.
 
-A file that Windows exports passes. A text value in it can hold any character, also a carriage
-return alone. The same check applies to the copy that `revert` puts back.
+A text value can hold any other character, also a carriage return alone, because Windows exports
+it as it is. A file that Windows exported fails only when a value holds the bracket of a key.
+The same check applies to the copy that `revert` puts back. The restore makes it when it has the
+copy: an entry whose copy `revert` would refuse fails before it writes.
 
 ### Restore Result Per Entry
 

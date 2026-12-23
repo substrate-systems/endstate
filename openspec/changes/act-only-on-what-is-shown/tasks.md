@@ -39,7 +39,9 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [ ] 5.5 `--no-restore` leaves network paths unchecked; `networkPaths` in `plan`
 - [ ] 5.6 The target of a Home Manager file, and no `otherTarget` in `restore`
 - [ ] 5.7 No control characters in output for people; `all` is no Chocolatey reference
-- [ ] 5.8 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
+- [ ] 5.8 An extraction holds the manifest and the metadata that a reader of the archive gets
+- [ ] 5.9 No setup of Nix for a list with only manual apps on macOS
+- [ ] 5.10 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
 
 ## 6. Release
 

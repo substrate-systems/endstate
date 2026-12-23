@@ -149,6 +149,20 @@ func decodeRegistryImport(data []byte) (string, error) {
 	return string(data), nil
 }
 
+// checkRegistryCopy refuses an exported key with a value in which another program can find
+// a key section.
+func checkRegistryCopy(path string) error {
+	data, _, err := safepath.ReadRegularFile(path)
+	if err != nil {
+		return err
+	}
+	text, err := decodeRegistryImport(data)
+	if err != nil {
+		return err
+	}
+	return registryfile.CheckSections(text)
+}
+
 func normalizeRegistryImportKey(value string) string {
 	value = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), "/", `\`))
 	value = strings.TrimPrefix(value, `hkey_current_user\`)
@@ -243,6 +257,13 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 			cleanup()
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("backup: sync reg export: %v", syncErr)
+			return result, nil
+		}
+		// A copy that revert would refuse is no copy.
+		if copyErr := checkRegistryCopy(backupPath); copyErr != nil {
+			cleanup()
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: revert could not put the copy back: %v", copyErr)
 			return result, nil
 		}
 		result.BackupPath = backupPath

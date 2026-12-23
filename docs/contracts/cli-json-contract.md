@@ -565,7 +565,7 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
 
 Two lists together hold what `apply --enable-restore` can write on this system. `data.restoreEntries` has a row for each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. `data.settings[]` is the second list: the app preferences of the manifest (see *Cross-OS Bundles*). They have no row in `restoreEntries`. Each list is absent when it has nothing.
 
-`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) `plan` answers both from the entries of the archive: a source is a folder when the archive has an entry below it. It looks up nothing beside the archive.
+`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) `plan` answers both from the entries of the archive: a source is a folder when the archive has an entry below it. It looks up nothing beside the archive. `rebuild` refuses an archive in which two entries are extracted to the same `manifest.jsonc` or `metadata.json`, so what `plan` read is what it runs.
 
 `apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
 
@@ -631,7 +631,7 @@ The check is for each entry. When a filter without `_manifest` leaves out entrie
 
 Without a filter the engine does not ask which module owns an entry: every entry runs.
 
-A filter does not limit the recovery of an earlier restore that was interrupted. The command undoes that restore first, whatever it wrote, and then applies the filter. The result reports it (see *Interrupted restore* under `revert`).
+A filter does not limit what the command does about an earlier restore that was interrupted. An interrupted config set is undone first, whatever it wrote (see *Interrupted restore* under `revert`). For inline entries and the module restore of an older bundle no target changes for this: what the interrupted restore wrote stays until `revert`, and the result names it (see *Restores that stopped early*). Then the filter alone decides what the command writes.
 
 ---
 
@@ -792,7 +792,7 @@ carries no settings.
 
 Package items returned by plan, apply, and verify include the resolved lowercase `driver`. On Windows, an omitted app driver resolves to `winget`; an explicit `chocolatey` app uses its `refs.windows` value only with Chocolatey. The globally known manifest driver names are `winget`, `chocolatey`, and `brew` (recognized case-insensitively). A known driver unsupported on the host is a visible skipped item. A globally unknown driver fails manifest validation. With `chocolatey`, the reference `all` fails with `INVALID_PACKAGE_REF`, because Chocolatey reads it as every package. An explicit driver is authoritative: unavailability or failure never falls back to another package manager.
 
-An app has one reference on one system, the same in `plan`, a preview, `apply` and `verify`: the one in `refs` for that system. Without one, an app with `manual` is manual on that system, and no package manager gets it. Any other app is skipped on Linux and macOS. On Windows it uses the first reference that is not empty, in the alphabetical order of the systems in `refs`.
+An app has one reference on one system, the same in `plan`, a preview, `apply` and `verify`: the one in `refs` for that system. Without one, an app with `manual` is manual on that system, and no package manager gets it. A list with only manual apps starts no setup of Nix. Any other app is skipped on Linux and macOS. On Windows it uses the first reference that is not empty, in the alphabetical order of the systems in `refs`.
 
 `apply` reuses the existing backend-bootstrap flags for required optional drivers:
 
