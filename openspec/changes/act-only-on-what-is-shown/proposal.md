@@ -62,8 +62,10 @@ Without a filter a restore writes the same as before, also for older saves.
   - A key or a value with a line break or a similar character in its name is refused.
 - A `registry-import` entry fails when the key that it replaces has a name with a line break or a
   similar character, because `revert` could not put that key back.
-- `rebuild` refuses an archive in which two entries are extracted to one manifest or one
-  metadata file. The last of them used to win.
+- An archive in which two entries are its manifest, or its metadata, is refused by every command.
+  `rebuild` used to take the last of them, and the other commands one with the plain name. The
+  other commands now also load an archive whose only manifest is named `/manifest.jsonc`, as
+  `rebuild` did.
 - On a Mac without Nix, a list with only manual apps, or manual and Homebrew apps, no longer asks
   for the setup of Nix. It still does when the run activates a Home Manager configuration or has
   `--prune`. Where Nix works, nothing changes.

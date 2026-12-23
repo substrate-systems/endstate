@@ -158,7 +158,7 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 
 ### Requirement: A plan of an archive reads only the archive
 
-For a setup in an archive, `plan` SHALL answer from the entries of the archive and SHALL look up nothing beside it.
+For a setup in an archive, `plan` SHALL answer from the entries of the archive and SHALL look up nothing beside it. Outside Linux only the extracted files settle a source with a `~`, a colon, a letter beyond ASCII, or a name of dots and spaces: its row SHALL have `folder: true`, unless the archive holds exactly that file.
 
 #### Scenario: Source that is a folder in an archive
 
@@ -166,10 +166,19 @@ For a setup in an archive, `plan` SHALL answer from the entries of the archive a
 - **THEN** its row has `folder: true`
 - **AND** a folder of the same name beside the archive makes no difference
 
+### Requirement: Every command reads one manifest from an archive
+
+The commands that read an archive and the extraction SHALL give an entry the same name, so they get the same `manifest.jsonc` and `metadata.json`. An entry whose name starts with a slash or has backslashes SHALL be found as well.
+
+#### Scenario: Archive with another way to write the name
+
+- **WHEN** the only manifest of an archive is the entry `/manifest.jsonc`, or its only metadata is `/metadata.json` or `.\metadata.json`
+- **THEN** every command that takes an archive loads it
+
 #### Scenario: Archive with two entries for one manifest
 
-- **WHEN** two entries of an archive have different names, and both are extracted to `manifest.jsonc` or to `metadata.json`
-- **THEN** `rebuild` refuses the archive and changes nothing
+- **WHEN** two entries of an archive are its `manifest.jsonc` or its `metadata.json`
+- **THEN** every command refuses the archive, says that it holds two entries for one file, and changes nothing
 
 ### Requirement: A row names a module that the catalogue confirms
 

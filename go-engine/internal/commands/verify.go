@@ -512,6 +512,13 @@ func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envel
 
 func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
 	if err != nil {
+		if errors.Is(err, manifest.ErrBundleEntries) {
+			return nil, envelope.NewError(
+				envelope.ErrManifestValidationError,
+				"The setup file holds two entries for its manifest or for its metadata.",
+			).WithDetail(map[string]string{"path": path, "error": err.Error()}).
+				WithRemediation("Create the setup file again, so that it holds one of each.")
+		}
 		if errors.Is(err, manifest.ErrValidation) {
 			return nil, envelope.NewError(
 				envelope.ErrManifestValidationError,

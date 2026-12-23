@@ -15,11 +15,16 @@ func TrimWindowsNames(path string) string {
 	if runtime.GOOS != "windows" {
 		return path
 	}
-	names := strings.Split(path, string(filepath.Separator))
+	return TrimNames(path, string(filepath.Separator))
+}
+
+// TrimNames takes the dots and spaces from the end of each name in path.
+func TrimNames(path, separator string) string {
+	names := strings.Split(path, separator)
 	for i, name := range names {
 		if trimmed := strings.TrimRight(name, ". "); trimmed != "" {
 			names[i] = trimmed
 		}
 	}
-	return strings.Join(names, string(filepath.Separator))
+	return strings.Join(names, separator)
 }

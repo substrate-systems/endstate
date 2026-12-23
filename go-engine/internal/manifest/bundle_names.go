@@ -1,0 +1,82 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package manifest
+
+import (
+	"path"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
+)
+
+// bundleMetadataEntry is the archive-root path of the capture metadata.
+const bundleMetadataEntry = "metadata.json"
+
+// BundleEntryPath gives the path that an entry of a bundle has below the folder of an
+// extraction. The extraction and the readers of the archive both use it, so they get the
+// same manifest and the same metadata.
+func BundleEntryPath(name string) string {
+	return filepath.FromSlash(bundleEntryPath(runtime.GOOS, name))
+}
+
+func bundleEntryPath(goos, name string) string {
+	slashed := path.Join(".", strings.ReplaceAll(name, `\`, "/"))
+	if goos == "windows" {
+		slashed = safepath.TrimNames(slashed, "/")
+	}
+	for _, root := range []string{BundleManifestEntry, bundleMetadataEntry} {
+		if slashed == root || goos != "linux" && strings.EqualFold(slashed, root) {
+			return root
+		}
+	}
+	if goos == "windows" {
+		return slashed
+	}
+	return path.Join(".", name) // elsewhere a backslash can be a part of a file name
+}
+
+// bundleFolders returns a check whether a path relative to the bundle is a folder in it,
+// from the names of its entries. The name of a folder entry ends with a slash.
+func bundleFolders(goos string, entries []string) func(path string) bool {
+	key := func(name string) string {
+		if name = bundleEntryPath(goos, name); goos != "linux" {
+			name = strings.ToLower(name) // the extracted files are found in any case
+		}
+		return name
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := key(entry)
+		if strings.HasSuffix(entry, "/") {
+			name += "/"
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return func(path string) bool {
+		name := key(path)
+		at, _ := slices.BinarySearch(names, name+"/")
+		if name == "." || at < len(names) && strings.HasPrefix(names[at], name+"/") {
+			return true
+		}
+		if _, isFile := slices.BinarySearch(names, name); isFile {
+			return false
+		}
+		return goos != "linux" && hasOtherNames(name)
+	}
+}
+
+// hasOtherNames reports a path that can stand for a file with another name outside Linux:
+// Windows gives a file a short name with a tilde, takes a colon as the start of a part of a
+// file and drops dots and spaces at the end, and letters beyond ASCII have more than one
+// spelling. Only the extracted files show what such a path is.
+func hasOtherNames(slashed string) bool {
+	return strings.ContainsAny(slashed, "~:") ||
+		strings.Contains(slashed+"/", "./") || strings.Contains(slashed+"/", " /") ||
+		strings.ContainsFunc(slashed, func(r rune) bool { return r > unicode.MaxASCII })
+}

@@ -40,7 +40,9 @@ a source is a folder. A row has:
 - `folder` when the source is a folder inside the setup, because everything in it is written
   below the target. This is one look at each source, which follows no link out of the setup and
   leaves out a setup on a network share. `plan` on an archive reads it from the names of the
-  entries, because an extraction gives exactly those files and creates no link;
+  entries, because an extraction gives exactly those files and creates no link. On Windows and
+  macOS a file can be found under other names, so a source that only the extracted files settle
+  counts as a folder;
 - `pattern` for `delete-glob`; `key`, `valueName`, `valueType` and `data` for `registry-set`;
 - `module`, or `claimedModule` when the setup names one that the catalogue does not confirm;
 - `selected`, on commands that take a filter.
