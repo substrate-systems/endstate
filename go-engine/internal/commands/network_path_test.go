@@ -231,7 +231,7 @@ func TestRunVerify_NoRestoreLeavesChecksOnANetworkShareOut(t *testing.T) {
 		if envErr != nil {
 			t.Fatalf("rebuild: %+v", envErr)
 		}
-		if got := raw.(*RebuildResult).Verify.Summary; got.Skipped != 2 || got.Pass+got.Fail != 0 {
+		if got := raw.(*RebuildResult).Verify.(*VerifyResult).Summary; got.Skipped != 2 || got.Pass+got.Fail != 0 {
 			t.Errorf("rebuild: summary = %+v, want two skipped checks", got)
 		}
 	})
