@@ -241,7 +241,7 @@ func validateLegacyRevertWorkTree(ctx context.Context, root string, journal *res
 			// residue before it writes the next durable record.
 			continue
 		}
-		if isLegacyRegistryStateTemp(entry.Name()) {
+		if isLegacyRegistryStateTemp(entry.Name()) || isUnfinishedAtomicWrite(entry.Name()) {
 			if err := os.Remove(path); err != nil {
 				return err
 			}
@@ -270,6 +270,11 @@ func isLegacyRevertRecordTemp(name string) bool {
 
 func isLegacyRegistryStateTemp(name string) bool {
 	return isLegacyRevertWorkScratch(name, ".registry-state-", ".reg")
+}
+
+// isUnfinishedAtomicWrite knows what a stop leaves of the file from which a registry key is imported.
+func isUnfinishedAtomicWrite(name string) bool {
+	return isLegacyRevertWorkScratch(name, safepath.TemporaryPrefix, "")
 }
 
 func isLegacyRevertWorkScratch(name, prefix, suffix string) bool {

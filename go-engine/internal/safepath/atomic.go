@@ -19,15 +19,15 @@ var ErrByteLimit = errors.New("regular file exceeds byte limit")
 
 var openAtomicCopySource = os.Open
 
-// temporaryPrefix starts the name of each temporary file of this package.
-const temporaryPrefix = ".endstate-write-"
+// TemporaryPrefix starts the name of each temporary file of this package.
+const TemporaryPrefix = ".endstate-write-"
 
 // OwnedTemporaryPrefix starts the name of each temporary file that owner writes, so that a
 // later command can find the file of a write that was stopped.
-func OwnedTemporaryPrefix(owner string) string { return temporaryPrefix + owner + "-" }
+func OwnedTemporaryPrefix(owner string) string { return TemporaryPrefix + owner + "-" }
 
 func AtomicWriteFile(destination string, data []byte, mode os.FileMode) error {
-	return atomicWriteFile(temporaryPrefix, destination, data, mode)
+	return atomicWriteFile(TemporaryPrefix, destination, data, mode)
 }
 
 // AtomicWriteFileFor is AtomicWriteFile with the ID of owner in the name of the temporary file.
@@ -43,7 +43,7 @@ func atomicWriteFile(prefix, destination string, data []byte, mode os.FileMode) 
 }
 
 func AtomicCopyFile(source, destination string, mode os.FileMode) error {
-	return atomicCopyFile(temporaryPrefix, source, destination, mode)
+	return atomicCopyFile(TemporaryPrefix, source, destination, mode)
 }
 
 // AtomicCopyFileFor is AtomicCopyFile with the ID of owner in the name of the temporary file.

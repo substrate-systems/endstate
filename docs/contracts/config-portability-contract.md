@@ -194,7 +194,7 @@ Each entry records:
 * backupRequested
 * backupCreated
 * backupPath (nullable)
-* action (restored / skipped_up_to_date / skipped_missing_source / failed)
+* action (restored / untouched / skipped_up_to_date / skipped_missing_source / failed); `untouched` is an entry that failed or skipped a locked file and left its target as it was
 * error (nullable)
 
 ### Generation-aware journal intents
@@ -227,7 +227,7 @@ A backup that the journal names but that is missing leads to step 3, never to st
 
 **Explicit non-goals**
 
-* Do not revert skipped_up_to_date entries, or entries that failed or skipped a locked file and left their target as it was
+* Do not revert skipped_up_to_date entries, or file and folder entries that failed or skipped a locked file and left their target as it was
 * Do not invent backups
 * Do not guess prior state
 

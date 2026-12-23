@@ -123,3 +123,42 @@ func TestAWriteThatChangedNothingIsNotUndone(t *testing.T) {
 		})
 	}
 }
+
+// TestAStopLeavesAnUnfinishedFileInTheWorkFolder has what a stop leaves on Windows of the file from
+// which a registry key is imported. The next command removes it on every system.
+func TestAStopLeavesAnUnfinishedFileInTheWorkFolder(t *testing.T) {
+	f := newTwoTargetFixture(t)
+	f.restore(f.manifest)
+	tried := 0
+	for _, s := range f.observe(func() { f.revert() }) {
+		prepared, _ := filepath.Glob(filepath.Join(s.dir, "state", "config-restore", "v1", "legacy-revert-work", "*", "entry-*.json"))
+		if len(prepared) == 0 {
+			continue
+		}
+		relative, err := filepath.Rel(s.dir, filepath.Dir(prepared[0]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, command := range map[string]func(){
+			"restore": func() { f.restore(f.manifest) },
+			"revert":  func() { f.revert() },
+		} {
+			f.at(s)
+			unfinished := filepath.Join(f.root, relative, ".endstate-write-4176744868")
+			if err := os.WriteFile(unfinished, []byte("part"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			command()
+			if _, err := os.Lstat(unfinished); !os.IsNotExist(err) {
+				t.Errorf("%s: the unfinished file stays: %v", name, err)
+			}
+			f.revertAll()
+			f.nothingLeft()
+			tried++
+		}
+		break
+	}
+	if tried != 2 {
+		t.Fatalf("%d commands tried", tried)
+	}
+}

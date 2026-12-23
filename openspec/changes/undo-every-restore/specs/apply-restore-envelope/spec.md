@@ -27,7 +27,7 @@ Before a restore entry of any type changes its target, the engine SHALL copy the
 - **THEN** the folder and its subfolders have exactly their earlier modes
 
 ### Requirement: Revert Undoes A Write That Failed
-An entry whose write fails after its record SHALL be reported as `failed`, and `revert` of that run SHALL give its target the earlier state. An entry that failed, or that skipped a locked file, and left its target as it was SHALL NOT be undone, so a later edit of that target stays. The run's journal SHALL hold every recorded entry. A registered journal SHALL NOT be written again.
+An entry whose write fails after its record SHALL be reported as `failed`, and `revert` of that run SHALL give its target the earlier state. A file or folder entry that failed, or that skipped a locked file, and left its target as it was SHALL NOT be undone, so a later edit of that target stays. The run's journal SHALL hold every recorded entry. A registered journal SHALL NOT be written again.
 
 #### Scenario: Disk full halfway through a folder
 - **WHEN** a folder copy fails after some of its files were written, and `revert` runs
@@ -56,6 +56,10 @@ Before a `revert` replaces or deletes a file, a folder, a registry value or a re
 
 ### Requirement: The Next Revert Finishes A Stopped One
 What the `revert` of a restore without a config set puts beside a target SHALL have a name that belongs to one run and one entry. When such a `revert` was stopped, the next one SHALL copy what the stopped one moved aside before it removes it, and SHALL copy and replace a file, folder or registry key that changed since. It SHALL also finish such a `revert` that engine 2.37.0 left half-done. A target that became a link, or a folder that holds an object that the engine cannot copy, SHALL be `kept`. When what a stopped `revert` moved aside holds such an object, it SHALL stay beside the target, the result SHALL name it, and the `revert` SHALL finish.
+
+#### Scenario: Stop while the file for a registry import is written
+- **WHEN** a `revert` stops before that file has its final name, and a restore or a `revert` runs
+- **THEN** the command removes the unfinished file and goes on
 
 #### Scenario: A copy changed after the stop
 - **WHEN** a `revert` was stopped, the copy of a target changes or comes back, and `revert` runs again
