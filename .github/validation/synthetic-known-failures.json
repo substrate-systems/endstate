@@ -4678,6 +4678,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.azure-data-studio",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.azure-data-studio puts back only the key bindings and the snippets, because settings.json also holds the saved connections. A reviewed one-way capture contract replaces the round trip."
+    },
+    {
+      "identity": {
         "moduleId": "apps.betterbird",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4718,6 +4726,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.kvirc",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.kvirc becomes install-only: its settings are in a folder that the person chose, and the files there hold passwords. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
         "moduleId": "apps.mediamonkey",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4755,6 +4771,14 @@
         "kind": "capture-contract"
       },
       "reason": "apps.moonlight becomes a config round trip: a restore entry now puts back the settings key, without the client identity. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.mysql-workbench",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.mysql-workbench puts back only the preferences, because a restore would replace the connections of this computer. A reviewed one-way capture contract replaces the round trip."
     },
     {
       "identity": {
@@ -4907,6 +4931,14 @@
         "kind": "capture-contract"
       },
       "reason": "apps.snipaste becomes a config round trip: restore entries now put back config.ini of each edition, under a name of its own. A default-v1 scenario replaces the one-way capture contract and proves more."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.ssms",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.ssms puts back only the environment settings and leaves the files out that can hold the password of a connection. A reviewed one-way capture contract replaces the round trip."
     },
     {
       "identity": {
