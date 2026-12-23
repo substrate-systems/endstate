@@ -265,7 +265,7 @@ func parseArgs(args []string) parsedArgs {
 		if name, value, ok := strings.Cut(arg, "="); ok && (name == "--restore-filter" || name == "--only") {
 			if name == "--only" {
 				p.only = value
-				p.onlyMissingValue = p.onlyMissingValue || value == ""
+				p.onlyMissingValue = p.onlyMissingValue || namesNoID(value)
 			} else {
 				p.restoreFilter, p.restoreFilterGiven = value, true
 			}
@@ -336,6 +336,7 @@ func parseArgs(args []string) parsedArgs {
 		case "--only":
 			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
 				p.only = args[i+1]
+				p.onlyMissingValue = p.onlyMissingValue || namesNoID(p.only)
 				i++
 			} else {
 				// --only with no value (last arg or next token is another flag).
@@ -506,6 +507,10 @@ func parseArgs(args []string) parsedArgs {
 
 	return p
 }
+
+// namesNoID says that an --only value is empty or has only separators. It must not select
+// everything.
+func namesNoID(value string) bool { return strings.Trim(value, ", \t") == "" }
 
 // commandUsage returns a short usage blurb for a specific command.
 func commandUsage(cmd string) string {

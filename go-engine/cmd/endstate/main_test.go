@@ -801,9 +801,11 @@ func TestSelectionFlagsTakeTheirValueAfterAnEqualsSign(t *testing.T) {
 			if !reflect.DeepEqual(got, want) || got.only+got.restoreFilter != "apps.alpha,_manifest" {
 				t.Errorf("%s %s=: parsed %+v, want %+v", command, flag, got, want)
 			}
-			_, err := dispatch(parseArgs([]string{command, flag + "="}))
-			if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, flag) {
-				t.Errorf("%s %s= without a value: error = %+v, want %s", command, flag, err, envelope.ErrManifestValidationError)
+			for _, empty := range [][]string{{flag + "="}, {flag, ""}, {flag, " , "}} {
+				_, err := dispatch(parseArgs(append([]string{command}, empty...)))
+				if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, flag) {
+					t.Errorf("%s %q: error = %+v, want %s", command, empty, err, envelope.ErrManifestValidationError)
+				}
 			}
 		}
 	}
