@@ -66,6 +66,9 @@ func requestedVersions(apps []manifest.App) func(id, ref, driver string) string 
 			named := strings.TrimSpace(app.Driver)
 			if named == "" {
 				named = standard
+				if standard == "nix" && isCaskRef(app.Refs["darwin"]) {
+					named = "brew"
+				}
 			}
 			if strings.EqualFold(named, driver) {
 				rank = 1

@@ -191,3 +191,19 @@ func planForPath(t *testing.T, path string) *PlanResult {
 	}
 	return raw.(*PlanResult)
 }
+
+// A cask goes to Homebrew with and without a driver. Two apps with one id and one cask keep
+// their versions apart, in the order of the apps.
+func TestVersionsOfTwoAppsWithOneCask(t *testing.T) {
+	placeOnHostOS(t, "darwin")
+	path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [
+    {"id": "demo", "version": "1", "refs": {"darwin": "cask:player"}},
+    {"id": "demo", "version": "2", "driver": "brew", "refs": {"darwin": "cask:player"}}
+  ]}`)
+	withRealizerAndBrew(&fakeRealizer{}, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil }, func() {
+		rows := planForPath(t, path).Actions
+		if len(rows) != 2 || rows[0].Version != "1" || rows[1].Version != "2" {
+			t.Errorf("rows = %+v, want version 1 and then 2", rows)
+		}
+	})
+}
