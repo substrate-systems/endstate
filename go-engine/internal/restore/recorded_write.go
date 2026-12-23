@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // EntryRecorder keeps on the disk what a restore needs to undo each of its writes, so that a
@@ -77,6 +78,14 @@ func beginFileWrite(entry RestoreAction, target string, result *RestoreResult, o
 // mkdirAllDurable creates the missing folders of path and syncs each folder that got a new
 // entry, so that a file in path can be found after a power loss.
 func (boundary legacyValidationBoundary) mkdirAllDurable(operation, path string, mode os.FileMode) error {
+	if boundary.context != nil {
+		// The root is held without the /var alias of macOS, and a path can still have it.
+		canonical, err := safepath.CanonicalizePlatformRootAlias(path)
+		if err != nil {
+			return err
+		}
+		path = canonical
+	}
 	var parents []string
 	for missing := path; ; missing = filepath.Dir(missing) {
 		if boundary.context != nil && missing == boundary.context.Root() {
