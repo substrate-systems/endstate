@@ -375,7 +375,8 @@ func TestWindowsRevertsNoKeyWhoseCopyLacksAKey(t *testing.T) {
 	}
 }
 
-// An app can write bytes that do not fit the type of a value. A revert gives back each byte.
+// An app can write bytes that do not fit the type of a value. A revert gives back each byte, and a
+// zero after a text or a list that has none.
 func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
 	wide := func(units ...uint16) (data []byte) {
 		for _, unit := range units {
@@ -390,6 +391,8 @@ func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
 	}{
 		"a text without an end":           {registry.SZ, wide('a', 'b')},
 		"a text that goes on":             {registry.SZ, wide('a', 0, 'b', 0)},
+		"a text that goes on, no end":     {registry.SZ, wide('a', 0, 'b')},
+		"a text to expand without an end": {registry.EXPAND_SZ, wide('%', 'a')},
 		"a text with two ends":            {registry.SZ, wide('a', 0, 0)},
 		"a text of no bytes":              {registry.SZ, nil},
 		"a text of an odd length":         {registry.SZ, append(wide('a', 0), 'b')},
@@ -409,16 +412,15 @@ func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
 				t.Fatal(err)
 			}
 			pointer, _ := windows.UTF16PtrFromString("Value")
-			var data unsafe.Pointer
-			if len(value.data) > 0 {
-				data = unsafe.Pointer(&value.data[0])
-			}
+			// Windows adds a zero to a text without one when memory has it there.
+			memory := append(slices.Clone(value.data), 'x', 'x')
+			data := unsafe.Pointer(&memory[0])
 			code, _, _ := write.Call(uintptr(made), uintptr(unsafe.Pointer(pointer)), 0, uintptr(value.kind), uintptr(data), uintptr(len(value.data)))
 			_ = made.Close()
 			if code != 0 {
 				t.Fatalf("write the value: %v", syscall.Errno(code))
 			}
-			holds := func(when string) {
+			holds := func(when string, data []byte) {
 				t.Helper()
 				opened, err := registry.OpenKey(registry.CURRENT_USER, key, registry.QUERY_VALUE)
 				if err != nil {
@@ -427,21 +429,24 @@ func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
 				defer opened.Close()
 				got := make([]byte, 64)
 				size, kind, err := opened.GetValue("Value", got)
-				if err != nil || kind != value.kind || !bytes.Equal(got[:size], value.data) {
-					t.Errorf("%s: the value has type %d and the bytes %x, %v, want type %d and %x", when, kind, got[:size], err, value.kind, value.data)
+				if err != nil || kind != value.kind || !bytes.Equal(got[:size], data) {
+					t.Errorf("%s: the value has type %d and the bytes %x, %v, want type %d and %x", when, kind, got[:size], err, value.kind, data)
 				}
 			}
+			holds("before the restore", value.data)
 			result := restoreKey(t, `HKCU\`+key, key, "after", false)
 			if result.Status != "restored" {
-				t.Errorf("the restore is refused: %s", result.Error)
-				holds("after the refusal")
-				return
+				t.Fatalf("the restore is refused: %s", result.Error)
 			}
 			if results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir()); err != nil || len(results) != 1 || results[0].Action != "reverted" {
 				copied, _ := os.ReadFile(result.BackupPath)
 				t.Fatalf("revert = %+v, %v, the copy is %q", results, err, copied)
 			}
-			holds("after the revert")
+			want := value.data
+			if strings.HasSuffix(name, " end") {
+				want = append(slices.Clone(want), 0, 0)
+			}
+			holds("after the revert", want)
 		})
 	}
 }

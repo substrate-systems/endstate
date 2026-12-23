@@ -34,9 +34,8 @@ type Value struct {
 // WholeCopy gives export, the copy of key that reg.exe made, with each byte that Windows holds. It fails
 // unless export has each key and value in listed: the values of each key, by the path of that key below
 // key, which is nothing for key itself, and else a backslash and the rest. reg.exe leaves out what it
-// cannot write and says that it succeeded. It also ends a text at its first zero and gives one to a text
-// that has none, so the data of such a value comes from listed. A copy that Endstate cannot read passes
-// too, when it has each name.
+// cannot write and says that it succeeded. It also ends a text at its first zero, so the data of such a
+// value comes from listed. A copy that Endstate cannot read passes too, when it has each name.
 func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, error) {
 	text, _, err := decode(export)
 	if err != nil {
@@ -60,7 +59,7 @@ func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, er
 		for _, value := range listed[below] {
 			// The list cuts a name off at a zero character, so one of two such values can be missing.
 			if seen[value.Name] {
-				return nil, fmt.Errorf("Windows lists the value %q of the key %q twice", value.Name, key+below)
+				return nil, fmt.Errorf("the value %q of the key %q is listed twice", value.Name, key+below)
 			}
 			seen[value.Name] = true
 			written := "@"
@@ -72,7 +71,7 @@ func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, er
 				return nil, &LackError{Key: key + below, Value: &value.Name}
 			}
 			if !value.isWritten(text[data.from:data.to]) {
-				exact[data] = strings.TrimSuffix(strings.TrimPrefix(writtenValue(entry{kind: value.Kind, data: value.Data}), "@="), "\r\n")
+				exact[data] = strings.TrimSuffix(strings.TrimPrefix(writtenValue(entry{kind: value.Kind, data: value.ended()}), "@="), "\r\n")
 			}
 		}
 	}
@@ -94,7 +93,20 @@ func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, er
 func (value Value) isWritten(text string) bool {
 	p, read := parser{text: text, document: document{header: registryHeader + "\r\n"}}, entry{}
 	err := p.readData(&read)
-	return err == nil && p.at == len(text) && read.kind == value.Kind && bytes.Equal(read.data, value.Data)
+	return err == nil && p.at == len(text) && read.kind == value.Kind && bytes.Equal(read.data, value.ended())
+}
+
+// ended gives the data of value, with a zero after a text or a list that has none at its end. Windows
+// adds that zero when a program writes such a text and memory has a zero after it, so an import can add it
+// too, and it is no other content.
+func (value Value) ended() []byte {
+	switch value.Kind {
+	case textType, expandTextType, textListType:
+		if last := len(value.Data) - 2; last >= 0 && last%2 == 0 && (value.Data[last] != 0 || value.Data[last+1] != 0) {
+			return append(slices.Clone(value.Data), 0, 0)
+		}
+	}
+	return value.Data
 }
 
 type span struct{ from, to int }

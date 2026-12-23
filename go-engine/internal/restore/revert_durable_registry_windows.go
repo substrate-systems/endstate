@@ -51,7 +51,7 @@ func registryKeyValuesNative(place registryfile.Place) (map[string][]registryfil
 		}
 		defer key.Close()
 		if _, twice := values[below]; twice {
-			return fmt.Errorf("Windows lists the key %q below it twice", below)
+			return fmt.Errorf("the key %q below it is listed twice", below)
 		}
 		names, err := key.ReadValueNames(0)
 		if err != nil {

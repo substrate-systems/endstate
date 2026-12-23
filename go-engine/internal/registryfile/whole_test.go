@@ -159,8 +159,8 @@ func TestWholeCopyRefusesANameThatIsListedTwice(t *testing.T) {
 	}
 }
 
-// reg.exe ends a text at its first zero and gives one to a text that has none. The copy gets the bytes
-// that Windows holds, and nothing else in it changes.
+// reg.exe ends a text at its first zero. The copy gets the bytes that Windows holds, with a zero after a
+// text that has none, and nothing else in it changes.
 func TestWholeCopyHasEachByte(t *testing.T) {
 	const key, start = `HKCU\App`, registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\App]\r\n"
 	wide := func(text string) []byte { return encodeWide(text) }
@@ -169,21 +169,24 @@ func TestWholeCopyHasEachByte(t *testing.T) {
 		exported string
 		want     string // empty: as exported
 	}{
-		"a text":                   {Value{"", textType, wide("a\nb\x00")}, "\"a\r\nb\"", ""},
-		"a text without an end":    {Value{"", textType, wide("a")}, `"a"`, "hex(1):61,00"},
-		"a text that goes on":      {Value{"", textType, wide("a\x00b\x00")}, `"a"`, "hex(1):61,00,00,00,62,00,00,00"},
-		"a text of no bytes":       {Value{"", textType, nil}, `""`, "hex(1):"},
-		"a text of an odd length":  {Value{"", textType, append(wide("a\x00"), 1)}, `"a"`, "hex(1):61,00,00,00,01"},
-		"a text with a return":     {Value{"", textType, wide("a\r\nb\x00")}, "\"a\r\r\nb\"", ""},
-		"a list without an end":    {Value{"", textListType, wide("a")}, "hex(7):61,00,00,00", "hex(7):61,00"},
-		"a number":                 {Value{"", numberType, []byte{1, 0, 0, 0}}, "dword:00000001", ""},
-		"a number of three bytes":  {Value{"", numberType, []byte{1, 0, 0}}, "dword:00000001", "hex(4):01,00,00"},
-		"bytes":                    {Value{"", binaryType, []byte{1, 2}}, "hex:01,\\\r\n  02", ""},
-		"other bytes":              {Value{"", binaryType, []byte{1, 3}}, "hex:01,\\\r\n  02", "hex:01,03"},
-		"data that cannot be read": {Value{"", binaryType, []byte{1}}, "what", "hex:01"},
-		"a type without a name":    {Value{"", 0x20, []byte{1}}, "hex(20):01", ""},
-		"another type":             {Value{"", binaryType, []byte{1, 0, 0, 0}}, "dword:00000001", "hex:01,00,00,00"},
-		"more after the data":      {Value{"", numberType, []byte{1, 0, 0, 0}}, "dword:00000001 a", "dword:00000001"},
+		"a text":                             {Value{"", textType, wide("a\nb\x00")}, "\"a\r\nb\"", ""},
+		"a text without an end":              {Value{"", textType, wide("a")}, `"a"`, ""},
+		"a text that goes on":                {Value{"", textType, wide("a\x00b\x00")}, `"a"`, "hex(1):61,00,00,00,62,00,00,00"},
+		"a text of no bytes":                 {Value{"", textType, nil}, `""`, "hex(1):"},
+		"a text of an odd length":            {Value{"", textType, append(wide("a\x00"), 1)}, `"a"`, "hex(1):61,00,00,00,01"},
+		"a text with a return":               {Value{"", textType, wide("a\r\nb\x00")}, "\"a\r\r\nb\"", ""},
+		"a list without an end":              {Value{"", textListType, wide("a")}, "hex(7):61,00,00,00", ""},
+		"a text that goes on without an end": {Value{"", textType, wide("a\x00b")}, `"a"`, "hex(1):61,00,00,00,62,00,00,00"},
+		"a list as it is held":               {Value{"", textListType, wide("a")}, "hex(7):61,00", "hex(7):61,00,00,00"},
+		"half a character":                   {Value{"", textType, []byte{1}}, `""`, "hex(1):01"},
+		"a number":                           {Value{"", numberType, []byte{1, 0, 0, 0}}, "dword:00000001", ""},
+		"a number of three bytes":            {Value{"", numberType, []byte{1, 0, 0}}, "dword:00000001", "hex(4):01,00,00"},
+		"bytes":                              {Value{"", binaryType, []byte{1, 2}}, "hex:01,\\\r\n  02", ""},
+		"other bytes":                        {Value{"", binaryType, []byte{1, 3}}, "hex:01,\\\r\n  02", "hex:01,03"},
+		"data that cannot be read":           {Value{"", binaryType, []byte{1}}, "what", "hex:01"},
+		"a type without a name":              {Value{"", 0x20, []byte{1}}, "hex(20):01", ""},
+		"another type":                       {Value{"", binaryType, []byte{1, 0, 0, 0}}, "dword:00000001", "hex:01,00,00,00"},
+		"more after the data":                {Value{"", numberType, []byte{1, 0, 0, 0}}, "dword:00000001 a", "dword:00000001"},
 	} {
 		around := func(data string) []byte {
 			return encodeFile(start + "\"first\"=\"1\"\r\n@=" + data + "\r\n\"last\"=\"1\"\r\n\r\n[HKEY_CURRENT_USER\\App\\b]\r\n\r\n")

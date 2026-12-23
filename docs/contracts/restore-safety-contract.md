@@ -147,8 +147,9 @@ below the target whose name has 255 characters. So after each export, a restore,
 `revert` compare the copy with the names of all keys and values that Windows lists below the key. When
 one is missing, or when Windows does not list them all, the copy does not count: a restore writes
 nothing, and `revert` deletes no key that only this copy would hold. The message names what is missing.
-`reg.exe` can also write other data than Windows holds: it ends a text at the first zero in it, and
-gives one to a text that has none. Endstate compares the bytes of each value and corrects the copy.
+`reg.exe` can also write other data than Windows holds: it ends a text at the first zero in it.
+Endstate compares the bytes of each value and corrects the copy. A text or a list that has no zero at its
+end gets one, which Windows also adds when a program writes such a text.
 A `revert` that stops at a name says to rename or delete that key or value, then to revert again. The dry
 run of `revert` does not make this comparison, so it can show an entry that the `revert` then refuses.
 
