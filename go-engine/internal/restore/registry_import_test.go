@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -93,20 +92,21 @@ func TestReserveRegistryImportBackupIsConcurrentAndKeyCollisionSafe(t *testing.T
 }
 
 func TestRestoreRegistryImportBackupReservationsDoNotCollide(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	root := t.TempDir()
 	source := filepath.Join(root, "settings.reg")
 	if err := os.WriteFile(source, []byte("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\Example]\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
+	registryBackup := func(number int) []byte {
+		return registryTestFile(fmt.Sprintf(registryTestHeader+"[HKEY_CURRENT_USER\\Software\\Vendor\\Example]\r\n\"Number\"=\"%d\"\r\n\r\n", number))
+	}
 	exports := 0
 	registryImportQueryNative = func(string) (bool, error) { return true, nil }
 	registryImportExportNative = func(_ string, path string) error {
 		exports++
-		return os.WriteFile(path, []byte(fmt.Sprintf("backup-%d", exports)), 0o600)
+		return os.WriteFile(path, registryBackup(exports), 0o600)
 	}
 	registryImportApplyNative = func(string) error { return nil }
 	t.Cleanup(func() {
@@ -125,18 +125,16 @@ func TestRestoreRegistryImportBackupReservationsDoNotCollide(t *testing.T) {
 	if first.BackupPath == second.BackupPath {
 		t.Fatalf("backup paths collided: %q", first.BackupPath)
 	}
-	if data, err := os.ReadFile(first.BackupPath); err != nil || string(data) != "backup-1" {
+	if data, err := os.ReadFile(first.BackupPath); err != nil || string(data) != string(registryBackup(1)) {
 		t.Fatalf("first backup = %q, %v", data, err)
 	}
-	if data, err := os.ReadFile(second.BackupPath); err != nil || string(data) != "backup-2" {
+	if data, err := os.ReadFile(second.BackupPath); err != nil || string(data) != string(registryBackup(2)) {
 		t.Fatalf("second backup = %q, %v", data, err)
 	}
 }
 
 func TestRestoreRegistryImportCleansReservedBackupOnExportFailure(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	root := t.TempDir()
 	source := filepath.Join(root, "settings.reg")
 	if err := os.WriteFile(source, []byte("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\Cleanup]\r\n"), 0o600); err != nil {
@@ -172,9 +170,7 @@ func TestRestoreRegistryImportCleansReservedBackupOnExportFailure(t *testing.T) 
 }
 
 func TestRestoreRegistryImportFailsClosedOnOrdinaryQueryError(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	root := t.TempDir()
 	source := filepath.Join(root, "settings.reg")
 	if err := os.WriteFile(source, []byte("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\QueryError]\r\n"), 0o600); err != nil {
@@ -197,9 +193,7 @@ func TestRestoreRegistryImportFailsClosedOnOrdinaryQueryError(t *testing.T) {
 }
 
 func TestRestoreRegistryImportOrdinaryColonTargetBacksUpAndImports(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	root := t.TempDir()
 	source := filepath.Join(root, "settings.reg")
 	target := `HKCU\Software\Vendor:Name`
@@ -219,15 +213,9 @@ func TestRestoreRegistryImportOrdinaryColonTargetBacksUpAndImports(t *testing.T)
 			t.Fatalf("export target = %q, want %q", key, target)
 		}
 		exported = true
-		return os.WriteFile(path, []byte("backup"), 0o600)
+		return os.WriteFile(path, registryTestFile(registryTestHeader+"[HKEY_CURRENT_USER\\Software\\Vendor:Name]\r\n\r\n"), 0o600)
 	}
-	registryImportApplyNative = func(path string) error {
-		if path != source {
-			t.Fatalf("import source = %q, want %q", path, source)
-		}
-		imported = true
-		return nil
-	}
+	registryImportApplyNative = func(string) error { imported = true; return nil }
 	t.Cleanup(func() {
 		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = originalQuery, originalExport, originalImport
 	})
@@ -264,27 +252,27 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 		{
 			name:    "no key sections",
 			content: "Windows Registry Editor Version 5.00\n\n\"Value\"=\"orphaned\"\n",
-			wantErr: "no registry key sections",
+			wantErr: "a value without a key",
 		},
 		{
 			name:    "malformed section",
 			content: "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Software\\Vendor\n",
-			wantErr: "malformed registry key section",
+			wantErr: "a key without a closing bracket",
 		},
 		{
 			name:    "section behind a carriage return without a line feed",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\r[HKCU\\Software\\Other]\r\n",
-			wantErr: "hidden key section on line 4",
+			wantErr: "line 4: a carriage return without a line feed",
 		},
 		{
 			name:    "section behind a null character",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\x00[HKCU\\Software\\Other]\r\n",
-			wantErr: "hidden key section on line 4",
+			wantErr: "neither UTF-8 nor UTF-16LE",
 		},
 		{
 			name:    "section behind a byte order mark inside the file",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\ufeff[HKCU\\Software\\Other]\r\n",
-			wantErr: "hidden key section on line 4",
+			wantErr: "line 4: neither a key nor a value nor a comment",
 		},
 		{
 			name:    "text value with a carriage return alone, as Windows exports it",
@@ -293,12 +281,12 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 		{
 			name:    "section after a value on one line",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"ok\" [HKCU\\Software\\Other]\r\n",
-			wantErr: "hidden key section on line 4",
+			wantErr: "line 4: more text after the data of a value",
 		},
 		{
 			name:    "section after a text that began on the line before",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"one\r\ntwo\"[HKCU\\Software\\Other]\r\n",
-			wantErr: "hidden key section on line 5",
+			wantErr: "line 4: more text after the data of a value",
 		},
 		{
 			name:    "comment that names a key, and text with other brackets",
@@ -312,7 +300,7 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 		{
 			name:    "section inside a continued value",
 			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=hex:01,\\\r\n[HKCU\\Software\\Vendor\\Child]\r\n",
-			wantErr: "continued value on line 5",
+			wantErr: "line 4: a byte that is not two hexadecimal digits",
 		},
 		{
 			name:    "continued value",
@@ -454,14 +442,11 @@ func TestRestoreRegistryImport_HKEYLocalMachineRejected(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Tests that require passing the GOOS check — Windows-only beyond this point,
-// or non-Windows tests that exercise pre-GOOS-check logic only.
+// Tests that go past the check of the system, with a fake registry.
 // ---------------------------------------------------------------------------
 
 func TestRestoreRegistryImport_OptionalMissingSource(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	entry := RestoreAction{
 		Type:     "registry-import",
 		Source:   "definitely_does_not_exist_12345.reg",
@@ -478,9 +463,7 @@ func TestRestoreRegistryImport_OptionalMissingSource(t *testing.T) {
 }
 
 func TestRestoreRegistryImport_NonExistentSourceFails(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	entry := RestoreAction{
 		Type:     "registry-import",
 		Source:   "definitely_does_not_exist_12345.reg",
@@ -502,9 +485,7 @@ func TestRestoreRegistryImport_NonExistentSourceFails(t *testing.T) {
 // TestRestoreRegistryImport_DryRunWritesNoBackup catches a preview that exports
 // the existing key into the backup root before it checks for dry-run.
 func TestRestoreRegistryImport_DryRunWritesNoBackup(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("registry operations require Windows")
-	}
+	newFakeRegistry(t)
 	root := t.TempDir()
 	source := filepath.Join(root, "settings.reg")
 	if err := os.WriteFile(source, []byte("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\Preview]\r\n"), 0o600); err != nil {

@@ -465,9 +465,10 @@ func lostRevertResult(entry JournalEntry, lost lostCopyError) RevertResult {
 	return RevertResult{Target: entry.TargetPath, Action: "kept", Reason: "its content before this change cannot be brought back, because " + lost.Error()}
 }
 
-// damagedCopy is for a copy that is there, but whose bytes are no such copy.
+// damagedCopy is for a copy that is there, but that no revert can put back, because its bytes are no
+// such copy or its names have line breaks.
 func damagedCopy(entry JournalEntry, cause error) error {
-	return lostCopyError("the copy of it at " + entry.BackupPath + " is damaged: " + cause.Error())
+	return lostCopyError("the copy of it at " + entry.BackupPath + " cannot be used: " + cause.Error())
 }
 
 // UnusableCopyError stops a revert at a copy that is there and that Endstate cannot read or import

@@ -160,14 +160,30 @@ client offers one choice for them. A person's own save runs without a filter.
 
 ### 7. Registry files
 
-`registry-import` checks the declared key with the engine's parser, and `reg.exe` imports. Both
-must see the same key sections, and programs differ in where a line and a quoted text end. So
-`registryfile.CheckSections` refuses the bracket of a hive name anywhere but at the start of a line
-or in a comment line. It does not refuse a character that can end a line:
-`reg.exe` exports a text value as it is, with a carriage return alone if the value has one.
-Such a save restored before, and such a copy must stay usable, or a restore could not be
-undone. A value that only one of them sees stays inside a key that both see.
-A copy that `revert` would refuse is no copy, so the restore makes the same check before it writes.
+Programs differ in where a line, a quoted text and a file end. A check of the source cannot
+settle that, because `reg.exe` then reads the source once more in its own way. So the engine
+imports only what it read: `registryfile` has one parser, and one writer that gives a new file
+from the parsed document.
+
+The written file is UTF-16LE with a byte order mark. A key comes from its parsed names, and a
+value from its parsed name and bytes. Text is written as `hex(1):`, so nothing in a value can
+look like a key. Only names stay text, because the format has no other form for them. The writer
+refuses a name with a line break or a character that some program takes for one.
+
+The parser takes a form when it can be read in one way only. It knows two spellings: the exact
+one of `reg.exe`, for the filter of a capture, and a wider one for files that a person wrote.
+
+- **Restore.** It reads the source once, writes the new file into the folder for the copies of
+  its run, imports it, and removes it. A preview stops before the write.
+- **Copy.** The restore keeps the file that `reg.exe` exported. Before it writes, it reads that
+  copy with `legacyRegistryKeyCopy`, the function that `revert` and its preview use. A second
+  list of checks could differ from the first.
+- **Revert.** It writes the file to import from the copy in the same way, with another key name.
+- **Digests.** A stopped `revert` compares exports with exports. They keep text as text, and
+  their digests are those of 2.37.0, so this version finishes a `revert` of that one.
+
+A copy that 2.37.0 made reads like any other. One with a name that has a line break counts as
+lost: `revert` keeps that key, names the copy, and undoes the rest.
 
 ### 8. Network shares
 

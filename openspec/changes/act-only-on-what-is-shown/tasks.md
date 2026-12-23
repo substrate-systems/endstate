@@ -33,7 +33,7 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 ## 5. Corrections after the second review
 
 - [x] 5.1 `--only` selects exactly the rows of an id; rows with one id keep their own version and source
-- [x] 5.2 A `registry-import` file hides no key section, in the restore, the preview and the staging of a revert
+- [x] 5.2 A registry file is checked in the restore, the preview and the staging of a revert
 - [x] 5.3 One package reference for an app on one system; manual apps in every lane
 - [x] 5.4 `folder` and the check of a source from the entries of an archive
 - [x] 5.5 `--no-restore` leaves network paths unchecked; `networkPaths` in `plan`

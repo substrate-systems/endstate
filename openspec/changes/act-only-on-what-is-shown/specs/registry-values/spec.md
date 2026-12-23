@@ -1,34 +1,50 @@
 ## ADDED Requirements
 
-### Requirement: A registry-import file hides no key
+### Requirement: A registry file is imported as it was read
 
-Before anything is written, the engine SHALL check that a `registry-import` file has only keys inside its declared target, and SHALL refuse a file in which the importing program could find a key that the check does not see. That is a file with the bracket and hive name of a key section anywhere but at the start of a line or in a comment line, or with a key section inside a continued value. The restore, its preview and the staging of a revert SHALL apply the check.
+The engine SHALL read the file of a `registry-import` entry once, SHALL check that each key that it read lies inside the declared target, and SHALL import a file that it writes from what it read, never the source itself. That file holds text as bytes, so each program finds the same keys and values in it. A preview SHALL read and check the file in the same way.
 
-#### Scenario: Key section behind an ambiguous line end
+#### Scenario: Value with the text of a settings file
 
-- **WHEN** a `registry-import` file has a key section after a carriage return that no line feed follows, or after a value on the same line
-- **THEN** the restore and its preview fail with an error that names the line
+- **WHEN** a value of the file is text with a line `[section]` in it
+- **THEN** the restore imports that value with the same text, and no key named `section`
+
+#### Scenario: Key outside the target
+
+- **WHEN** the file has a key outside the declared target
+- **THEN** the restore and its preview fail with an error that names the key
 - **AND** nothing is written
 
-### Requirement: A registry-import file can hold any other text
+#### Scenario: The source changes during a restore
 
-A value of a `registry-import` file SHALL be free to hold any text and character that hides no key, because Windows exports it as it is.
+- **WHEN** another program changes the source after the engine read it
+- **THEN** the restore imports what the engine read
+
+### Requirement: A registry file has one meaning
+
+The engine SHALL import a registry file only when it can be read in one way. The file is UTF-16LE with a byte order mark, or UTF-8 without a zero. It has the header line, and then only keys, values, comments and blank lines. No name of a key or a value has a line break or a similar character. The error SHALL name the line or the name. A text value SHALL be free to hold any character.
 
 #### Scenario: File that Windows exported
 
-- **WHEN** a `registry-import` file has CRLF line ends and only keys inside its target
+- **WHEN** `reg.exe` made the file, no name in it has a line break or a similar character, and its keys are inside the target
 - **THEN** the restore imports it
 
-#### Scenario: Value with such a character
+#### Scenario: Line that is no part of a registry file
 
-- **WHEN** a text value of the file, or of the copy that a revert puts back, has a carriage return without a line feed
-- **THEN** the engine imports it, as long as the value does not hold the bracket of a key
+- **WHEN** a line of the file is no key, value, comment or blank line
+- **THEN** the restore and its preview fail with an error that names the line
+- **AND** nothing is written
 
 ### Requirement: A restore needs a copy of the key that revert accepts
 
-A restore SHALL fail before it writes when `revert` would refuse the copy of the key that it replaces.
+After a restore copied the key that it replaces, and before it writes, it SHALL read that copy with the same step as `revert` and its preview, and SHALL fail when that step fails.
 
-#### Scenario: Copy that revert would refuse
+#### Scenario: Text with a section in the present key
 
-- **WHEN** the key that a restore replaces has a value that holds the bracket of a key
+- **WHEN** the present key has a text value with a line `[section]`
+- **THEN** the restore imports the file, and `revert` gives the key that value again
+
+#### Scenario: Name that no registry file can hold
+
+- **WHEN** a value of the present key has a line break in its name
 - **THEN** the entry fails, and nothing is written

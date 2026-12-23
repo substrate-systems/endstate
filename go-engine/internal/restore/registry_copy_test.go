@@ -1,0 +1,424 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package restore
+
+import (
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"testing"
+	"unicode/utf16"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+)
+
+const (
+	registryTestHeader = "Windows Registry Editor Version 5.00\r\n\r\n"
+	registryTestTarget = `HKCU\Software\Vendor\App`
+	registryTestKey    = "[HKEY_CURRENT_USER\\Software\\Vendor\\App]\r\n"
+)
+
+// fakeRegistry has the keys of a user as reg.exe exports them, each under the root of the export. It
+// takes the place of reg.exe and of the registry, so that these tests run on each system.
+type fakeRegistry struct {
+	exports  map[string]string // the text of the export of each key, by the lower-case name
+	imported []string          // the text of each file that was imported
+	paths    []string          // where each of these files was
+}
+
+func newFakeRegistry(t *testing.T) *fakeRegistry {
+	t.Helper()
+	fake := &fakeRegistry{exports: map[string]string{}}
+	supported := registryImportSupported
+	query, export, apply := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
+	exists, durableExport, remove := durableRegistryKeyExistsNative, durableRegistryExportNative, durableRegistryDeleteNative
+	rename, durableImport := durableRegistryRenameNative, durableRegistryImportFile
+	t.Cleanup(func() {
+		registryImportSupported = supported
+		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = query, export, apply
+		durableRegistryKeyExistsNative, durableRegistryExportNative, durableRegistryDeleteNative = exists, durableExport, remove
+		durableRegistryRenameNative, durableRegistryImportFile = rename, durableImport
+	})
+	registryImportSupported = true
+	registryImportQueryNative, durableRegistryKeyExistsNative = fake.exists, fake.exists
+	registryImportExportNative, durableRegistryExportNative = fake.export, fake.export
+	registryImportApplyNative, durableRegistryImportFile = fake.importFile, fake.importFile
+	durableRegistryDeleteNative = func(key string) error { delete(fake.exports, fakeKey(key)); return nil }
+	durableRegistryRenameNative = func(from, to string) error {
+		fake.exports[fakeKey(to)] = strings.ReplaceAll(fake.exports[fakeKey(from)], fakeSection(from), fakeSection(to))
+		delete(fake.exports, fakeKey(from))
+		return nil
+	}
+	return fake
+}
+
+func fakeKey(key string) string {
+	return strings.ToLower(strings.Replace(key, "HKEY_CURRENT_USER", "HKCU", 1))
+}
+
+func fakeSection(key string) string { return "[HKEY_CURRENT_USER" + strings.TrimPrefix(key, "HKCU") }
+
+func (fake *fakeRegistry) exists(key string) (bool, error) {
+	_, ok := fake.exports[fakeKey(key)]
+	return ok, nil
+}
+
+func (fake *fakeRegistry) export(key, path string) error {
+	text, ok := fake.exports[fakeKey(key)]
+	if !ok {
+		return errors.New("there is no such key")
+	}
+	return os.WriteFile(path, registryTestFile(text), 0o600)
+}
+
+// importFile takes only what the engine writes: UTF-16LE with text as bytes.
+func (fake *fakeRegistry) importFile(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	text := registryExportOfImport(string(data))
+	first := strings.Index(text, "[")
+	if first < 0 {
+		return errors.New("the file has no key")
+	}
+	key := text[first+1 : first+strings.Index(text[first:], "]\r\n")]
+	fake.exports[fakeKey(key)] = text
+	fake.imported, fake.paths = append(fake.imported, text), append(fake.paths, path)
+	return nil
+}
+
+var registryTextAsBytes = regexp.MustCompile(`=hex\(1\):((?:[0-9a-f]{2},?|\\\r\n  )*)`)
+
+// registryExportOfImport gives the text of the export that reg.exe makes after an import of file.
+func registryExportOfImport(file string) string {
+	text, _ := registryExportText([]byte(file))
+	return registryTextAsBytes.ReplaceAllStringFunc(text, func(match string) string {
+		digits := strings.NewReplacer("=hex(1):", "", ",", "", "\\\r\n  ", "").Replace(match)
+		data, _ := hex.DecodeString(digits)
+		units := make([]uint16, len(data)/2)
+		for index := range units {
+			units[index] = binary.LittleEndian.Uint16(data[2*index:])
+		}
+		value := strings.TrimSuffix(string(utf16.Decode(units)), "\x00")
+		return `="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
+	})
+}
+
+func registryTestFile(text string) []byte {
+	data := []byte{0xff, 0xfe}
+	for _, unit := range utf16.Encode([]rune(text)) {
+		data = binary.LittleEndian.AppendUint16(data, unit)
+	}
+	return data
+}
+
+// importTestSource restores a file with one new value to the test target.
+func importTestSource(t *testing.T, content string, opts RestoreOptions) *RestoreResult {
+	t.Helper()
+	source := filepath.Join(t.TempDir(), "settings.reg")
+	if err := os.WriteFile(source, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := RestoreRegistryImport(RestoreAction{Type: "registry-import", Source: source, Target: registryTestTarget}, source, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// What reg.exe gets is a file of the engine with what the source said when it was read, not the
+// source.
+func TestARegistryImportImportsWhatWasRead(t *testing.T) {
+	fake := newFakeRegistry(t)
+	source := filepath.Join(t.TempDir(), "settings.reg")
+	content := registryTestHeader + "; one\r\n" + registryTestKey + "\"List\"=\"[a]\r\nb=c\"\r\n"
+	if err := os.WriteFile(source, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	registryImportQueryNative = func(string) (bool, error) {
+		return false, os.WriteFile(source, []byte(registryTestHeader+registryTestKey+"\"Later\"=\"d\"\r\n"), 0o600)
+	}
+	backups := filepath.Join(t.TempDir(), "backups", "run")
+	registryImportApplyNative = func(path string) error {
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if filepath.Dir(path) != backups || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Errorf("the imported file is %s with the mode %v", path, info.Mode())
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		want, err := registryfile.ImportFile([]byte(content), registryTestTarget, registryTestTarget)
+		if err != nil || string(data) != string(want) {
+			t.Errorf("the imported file has %q, want %q, %v", data, want, err)
+		}
+		return fake.importFile(path)
+	}
+	result, err := RestoreRegistryImport(RestoreAction{Type: "registry-import", Source: source, Target: registryTestTarget}, source, RestoreOptions{BackupDir: backups})
+	if err != nil || result.Status != "restored" || len(fake.imported) != 1 {
+		t.Fatalf("result = %+v, %v, imported %q", result, err, fake.imported)
+	}
+	if _, err := os.Stat(backups); !os.IsNotExist(err) {
+		t.Errorf("the restore left the folder of the imported file: %v", err)
+	}
+}
+
+func TestARegistryPreviewReadsTheFileLikeARestore(t *testing.T) {
+	fake := newFakeRegistry(t)
+	for name, content := range map[string]string{
+		"a value below another key": registryTestHeader + "[HKEY_CURRENT_USER\\Software\\Other]\r\n",
+		"no header":                 registryTestKey,
+		"UTF-16 without its mark":   string(registryTestFile(registryTestHeader + registryTestKey)[2:]),
+	} {
+		for _, preview := range []bool{true, false} {
+			result := importTestSource(t, content, RestoreOptions{BackupDir: filepath.Join(t.TempDir(), "backups"), DryRun: preview})
+			if result.Status != "failed" || result.Error == "" || len(fake.imported) != 0 {
+				t.Errorf("%s, preview %v: result = %+v, imported %q", name, preview, result, fake.imported)
+			}
+		}
+	}
+}
+
+// A restore keeps a copy that revert puts back, or it does not write.
+func TestACopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
+	sub := "\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\App\\"
+	for name, test := range map[string]struct {
+		present string
+		usable  bool
+	}{
+		"no values":                     {"", true},
+		"values of each kind":           {"@=\"a\"\r\n\"Mode\"=dword:00000001\r\n\"Blob\"=hex:01,02\r\n\"Path\"=hex(2):61,00,00,00\r\n", true},
+		"text with a section":           {"\"List\"=\"[one]\r\nMode=1\r\n[two]\r\nMode=2\"\r\n", true},
+		"text with a section, returns":  {"\"List\"=\"one\r[two]\rthree\"\r\n", true},
+		"text with a section, LF":       {"\"List\"=\"one\n[two]\nthree\"\r\n", true},
+		"text with the name of a key":   {"\"List\"=\"one\r\n[HKEY_CURRENT_USER\\\\Software\\\\Other]\r\ntwo\"\r\n", true},
+		"text with unusual characters":  {"\"List\"=\"\x01\v\f\u0085\u2028\ufeff\"\r\n", true},
+		"bytes that begin a line later": {"\"" + strings.Repeat("n", 80) + "\"=hex:\\\r\n  01,02\r\n", true},
+		"a bracket in a value name":     {"\"[two]\"=\"b\"\r\n", true},
+		"brackets in a key name":        {sub + "With [brackets]]\r\n\"Mode\"=dword:00000001\r\n", true},
+		"a value name with a line feed": {"\"one\ntwo\"=\"b\"\r\n", false},
+		"a value name with a line end":  {"\"one\r\ntwo\"=\"b\"\r\n", false},
+		"a value name with a return":    {"\"one\rtwo\"=\"b\"\r\n", false},
+		"a value name with a separator": {"\"one\u2028two\"=\"b\"\r\n", false},
+		"a key name with a line feed":   {sub + "one\ntwo]\r\n", false},
+		"a key name with a return":      {sub + "one\rtwo]\r\n", false},
+		"text without an end":           {"\"List\"=\"one", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if usable := restoreAndRevertKey(t, registryTestHeader+registryTestKey+test.present+"\r\n"); usable != test.usable {
+				t.Errorf("the restore wrote = %v, want %v", usable, test.usable)
+			}
+		})
+	}
+}
+
+// The same with generated keys, whose names and texts have what a line or a key begins or ends with.
+func TestEachCopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	parts := []string{"a", "one", " ", "[", "]", "[two]", "[HKEY_CURRENT_USER\\\\Software]", "=", ";", ",", "-", "\\\\", "\\\"", "hex:01", "\t", "\u00e9", "\U0001f600", "\ufeff", "\r", "\n", "\r\n", "\r\n\r\n", "\u2028", "\v"}
+	text := func(most, usual int) string {
+		var out strings.Builder
+		for range random.IntN(most) {
+			choices := parts
+			if random.IntN(20) > 0 {
+				choices = parts[:usual]
+			}
+			out.WriteString(choices[random.IntN(len(choices))])
+		}
+		return out.String()
+	}
+	written, refused := 0, 0
+	for range 600 {
+		present := registryTestHeader + registryTestKey
+		for number := range 1 + random.IntN(4) {
+			if random.IntN(4) == 0 {
+				present += fmt.Sprintf("\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\App\\%d%s]\r\n", number, strings.ReplaceAll(text(3, 18), `\`, ""))
+			}
+			present += fmt.Sprintf("\"%d%s\"=", number, text(4, 18))
+			if random.IntN(4) == 0 {
+				present += "hex:01,02\r\n"
+			} else {
+				present += `"` + text(8, len(parts)) + "\"\r\n"
+			}
+		}
+		if restoreAndRevertKey(t, present+"\r\n") {
+			written++
+		} else {
+			refused++
+		}
+		if t.Failed() {
+			t.Fatalf("the present key was %q", present)
+		}
+	}
+	if written < 100 || refused < 20 {
+		t.Errorf("%d keys were replaced and %d were not, so the test shows too little", written, refused)
+	}
+}
+
+// restoreAndRevertKey restores a file over the present key, whose export is given. It reports whether
+// the restore wrote, and checks that the preview and the revert then put the key back, or that nothing
+// changed.
+func restoreAndRevertKey(t *testing.T, present string) bool {
+	t.Helper()
+	fake := newFakeRegistry(t)
+	fake.exports[fakeKey(registryTestTarget)] = present
+	backups := t.TempDir()
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"New\"=\"value\"\r\n", RestoreOptions{BackupDir: backups})
+	if result.Status == "failed" {
+		if !strings.Contains(result.Error, "revert could not put the key back") || result.BackupCreated || len(fake.imported) != 0 {
+			t.Errorf("result = %+v, imported %q", result, fake.imported)
+		}
+		if left, _ := filepath.Glob(filepath.Join(backups, "*", "*")); len(left) != 0 {
+			t.Errorf("the restore left %q", left)
+		}
+		return false
+	}
+	if result.Status != "restored" || len(fake.imported) != 1 {
+		t.Errorf("result = %+v, imported %q", result, fake.imported)
+		return true
+	}
+	journal := &Journal{Entries: []JournalEntry{{
+		TargetPath: registryTestTarget, TargetExistedBefore: result.TargetExistedBefore, BackupCreated: result.BackupCreated,
+		BackupPath: result.BackupPath, Action: "restored", RestoreType: "registry-import",
+	}}}
+	if planned, err := PlanRevertWithValidation(journal, "", nil); err != nil || len(planned) != 1 || planned[0].Action != "reverted" {
+		t.Errorf("preview = %+v, %v", planned, err)
+	}
+	reverted, err := RunRevertDurable(journal, "", t.TempDir())
+	if err != nil || len(reverted) != 1 || reverted[0].Action != "reverted" {
+		t.Errorf("revert = %+v, %v", reverted, err)
+		return true
+	}
+	if got := fake.exports[fakeKey(registryTestTarget)]; digestDurableRegistryExport(registryTestFile(got)) != digestDurableRegistryExport(registryTestFile(present)) {
+		t.Errorf("the key has %q, want %q", got, present)
+	}
+	if len(fake.exports) != 1 {
+		t.Errorf("the revert left %d keys", len(fake.exports)-1)
+	}
+	return true
+}
+
+// A restore, the preview of a revert and the revert ask one function whether a copy can be put back.
+func TestARestoreAndARevertReadACopyWithOneFunction(t *testing.T) {
+	fake := newFakeRegistry(t)
+	present := registryTestHeader + registryTestKey + "\"Mode\"=\"before\"\r\n\r\n"
+	fake.exports[fakeKey(registryTestTarget)] = present
+	opts := RestoreOptions{BackupDir: t.TempDir()}
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"after\"\r\n", opts)
+	if result.Status != "restored" || !result.BackupCreated {
+		t.Fatalf("result = %+v", result)
+	}
+	journal := &Journal{Entries: []JournalEntry{{
+		TargetPath: registryTestTarget, TargetExistedBefore: true, BackupCreated: true,
+		BackupPath: result.BackupPath, Action: "restored", RestoreType: "registry-import",
+	}}}
+
+	original := putBackRegistryCopy
+	t.Cleanup(func() { putBackRegistryCopy = original })
+	var copies []string
+	putBackRegistryCopy = func(export []byte, target, _ string) ([]byte, error) {
+		text, _ := registryExportText(export)
+		copies = append(copies, target+" "+text)
+		return nil, errors.New("one reason")
+	}
+	planned, planErr := PlanRevertWithValidation(journal, "", nil)
+	reverted, revertErr := RunRevertDurable(journal, "", t.TempDir())
+	if err := errors.Join(planErr, revertErr); err != nil {
+		t.Fatal(err)
+	}
+	for name, results := range map[string][]RevertResult{"preview": planned, "revert": reverted} {
+		if len(results) != 1 || results[0].Action != "kept" || !strings.Contains(results[0].Reason, "one reason") {
+			t.Errorf("%s = %+v", name, results)
+		}
+	}
+	fake.exports[fakeKey(registryTestTarget)] = present
+	result = importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"after\"\r\n", opts)
+	if result.Status != "failed" || !strings.Contains(result.Error, "one reason") || len(fake.imported) != 1 {
+		t.Errorf("result = %+v, imported %q", result, fake.imported)
+	}
+	if len(copies) < 3 {
+		t.Fatalf("the function saw %d copies", len(copies))
+	}
+	for _, copied := range copies {
+		if copied != registryTestTarget+" "+present {
+			t.Errorf("the function saw %q", copied)
+		}
+	}
+}
+
+// A key can get a name since the restore that no file can hold. A revert copies such a key as it is
+// and goes on, also when it moved the key aside before it stopped.
+func TestARevertGoesOnWithAKeyThatCannotBeRead(t *testing.T) {
+	fake := newFakeRegistry(t)
+	present := registryTestHeader + registryTestKey + "\"Mode\"=\"before\"\r\n\r\n"
+	fake.exports[fakeKey(registryTestTarget)] = present
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"after\"\r\n", RestoreOptions{BackupDir: t.TempDir()})
+	if result.Status != "restored" {
+		t.Fatalf("result = %+v", result)
+	}
+	journal := &Journal{Entries: []JournalEntry{{
+		TargetPath: registryTestTarget, TargetExistedBefore: true, BackupCreated: true,
+		BackupPath: result.BackupPath, Action: "restored", RestoreType: "registry-import",
+	}}}
+	fake.exports[fakeKey(registryTestTarget)] += "[HKEY_CURRENT_USER\\Software\\Vendor\\App\\one\ntwo]\r\n\"Since\"=\"c\"\r\n"
+
+	checkpoint := durableRevertCheckpoint
+	t.Cleanup(func() { durableRevertCheckpoint = checkpoint })
+	durableRevertCheckpoint = func(phase string, _ int) error {
+		if phase == "after_registry_target_held" {
+			return errors.New("simulated stop")
+		}
+		return nil
+	}
+	workRoot, replaced := t.TempDir(), testRevertBackup(t, nil)
+	if _, err := RunRevertDurableWithValidation(journal, "", workRoot, nil, replaced); err == nil {
+		t.Fatal("the first revert did not stop")
+	}
+	durableRevertCheckpoint = checkpoint
+	results, err := RunRevertDurableWithValidation(journal, "", workRoot, nil, replaced)
+	if err != nil || len(results) != 1 || results[0].Action != "reverted" {
+		t.Fatalf("revert = %+v, %v", results, err)
+	}
+	if got := fake.exports[fakeKey(registryTestTarget)]; !strings.Contains(got, `"Mode"="before"`) || strings.Contains(got, "Since") || len(fake.exports) != 1 {
+		t.Errorf("the registry has %q", fake.exports)
+	}
+	copies := ""
+	for _, content := range revertBackupContents(t, replaced) {
+		text, _ := registryExportText([]byte(content))
+		copies += text
+	}
+	if !strings.Contains(copies, "one\ntwo]\r\n\"Since\"=\"c\"") {
+		t.Errorf("the revert backup has %q", copies)
+	}
+}
+
+// The record of a stopped revert has a digest from the release that began it. These digests are the
+// ones of 2.37.0.
+func TestTheDigestOfAnExportStaysTheSame(t *testing.T) {
+	export := registryTestFile(registryTestHeader + "[HKEY_CURRENT_USER\\Software\\Vendor\\.App-held]\r\n\"List\"=\"a\r\nb\"\r\n\"Mode\"=dword:00000001\r\n" +
+		"\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\.App-held\\Sub]\r\n\r\n")
+	moved, err := registryfile.MoveExport(export, `HKCU\Software\Vendor\.App-held`, registryTestTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := registryTestFile(registryTestHeader + registryTestKey + "\"List\"=\"a\r\nb\"\r\n\"Mode\"=dword:00000001\r\n" +
+		"\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\App\\Sub]\r\n\r\n")
+	const want = "fb588bc6bfbfb3b8ddfc099c9bc98fbd74c2e619fff0a6bdf263682f72201027"
+	for name, data := range map[string][]byte{"moved": moved, "direct": direct} {
+		if state := digestDurableRegistryExport(data); state.Kind != "registry-key" || state.Digest != want {
+			t.Errorf("%s = %+v, want %s", name, state, want)
+		}
+	}
+}

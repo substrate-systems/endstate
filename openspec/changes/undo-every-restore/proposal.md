@@ -125,5 +125,6 @@ goes on to an older restore.
 - A `revert` flag that gives up an interrupted restore which can never be undone.
 - A digest of each copy in the restore journal, so that `revert` notices a copy that was
   changed, cut off or emptied.
-- A copy of a registry key that holds a value whose name spans lines is taken for a
-  damaged one. `revert` keeps the key and names the place of the copy.
+- A copy of a registry key that holds a name with a line break cannot be put back. A new
+  restore refuses to replace such a key. For a copy of an older engine, `revert` keeps the
+  key and names the place of the copy.

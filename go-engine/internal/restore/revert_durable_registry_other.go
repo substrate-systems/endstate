@@ -5,23 +5,21 @@
 
 package restore
 
-import "fmt"
+import "errors"
 
-func durableLegacyRegistryStates(entry JournalEntry, _ string, boundary legacyValidationBoundary) (durableLegacyRevertState, durableLegacyRevertState, error) {
+var errDurableRegistry = errors.New("durable legacy registry revert is only supported on Windows")
+
+func durableRegistryKeyExists(string) (bool, error) { return false, errDurableRegistry }
+
+func renameDurableRegistryKeyNative(string, string) error { return errDurableRegistry }
+
+func durableRegistryValueStates(entry JournalEntry, boundary legacyValidationBoundary) (durableLegacyRevertState, durableLegacyRevertState, error) {
 	if _, err := plannedRevertAction(entry, boundary); err != nil {
 		return durableLegacyRevertState{}, durableLegacyRevertState{}, err
 	}
-	return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("durable legacy registry revert is only supported on Windows")
+	return durableLegacyRevertState{}, durableLegacyRevertState{}, errDurableRegistry
 }
 
-func replaceDurableLegacyRegistryState(entry JournalEntry, _ durableLegacyRevertPrepared, _ string, _ legacyValidationBoundary) error {
-	return fmt.Errorf("durable legacy %s revert is only supported on Windows", entry.RestoreType)
-}
-
-func durableLegacyRegistryScratchTargets(JournalEntry, string, legacyValidationBoundary) (string, string, error) {
-	return "", "", nil
-}
-
-func applyDurableLegacyRegistryImportSwap(JournalEntry, durableLegacyRevertPrepared, int, string, legacyValidationBoundary) error {
-	return fmt.Errorf("durable legacy registry revert is only supported on Windows")
+func replaceDurableRegistryValue(JournalEntry, durableLegacyRevertPrepared, legacyValidationBoundary) error {
+	return errDurableRegistry
 }

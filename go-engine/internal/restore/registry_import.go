@@ -6,15 +6,13 @@ package restore
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -22,6 +20,7 @@ import (
 )
 
 var (
+	registryImportSupported    = runtime.GOOS == "windows"
 	registryImportQueryNative  = queryRegistryImportTarget
 	registryImportExportNative = func(key, path string) error {
 		return exec.Command("reg", "export", key, path, "/y").Run()
@@ -50,58 +49,24 @@ func isHKCUKey(target string) bool {
 		strings.HasPrefix(upper, `HKEY_CURRENT_USER\`)
 }
 
-// ValidateRegistryImportScope proves that every key section in a registry
-// import stays at or below the action's declared HKCU target. This makes the
-// target usable as the complete collision and rollback scope for the import.
-// It refuses a file in which another program can find a key section that this check does not see.
+// ValidateRegistryImportScope proves that a registry import can be read and that each of its keys
+// stays at or below the action's declared HKCU target. This makes the target usable as the complete
+// collision and rollback scope for the import.
 func ValidateRegistryImportScope(source, target string) error {
+	_, err := readRegistryImport(source, target)
+	return err
+}
+
+// readRegistryImport reads source once and gives the file to import in its place.
+func readRegistryImport(source, target string) ([]byte, error) {
 	if err := ValidateRegistryTarget(target); err != nil {
-		return err
+		return nil, err
 	}
 	data, _, err := safepath.ReadRegularFile(source)
 	if err != nil {
-		return fmt.Errorf("read registry import safely: %w", err)
+		return nil, fmt.Errorf("read registry import safely: %w", err)
 	}
-	content, err := decodeRegistryImport(data)
-	if err != nil {
-		return err
-	}
-	if err := registryfile.CheckSections(content); err != nil {
-		return err
-	}
-	declared := normalizeRegistryImportKey(target)
-	sections := 0
-	continued := false // the value on the line before goes on
-	for lineNumber, line := range strings.Split(content, "\n") {
-		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if !strings.HasPrefix(line, "[") {
-			continued = strings.HasSuffix(line, `\`)
-			continue
-		}
-		if continued {
-			return fmt.Errorf("registry key section inside a continued value on line %d", lineNumber+1)
-		}
-		if !strings.HasSuffix(line, "]") || strings.Count(line, "[") != 1 || strings.Count(line, "]") != 1 {
-			return fmt.Errorf("malformed registry key section on line %d", lineNumber+1)
-		}
-		key := strings.TrimSpace(line[1 : len(line)-1])
-		key = strings.TrimSpace(strings.TrimPrefix(key, "-"))
-		if err := ValidateRegistryTarget(key); err != nil {
-			return err
-		}
-		normalized := normalizeRegistryImportKey(key)
-		if normalized != declared && !strings.HasPrefix(normalized, declared+`\`) {
-			return fmt.Errorf("registry key %q is outside declared target %q", key, target)
-		}
-		sections++
-	}
-	if sections == 0 {
-		return fmt.Errorf("registry import contains no registry key sections")
-	}
-	return nil
+	return registryfile.ImportFile(data, target, target)
 }
 
 // ValidateRegistryImportActionScope resolves an import source exactly as a
@@ -126,43 +91,6 @@ func ValidateRegistryImportActionScope(action RestoreAction, opts RestoreOptions
 	return ValidateRegistryImportScope(source, action.Target)
 }
 
-func decodeRegistryImport(data []byte) (string, error) {
-	switch {
-	case len(data) >= 2 && data[0] == 0xff && data[1] == 0xfe:
-		payload := data[2:]
-		if len(payload)%2 != 0 {
-			return "", fmt.Errorf("registry import has malformed UTF-16LE content")
-		}
-		words := make([]uint16, len(payload)/2)
-		for index := range words {
-			words[index] = binary.LittleEndian.Uint16(payload[index*2:])
-		}
-		return string(utf16.Decode(words)), nil
-	case len(data) >= 2 && data[0] == 0xfe && data[1] == 0xff:
-		return "", fmt.Errorf("registry import UTF-16BE encoding is unsupported")
-	case len(data) >= 3 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf:
-		data = data[3:]
-	}
-	if !utf8.Valid(data) {
-		return "", fmt.Errorf("registry import is not valid UTF-8 or UTF-16LE")
-	}
-	return string(data), nil
-}
-
-// checkRegistryCopy refuses an exported key with a value in which another program can find
-// a key section.
-func checkRegistryCopy(path string) error {
-	data, _, err := safepath.ReadRegularFile(path)
-	if err != nil {
-		return err
-	}
-	text, err := decodeRegistryImport(data)
-	if err != nil {
-		return err
-	}
-	return registryfile.CheckSections(text)
-}
-
 func normalizeRegistryImportKey(value string) string {
 	value = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), "/", `\`))
 	value = strings.TrimPrefix(value, `hkey_current_user\`)
@@ -174,8 +102,8 @@ func normalizeRegistryImportKey(value string) string {
 // source is the resolved path to a .reg file on disk.
 // entry.Target is the raw Windows registry key path (e.g. HKCU\Software\...).
 //
-// The function validates that the target is an HKCU key, optionally exports
-// the existing key as a backup, and then imports the .reg file via reg.exe.
+// The function validates that the target is an HKCU key, exports the existing
+// key as a backup, and then imports what it read from the .reg file via reg.exe.
 func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptions) (*RestoreResult, error) {
 	result := &RestoreResult{
 		Source:      source,
@@ -204,14 +132,15 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		result.Error = requiredSourceMissingMessage
 		return result, nil
 	}
-	if err := ValidateRegistryImportScope(source, entry.Target); err != nil {
+	imported, err := readRegistryImport(source, entry.Target)
+	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()
 		return result, nil
 	}
 
 	// Registry operations are Windows-only.
-	if runtime.GOOS != "windows" {
+	if !registryImportSupported {
 		result.Status = "failed"
 		result.Error = "registry-import is only supported on Windows"
 		return result, nil
@@ -260,22 +189,29 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 			return result, nil
 		}
 		// A copy that revert would refuse is no copy.
-		if copyErr := checkRegistryCopy(backupPath); copyErr != nil {
+		copied := JournalEntry{TargetPath: entry.Target, BackupCreated: true, BackupPath: backupPath}
+		if _, _, copyErr := legacyRegistryKeyCopy(copied, legacyValidationBoundary{}); copyErr != nil {
 			cleanup()
 			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: revert could not put the copy back: %v", copyErr)
+			result.Error = fmt.Sprintf("backup: revert could not put the key back: %v", copyErr)
 			return result, nil
 		}
 		result.BackupPath = backupPath
 		result.BackupCreated = true
 	}
+	importPath, removeImport, err := writeRegistryImportFile(imported, opts)
+	if err != nil {
+		result.Status = "failed"
+		result.Error = fmt.Sprintf("write registry import: %v", err)
+		return result, nil
+	}
+	defer removeImport()
 	finished, ok := recordWrite(entry, result, opts)
 	if !ok {
 		return result, nil
 	}
 
-	// Import the .reg file.
-	if err := registryImportApplyNative(source); err != nil {
+	if err := registryImportApplyNative(importPath); err != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("reg import failed: %v", err)
 		return result, nil
@@ -285,6 +221,29 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 
 	result.Status = "restored"
 	return result, nil
+}
+
+// writeRegistryImportFile writes the file to import into the folder for the copies of this run, where
+// only the engine writes, and gives a function that removes it.
+func writeRegistryImportFile(data []byte, opts RestoreOptions) (string, func(), error) {
+	directory := restoreBackupDirectory(opts)
+	if err := (legacyValidationBoundary{}).mkdirAllDurable("registry-import-temporary-directory-mkdir", directory, 0o755); err != nil {
+		return "", nil, err
+	}
+	file, err := os.CreateTemp(directory, ".registry-import-*.reg")
+	if err != nil {
+		return "", nil, err
+	}
+	remove := func() {
+		_ = os.Remove(file.Name())
+		_ = os.Remove(directory) // it stays when it has copies
+	}
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return file.Name(), remove, nil
 }
 
 func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction, source string, opts RestoreOptions) (*RestoreResult, error) {
@@ -321,14 +280,20 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 		result.Error = fmt.Sprintf("read registry import safely: %v", err)
 		return result, nil
 	}
-	mappedImport, err := registryfile.RewriteSubtree(sourceData, semanticKey, mappedKey)
+	semanticDesired, err := registryfile.RewriteSubtree(sourceData, semanticKey, semanticKey)
+	if err != nil {
+		result.Status = "failed"
+		result.Error = err.Error()
+		return result, nil
+	}
+	mappedImport, err := registryfile.ImportFile(semanticDesired, semanticKey, mappedKey)
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()
 		return result, nil
 	}
 
-	if runtime.GOOS != "windows" {
+	if !registryImportSupported {
 		result.Status = "failed"
 		result.Error = "registry-import is only supported on Windows"
 		return result, nil
@@ -378,12 +343,6 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 			result.Error = fmt.Sprintf("validate registry state: validate registry export: %v", err)
 			return result, nil
 		}
-		semanticDesired, err := registryfile.RewriteSubtree(sourceData, semanticKey, semanticKey)
-		if err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("validate registry state: validate registry import: %v", err)
-			return result, nil
-		}
 		if bytes.Equal(semanticCurrent, semanticDesired) {
 			result.Status = "skipped_up_to_date"
 			return result, nil
@@ -425,6 +384,13 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 			cleanup()
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("backup: sync semantic export: %v", err)
+			return result, nil
+		}
+		copied := JournalEntry{TargetPath: semanticKey, BackupCreated: true, BackupPath: backupPath}
+		if _, _, err := legacyRegistryKeyCopy(copied, legacyValidationBoundary{}); err != nil {
+			cleanup()
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: revert could not put the key back: %v", err)
 			return result, nil
 		}
 		result.BackupPath = backupPath

@@ -123,7 +123,7 @@ func TestFilterSecretsRemovesSecretMaterialKeepsSettings(t *testing.T) {
 	}
 }
 
-// TestFilterSecretsFailsClosedOnUnclassifiableExports catches a tokenizer that
+// TestFilterSecretsFailsClosedOnUnclassifiableExports catches a parser that
 // guesses at input it does not understand. Each export below is either not
 // what reg.exe writes or would change the registry beyond the captured key, so
 // filtering must refuse it rather than pass any bytes through.
@@ -149,23 +149,5 @@ func TestFilterSecretsFailsClosedOnUnclassifiableExports(t *testing.T) {
 				t.Fatalf("FilterSecrets() = %d bytes, %v; want refusal", len(filtered), err)
 			}
 		})
-	}
-}
-
-// A copy that Windows exported may hold any character in a value, but no key section that
-// another program would find there.
-func TestCheckExportRefusesAHiddenSection(t *testing.T) {
-	export := func(value string) string {
-		return "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Vendor]\r\n\"Note\"=\"" + value + "\"\r\n\r\n"
-	}
-	for _, value := range []string{"one\rtwo", "one\r\ntwo", "one\vtwo [three]", "one\r[two]"} {
-		if err := registryfile.CheckExport(export(value), `HKCU\Software\Vendor`); err != nil {
-			t.Errorf("%q: %v", value, err)
-		}
-	}
-	for _, value := range []string{"one\r[HKEY_CURRENT_USER\\Software\\Other]\r", "one\r [ -hkcu\\a]", "one\x00[HKLM\\a]", "one\r\ntwo [HKEY_CURRENT_USER\\a]", "one\r\n;\" [HKCU\\a]"} {
-		if err := registryfile.CheckExport(export(value), `HKCU\Software\Vendor`); err == nil {
-			t.Errorf("%q: want an error", value)
-		}
 	}
 }

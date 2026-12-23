@@ -43,7 +43,9 @@ func TestTheRegistryWaitsForItsRecord(t *testing.T) {
 		return nil
 	}
 	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_, path string) error { return os.WriteFile(path, []byte("before"), 0o600) }
+	registryImportExportNative = func(_, path string) error {
+		return os.WriteFile(path, registryTestFile(registryTestHeader+"[HKEY_CURRENT_USER\\Software\\Vendor\\Example]\r\n\"Setting\"=\"before\"\r\n\r\n"), 0o600)
+	}
 	registryImportApplyNative = func(string) error {
 		steps = append(steps, "write")
 		return nil

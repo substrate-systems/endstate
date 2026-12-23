@@ -107,21 +107,27 @@ rejected before any registry access. `registry-set` performs no uninstall,
 debloat, service, or scheduled-task changes — it is a reversible single-value
 write.
 
-### `registry-import`: no hidden key
+### `registry-import`: imported as it was read
 
-The engine checks that a `registry-import` file has only keys inside its declared target. The
-program that imports the file must read the same keys. So the restore of a file fails, in a
-preview too, before anything is written, when it has:
+The engine reads a `registry-import` file once and checks that each key in it lies inside the
+declared target. It then writes a new file from what it read and imports that one, never the
+source. Comments are left out. Text is written as bytes, so each program that reads the new file
+finds the same keys and values.
 
-- a bracket with the name of a hive, such as `[HKEY_CURRENT_USER\…`, that does not start a line
-  and is not in a comment line. Some programs could read it as a key section;
-- a key section inside a value that continues on the next line;
-- an encoding other than UTF-8 or UTF-16 little endian, or a UTF-16 file with an odd length.
+A file that can be read in more than one way fails, in a preview too, before anything is written.
+The engine takes:
 
-A text value can hold any other character, also a carriage return alone, because Windows exports
-it as it is. A file that Windows exported fails only when a value holds the bracket of a key.
-The same check applies to the copy that `revert` puts back. The restore makes it when it has the
-copy: an entry whose copy `revert` would refuse fails before it writes.
+- UTF-16 little endian with a byte order mark, or UTF-8 without a zero character;
+- the header `Windows Registry Editor Version 5.00`, or `REGEDIT4` in a plain ASCII file;
+- keys, values, comments and blank lines, also entries that remove a key or a value inside the
+  target;
+- names of keys and values without a line break or a similar character;
+- text in quotes with any character in it. A quote and a backslash in it have a backslash before
+  them.
+
+The restore keeps the export of the key that it replaces, and reads it as `revert` will before it
+writes. An entry whose copy `revert` would refuse fails, and nothing is written. This happens when
+a key or a value has a line break or a similar character in its name.
 
 ### Restore Result Per Entry
 

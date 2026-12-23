@@ -146,18 +146,18 @@ func legacyRegistryValueCopy(entry JournalEntry, boundary legacyValidationBounda
 	return &b, nil
 }
 
+// putBackRegistryCopy gives the file that puts the exported copy of a key back.
+var putBackRegistryCopy = registryfile.PutBackFile
+
 // legacyRegistryKeyCopy reads the exported copy of a key. exists is false when the restore created
-// the key.
+// the key. A restore reads its copy here before it writes, and the revert and its preview read it
+// here too, so none of them takes a copy that another refuses.
 func legacyRegistryKeyCopy(entry JournalEntry, boundary legacyValidationBoundary) (data []byte, exists bool, _ error) {
 	data, exists, err := readLegacyRevertCopy(entry, boundary)
 	if err != nil || !exists {
 		return nil, false, err
 	}
-	text, err := decodeRegistryImport(data)
-	if err == nil {
-		err = registryfile.CheckExport(text, entry.TargetPath)
-	}
-	if err != nil {
+	if _, err := putBackRegistryCopy(data, entry.TargetPath, entry.TargetPath); err != nil {
 		return nil, false, damagedCopy(entry, err)
 	}
 	return data, true, nil

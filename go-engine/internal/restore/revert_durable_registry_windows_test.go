@@ -352,7 +352,7 @@ func registryKeyCopies(t *testing.T, backup *RevertBackup) string {
 	t.Helper()
 	var text strings.Builder
 	for _, content := range revertBackupContents(t, backup) {
-		decoded, err := decodeRegistryImport([]byte(content))
+		decoded, err := registryExportText([]byte(content))
 		if err != nil {
 			t.Fatal(err)
 		}

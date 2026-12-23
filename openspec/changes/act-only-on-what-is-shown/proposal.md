@@ -42,10 +42,26 @@ Without a filter a restore writes the same as before, also for older saves.
   manual apps on Linux and macOS too.
 - An app without a reference for Windows, with references for several other systems, gets the
   first by the name of the system. It used to be any of them.
-- A `registry-import` file fails before anything is written, in an older save too, when it has
-  a key section that not every program sees: inside a line or inside a continued value. So does
-  an entry whose present key has a value with the bracket of a key, because `revert` could not
-  put its copy back.
+- A `registry-import` file is imported as the engine read it, in an older save too: the engine
+  writes a new file with the keys and values that it found, without the comments. The text of a
+  UTF-8 file is imported as that text, whatever the code page of the computer is. An entry whose
+  file can be read in more than one way now fails before anything is written:
+  - A file whose first line is not the header `Windows Registry Editor Version 5.00` or
+    `REGEDIT4` is refused.
+  - A file with the header `REGEDIT4` is refused when it is not plain ASCII text.
+  - A file that is not UTF-16LE is refused when it holds a zero character.
+  - A line that is no key, value, comment or blank line is refused, and so is data of a form that
+    `reg.exe` does not write.
+  - A value before the first key, or below a key that the file removes, is refused.
+  - A carriage return without a line feed is refused anywhere but in a text in quotes.
+  - A comment or a blank line inside bytes that go on in the next line is refused.
+  - A text or a name without a closing quote is refused, and so is one with a backslash before a
+    character other than a quote or a backslash, such as `"C:\Tools"` in place of `"C:\\Tools"`.
+  - A key with a blank before its hive, with an empty name in its path, or with `/` in place of
+    `\` is refused.
+  - A key or a value with a line break or a similar character in its name is refused.
+- A `registry-import` entry fails when the key that it replaces has a name with a line break or a
+  similar character, because `revert` could not put that key back.
 - `rebuild` refuses an archive in which two entries are extracted to one manifest or one
   metadata file. The last of them used to win.
 - On macOS a list with only manual apps no longer asks for Nix.
@@ -68,7 +84,7 @@ Without a filter a restore writes the same as before, also for older saves.
   every package is no reference.
 - `platform-backend-selection`: one reference for one app on one system; manual apps.
 - `capture-app-subset`: what an id in `--only` selects in a manifest.
-- `registry-values`: a `registry-import` file hides no key.
+- `registry-values`: a `registry-import` file is imported as it was read.
 - `cli-source-of-truth`: output for people has no control characters.
 - `nix-package-backend`: the package check is pure.
 - `nix-home-manager-config`: the filter governs the configuration stage.
