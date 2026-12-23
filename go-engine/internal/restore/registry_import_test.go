@@ -302,7 +302,7 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 		},
 		{
 			name:    "comment that names a key, and text with other brackets",
-			content: "Windows Registry Editor Version 5.00\r\n\r\n; from [HKCU\\Software\\Other]\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"say [hello] and [ hk\"\r\n",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n; from [HKCU\\Software\\Other]\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=\"say [hello], [HK] and [ hk\"\r\n",
 		},
 		{
 			name:    "UTF-16 without its last byte",

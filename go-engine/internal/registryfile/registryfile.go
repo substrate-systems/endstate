@@ -231,7 +231,7 @@ func validateText(value string) error {
 }
 
 // hiveSection is the start of a key section: a bracket before the name of a hive.
-var hiveSection = regexp.MustCompile(`(?i)\[[^\pL\pN\]]*HK`)
+var hiveSection = regexp.MustCompile(`(?i)\[[^\pL\pN\]]*HK(?:EY_|CU|LM|CR|CC|U|PD|DD)`)
 
 // ambiguousBreaks end or hide a line for some programs and not for others.
 const ambiguousBreaks = "\r\v\f\x00\x1a\u0085\u2028\u2029\ufeff"
