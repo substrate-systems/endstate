@@ -61,21 +61,19 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 
 	actions := make([]ApplyAction, 0, len(entries))
 	idx := map[string]int{}
-	presentCount, skippedRealizer := 0, 0
+	presentCount, skippedRealizer, uncheckedCount := 0, 0, 0
 	for _, e := range entries {
 		if e.isManual {
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			if envErr != nil {
+				return nil, envErr
 			}
-			a := ApplyAction{ID: e.app.ID, Driver: "manual", Name: e.name, Manual: e.app.Manual}
-			if exists {
-				a.Status, a.Reason, a.Message = "present", "already_installed", fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "present", "already_installed", a.Message, e.name)
+			a.Manual = e.app.Manual
+			switch a.Status {
+			case driver.StatusPresent:
 				presentCount++
-			} else {
-				a.Status, a.Reason, a.Message = "to_install", "manual_required", fmt.Sprintf("Not found at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
+			case driver.StatusSkipped:
+				uncheckedCount++
 			}
 			idx[e.app.ID] = len(actions)
 			actions = append(actions, a)
@@ -95,7 +93,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
 	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
-	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, brewToInstall, skippedRealizer+brewPlanSkipped+len(unsupportedActions), 0)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, brewToInstall, uncheckedCount+skippedRealizer+brewPlanSkipped+len(unsupportedActions), 0)
 	evidence := newBrewOnlyConfigRestoreEvidenceSource(
 		brewDrv, flags.configRestoreBrewErr, restApps, brewApps, firstAppSlice(unsupportedApps),
 	)
@@ -115,7 +113,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		result := &ApplyResult{
 			DryRun:                  true,
 			Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-			Summary:                 ApplySummary{Total: totalApps, Skipped: skippedRealizer + presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+			Summary:                 ApplySummary{Total: totalApps, Skipped: uncheckedCount + skippedRealizer + presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 			Actions:                 dryActions,
 			ConfigModuleMap:         configModuleMap,
 			PackageModuleMap:        packageModuleMap,

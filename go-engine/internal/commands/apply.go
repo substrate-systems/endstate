@@ -21,6 +21,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -67,6 +68,43 @@ func checkVerifyPathWithValidation(verifyPath string, context *validationmode.Co
 	}
 	_, statErr := manualVerifyStatNative(resolved)
 	return verifyPath, statErr == nil, nil
+}
+
+// manualPathOnShare expands the verify path of a manual app and reports whether it
+// is on a network share. `plan` and a dry run do not look there, because a look
+// contacts the server. A validation run confines the path itself.
+func manualPathOnShare(verifyPath string) (expanded string, onShare bool) {
+	if currentValidationMode != nil {
+		return verifyPath, false
+	}
+	expanded = expandVerifyPath(verifyPath)
+	return expanded, safepath.NetworkShare(expanded) != ""
+}
+
+func networkPathNotCheckedMessage(path string) string {
+	return "Not checked, because it is on a network share: " + path
+}
+
+// planManualApp returns the plan row of a manual app and emits its item event.
+// The run looks at the verify path; a dry run leaves one on a network share.
+func planManualApp(app manifest.App, name string, dryRun bool, emitter *events.Emitter) (ApplyAction, *envelope.Error) {
+	action := ApplyAction{ID: app.ID, Driver: "manual", Name: name, Manual: app.Manual}
+	if path, onShare := manualPathOnShare(app.Manual.VerifyPath); dryRun && onShare {
+		action.Status, action.Reason, action.Message = driver.StatusSkipped, restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path)
+	} else {
+		expanded, exists, err := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
+		if err != nil {
+			return ApplyAction{}, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
+		}
+		if exists {
+			action.Status, action.Reason, action.Message = driver.StatusPresent, driver.ReasonAlreadyInstalled, "Verified at "+expanded
+			action.Manual = nil
+		} else {
+			action.Status, action.Reason, action.Message = "to_install", "manual_required", "Not found at "+expanded
+		}
+	}
+	emitter.EmitItem(app.ID, "manual", action.Status, action.Reason, action.Message, name)
+	return action, nil
 }
 
 // resolveModuleDisplayName returns a human-readable display name for a module.

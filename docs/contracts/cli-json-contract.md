@@ -586,6 +586,15 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
 | `runsPrograms`, `replacesActive`, `contentsUnknown` | `home-manager` only, always `true`: an activation runs a program that the configuration builds and replaces the active configuration, and only a build shows its contents. |
 | `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
 
+### Paths on a network share
+
+`plan`, `apply --dry-run` and a restore preview do not look up a manifest path on a network share, because a lookup contacts the server. They answer with the reason `network_path_not_checked`:
+
+- A manual app whose `manual.verifyPath` is on a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. On Linux and macOS, `plan` has no row for a manual app. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
+- A restore entry whose `source` or `target` is on a share has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look.
+
+The relative sources of a setup that lies on a share itself are read as before. A run without `--dry-run` and `verify` use every path. The reason is additive in schema `1.0`.
+
 ### Which restore entries a filter selects
 
 `--restore-filter` of `apply`, `restore`, `rebuild` and `verify` limits everything that a restore writes. It names config modules, as `apps.demo` or `demo`, and with the reserved word `_manifest` everything that belongs to no module.
@@ -1074,7 +1083,7 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 
 | Status | Meaning |
 |--------|---------|
-| `restored` | The action changed the target. In a dry run, the action would change the target and nothing was changed. |
+| `restored` | The action changed the target. In a dry run, the action would change the target and nothing was changed. With the `reason` `network_path_not_checked`, the dry run did not compare the files (see *Paths on a network share* under `plan`). |
 | `skipped_up_to_date` | The target already has the desired state, so nothing needed to change. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete. |
 | `skipped_missing_source` | An optional input is not included in the saved setup. |
 | `failed` | The action could not complete; `error` says why. A required input that the saved setup does not include fails with `error` "The saved setup does not include this required file."; `source` carries the path. |

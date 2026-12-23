@@ -109,23 +109,17 @@ func runApplyDriverLanes(
 		}
 		entry := packageAppPlan{route: route}
 		if route.isManual {
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			action, envErr := planManualApp(app, app.DisplayName, flags.DryRun, emitter)
+			if envErr != nil {
+				return nil, envErr
 			}
-			entry.action = ApplyAction{ID: app.ID, Driver: "manual", Name: app.DisplayName}
-			if exists {
-				entry.action.Status = driver.StatusPresent
-				entry.action.Reason = driver.ReasonAlreadyInstalled
-				entry.action.Message = fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(app.ID, "manual", driver.StatusPresent, driver.ReasonAlreadyInstalled, entry.action.Message, app.DisplayName)
+			entry.action = action
+			switch action.Status {
+			case driver.StatusPresent:
 				presentCount++
-			} else {
-				entry.action.Status = "to_install"
-				entry.action.Reason = "manual_required"
-				entry.action.Message = fmt.Sprintf("Not found at %s", expanded)
-				entry.action.Manual = app.Manual
-				emitter.EmitItem(app.ID, "manual", "to_install", "manual_required", entry.action.Message, app.DisplayName)
+			case driver.StatusSkipped:
+				planSkipped++
+			default:
 				toInstallCount++
 			}
 			planEntries = append(planEntries, entry)

@@ -438,24 +438,21 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	actions := make([]ApplyAction, 0, len(entries))
 	rows := map[string][]int{} // package reference -> its actions
-	presentCount, toInstallCount := 0, 0
+	presentCount, toInstallCount, uncheckedCount := 0, 0, 0
 	for position, e := range entries {
 		entries[position].row = len(actions)
 		switch {
 		case e.isManual:
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			if envErr != nil {
+				return nil, envErr
 			}
-			a := ApplyAction{ID: e.app.ID, Driver: "manual", Name: e.name}
-			if exists {
-				a.Status, a.Reason, a.Message = "present", "already_installed", fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "present", "already_installed", a.Message, e.name)
+			switch a.Status {
+			case driver.StatusPresent:
 				presentCount++
-			} else {
-				a.Status, a.Reason, a.Message = "to_install", "manual_required", fmt.Sprintf("Not found at %s", expanded)
-				a.Manual = e.app.Manual
-				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
+			case driver.StatusSkipped:
+				uncheckedCount++
+			default:
 				toInstallCount++
 			}
 			actions = append(actions, a)
@@ -487,7 +484,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
 	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
-	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, toInstallCount+brewToInstall, brewPlanSkipped+len(unsupportedActions), 0)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, toInstallCount+brewToInstall, uncheckedCount+brewPlanSkipped+len(unsupportedActions), 0)
 	configSession, configSessionErr := prepareApplyConfigRestore(
 		context.Background(),
 		flags,
@@ -523,7 +520,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			dryActions = append(dryActions, unsupportedActions...)
 			return &ApplyResult{
 				DryRun: true, Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-				Summary:         ApplySummary{Total: totalApps, Skipped: presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+				Summary:         ApplySummary{Total: totalApps, Skipped: presentCount + uncheckedCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 				Actions:         dryActions,
 				ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
 				Warnings: previewWarnings, ConfigResultFields: configFields,
@@ -564,7 +561,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		return &ApplyResult{
 			DryRun:                  true,
 			Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-			Summary:                 ApplySummary{Total: totalApps, Skipped: presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+			Summary:                 ApplySummary{Total: totalApps, Skipped: presentCount + uncheckedCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 			Actions:                 dryActions,
 			ConfigModuleMap:         configModuleMap,
 			PackageModuleMap:        packageModuleMap,

@@ -97,10 +97,14 @@ func ValidateRegistryImportScope(source, target string) error {
 
 // ValidateRegistryImportActionScope resolves an import source exactly as a
 // restore run would, then proves that its registry sections stay within the
-// declared target. It does not modify the source or registry.
+// declared target. It does not modify the source or registry. A preview does not
+// read a source on a network share.
 func ValidateRegistryImportActionScope(action RestoreAction, opts RestoreOptions) error {
 	if err := ValidateRegistryTarget(action.Target); err != nil {
 		return err
+	}
+	if previewLeavesAlone(action.Source, opts) {
+		return nil
 	}
 	source, err := resolveRestoreSource(action.Source, opts)
 	if err != nil {

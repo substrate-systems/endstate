@@ -156,6 +156,11 @@ A manifest SHALL NOT include a file from a network share unless the including ma
 - **WHEN** `manual.verifyPath` names a network share
 - **THEN** `plan` does not open it and answers `network_path_not_checked`
 
+#### Scenario: Restore entry in a preview
+
+- **WHEN** the source or the target of a restore entry names a network share
+- **THEN** a preview does not open it, and lists the entry as planned with the reason `network_path_not_checked`
+
 ### Requirement: Capabilities give the reserved word
 
 Capabilities SHALL contain the reserved word as `features.restoreFilter.manifestEntries`, once every requirement above holds. Clients SHALL read the word from there.

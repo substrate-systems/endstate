@@ -14,6 +14,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 // newNamedDriverFn is the command-layer seam for authoritative explicit
@@ -232,6 +233,14 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 
 	for _, route := range routed {
 		if !route.isManual {
+			continue
+		}
+		if path, onShare := manualPathOnShare(route.app.Manual.VerifyPath); onShare {
+			actionsByIndex[route.index] = planner.PlanAction{
+				Type: "app", ID: route.app.ID, Driver: "manual", DisplayName: resolveItemDisplayName("", route.app, route.app.ID),
+				CurrentStatus: driver.StatusSkipped, PlannedAction: "skip",
+				Reason: restore.ReasonNetworkPathNotChecked, Message: networkPathNotCheckedMessage(path),
+			}
 			continue
 		}
 		expanded, exists, verifyPathErr := checkVerifyPathWithValidation(route.app.Manual.VerifyPath, currentValidationMode)

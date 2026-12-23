@@ -174,6 +174,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"failed"` - Failed
 - `reason` (string | null, required): Optional reason code:
   - `"already_installed"`
+  - `"network_path_not_checked"` - `plan` or `apply --dry-run` did not look for this manual app, because its `verifyPath` is on a network share. Emitted with status `skipped`
   - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
   - `"revert_pending"` - `revert` leaves this desktop setting as the restore wrote it, because it cannot be undone now. Emitted with status `skipped`; `message` names the cause and the next step
   - `"setting_conflict"` - the undo of a restore, by `revert` or by the recovery that `apply` and `restore` begin with, keeps this desktop setting, because it changed after that restore. Emitted with status `skipped`; `message` says so. Also emitted with status `failed` for a Home Manager activation that `apply` leaves out, because it would write a setting that the recovery of the same command kept; `message` names the cause and the next step
@@ -328,7 +329,7 @@ Tracks progress of individual restore actions during apply with `--EnableRestore
   - `"skipped_up_to_date"` - The target already has the desired state, so nothing needed to change. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete.
   - `"skipped_missing_source"` - An optional input is not included in the saved setup.
   - `"failed"` - The action could not complete. A required input that the saved setup does not include fails with the message "The saved setup does not include this required file."; `source` carries the path.
-- `reason` (string | null, required): Reason for skip/failure, or null. The codes are `already_up_to_date`, `source_missing`, and `restore_failed`.
+- `reason` (string | null, required): Reason for skip/failure, or null. The codes are `already_up_to_date`, `source_missing`, and `restore_failed`. In a dry run, `restored` has the additive code `network_path_not_checked` when the source or the target is on a network share: the dry run did not look at it.
 - `backupPath` (string | null, required): Path to backup if created, or null
 - `targetExisted` (boolean, required): Whether the target file existed before restore
 - `message` (string, required): Plain-language message that the engine authors from the status and the run's dry-run flag. A dry run changes nothing, so its messages say what would happen and never claim a restore:

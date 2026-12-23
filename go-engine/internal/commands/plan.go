@@ -147,6 +147,9 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		reason := ""
 		if action.CurrentStatus == driver.StatusSkipped {
 			reason = driver.ReasonFiltered
+			if action.Reason != "" {
+				reason = action.Reason
+			}
 		}
 		emitter.EmitPackage(action.Ref, action.Driver, action.CurrentStatus, reason, action.PlannedAction, action.DisplayName)
 	}

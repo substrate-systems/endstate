@@ -1410,9 +1410,12 @@ func concreteLegacyRestoreClaim(action restore.RestoreAction, options restore.Re
 				return "", err
 			}
 		}
-		concrete, err := restore.ConcreteFilesystemTarget(descriptor.Target)
-		if err != nil {
-			return "", err
+		concrete := descriptor.Target
+		if !descriptor.TargetUnchecked {
+			var err error
+			if concrete, err = restore.ConcreteFilesystemTarget(concrete); err != nil {
+				return "", err
+			}
 		}
 		claim := filepath.ToSlash(concrete)
 		return "file\x00" + strings.TrimSuffix(claim, "/"), nil
@@ -1647,6 +1650,10 @@ func emitConfigRestoreItems(emitter *events.Emitter, results []restore.RestoreRe
 		}
 		status := events.RestoreItemRestored
 		var reason *string
+		if result.Reason != "" {
+			value := result.Reason
+			reason = &value
+		}
 		switch result.Status {
 		case "skipped_up_to_date":
 			status = events.RestoreItemSkippedUpToDate
@@ -1699,6 +1706,7 @@ func configRestoreEventResultForAction(
 			eventResult.TargetGeneration = result.TargetGeneration
 			eventResult.Status = result.Status
 			eventResult.Error = result.Error
+			eventResult.Reason = result.Reason
 			eventResult.BackupPath = result.BackupPath
 			eventResult.BackupCreated = result.BackupCreated
 		}
@@ -1707,6 +1715,7 @@ func configRestoreEventResultForAction(
 		if restoreEventStatusRank(result.Status) > restoreEventStatusRank(eventResult.Status) {
 			eventResult.Status = result.Status
 			eventResult.Error = result.Error
+			eventResult.Reason = result.Reason
 		}
 		if eventResult.BackupPath != result.BackupPath {
 			eventResult.BackupPath = ""
