@@ -221,7 +221,7 @@ A journal can name a registry key that a `registry-import` entry may not replace
 
 ### Requirement: An Earlier Registry Key Has Every Byte Of Its Values
 
-`revert` SHALL take a registry key for the earlier one, or for one that it saved, only when the key has the same keys and values and each value has the same type and the same bytes, also in each line of a text. Only when the copy is lost SHALL the record of a stopped `revert` decide.
+`revert` SHALL take a registry key for the earlier one, or for one that it saved, only when the key has the same keys and values and each value has the same type and the same bytes, also in each line of a text. Only when the copy is lost SHALL the record of a stopped `revert` decide. When a key beside the target is then the whole earlier key by that record, the target SHALL also have every byte of that key.
 
 #### Scenario: One line of a text differs
 - **WHEN** a restore changed only a line that begins with `;`, an empty line or the blanks of a line in a text of several lines, and `revert` runs
@@ -231,6 +231,14 @@ A journal can name a registry key that a `registry-import` entry may not replace
 #### Scenario: The replaced key differs in one line
 - **WHEN** the earlier key is back, and the replaced key beside it differs only in such a line
 - **THEN** the backup folder of the `revert` has the replaced key before it is deleted
+
+#### Scenario: A text with a line feed
+- **WHEN** the earlier text has a line feed, which Windows exports as a return and a line feed, and `revert` runs, also after an earlier release stopped
+- **THEN** the text has the line feed alone, as before the restore
+
+#### Scenario: The copy is lost, and one line differs from the key beside the target
+- **WHEN** a `revert` was stopped after it made the whole earlier key beside the target, the target differs from it only in a line that begins with `;`, the copy is missing, and `revert` runs
+- **THEN** the entry is reported as `kept`, and the result names the key beside the target, which stays
 
 ### Requirement: A Key Beside The Target Is Removed Or Named
 
@@ -255,7 +263,7 @@ When a registry key is undone, or is `kept` because its copy is lost, `revert` S
 
 ### Requirement: A Registry Step That Windows Refuses Names The Way On
 
-When Windows refuses to export, import or rename a key that the exchange still needs, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. When Windows refuses to rename the replaced key back, that way SHALL be to rename this key. The next `revert` SHALL first finish an exchange that still holds the key under another name.
+When Windows refuses to export, import or rename a key that the exchange still needs, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. When Windows refuses to rename the replaced key back, that way SHALL be to rename this key, or only to revert again when a key is at the target again. The next `revert` SHALL first finish an exchange that still holds the key under another name.
 
 #### Scenario: Windows does not let the key be renamed
 - **WHEN** Windows refuses to rename the key of a `registry-import`, and `revert` runs
@@ -271,6 +279,11 @@ When Windows refuses to export, import or rename a key that the exchange still n
 - **WHEN** the replaced key has another name, and Windows refuses each new rename
 - **THEN** `revert` fails, and the message names that key and says to rename it and to revert again
 - **AND** after the person renamed the key, `revert` goes on
+
+#### Scenario: An app makes the key again between two renames
+- **WHEN** the replaced key has another name, an app makes the key at the target again, and Windows refuses the next renames
+- **THEN** `revert` fails, and the message says only to revert again
+- **AND** the next `revert` puts the earlier key back
 
 ### Requirement: A Preview Names A Lost Copy
 

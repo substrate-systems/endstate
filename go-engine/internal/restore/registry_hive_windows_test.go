@@ -133,8 +133,9 @@ func TestWindowsPutsAKeyBackWhereverItLies(t *testing.T) {
 	}
 }
 
-// Windows exports a text as it is. So a key in which only one line of a text differs is not the earlier
-// one, and the revert puts each character back.
+// reg.exe writes a line feed of a text as a return and a line feed, and each other character as it is.
+// So the copy has each character of the text. A key in which only one line of a text differs is not the
+// earlier one, and the revert puts each character back.
 func TestWindowsPutsBackEveryCharacterOfAText(t *testing.T) {
 	for _, texts := range [][2]string{
 		{"[a]\r\n; one\r\n\r\n  b  \r\nc", "[a]\r\n; two\r\n\r\n  b  \r\nc"},

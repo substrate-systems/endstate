@@ -29,6 +29,11 @@ The engine SHALL import a registry file only when it can be read in one way. The
 - **WHEN** `reg.exe` made the file, no name in it has a line break or a similar character, and its keys are inside the target
 - **THEN** the restore imports it
 
+#### Scenario: Text with a line feed
+
+- **WHEN** a text has a line feed, which `reg.exe` writes in its export as a return and a line feed
+- **THEN** the restore imports the text with the line feed alone
+
 #### Scenario: Line that is no part of a registry file
 
 - **WHEN** a line of the file is no key, value, comment or blank line

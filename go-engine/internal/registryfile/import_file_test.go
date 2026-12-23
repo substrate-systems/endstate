@@ -6,6 +6,7 @@ package registryfile
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math/rand"
 	"regexp"
@@ -36,7 +37,7 @@ func TestImportFileWritesWhatWasRead(t *testing.T) {
 		"the default value":          {`@="a"`, `@=hex(1):61,00,00,00`},
 		"an empty text":              {`"Mode"=""`, `"Mode"=hex(1):00,00`},
 		"text with a section":        {"\"List\"=\"[a]\"", `"List"=hex(1):5b,00,61,00,5d,00,00,00`},
-		"text over lines":            {"\"List\"=\"[\r\n]\"", `"List"=hex(1):5b,00,0d,00,0a,00,5d,00,00,00`},
+		"text over lines":            {"\"List\"=\"[\r\n]\"", `"List"=hex(1):5b,00,0a,00,5d,00,00,00`},
 		"text with a line feed":      {"\"List\"=\"a\nb\"", `"List"=hex(1):61,00,0a,00,62,00,00,00`},
 		"text with a return":         {"\"List\"=\"a\rb\"", `"List"=hex(1):61,00,0d,00,62,00,00,00`},
 		"a quote and a backslash":    {`"A\"B\\C"="\"\\"`, `"A\"B\\C"=hex(1):22,00,5c,00,00,00`},
@@ -231,7 +232,7 @@ func TestPutBackFileMovesACopyWithoutChangingItsValues(t *testing.T) {
 	want := []entry{
 		{key: `HKEY_CURRENT_USER\Software\Vendor\.App-stage`},
 		{key: `HKEY_CURRENT_USER\Software\Vendor\.App-stage`, value: true, name: "List", kind: textType,
-			data: encodeWide("[a]\r\n[HKEY_CURRENT_USER\\Software\\Other]\x00")},
+			data: encodeWide("[a]\n[HKEY_CURRENT_USER\\Software\\Other]\x00")},
 		{key: `HKEY_CURRENT_USER\Software\Vendor\.App-stage\With [brackets]`},
 		{key: `HKEY_CURRENT_USER\Software\Vendor\.App-stage\With [brackets]`, value: true, name: "Mode", kind: numberType, data: []byte{1, 0, 0, 0}},
 	}
@@ -244,6 +245,46 @@ func TestPutBackFileMovesACopyWithoutChangingItsValues(t *testing.T) {
 	}
 	if text, want := decodeUTF16LE(t, exported), strings.ReplaceAll(strings.TrimSuffix(decodeUTF16LE(t, copied), "\r\n"), `Vendor\App`, `Vendor\.App-stage`); text != want {
 		t.Errorf("moved export\n got: %q\nwant: %q", text, want)
+	}
+}
+
+// reg.exe writes a line feed of a text as a return and a line feed. Each reader of its export gets the
+// text that the registry had, also from a file whose line ends were changed to line feeds.
+func TestATextHasTheLineBreaksThatTheRegistryHad(t *testing.T) {
+	const place = `HKCU\Software\Vendor\.App-stage`
+	for _, text := range []string{
+		"a\nb", "a\r\nb", "a\rb", "a\r\r\nb", "a\n\nb", "a\n\rb", "a\r\n\r\nb", "a\tb",
+		"\na", "\r\na", "\ra", "\r\r\na", "a\n", "a\r\n", "a\r", "a\r\r\n", "\n", "\r\n", "\r", `\` + "\n\"\r\n" + `\`,
+	} {
+		t.Run(fmt.Sprintf("%q", text), func(t *testing.T) {
+			export := func(key, lineEnd string) []byte {
+				written := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "\r\n").Replace(text)
+				return testEncodeUTF16LE(strings.ReplaceAll(testHeader+"[HKEY_CURRENT_USER"+strings.TrimPrefix(key, "HKCU")+"]\r\n\"A\"=\""+written+"\"\r\n", "\r\n", lineEnd))
+			}
+			want, err := ImportFile([]byte(testHeader+testKey+writtenBytes(`"A"=hex(1):`, encodeWide(text+"\x00"))), testTarget, testTarget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			content, err := Content(want, testTarget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, lineEnd := range []string{"\r\n", "\n"} {
+				file := export(testTarget, lineEnd)
+				imported, importErr := ImportFile(file, testTarget, testTarget)
+				putBack, putBackErr := PutBackFile(file, testTarget, testTarget)
+				if err := errors.Join(importErr, putBackErr); err != nil || !bytes.Equal(imported, want) || !bytes.Equal(putBack, want) {
+					t.Errorf("line end %q: the import file is %q, and the one that puts back is %q, %v, want %q",
+						lineEnd, decodeUTF16LE(t, imported), decodeUTF16LE(t, putBack), err, decodeUTF16LE(t, want))
+				}
+				if got, err := Content(file, testTarget); err != nil || got != content {
+					t.Errorf("line end %q: the content is %q, %v, want %q", lineEnd, got, err, content)
+				}
+				if moved, err := MoveExport(file, testTarget, place); err != nil || !bytes.Equal(moved, export(place, "\r\n")) {
+					t.Errorf("line end %q: the moved export is %q, %v", lineEnd, decodeUTF16LE(t, moved), err)
+				}
+			}
+		})
 	}
 }
 
@@ -266,7 +307,8 @@ func TestContentHasEveryCharacterOfAValueAndNothingElse(t *testing.T) {
 	for name, same := range map[string][]byte{
 		"the values in another order": testEncodeUTF16LE(testHeader + testKey + "\"B\"=dword:0000000a\r\n\"A\"=\"" + text + "\"\r\n" + sub + "\"A\"=hex:01\r\n" + last),
 		"the keys in another order":   testEncodeUTF16LE(testHeader + testKey + "\"A\"=\"" + text + "\"\r\n\"B\"=dword:0000000a\r\n" + last + sub + "\"A\"=hex:01\r\n"),
-		"another form": []byte("\ufeff\n" + strings.TrimRight(testHeader, "\r\n") + "\n; a comment\n[hkcu\\software\\vendor\\APP]\n\"A\"=\"" + text + "\"\n\"B\" = dword:A ; ten\n" +
+		"the keys in another case":    testEncodeUTF16LE(testHeader + strings.ToUpper(testKey) + "\"A\"=\"" + text + "\"\r\n\"B\"=dword:0000000a\r\n" + strings.ToLower(sub) + "\"A\"=hex:01\r\n" + strings.Replace(last, "App", "aPP", 1)),
+		"another form": []byte("\ufeff\n" + strings.TrimRight(testHeader, "\r\n") + "\n; a comment\n[hkcu\\software\\vendor\\APP]\n\"A\"=\"" + strings.ReplaceAll(text, "\r\n", "\n") + "\"\n\"B\" = dword:A ; ten\n" +
 			strings.TrimSpace(sub) + "\n\"A\"=hex:1\n" + strings.TrimSpace(last)),
 	} {
 		if got := content(same); got != want {
@@ -278,13 +320,16 @@ func TestContentHasEveryCharacterOfAValueAndNothingElse(t *testing.T) {
 		"an empty line":               "one\r\n; two\r\n  three  \r\nh\u00e9",
 		"an indentation":              "one\r\n; two\r\n\r\nthree  \r\nh\u00e9",
 		"blanks at the end of a line": "one\r\n; two\r\n\r\n  three\r\nh\u00e9",
-		"a line end":                  "one\n; two\r\n\r\n  three  \r\nh\u00e9",
+		"a line end":                  "one\r\r\n; two\r\n\r\n  three  \r\nh\u00e9",
 		"the order of the lines":      "; two\r\none\r\n\r\n  three  \r\nh\u00e9",
 		"a letter":                    "one\r\n; two\r\n\r\n  three  \r\nh\u00e8",
 	} {
 		if content(export(other)) == want {
 			t.Errorf("%s makes no difference", name)
 		}
+	}
+	if content(bytes.ReplaceAll(export(text), []byte("\"\x00B\x00"), []byte("\"\x00b\x00"))) == want {
+		t.Error("another case in the name of a value makes no difference")
 	}
 	halves := bytes.ReplaceAll(export("?"), []byte{'?', 0}, []byte{0x3d, 0xd8})
 	if content(halves) == content(bytes.ReplaceAll(halves, []byte{0x3d, 0xd8}, []byte{0x3e, 0xd8})) {

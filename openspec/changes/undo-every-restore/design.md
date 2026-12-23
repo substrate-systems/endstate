@@ -163,9 +163,17 @@ bytes. The digest in the record of a stopped `revert` leaves out lines of a text
 comment or are empty, and blanks at the ends of a line. A later release must still read it, so it
 stays as it is, and it decides only when the copy is lost or when a stopped exchange is finished.
 Then the `revert` compares again with the copy, and exchanges the key once more if they differ.
+Without the copy, a whole stage has the lines that the digest leaves out. So the target is back only
+when it equals that stage. If it does not, the entry is `kept`, and the stage stays and is named.
+
+`reg.exe` exports a line feed of a text as a return and a line feed, and each other character as it
+is. The engine reads this pair as the line feed that it stands for. A stage of an earlier release can
+have another line break, or no text, so the `revert` imports it again from the copy.
 
 When Windows refuses to rename the replaced key back, a move of the copy would not help, because
 the next `revert` first finishes the exchange. So that message asks the person to rename the key.
+When an app made the target again meanwhile, its name is taken, so the message says only to revert
+again, and the next `revert` finishes the exchange.
 
 The target needs no key beside it, but what such a key has can be the last of its kind: an app
 can write to it, and the copy can be edited or go away after a stop. So one function deletes
@@ -257,6 +265,8 @@ Files with the random names of older versions stay: nothing proves whose they ar
   one with the earlier content, but the next `revert` does not use it. And when Windows
   refuses to export the target, the `revert` cannot see that the earlier key is back, and reports
   the entry as `kept`.
+- **Known limit of a refused query.** When Windows does not even say whether the replaced key is
+  there, each `revert` fails until it does, and a move of the copy does not help.
 - **An older engine** does not see the records of a stopped run. It can undo the run
   once a newer engine has registered the journal. It cannot restore or revert while a
   `revert` of this version is half-done.

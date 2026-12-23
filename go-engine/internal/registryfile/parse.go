@@ -34,6 +34,9 @@ type document struct {
 	commented bool
 }
 
+// windowsLineEnds says whether the lines of the file end as reg.exe ends them.
+func (read document) windowsLineEnds() bool { return strings.HasSuffix(read.header, "\r\n") }
+
 // entry is a key, or a value of the last key before it.
 type entry struct {
 	key    string // as written between the brackets, without the minus sign of a removal
@@ -290,7 +293,9 @@ func widen(data []byte) ([]byte, error) {
 }
 
 // readQuoted reads text in quotes, in which only a quote and a backslash have a backslash before
-// them. Everything else stands for itself, also a line break.
+// them. reg.exe writes a line feed of a text as a return and a line feed, and each other character as
+// it is. So this pair stands for the line feed, and a return that the text has before a line feed is
+// one more. In a file with the line ends of another system, a line feed is written as it is.
 func (p *parser) readQuoted() (string, error) {
 	var text strings.Builder
 	for at := p.at + 1; at < len(p.text); at++ {
@@ -304,6 +309,10 @@ func (p *parser) readQuoted() (string, error) {
 				return "", errors.New("a backslash before a character other than a quote or a backslash")
 			}
 			text.WriteByte(p.text[at])
+		case '\r':
+			if !p.document.windowsLineEnds() || !strings.HasPrefix(p.text[at:], "\r\n") {
+				text.WriteByte(character)
+			}
 		default:
 			text.WriteByte(character)
 		}

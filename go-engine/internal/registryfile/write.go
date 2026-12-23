@@ -57,8 +57,8 @@ func MoveExport(export []byte, from, to string) ([]byte, error) {
 }
 
 // Content gives the keys and values of export, the copy of key that reg.exe made. Two exports have the
-// same content only when each byte of each value is the same. The order of the keys and values, the line
-// ends of the file and its comments make no difference.
+// same content only when each byte of each value is the same. The order of the keys and values, the case
+// of the letters in the name of a key, the line ends of the file and its comments make no difference.
 func Content(export []byte, key string) (string, error) {
 	read, err := parseCopy(export, key)
 	if err != nil {
@@ -70,7 +70,7 @@ func Content(export []byte, key string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		lines[index] = fmt.Sprintf("%q ", place)
+		lines[index] = fmt.Sprintf("%q ", strings.ToLower(place))
 		if item.value {
 			lines[index] += writtenValue(item)
 		}
@@ -114,7 +114,11 @@ func (read document) withKeys(name func(key string) (string, error)) (string, er
 			}
 			text.WriteString("[" + key + "]\r\n")
 		case item.quoted: // a line break in the text belongs to the value
-			text.WriteString(strings.TrimRight(item.raw, "\r\n") + "\r\n")
+			value := strings.TrimRight(item.raw, "\r\n")
+			if !read.windowsLineEnds() {
+				value = strings.ReplaceAll(value, "\n", "\r\n") // as readQuoted reads it with the new line ends
+			}
+			text.WriteString(value + "\r\n")
 		default:
 			text.WriteString(lineEnds(item.raw))
 		}

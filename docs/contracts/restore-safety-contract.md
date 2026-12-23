@@ -123,7 +123,8 @@ The engine takes:
   target;
 - names of keys and values without a line break or a similar character;
 - text in quotes with any character in it. A quote and a backslash in it have a backslash before
-  them.
+  them. A return and a line feed in it stand for one line feed, because Windows exports a line feed
+  that way. In a file whose own lines end with a line feed only, it stands for itself.
 
 The target names one key below `HKEY_CURRENT_USER`, directly below it too. The hive is `HKCU` or
 `HKEY_CURRENT_USER` in any case, and directly after it there is a backslash: a target with a slash or
@@ -141,12 +142,14 @@ changes during the copy. A preview decides in the same way, with a temporary cop
 
 `revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
 and names the key, the copy and the two ways to go on. When Windows refuses to rename the replaced
-key back, the message says to rename that key instead. A key is the earlier one, or one that is saved
-already, only when each value has the same type and bytes. `revert` deletes a key beside the target
-only after it read the key, and after it saved what no other place has. Once the earlier key is
-back, a key beside it that `revert` cannot read, save or delete stops nothing: the entry is undone,
-and the result names that key. When the copy is lost and a stopped `revert` left the whole earlier
-key beside the target, that key stays, and the result names it.
+key back, the message says to rename that key instead, or only to revert again when there is a key
+at the target again. A key is the earlier one, or one that is saved already, only when each value
+has the same type and bytes. `revert` deletes a key beside the target only after it read the key,
+and after it saved what no other place has. Once the earlier key is back, a key beside it that
+`revert` cannot read, save or delete stops nothing: the entry is undone, and the result names that
+key. When the copy is lost and a stopped `revert` left the whole earlier key beside the target, that
+key stays, and the result names it. The target then counts as undone only when it has every byte of
+that key.
 
 A journal of an earlier engine can have a target that a restore refuses now. `revert` then changes
 no registry key for that entry, also none that a stopped `revert` left beside the target. It

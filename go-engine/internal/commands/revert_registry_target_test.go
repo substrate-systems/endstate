@@ -71,13 +71,15 @@ func TestAJournalOf2370NamesAKeyThatNoRevertPutsBack(t *testing.T) {
 func TestAKeyThatIsAwayHasARemedyOfItsOwn(t *testing.T) {
 	target := registryfile.Place{Parent: `Software\Vendor`, Name: "App"}
 	held := registryfile.Place{Parent: `Software\Vendor`, Name: ".App.endstate-revert-0123456789abcdef-held"}
-	failure := legacyRevertFailure(errors.Join(errors.New("another step"), &restore.HeldKeyError{Held: held, Target: target, Err: errors.New("access is denied")}))
-	want := "Rename the registry key " + held.Key() + " to App, then revert again."
-	if failure.Code != envelope.ErrRestoreFailed || failure.Remediation != want || !strings.Contains(failure.Message, held.Key()) {
-		t.Errorf("failure = %+v, want %s", failure, want)
-	}
-	if detail, _ := failure.Detail.(map[string]string); detail["target"] != target.Key() || detail["reason"] != "access is denied" {
-		t.Errorf("detail = %+v", failure.Detail)
+	for madeAgain, want := range map[bool]string{false: "Rename the registry key " + held.Key() + " to App, then revert again.", true: "Revert again."} {
+		failure := legacyRevertFailure(errors.Join(errors.New("another step"),
+			&restore.HeldKeyError{Held: held, Target: target, MadeAgain: madeAgain, Err: errors.New("access is denied")}))
+		if failure.Code != envelope.ErrRestoreFailed || failure.Remediation != want || strings.Contains(failure.Message, held.Key()) == madeAgain {
+			t.Errorf("made again %v: failure = %+v, want %s", madeAgain, failure, want)
+		}
+		if detail, _ := failure.Detail.(map[string]string); detail["target"] != target.Key() || detail["reason"] != "access is denied" {
+			t.Errorf("made again %v: detail = %+v", madeAgain, failure.Detail)
+		}
 	}
 }
 

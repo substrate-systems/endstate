@@ -56,8 +56,8 @@ func registryTargets() map[string]string {
 }
 
 func registryTestExport(key, value string) string {
-	return registryTestHeader + `[HKEY_CURRENT_USER\` + key + "]\r\n\"Mode\"=\"" + value + "\"\r\n\r\n" +
-		`[HKEY_CURRENT_USER\` + key + "\\Sub]\r\n\"Mode\"=\"" + value + "\"\r\n\r\n"
+	return registryTestHeader + `[HKEY_CURRENT_USER\` + key + "]\r\n\"Mode\"=" + registryTestText(value) + "\r\n\r\n" +
+		`[HKEY_CURRENT_USER\` + key + "\\Sub]\r\n\"Mode\"=" + registryTestText(value) + "\r\n\r\n"
 }
 
 // restoreKey restores a file with value to target.

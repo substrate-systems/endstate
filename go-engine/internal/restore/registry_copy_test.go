@@ -148,9 +148,14 @@ func registryExportOfImport(file string) string {
 		for index := range units {
 			units[index] = binary.LittleEndian.Uint16(data[2*index:])
 		}
-		value := strings.TrimSuffix(string(utf16.Decode(units)), "\x00")
-		return `="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
+		return `=` + registryTestText(strings.TrimSuffix(string(utf16.Decode(units)), "\x00"))
 	})
+}
+
+// registryTestText gives a text of the registry as reg.exe exports it: a line feed becomes a return and a
+// line feed, and a return stays as it is.
+func registryTestText(value string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "\r\n").Replace(value) + `"`
 }
 
 type entryRecorderFunc func(JournalEntry) error
@@ -282,7 +287,7 @@ func TestACopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
 		"values of each kind":           {"@=\"a\"\r\n\"Mode\"=dword:00000001\r\n\"Blob\"=hex:01,02\r\n\"Path\"=hex(2):61,00,00,00\r\n", true},
 		"text with a section":           {"\"List\"=\"[one]\r\nMode=1\r\n[two]\r\nMode=2\"\r\n", true},
 		"text with a section, returns":  {"\"List\"=\"one\r[two]\rthree\"\r\n", true},
-		"text with a section, LF":       {"\"List\"=\"one\n[two]\nthree\"\r\n", true},
+		"text with a section, both":     {"\"List\"=\"one\r\r\n[two]\r\r\nthree\"\r\n", true},
 		"text with the name of a key":   {"\"List\"=\"one\r\n[HKEY_CURRENT_USER\\\\Software\\\\Other]\r\ntwo\"\r\n", true},
 		"text with unusual characters":  {"\"List\"=\"\x01\v\f\u0085\u2028\ufeff\"\r\n", true},
 		"bytes that begin a line later": {"\"" + strings.Repeat("n", 80) + "\"=hex:\\\r\n  01,02\r\n", true},
@@ -304,10 +309,29 @@ func TestACopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
 	}
 }
 
+// A setup has the export of the computer where it was made. The registry gets each text as that computer
+// had it, also from a file whose line ends were changed to line feeds.
+func TestAnImportWritesEveryCharacterOfAText(t *testing.T) {
+	for _, text := range []string{"a\nb", "a\r\nb", "a\rb", "a\r\r\nb", "\n[a]\n\n  b  \n", "\r\na\r\n", "\ra\r"} {
+		export := registryTestExport(`Software\Vendor\App`, text)
+		for name, content := range map[string]string{"as exported": export, "with line feeds": strings.ReplaceAll(export, "\r\n", "\n")} {
+			t.Run(fmt.Sprintf("%q, %s", text, name), func(t *testing.T) {
+				fake := newFakeRegistry(t)
+				if result := importTestSource(t, string(registryTestFile(content)), RestoreOptions{BackupDir: t.TempDir()}); result.Status != "restored" {
+					t.Fatalf("result = %+v", result)
+				}
+				if got := fake.exports[fakeKey(registryTestTarget)]; strings.Count(got, `"Mode"=`+registryTestText(text)+"\r\n") != 2 {
+					t.Errorf("the registry has %q", got)
+				}
+			})
+		}
+	}
+}
+
 // The same with generated keys, whose names and texts have what a line or a key begins or ends with.
 func TestEachCopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
-	parts := []string{"a", "one", " ", "[", "]", "[two]", "[HKEY_CURRENT_USER\\\\Software]", "=", ";", ",", "-", "\\\\", "\\\"", "hex:01", "\t", "\u00e9", "\U0001f600", "\ufeff", "\r", "\n", "\r\n", "\r\n\r\n", "\u2028", "\v"}
+	parts := []string{"a", "one", " ", "[", "]", "[two]", "[HKEY_CURRENT_USER\\\\Software]", "=", ";", ",", "-", "\\\\", "\\\"", "hex:01", "\t", "\u00e9", "\U0001f600", "\ufeff", "\r", "\r\r\n", "\r\n", "\r\n\r\n", "\u2028", "\v"}
 	text := func(most, usual int) string {
 		var out strings.Builder
 		for range random.IntN(most) {
@@ -532,7 +556,7 @@ func TestAnExportWithoutTheFormCountsByItsBytes(t *testing.T) {
 // of a text differs.
 func TestARestoreComparesEveryCharacterWithItsCopy(t *testing.T) {
 	fake := newFakeRegistry(t)
-	export := func(line string) string { return registryTestExport(`Software\Vendor\App`, "a\r\n; "+line+"\r\nb") }
+	export := func(line string) string { return registryTestExport(`Software\Vendor\App`, "a\n; "+line+"\nb") }
 	fake.exports[fakeKey(registryTestTarget)] = export("note")
 	fake.refuse = func(step, _ string) error {
 		if step == "export" {

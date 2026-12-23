@@ -171,14 +171,18 @@ func releaseLegacyRegistryStage(stage, held, target registryfile.Place, boundary
 	return err
 }
 
-// HeldKeyError stops a revert while the target is away, because Windows does not give the replaced key
-// its name back. Only the person can end that.
+// HeldKeyError stops a revert because Windows does not give the replaced key its name back. When
+// there is a key at the target again, the next revert goes on. Else only the person can end that.
 type HeldKeyError struct {
 	Held, Target registryfile.Place
+	MadeAgain    bool
 	Err          error
 }
 
 func (e *HeldKeyError) Error() string {
+	if e.MadeAgain {
+		return fmt.Sprintf("%v. There is a registry key at %s again. Revert again", e.Err, e.Target.Key())
+	}
 	return fmt.Sprintf("%v. The key that was at %s is at %s now. Rename it, then revert again", e.Err, e.Target.Key(), e.Held.Key())
 }
 
@@ -186,16 +190,23 @@ func (e *HeldKeyError) Unwrap() error { return e.Err }
 
 func returnHeldLegacyRegistryKey(held, target registryfile.Place, boundary legacyValidationBoundary) error {
 	if err := renameDurableRegistryKey(held, target, boundary); err != nil {
-		return &HeldKeyError{Held: held, Target: target, Err: err}
+		_, exists, queryErr := nativeRegistryKey(target, boundary)
+		return &HeldKeyError{Held: held, Target: target, MadeAgain: queryErr == nil && exists, Err: err}
 	}
 	return nil
 }
 
 // legacyRegistryKeyIsBack says whether the key has the earlier state in the record of a stopped revert.
+// The record leaves out some lines of a text, and a stage from the copy has them all. So the key is not
+// back when it differs from such a stage.
 func legacyRegistryKeyIsBack(prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary) bool {
 	place := registryfile.RecordedPlace(prepared.HeldPath).ScratchTarget()
 	now, _, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
-	return err == nil && now.same(prepared.Desired)
+	if err != nil || !now.same(prepared.Desired) {
+		return false
+	}
+	staged, _, err := exportDurableRegistryKeyAs(registryfile.RecordedPlace(prepared.StagePath), place, workRoot, boundary)
+	return err == nil && (staged.same(now) || !staged.same(prepared.Desired))
 }
 
 // keepRefusedRegistryKey is the outcome for a key whose target a restore refuses. A revert changes nothing
@@ -215,7 +226,7 @@ func keepRefusedRegistryKey(entry JournalEntry, prepared durableLegacyRevertPrep
 	hive, path, _ := registryfile.SplitKey(entry.TargetPath)
 	if target := registryfile.RecordedPlace(hive + `\` + path); hive == "HKCU" {
 		if _, exists, err := nativeRegistryKey(target, boundary); err == nil && !exists {
-			reason += ". There is no registry key at the target now"
+			reason += `. There is no registry key at the target "` + target.Key() + `" now`
 		}
 	}
 	for _, name := range []string{prepared.StagePath, prepared.HeldPath} {
