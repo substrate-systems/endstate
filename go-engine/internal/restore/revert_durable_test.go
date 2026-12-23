@@ -260,6 +260,43 @@ func TestRunRevertDurableResumesDirectorySwapAfterOriginalIsHeld(t *testing.T) {
 	}
 }
 
+// TestARevertGoesOnWhenACopyComesBack has two entries of one target. The newer copy is missing while
+// the first revert runs, which stops, and is back for the second.
+func TestARevertGoesOnWhenACopyComesBack(t *testing.T) {
+	root := t.TempDir()
+	target, older, newer := filepath.Join(root, "a.txt"), filepath.Join(root, "older"), filepath.Join(root, "newer")
+	for path, content := range map[string]string{target: "third", older: "first", newer + ".away": "second"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry := JournalEntry{TargetPath: target, TargetExistedBefore: true, BackupCreated: true, BackupPath: older, Action: "restored", RestoreType: "copy"}
+	again := entry
+	again.BackupPath = newer
+	journal, workRoot := &Journal{Entries: []JournalEntry{entry, again}}, t.TempDir()
+	original := durableRevertCheckpoint
+	t.Cleanup(func() { durableRevertCheckpoint = original })
+	durableRevertCheckpoint = func(phase string, _ int) error {
+		if phase == "after_target_held" {
+			return errors.New("stopped")
+		}
+		return nil
+	}
+	if _, err := RunRevertDurable(journal, "", workRoot); err == nil {
+		t.Fatal("the first revert did not stop")
+	}
+	durableRevertCheckpoint = original
+	if err := os.Rename(newer+".away", newer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunRevertDurable(journal, "", workRoot); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "first" {
+		t.Errorf("target = %q, %v", data, err)
+	}
+}
+
 // An engine that overwrote a target without a copy recorded only that the target existed. That is
 // no entry without a change: its earlier content is lost, and the revert says so.
 func TestARevertNamesATargetThatWasOverwrittenWithoutACopy(t *testing.T) {

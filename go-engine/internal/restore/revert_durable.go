@@ -172,6 +172,13 @@ func prepareDurableLegacyRevertEntries(journal *Journal, workRoot string, bounda
 		}
 
 		key := durableLegacyVirtualTarget(entry)
+		completedPath := filepath.Join(workRoot, fmt.Sprintf("entry-%06d-completed.json", index))
+		if _, completed, err := readDurableLegacyCompletion(completedPath, index, entryDigest); err != nil {
+			return err
+		} else if completed && found {
+			virtual[key] = prepared.Desired
+			continue
+		}
 		var lost lostCopyError
 		if durableLegacyRegistryEntry(entry) {
 			actual, desired, err := durableLegacyRegistryStates(entry, workRoot, boundary)
@@ -202,15 +209,15 @@ func prepareDurableLegacyRevertEntries(journal *Journal, workRoot string, bounda
 					break
 				}
 			}
-			if !found {
-				if err := writeImmutableDurableJSON(preparedPath, expected); err != nil {
-					return err
-				}
-				prepared = expected
-			} else if err := validateDurableLegacyPrepared(prepared, expected, chained); err != nil {
-				return fmt.Errorf("legacy registry revert prepared record differs from journal entry %d: %w", index, err)
+			if found {
+				err = renewDurableLegacyPrepared(preparedPath, prepared, expected)
+			} else {
+				err = writeImmutableDurableJSON(preparedPath, expected)
 			}
-			virtual[key] = prepared.Desired
+			if err != nil {
+				return fmt.Errorf("prepare the registry revert of journal entry %d: %w", index, err)
+			}
+			virtual[key] = expected.Desired
 			continue
 		}
 
@@ -245,15 +252,15 @@ func prepareDurableLegacyRevertEntries(journal *Journal, workRoot string, bounda
 				break
 			}
 		}
-		if !found {
-			if err := writeImmutableDurableJSON(preparedPath, expected); err != nil {
-				return err
-			}
-			prepared = expected
-		} else if err := validateDurableLegacyPrepared(prepared, expected, chained); err != nil {
-			return fmt.Errorf("legacy revert prepared record differs from journal entry %d: %w", index, err)
+		if found {
+			err = renewDurableLegacyPrepared(preparedPath, prepared, expected)
+		} else {
+			err = writeImmutableDurableJSON(preparedPath, expected)
 		}
-		virtual[key] = prepared.Desired
+		if err != nil {
+			return fmt.Errorf("prepare the revert of journal entry %d: %w", index, err)
+		}
+		virtual[key] = expected.Desired
 	}
 	return nil
 }
@@ -267,17 +274,21 @@ func RevertScratchSuffixes(workRoot string, index int, entryDigest string) [2]st
 	return [2]string{hex.EncodeToString(sum[:8]), entryDigest[:16]}
 }
 
-func validateDurableLegacyPrepared(actual, expected durableLegacyRevertPrepared, compareBefore bool) error {
-	if actual.Version != expected.Version || actual.EntryIndex != expected.EntryIndex ||
-		actual.EntryDigest != expected.EntryDigest || actual.Target != expected.Target ||
-		actual.Desired != expected.Desired || actual.DesiredSource != expected.DesiredSource ||
-		actual.StagePath != expected.StagePath || actual.HeldPath != expected.HeldPath {
-		return fmt.Errorf("identity or desired state changed")
+// renewDurableLegacyPrepared goes on from the record of a stopped revert. The record is bound to the
+// journal entry, the target, its copy and the names beside the target. What the copy holds is read
+// again for each try, because the person or another program can have changed it since: a revert puts
+// back what the copy holds now, and a refusal would come again on every later revert.
+func renewDurableLegacyPrepared(path string, prepared, expected durableLegacyRevertPrepared) error {
+	expected.Before = prepared.Before
+	if prepared == expected {
+		return nil
 	}
-	if compareBefore && actual.Before != expected.Before {
-		return fmt.Errorf("chained before-state changed")
+	bound := prepared
+	bound.Desired = expected.Desired
+	if bound != expected {
+		return fmt.Errorf("the record of a stopped revert is about another target or copy")
 	}
-	return nil
+	return writeDurableJSON(path, expected, os.Rename)
 }
 
 func durableLegacyVirtualTarget(entry JournalEntry) string {
@@ -977,7 +988,7 @@ func durableLegacyJournalEntryDigest(entry JournalEntry) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func writeImmutableDurableJSON(path string, value any) (resultErr error) {
+func writeImmutableDurableJSON(path string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -998,6 +1009,29 @@ func writeImmutableDurableJSON(path string, value any) (resultErr error) {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	if err := writeDurableJSON(path, value, publishDurableLegacyRecordNoReplace); err != nil {
+		existing, _, readErr := safepath.ReadRegularFile(path)
+		if readErr != nil || !bytes.Equal(existing, data) {
+			return errors.Join(err, readErr)
+		}
+		if syncErr := syncDurableLegacyFile(path); syncErr != nil {
+			return errors.Join(err, syncErr)
+		}
+		if syncErr := syncDurableLegacyDirectory(directory); syncErr != nil {
+			return errors.Join(err, syncErr)
+		}
+	}
+	return nil
+}
+
+// writeDurableJSON syncs a temporary record and lets publish give it its name.
+func writeDurableJSON(path string, value any, publish func(temporary, destination string) error) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	directory := filepath.Dir(path)
 	file, err := os.CreateTemp(directory, ".legacy-revert-record-*.tmp")
 	if err != nil {
 		return err
@@ -1021,18 +1055,8 @@ func writeImmutableDurableJSON(path string, value any) (resultErr error) {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	if err := publishDurableLegacyRecordNoReplace(temporaryPath, path); err != nil {
-		existing, _, readErr := safepath.ReadRegularFile(path)
-		if readErr != nil || !bytes.Equal(existing, data) {
-			return errors.Join(err, readErr)
-		}
-		if syncErr := syncDurableLegacyFile(path); syncErr != nil {
-			return errors.Join(err, syncErr)
-		}
-		if syncErr := syncDurableLegacyDirectory(directory); syncErr != nil {
-			return errors.Join(err, syncErr)
-		}
-		return nil
+	if err := publish(temporaryPath, path); err != nil {
+		return err
 	}
 	return syncDurableLegacyDirectory(directory)
 }

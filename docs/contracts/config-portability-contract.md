@@ -223,11 +223,11 @@ Revert processes journal entries in reverse order:
 3. Else, when the restore changed the target → skip this entry, and report it as `kept`, because the content before it cannot be brought back
 4. Else → no operation
 
-A backup that the journal names but that is missing leads to step 3, never to step 2 or 4, and so does a backup of a registry value or key that cannot be parsed. An older entry of the same target is still undone, so it can replace the target. A backup that cannot be read now fails the revert, and the message names the target, the backup and the way to go on. A target that became a link, or a folder that holds something that cannot be copied, such as a socket or, on Windows, a link, stays as it is and is reported as `kept` too. The other entries are undone and the journal is closed.
+A backup that the journal names but that is missing leads to step 3, never to step 2 or 4, and so does a backup of a registry value or key that cannot be parsed. An older entry of the same target is still undone, so it can replace the target. A backup that cannot be read now fails the revert, and the message names the target, the backup and the way to go on. The next revert reads every backup of an unfinished entry again, so it goes on with what the backup holds then. A target that became a link, or a folder that holds something that cannot be copied, such as a socket or, on Windows, a link, stays as it is and is reported as `kept` too. The other entries are undone and the journal is closed.
 
 **Explicit non-goals**
 
-* Do not revert skipped_up_to_date entries, or failed entries that wrote nothing
+* Do not revert skipped_up_to_date entries, or entries that failed or skipped a locked file and left their target as it was
 * Do not invent backups
 * Do not guess prior state
 

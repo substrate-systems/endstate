@@ -27,12 +27,17 @@ Before a restore entry of any type changes its target, the engine SHALL copy the
 - **THEN** the folder and its subfolders have exactly their earlier modes
 
 ### Requirement: Revert Undoes A Write That Failed
-An entry whose write fails after its record SHALL be reported as `failed`, and `revert` of that run SHALL give its target the earlier state. The run's journal SHALL hold every recorded entry. A registered journal SHALL NOT be written again.
+An entry whose write fails after its record SHALL be reported as `failed`, and `revert` of that run SHALL give its target the earlier state. An entry that failed, or that skipped a locked file, and left its target as it was SHALL NOT be undone, so a later edit of that target stays. The run's journal SHALL hold every recorded entry. A registered journal SHALL NOT be written again.
 
 #### Scenario: Disk full halfway through a folder
 - **WHEN** a folder copy fails after some of its files were written, and `revert` runs
 - **THEN** the restore reported that entry as `failed`
 - **AND** the folder is the earlier folder again
+
+#### Scenario: A failed write changed nothing
+- **WHEN** the write of a file fails before the file changes, the person edits the file later, and `revert` runs
+- **THEN** the file keeps the edit
+- **AND** the run is closed, also when the folder of the file cannot be written
 
 #### Scenario: One target is written twice in one run
 - **WHEN** two entries of one restore write the same file and `revert` runs
@@ -51,6 +56,10 @@ Before a `revert` replaces or deletes a file, a folder, a registry value or a re
 
 ### Requirement: The Next Revert Finishes A Stopped One
 What the `revert` of a restore without a config set puts beside a target SHALL have a name that belongs to one run and one entry. When such a `revert` was stopped, the next one SHALL copy what the stopped one moved aside before it removes it, and SHALL copy and replace a file, folder or registry key that changed since. It SHALL also finish such a `revert` that engine 2.37.0 left half-done. A target that became a link, or a folder that holds an object that the engine cannot copy, SHALL be `kept`. When what a stopped `revert` moved aside holds such an object, it SHALL stay beside the target, the result SHALL name it, and the `revert` SHALL finish.
+
+#### Scenario: A copy changed after the stop
+- **WHEN** a `revert` was stopped, the copy of a target changes or comes back, and `revert` runs again
+- **THEN** the target has what its copy holds now, and the run is closed
 
 #### Scenario: Two runs created the same file
 - **WHEN** the `revert` of a restore that created a file was stopped, a second restore creates the file again, and `revert` runs twice
