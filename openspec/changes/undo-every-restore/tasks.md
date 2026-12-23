@@ -35,4 +35,4 @@
 ## 4. Contract and proof
 
 - [x] 4.1 Update `cli-json-contract.md`, `event-contract.md`, `restore-safety-contract.md`, `config-portability-contract.md` and `gui-integration-contract.md`
-- [ ] 4.2 On clean Linux systems, kill a release build of this engine between two files of an inline list and of an older bundle, then run `revert`, and again with a new restore first
+- [x] 4.2 On clean Linux systems, kill a release build of this engine between two files of an inline list and of an older bundle, then run `revert`, and again with a new restore first
