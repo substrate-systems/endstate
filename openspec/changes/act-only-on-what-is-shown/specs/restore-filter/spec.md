@@ -40,6 +40,12 @@ The apply, restore, rebuild and verify commands SHALL support a `--restore-filte
 - **WHEN** `--restore-filter` is given without a value, or with only separators
 - **THEN** the command fails with `MANIFEST_VALIDATION_ERROR` and changes nothing
 
+#### Scenario: Value after an equals sign
+
+- **WHEN** a command gets `--restore-filter=<value>` or `--only=<value>`
+- **THEN** it acts as with the value as the next argument
+- **AND** a form without a value after the equals sign fails with `MANIFEST_VALIDATION_ERROR`
+
 #### Scenario: No module can have the reserved word as its name
 
 - **WHEN** the catalogue loads a module whose id, or its part after `apps.`, starts with `_`
@@ -111,7 +117,7 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 #### Scenario: Home Manager configuration
 
 - **WHEN** `plan`, `apply` or `rebuild` runs on a manifest with `homeManager`
-- **THEN** its row says that an activation runs programs, replaces the active configuration, and that its contents are unknown
+- **THEN** `restoreEntries` has a row with the type `home-manager` for the configuration, and one for each file that its `settings` declare
 
 #### Scenario: Restore command and Home Manager
 
@@ -120,12 +126,18 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 
 ### Requirement: A row says what a restore entry does
 
-A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`.
+A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL have `folder: true` when the source is a folder inside the setup. The engine SHALL NOT look at a source outside the setup or on a network share for this. A row SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`.
 
 #### Scenario: Registry value
 
 - **WHEN** a manifest has a `registry-set` entry
 - **THEN** its row has the key, the value name, the value type and the data
+
+#### Scenario: Source that is a folder
+
+- **WHEN** the source of an entry is a folder inside the setup
+- **THEN** its row has `folder: true`
+- **AND** the row of a file, of a source outside the setup and of a source that is not there has no `folder`
 
 #### Scenario: App that can be a Flatpak or another package
 

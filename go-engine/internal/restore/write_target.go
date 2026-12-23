@@ -76,6 +76,38 @@ func SourceStaysInside(action RestoreAction, opts RestoreOptions) bool {
 	return true
 }
 
+// SourceIsFolder reports whether the source of action is a folder inside the setup, so
+// that a restore writes everything in it below the target. It is false for a source that it
+// does not look at: one outside the setup, also through a link, or one on a network share.
+func SourceIsFolder(action RestoreAction, opts RestoreOptions) bool {
+	if action.Type == "delete-glob" || action.Type == "registry-set" {
+		return false // they read no source
+	}
+	source := filepath.Clean(expandPath(action.Source)) // without a source: the setup itself
+	if !filepath.IsLocal(source) {
+		return false
+	}
+	for _, dir := range []string{opts.ExportRoot, opts.ManifestDir} { // the order of resolveSource
+		if dir == "" || safepath.NetworkShare(dir) != "" {
+			continue
+		}
+		if info, err := statInside(dir, source); err == nil {
+			return info.IsDir()
+		}
+	}
+	return false
+}
+
+// statInside follows no link that leaves dir.
+func statInside(dir, path string) (os.FileInfo, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Stat(path)
+}
+
 func parentStaysInside(root, path string) bool {
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {

@@ -96,3 +96,45 @@ func TestSourceStaysInside(t *testing.T) {
 		t.Error("a source that leaves the export folder stays inside")
 	}
 }
+
+func TestSourceIsFolder(t *testing.T) {
+	base := t.TempDir()
+	setup, outside := filepath.Join(base, "setup"), filepath.Join(base, "outside")
+	for _, dir := range []string{filepath.Join(setup, "own", "themes"), outside} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(setup, "own", "a.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"./own/themes":            true,
+		"./own/../own/themes/":    true,
+		"./own/a.json":            false,
+		"./own/missing":           false,
+		"../outside":              false,
+		filepath.ToSlash(outside): false,
+		"//server.invalid/share":  false,
+		".":                       true, // the whole setup, as for the restore
+		"":                        true,
+	}
+	if os.Symlink("themes", filepath.Join(setup, "own", "inside")) == nil {
+		if err := os.Symlink(outside, filepath.Join(setup, "own", "elsewhere")); err != nil {
+			t.Fatal(err)
+		}
+		want["./own/inside"], want["./own/elsewhere"] = true, false
+	}
+	for source, want := range want {
+		if got := SourceIsFolder(RestoreAction{Type: "copy", Source: source}, RestoreOptions{ManifestDir: setup}); got != want {
+			t.Errorf("source %q is a folder = %t, want %t", source, got, want)
+		}
+	}
+	if SourceIsFolder(RestoreAction{Type: "delete-glob"}, RestoreOptions{ManifestDir: setup}) {
+		t.Error("an entry that reads no source has a folder as its source")
+	}
+	// A restore reads the export folder first.
+	if !SourceIsFolder(RestoreAction{Type: "copy", Source: "./themes"}, RestoreOptions{ExportRoot: filepath.Join(setup, "own"), ManifestDir: setup}) {
+		t.Error("the folder in the export is not found")
+	}
+}

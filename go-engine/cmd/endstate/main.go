@@ -260,6 +260,18 @@ func parseArgs(args []string) parsedArgs {
 		} else if arg == "--approve" || arg == "--ref" {
 			p.nativeInvalid = true
 		}
+		// These two also take their value after an equals sign. Such an argument would
+		// otherwise be ignored, and the run would select everything.
+		if name, value, ok := strings.Cut(arg, "="); ok && (name == "--restore-filter" || name == "--only") {
+			if name == "--only" {
+				p.only = value
+				p.onlyMissingValue = p.onlyMissingValue || value == ""
+			} else {
+				p.restoreFilter, p.restoreFilterGiven = value, true
+			}
+			i++
+			continue
+		}
 		switch arg {
 		case "--json":
 			p.jsonMode = true

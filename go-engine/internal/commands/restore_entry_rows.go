@@ -35,6 +35,9 @@ type RestoreEntryRow struct {
 	// package other than the module's Flatpak provides the app.
 	OtherTarget string `json:"otherTarget,omitempty"`
 	Source      string `json:"source,omitempty"`
+	// Folder says that Source is a folder inside the setup. Everything in it is written
+	// below Target.
+	Folder bool `json:"folder,omitempty"`
 	// Pattern selects the files that delete-glob deletes inside Target.
 	Pattern string `json:"pattern,omitempty"`
 	// Key, ValueName, ValueType and Data describe a registry-set entry.
@@ -51,11 +54,6 @@ type RestoreEntryRow struct {
 	// ClaimedModule is the module that the setup names, when the catalogue does not
 	// confirm it.
 	ClaimedModule string `json:"claimedModule,omitempty"`
-	// An activation of the homeManager configuration runs a program that the
-	// configuration builds, and replaces the active one. Only a build shows its contents.
-	RunsPrograms    bool `json:"runsPrograms,omitempty"`
-	ReplacesActive  bool `json:"replacesActive,omitempty"`
-	ContentsUnknown bool `json:"contentsUnknown,omitempty"`
 	// Selected says whether --restore-filter and --only select the row. A command
 	// that takes no filter leaves it out.
 	Selected *bool `json:"selected,omitempty"`
@@ -107,7 +105,8 @@ func (s *restoreSelection) homeManager() *bool {
 }
 
 // restoreEntryRows returns the rows of a manifest that is not yet projected for this
-// system. It changes nothing, and reads no content of a source or a target.
+// system. It changes nothing, and reads no content of a source or a target. It looks only
+// whether a source inside the setup is a folder.
 func restoreEntryRows(mf *manifest.Manifest, manifestPath string, catalog map[string]*modules.Module) []RestoreEntryRow {
 	host := *mf
 	projectHostConfig(&host, catalog)
@@ -159,7 +158,13 @@ func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selectio
 		}
 		rows = append(rows, row)
 	}
-	return append(rows, homeManagerRows(mf.HomeManager, home, selection.homeManager())...)
+	rows = append(rows, homeManagerRows(mf.HomeManager, home, selection.homeManager())...)
+	for i, row := range rows {
+		if row.Type != rowHomeManager || row.Source != "" { // its settings have no source
+			rows[i].Folder = restore.SourceIsFolder(restore.RestoreAction{Type: row.Type, Source: row.Source}, owners.folders)
+		}
+	}
+	return rows
 }
 
 // homeManagerRows returns a row for the configuration and one for each file that its
@@ -173,7 +178,7 @@ func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected
 		source = declared.Config
 	}
 	rows := []RestoreEntryRow{{
-		Type: rowHomeManager, Source: source, RunsPrograms: true, ReplacesActive: true, ContentsUnknown: true, Selected: selected,
+		Type: rowHomeManager, Source: source, Selected: selected,
 	}}
 	if declared.Settings == nil {
 		return rows

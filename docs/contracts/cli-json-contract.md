@@ -560,7 +560,7 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`).
 
-`data.restoreEntries` has a row for everything that `apply --enable-restore` can write on this system: each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. It is absent when there is nothing. The list comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer; it reads no content of them, and evaluates no configuration.
+`data.restoreEntries` has a row for everything that `apply --enable-restore` can write on this system: each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. It is absent when there is nothing. The list comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration.
 
 `apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
 
@@ -570,10 +570,11 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
     { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "module": "apps.demo" },
     { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "module": "apps.player" },
     { "type": "copy", "target": "/home/user/.config/demo/old.json", "source": "./configs/demo/old.json", "claimedModule": "apps.demo" },
+    { "type": "copy", "target": "/home/user/.config/demo/themes", "source": "./own/themes", "folder": true },
     { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
     { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" },
     { "type": "config-set", "source": "./configs/capture-1", "captureId": "capture-1", "configSetId": "settings", "module": "apps.example" },
-    { "type": "home-manager", "runsPrograms": true, "replacesActive": true, "contentsUnknown": true },
+    { "type": "home-manager" },
     { "type": "home-manager-file", "target": "/home/user/.demorc", "source": "./demorc" }
   ]
 }
@@ -581,16 +582,16 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
 
 | Field | Meaning |
 |---|---|
-| `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` declare is `home-manager-file`. |
-| `target` | The target, expanded as the restore expands it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. |
+| `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` declare is `home-manager-file`. An activation of a `home-manager` row runs a program that the configuration builds and replaces the active configuration. |
+| `target` | The target, expanded as the restore expands it. On a row with `folder`, everything in the source is written below it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. |
 | `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. |
 | `source` | The source as the manifest gives it: a file, the payload folder of a config set, or the flake or file of a `homeManager` configuration. |
+| `folder` | `true` when the source is a folder inside the setup. Absent otherwise. The engine does not look at a source outside the setup, one that a link leads out of the setup, or one on a network share, so `folder` is absent on such a row too, whatever the source is. |
 | `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
 | `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
 | `captureId`, `configSetId` | `config-set` only: the identity of the set, as in `configResolutions[]`. |
-| `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*. |
+| `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*: the module confirms the place that is written, never the content. A `registry-import` entry writes the values that its source file holds. The row does not list them. |
 | `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. |
-| `runsPrograms`, `replacesActive`, `contentsUnknown` | `home-manager` only, always `true`: an activation runs a program that the configuration builds and replaces the active configuration, and only a build shows its contents. |
 | `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
 
 ### Paths on a network share
@@ -617,7 +618,7 @@ A restore entry names a module in `fromModule`, else by the folder of its `sourc
 
 and when its `source` stays inside the setup, after the links in its parent folders are followed. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
 
-A filter that names nothing, because its value is missing, empty or has only separators, fails with `MANIFEST_VALIDATION_ERROR` before anything changes. No module can take a reserved word as its name: the catalogue refuses a module whose `id`, or its part after `apps.`, starts with `_`.
+A filter that names nothing, because its value is missing, empty or has only separators, fails with `MANIFEST_VALIDATION_ERROR` before anything changes. The value can also follow an equals sign, as in `--restore-filter=apps.demo`. No module can take a reserved word as its name: the catalogue refuses a module whose `id`, or its part after `apps.`, starts with `_`.
 
 The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries that name no module.
 
@@ -1115,7 +1116,7 @@ The engine automatically maps only one viable target or one unique exact-version
 
 | Flag | Behavior |
 |------|----------|
-| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. |
+| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. The form `--only=<ids>` is accepted too. |
 | `--dry-run` | Can be combined with `--only` to preview the subset plan without executing. This is the GUI's per-app selection preview path. |
 
 `--only` cannot be combined with `--prune` — prune converges to the exact manifest set, and pruning against a deliberate subset would classify every unselected app as drift. The combination is rejected with `MANIFEST_VALIDATION_ERROR`.

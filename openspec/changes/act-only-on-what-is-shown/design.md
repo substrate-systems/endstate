@@ -29,19 +29,23 @@ no such row. No manifest reaches the `native` command.
 
 ### 1. Rows
 
-`restoreEntries` comes from the manifest and the catalogue alone. A row has:
+`restoreEntries` comes from the manifest and the catalogue. The setup itself adds only whether
+a source is a folder. A row has:
 
 - `type`: the entry type, `config-set` or `home-manager`;
 - `target`, expanded as the restore expands it, and `source` as written;
 - `otherTarget`, the place that the entry writes instead when a Flatpak app of its module is
   installed as another package (`~/.config/…` for `~/.var/app/<id>/config/…`);
+- `folder` when the source is a folder inside the setup, because everything in it is written
+  below the target. This is one look at each source, which follows no link out of the setup and
+  leaves out a setup on a network share;
 - `pattern` for `delete-glob`; `key`, `valueName`, `valueType` and `data` for `registry-set`;
 - `module`, or `claimedModule` when the setup names one that the catalogue does not confirm;
 - `selected`, on commands that take a filter.
 
-A `home-manager` row also has `runsPrograms`, `replacesActive` and `contentsUnknown`, all
-true: an activation runs a program that the configuration builds, and replaces the active
-configuration. `source` is the flake or the file. The files that `settings` declares get
+`module` confirms the place that is written, never the content. The type `home-manager` says
+that an activation runs a program that the configuration builds and replaces the active
+configuration. Its `source` is the flake or the file. The files that `settings` declares get
 rows of their own.
 
 Package rows always hold `ref` and `version`, because `displayName` is text of the setup.
@@ -100,7 +104,9 @@ A module id is lowercase and starts with a letter, so an id or its short form ne
 with `_`. The loader will refuse such an id for schema 1 too, and a test reads the whole
 catalogue. The word needs no quotes in sh, cmd or PowerShell.
 
-A filter that names nothing is an error, like an empty `--only`.
+A filter that names nothing is an error, like an empty `--only`. Both flags also accept their
+value after an equals sign. The parser ignores an argument that it does not know, so that form
+would otherwise select everything.
 
 ### 5. Which entries a filter selects
 

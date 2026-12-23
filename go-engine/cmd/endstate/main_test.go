@@ -791,6 +791,24 @@ func TestRestoreFilterThatNamesNothingIsRefused(t *testing.T) {
 	}
 }
 
+// The value of a selection can follow an equals sign. An argument in that form must not be
+// ignored, because the run would then select everything.
+func TestSelectionFlagsTakeTheirValueAfterAnEqualsSign(t *testing.T) {
+	for _, flag := range []string{"--restore-filter", "--only"} {
+		for _, command := range []string{"apply", "rebuild", "verify"} {
+			got := parseArgs([]string{command, flag + "=apps.alpha,_manifest", "--json"})
+			want := parseArgs([]string{command, flag, "apps.alpha,_manifest", "--json"})
+			if !reflect.DeepEqual(got, want) || got.only+got.restoreFilter != "apps.alpha,_manifest" {
+				t.Errorf("%s %s=: parsed %+v, want %+v", command, flag, got, want)
+			}
+			_, err := dispatch(parseArgs([]string{command, flag + "="}))
+			if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, flag) {
+				t.Errorf("%s %s= without a value: error = %+v, want %s", command, flag, err, envelope.ErrManifestValidationError)
+			}
+		}
+	}
+}
+
 func TestParseArgs_RebuildBootstrapFlags(t *testing.T) {
 	got := parseArgs([]string{"rebuild", "--from", "machine.zip", "--bootstrap-backends", "--no-bootstrap"})
 	if !got.bootstrapBackends || !got.noBootstrap {

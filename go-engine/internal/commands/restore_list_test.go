@@ -33,14 +33,14 @@ func TestRestoreRowsOfConfigSets(t *testing.T) {
 	}
 }
 
-// The homeManager configuration is one row that says what an activation does. Each file
-// that its settings declare is a row too.
+// The homeManager configuration is one row. Each file that its settings declare is a row
+// too.
 func TestRunPlan_ListsTheHomeManagerConfiguration(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	configuration := func(source string) RestoreEntryRow {
-		return RestoreEntryRow{Type: "home-manager", Source: source, RunsPrograms: true, ReplacesActive: true, ContentsUnknown: true}
+		return RestoreEntryRow{Type: "home-manager", Source: source}
 	}
 	for name, test := range map[string]struct {
 		homeManager string
@@ -66,6 +66,42 @@ func TestRunPlan_ListsTheHomeManagerConfiguration(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A row says when its source is a folder of the setup, because the restore then writes
+// everything in it. A source outside the setup is not looked at.
+func TestRunPlan_SaysWhichSourceIsAFolder(t *testing.T) {
+	outside := t.TempDir()
+	t.Setenv("ENDSTATE_TEST_CONFIG", outside)
+	path := writeTempManifest(t, `{ "version": 1, "name": "demo", "apps": [], "restore": [
+  { "type": "copy", "source": "./own/themes", "target": "$ENDSTATE_TEST_CONFIG/themes" },
+  { "type": "copy", "source": "./own/a.json", "target": "$ENDSTATE_TEST_CONFIG/a.json" },
+  { "type": "copy", "source": "$ENDSTATE_TEST_CONFIG", "target": "$ENDSTATE_TEST_CONFIG/b" },
+  { "type": "copy", "source": "./own/missing", "target": "$ENDSTATE_TEST_CONFIG/c" },
+  { "type": "delete-glob", "target": "$ENDSTATE_TEST_CONFIG/cache", "pattern": "*.tmp" }
+]}`)
+	own := filepath.Join(filepath.Dir(path), "own")
+	if err := os.MkdirAll(filepath.Join(own, "themes"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(own, "a.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withMockDriver(&mockDriver{}, func() {
+		raw, envErr := RunPlan(PlanFlags{Manifest: path})
+		if envErr != nil {
+			t.Fatalf("RunPlan: %+v", envErr)
+		}
+		rows := raw.(*PlanResult).RestoreEntries
+		if len(rows) != 5 {
+			t.Fatalf("rows = %+v, want five", rows)
+		}
+		for i, row := range rows {
+			if want := i == 0; row.Folder != want {
+				t.Errorf("folder of %q = %t, want %t", row.Source, row.Folder, want)
+			}
+		}
+	})
 }
 
 // A preview lists what the filter leaves out as well.
