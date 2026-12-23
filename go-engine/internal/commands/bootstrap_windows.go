@@ -8,12 +8,16 @@ package commands
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -103,13 +107,8 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 	// Check if installDir is already in the user PATH and add it if not.
 	addedToPath := false
 	if !isInUserPath(installDir) {
-		if err := addToUserPath(installDir); err != nil {
-			// PATH modification failure is not fatal; report it but succeed.
-			// The user can add it manually.
-			_ = err
-		} else {
-			addedToPath = true
-		}
+		// A failure is not fatal, and the PATH is then unchanged. addedToPath stays false.
+		addedToPath, _ = addToUserPath(installDir)
 	}
 
 	return &BootstrapData{
@@ -134,13 +133,73 @@ func isInUserPath(dir string) bool {
 	return false
 }
 
-// addToUserPath appends dir to the user PATH via setx. This persists the
-// change to the registry (HKCU\Environment\Path) and takes effect in new
-// shell sessions.
-func addToUserPath(dir string) error {
-	currentPath := os.Getenv("PATH")
-	newPath := currentPath + ";" + dir
+// userEnvironmentKey is the key below HKCU that holds the person's own variables. Tests replace it.
+var userEnvironmentKey = "Environment"
 
-	cmd := exec.Command("setx", "PATH", newPath)
-	return cmd.Run()
+// longestUserPath is the most characters that Windows gives to one variable.
+const longestUserPath = 32766
+
+// addToUserPath adds dir at the end of the person's own PATH in the registry, and reports whether it was
+// missing there. It keeps what the value holds, with its type and its variables. The PATH of this process
+// is no source for it: that one also has the entries of the machine. setx is no way to write it, because
+// setx cuts a value at 1024 characters.
+func addToUserPath(dir string) (bool, error) {
+	place := `HKCU\` + userEnvironmentKey
+	path, found, _, err := registryvalue.Read(place, "Path")
+	if err != nil {
+		return false, err
+	}
+	if found {
+		if path.Type != "REG_SZ" && path.Type != "REG_EXPAND_SZ" {
+			return false, fmt.Errorf("the user PATH has the type %s", path.Type)
+		}
+		_, stored, _, err := registryvalue.ReadRaw(place, "Path")
+		if err != nil {
+			return false, err
+		}
+		if !registryvalue.Holds(path.Data, stored) {
+			return false, fmt.Errorf("the user PATH holds more than its text")
+		}
+	}
+	for _, entry := range filepath.SplitList(path.Data) {
+		if expanded, err := registry.ExpandString(entry); err == nil && entry != "" && strings.EqualFold(filepath.Clean(expanded), filepath.Clean(dir)) {
+			return false, nil
+		}
+	}
+	text := path.Data
+	if text != "" && !strings.HasSuffix(text, ";") {
+		text += ";"
+	}
+	text += dir
+	if len(text) > longestUserPath {
+		return false, fmt.Errorf("the user PATH has no room for another folder")
+	}
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, userEnvironmentKey, registry.SET_VALUE)
+	if err != nil {
+		return false, err
+	}
+	defer key.Close()
+	if path.Type == "REG_SZ" {
+		err = key.SetStringValue("Path", text)
+	} else {
+		err = key.SetExpandStringValue("Path", text)
+	}
+	if err != nil {
+		return false, err
+	}
+	announceEnvironmentFn()
+	return true, nil
+}
+
+// announceEnvironmentFn tells the running programs that the variables changed, as setx does. Without it a
+// new terminal does not see the change before the next sign-in. Tests replace it.
+var announceEnvironmentFn = func() {
+	const everyWindow, settingChange, abortIfHung, wait = 0xffff, 0x001a, 0x0002, 1000 // milliseconds for each window
+	name, err := windows.UTF16PtrFromString("Environment")
+	if err != nil {
+		return
+	}
+	var result uintptr
+	_, _, _ = windows.NewLazySystemDLL("user32.dll").NewProc("SendMessageTimeoutW").Call(
+		everyWindow, settingChange, 0, uintptr(unsafe.Pointer(name)), abortIfHung, wait, uintptr(unsafe.Pointer(&result)))
 }
