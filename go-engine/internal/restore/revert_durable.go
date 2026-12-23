@@ -510,11 +510,13 @@ func (e *UnusableCopyError) Error() string {
 
 func (e *UnusableCopyError) Unwrap() error { return e.Err }
 
-// unusableCopy names the target and the copy of an entry in err, unless there is no copy.
+// unusableCopy names the target and the copy of an entry in err, unless there is no copy or the copy has
+// no part in it.
 func unusableCopy(entry JournalEntry, err error) error {
 	var lost lostCopyError
 	var named *UnusableCopyError
-	if err == nil || entry.BackupPath == "" || errors.As(err, &lost) || errors.As(err, &named) {
+	var away *HeldKeyError
+	if err == nil || entry.BackupPath == "" || errors.As(err, &lost) || errors.As(err, &named) || errors.As(err, &away) {
 		return err
 	}
 	return &UnusableCopyError{Target: entry.TargetPath, Copy: entry.BackupPath, Err: err}

@@ -140,7 +140,8 @@ more than 215 characters, because `revert` gives two longer names beside the key
 changes during the copy. A preview decides in the same way, with a temporary copy that it removes.
 
 `revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
-and names the key, the copy and the two ways to go on. A key is the earlier one, or one that is saved
+and names the key, the copy and the two ways to go on. When Windows refuses to rename the replaced
+key back, the message says to rename that key instead. A key is the earlier one, or one that is saved
 already, only when each value has the same type and bytes. `revert` deletes a key beside the target
 only after it read the key, and after it saved what no other place has. Once the earlier key is
 back, a key beside it that `revert` cannot read, save or delete stops nothing: the entry is undone,
@@ -149,7 +150,8 @@ key beside the target, that key stays, and the result names it.
 
 A journal of an earlier engine can have a target that a restore refuses now. `revert` then changes
 no registry key for that entry, also none that a stopped `revert` left beside the target. It
-reports the entry as `kept`, and names the place of the copy and the keys that are there.
+reports the entry as `kept`, names the place of the copy and the keys that are there, and says when
+there is none at the target.
 
 ### Restore Result Per Entry
 

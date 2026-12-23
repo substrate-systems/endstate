@@ -217,12 +217,31 @@ func TestAHeldKeyThatCannotGoBackIsNamed(t *testing.T) {
 		}
 		return nil
 	}
-	for range 2 {
-		if _, err := s.revert(); err == nil || !strings.Contains(err.Error(), "-held") || !strings.Contains(err.Error(), registryTestTarget) {
+	held := s.scratch(t, "held")
+	stays := func() {
+		t.Helper()
+		_, err := s.revert()
+		var away *HeldKeyError
+		var unusable *UnusableCopyError
+		if !errors.As(err, &away) || fakeKey(away.Held.Key()) != held || away.Target.Key() != registryTestTarget || errors.As(err, &unusable) {
 			t.Fatalf("revert error = %v", err)
 		}
 	}
-	s.fake.refuse = nil
+	stays()
+	stays()
+	s.moveCopyAway(t)
+	stays() // the copy has no part in it
+
+	// The person renames the key.
+	s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, "after")
+	delete(s.fake.exports, held)
+	results, err := s.revert()
+	s.requireKeptWithItsStage(t, results, err)
+	if err := os.Rename(s.backup+".away", s.backup); err != nil {
+		t.Fatal(err)
+	}
+	s.fake.refuse, s.workRoot = nil, t.TempDir()
+	delete(s.fake.exports, strings.TrimSuffix(held, "held")+"stage")
 	if results, err := s.revert(); err != nil || results[0].Action != "reverted" {
 		t.Fatalf("revert = %+v, %v", results, err)
 	}
@@ -328,6 +347,26 @@ func TestAKeyBesideThePutBackKeyStaysWhenWindowsRefuses(t *testing.T) {
 			delete(s.fake.exports, left)
 			s.requireKey(t, "older")
 		})
+	}
+}
+
+// When Windows refuses to delete a key and then does not say whether it is there, it counts as there.
+func TestAKeyThatWindowsNeitherDeletesNorShowsIsNamed(t *testing.T) {
+	s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+	held, refused := s.scratch(t, "held"), false
+	s.fake.refuse = func(step, key string) error {
+		if key == held && (step == "delete" || refused) {
+			refused = true
+			return errors.New("access is denied")
+		}
+		return nil
+	}
+	results, err := s.revert()
+	if err != nil || results[0].Action != "reverted" || len(results[0].MovedAside) != 1 || fakeKey(results[0].MovedAside[0]) != held {
+		t.Fatalf("revert = %+v, %v, want it to name %s", results, err, held)
+	}
+	if _, ok := s.fake.exports[held]; !ok {
+		t.Errorf("the registry has %q", s.fake.exports)
 	}
 }
 
@@ -595,8 +634,8 @@ func TestAKeyThatCannotBeSavedStays(t *testing.T) {
 	}
 }
 
-// Windows can stop an import part way. The part goes, because the copy has all of it, and a key that is
-// whole in spite of the error stays for the next revert.
+// Windows can stop an import part way. The part goes after a copy, like every key beside a target, and a
+// key that is whole in spite of the error stays for the next revert.
 func TestAnImportThatFailsLeavesNoPart(t *testing.T) {
 	for made, want := range map[string]int{"part": 1, "before": 2} {
 		for _, says := range []error{errors.New("the disk is full"), nil} {
@@ -620,7 +659,7 @@ func TestAnImportThatFailsLeavesNoPart(t *testing.T) {
 				if len(s.fake.exports) != want {
 					t.Errorf("the registry has %q", s.fake.exports)
 				}
-				if got := s.where(t, made); slices.Contains(got, "a saved key") {
+				if got := s.where(t, made); slices.Contains(got, "a saved key") != (made == "part") {
 					t.Errorf("%s is in %v", made, got)
 				}
 				registryImportApplyNative = whole
@@ -836,24 +875,30 @@ func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
 						t.Fatal(err)
 					}
 					want = "Endstate does not undo a registry key of this name. " + want
-					planned, err := PlanRevertWithValidation(s.journal, "", nil)
-					if err != nil || len(planned) != 1 || planned[0].Action != "kept" || planned[0].Reason != want {
-						t.Errorf("the preview = %+v, %v, want kept: %s", planned, err, want)
-					}
-					names := [3]string{`HKCU\` + s.key}
+					place := registryfile.RecordedPlace(registryfile.CanonicalKey(target))
+					names := [3]string{place.Key()}
 					if index > 0 {
 						names[1], names[2] = s.recordOf2370(t)
 					}
 					s.fake.exports = map[string]string{}
+					besides := ""
 					for i, value := range state {
-						if value == "" {
+						if value == "" || !place.Possible() {
 							continue
 						}
 						s.fake.exports[fakeKey(names[i])] = registryTestExport(strings.TrimPrefix(names[i], `HKCU\`), value)
 						if i > 0 {
-							want += ". The record of a stopped revert names the registry key " + names[i] + ", which is there now"
+							besides += ". The record of a stopped revert names the registry key " + names[i] + ", which is there now"
 						}
 					}
+					if state[0] == "" || !place.Possible() {
+						want += ". There is no registry key at the target now"
+					}
+					planned, err := PlanRevertWithValidation(s.journal, "", nil)
+					if err != nil || len(planned) != 1 || planned[0].Action != "kept" || planned[0].Reason != want {
+						t.Errorf("the preview = %+v, %v, want kept: %s", planned, err, want)
+					}
+					want += besides
 					was := maps.Clone(s.fake.exports)
 					s.fake.refuse = func(step, key string) error {
 						if step != "query" {
@@ -888,18 +933,36 @@ func TestAnEntryOfARefusedTargetThatWasNotWrittenIsSkipped(t *testing.T) {
 	}
 }
 
+// The reason names no key that is missing when the target is none of the user's keys, or is all of them.
+func TestARefusedTargetThatIsNoKeyOfTheUser(t *testing.T) {
+	for _, target := range []string{`HKLM\Software\App`, `HKCU`, `HKCU\`} {
+		s := newStoppedRegistryRevert(t, target, "Environment")
+		clear(s.fake.exports)
+		s.fake.refuse = func(step, key string) error {
+			t.Errorf("%s: the revert asks Windows for %s of %s", target, step, key)
+			return nil
+		}
+		planned, planErr := PlanRevertWithValidation(s.journal, "", nil)
+		results, err := s.revert()
+		for _, result := range [][]RevertResult{planned, results} {
+			s.requireKept(t, result, errors.Join(planErr, err), "does not undo")
+			if strings.Contains(result[0].Reason, "no registry key") {
+				t.Errorf("%s: %s", target, result[0].Reason)
+			}
+		}
+	}
+}
+
 // When Windows does not say whether a key of the record is there, the reason does not say it either.
 func TestAKeyBesideARefusedTargetThatWindowsDoesNotShow(t *testing.T) {
 	s := newStoppedRegistryRevert(t, `HKCU\Software\Classes`, `Software\Classes`)
 	stage, _ := s.recordOf2370(t)
-	s.fake.refuse = func(_, key string) error {
-		if key == fakeKey(stage) {
-			return errors.New("access is denied")
-		}
-		return nil
-	}
+	s.fake.refuse = func(string, string) error { return errors.New("access is denied") }
 	results, err := s.revert()
 	s.requireKept(t, results, err, stage+", and Windows does not say whether it is there")
+	if strings.Contains(results[0].Reason, "no registry key") {
+		t.Errorf("the reason says more than Windows: %s", results[0].Reason)
+	}
 	s.requireKey(t, "after")
 }
 

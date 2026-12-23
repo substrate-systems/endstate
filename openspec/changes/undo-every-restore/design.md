@@ -164,6 +164,9 @@ comment or are empty, and blanks at the ends of a line. A later release must sti
 stays as it is, and it decides only when the copy is lost or when a stopped exchange is finished.
 Then the `revert` compares again with the copy, and exchanges the key once more if they differ.
 
+When Windows refuses to rename the replaced key back, a move of the copy would not help, because
+the next `revert` first finishes the exchange. So that message asks the person to rename the key.
+
 The target needs no key beside it, but what such a key has can be the last of its kind: an app
 can write to it, and the copy can be edited or go away after a stop. So one function deletes
 these keys. It reads the key first, and saves what it has, unless that is the earlier key that

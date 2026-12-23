@@ -157,11 +157,15 @@ func emitKeptSetting(emitter *events.Emitter, target string) {
 }
 
 // movedAsideNote names what stays beside a target because Endstate cannot copy or delete it.
-func movedAsideNote(paths []string) string {
-	if len(paths) == 0 {
-		return ""
+func movedAsideNote(paths []string) (note string) {
+	for _, path := range paths {
+		what := "what Endstate moved aside stays in "
+		if strings.HasSuffix(path, "-stage") {
+			what = "a copy that an undo put beside the target stays in "
+		}
+		note += "; " + what + path + ", because Endstate cannot copy or delete all of it"
 	}
-	return "; what Endstate moved aside stays in " + strings.Join(paths, ", ") + ", because it cannot copy or delete all of it"
+	return note
 }
 
 // keptFolderNote says which folder the restore created that the revert leaves
@@ -547,6 +551,11 @@ func runDurableLegacyRevert(
 // legacyRevertFailure reports a failed revert of a journal, or a failed preview of one.
 func legacyRevertFailure(err error) *envelope.Error {
 	failure := envelope.NewError(envelope.ErrRestoreFailed, err.Error())
+	var away *restore.HeldKeyError
+	if errors.As(err, &away) {
+		return failure.WithDetail(map[string]string{"target": away.Target.Key(), "reason": away.Err.Error()}).
+			WithRemediation("Rename the registry key " + away.Held.Key() + " to " + away.Target.Name + ", then revert again.")
+	}
 	var unusable *restore.UnusableCopyError
 	if !errors.As(err, &unusable) {
 		return failure

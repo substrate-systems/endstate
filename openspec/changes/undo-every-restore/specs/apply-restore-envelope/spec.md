@@ -203,7 +203,7 @@ A copy that is there and cannot be read SHALL fail the `revert`, and the message
 
 ### Requirement: A Registry Key That No Revert Can Put Back Is Kept
 
-A journal can name a registry key that a `registry-import` entry may not replace. `revert` SHALL change neither that key nor a key beside it, SHALL report the entry as `kept`, SHALL undo the other entries and SHALL close the run. The reason SHALL say that Endstate does not undo a key of this name, and SHALL name the place of the copy and each key beside the target that the record of a stopped `revert` names and that is there now.
+A journal can name a registry key that a `registry-import` entry may not replace. `revert` SHALL change neither that key nor a key beside it, SHALL report the entry as `kept`, SHALL undo the other entries and SHALL close the run. The reason SHALL say that Endstate does not undo a key of this name, SHALL say when no key is at the target now, and SHALL name the place of the copy and each key beside the target that the record of a stopped `revert` names and that is there now.
 
 #### Scenario: Target with a blank at the end
 - **WHEN** a journal of engine 2.37.0 has a target that ends with a blank and a file, and `revert` runs
@@ -213,6 +213,7 @@ A journal can name a registry key that a `registry-import` entry may not replace
 #### Scenario: A stopped revert of a key that is refused now
 - **WHEN** engine 2.37.0 left a `revert` of `HKCU\Software\Classes` half-done, the copy is missing, and `revert` runs
 - **THEN** no registry key changes, and the reason names the key beside the target and the place where the copy was
+- **AND** when the stopped `revert` had moved the target away, the reason says that no key is at the target now
 
 #### Scenario: A stopped revert of a key directly below the hive
 - **WHEN** engine 2.37.0 left a `revert` of `HKCU\Environment` half-done, and `revert` runs
@@ -254,7 +255,7 @@ When a registry key is undone, or is `kept` because its copy is lost, `revert` S
 
 ### Requirement: A Registry Step That Windows Refuses Names The Way On
 
-When Windows refuses to export, import or rename a key that the exchange still needs, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. The next `revert` SHALL first finish an exchange that still holds the key under another name.
+When Windows refuses to export, import or rename a key that the exchange still needs, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. When Windows refuses to rename the replaced key back, that way SHALL be to rename this key. The next `revert` SHALL first finish an exchange that still holds the key under another name.
 
 #### Scenario: Windows does not let the key be renamed
 - **WHEN** Windows refuses to rename the key of a `registry-import`, and `revert` runs
@@ -265,6 +266,11 @@ When Windows refuses to export, import or rename a key that the exchange still n
 - **WHEN** a `revert` was stopped while the replaced key had another name, and Windows refuses to export the earlier key beside the target
 - **THEN** the replaced key has its own name again, and the message names the copy and the two ways to go on
 - **AND** after the person moved the copy to another place, `revert` reports the key as `kept` and names the key beside it
+
+#### Scenario: The replaced key does not get its name back
+- **WHEN** the replaced key has another name, and Windows refuses each new rename
+- **THEN** `revert` fails, and the message names that key and says to rename it and to revert again
+- **AND** after the person renamed the key, `revert` goes on
 
 ### Requirement: A Preview Names A Lost Copy
 

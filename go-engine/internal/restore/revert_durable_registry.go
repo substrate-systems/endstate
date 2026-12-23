@@ -171,9 +171,22 @@ func releaseLegacyRegistryStage(stage, held, target registryfile.Place, boundary
 	return err
 }
 
+// HeldKeyError stops a revert while the target is away, because Windows does not give the replaced key
+// its name back. Only the person can end that.
+type HeldKeyError struct {
+	Held, Target registryfile.Place
+	Err          error
+}
+
+func (e *HeldKeyError) Error() string {
+	return fmt.Sprintf("%v. The key that was at %s is at %s now. Rename it, then revert again", e.Err, e.Target.Key(), e.Held.Key())
+}
+
+func (e *HeldKeyError) Unwrap() error { return e.Err }
+
 func returnHeldLegacyRegistryKey(held, target registryfile.Place, boundary legacyValidationBoundary) error {
 	if err := renameDurableRegistryKey(held, target, boundary); err != nil {
-		return fmt.Errorf("%w. The key stays under the first of these names until it is renamed. Rename it, then revert again", err)
+		return &HeldKeyError{Held: held, Target: target, Err: err}
 	}
 	return nil
 }
@@ -197,6 +210,12 @@ func keepRefusedRegistryKey(entry JournalEntry, prepared durableLegacyRevertPrep
 		var lost lostCopyError
 		if _, err := boundary.existingBackup(entry.BackupPath); errors.As(err, &lost) {
 			reason += ", and nothing is there now"
+		}
+	}
+	hive, path, _ := registryfile.SplitKey(entry.TargetPath)
+	if target := registryfile.RecordedPlace(hive + `\` + path); hive == "HKCU" {
+		if _, exists, err := nativeRegistryKey(target, boundary); err == nil && !exists {
+			reason += ". There is no registry key at the target now"
 		}
 	}
 	for _, name := range []string{prepared.StagePath, prepared.HeldPath} {
@@ -352,8 +371,7 @@ func stageDurableLegacyRegistryImport(
 	if err == nil {
 		err = errors.New("staged registry import does not match recorded desired state")
 	}
-	// The import made this key now, so it has only a part of the copy.
-	return errors.Join(err, deleteLegacyRegistryScratch(entry, stage, target, workRoot, boundary, state))
+	return errors.Join(err, deleteLegacyRegistryScratch(entry, stage, target, workRoot, boundary))
 }
 
 // exportDurableRegistryKeyAs exports the key at actual as if it were at semantic. A key that Endstate

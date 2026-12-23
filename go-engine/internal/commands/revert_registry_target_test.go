@@ -4,12 +4,15 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
@@ -62,6 +65,35 @@ func TestAJournalOf2370NamesAKeyThatNoRevertPutsBack(t *testing.T) {
 	}
 	f.revertAgrees()
 	f.homeIs("after the revert of the run before it", f.before)
+}
+
+// A replaced key that Windows does not rename back has one remedy, and the copy has no part in it.
+func TestAKeyThatIsAwayHasARemedyOfItsOwn(t *testing.T) {
+	target := registryfile.Place{Parent: `Software\Vendor`, Name: "App"}
+	held := registryfile.Place{Parent: `Software\Vendor`, Name: ".App.endstate-revert-0123456789abcdef-held"}
+	failure := legacyRevertFailure(errors.Join(errors.New("another step"), &restore.HeldKeyError{Held: held, Target: target, Err: errors.New("access is denied")}))
+	want := "Rename the registry key " + held.Key() + " to App, then revert again."
+	if failure.Code != envelope.ErrRestoreFailed || failure.Remediation != want || !strings.Contains(failure.Message, held.Key()) {
+		t.Errorf("failure = %+v, want %s", failure, want)
+	}
+	if detail, _ := failure.Detail.(map[string]string); detail["target"] != target.Key() || detail["reason"] != "access is denied" {
+		t.Errorf("detail = %+v", failure.Detail)
+	}
+}
+
+// What stays beside a target is the replaced content or a copy that an undo put there.
+func TestWhatStaysBesideATargetHasItsOwnName(t *testing.T) {
+	const beside = `HKCU\Software\.App.endstate-revert-0123456789abcdef-`
+	stage, held := movedAsideNote([]string{beside + "stage"}), movedAsideNote([]string{beside + "held"})
+	if !strings.Contains(stage, beside+"stage") || !strings.Contains(stage, "a copy that an undo put") || strings.Contains(stage, "moved aside") {
+		t.Errorf("the stage: %s", stage)
+	}
+	if !strings.Contains(held, beside+"held") || !strings.Contains(held, "moved aside") || strings.Contains(held, "a copy that") {
+		t.Errorf("the held key: %s", held)
+	}
+	if both := movedAsideNote([]string{beside + "held", beside + "stage"}); both != held+stage {
+		t.Errorf("both: %s", both)
+	}
 }
 
 func revertItems(t *testing.T, flags RevertFlags) map[string]RevertItem {
