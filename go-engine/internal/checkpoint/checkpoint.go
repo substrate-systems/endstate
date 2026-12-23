@@ -22,3 +22,22 @@ func Observe(fn func(step, path string)) (stop func()) {
 	observer = fn
 	return func() { observer = previous }
 }
+
+var skipsFlush bool
+
+// Flush runs flush, which brings a file or a folder to the disk. The engine always does.
+func Flush(flush func() error) error {
+	if skipsFlush {
+		return nil
+	}
+	return flush()
+}
+
+// WithoutFlush lets Flush do nothing until the returned function runs. It is for tests: they look at
+// the files, which are the same without a flush, and a test that stops at each step flushes thousands
+// of times.
+func WithoutFlush() (stop func()) {
+	previous := skipsFlush
+	skipsFlush = true
+	return func() { skipsFlush = previous }
+}

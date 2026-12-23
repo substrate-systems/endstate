@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -379,7 +380,7 @@ func copySnapshotFile(ctx context.Context, source, destination string, mode os.F
 		current.Mode().Perm() != openedInfo.Mode().Perm() || current.Size() != openedInfo.Size() {
 		return fmt.Errorf("snapshot source %q changed during copy", source)
 	}
-	if err := output.Sync(); err != nil {
+	if err := checkpoint.Flush(output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

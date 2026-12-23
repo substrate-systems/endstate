@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/gofrs/flock"
 )
@@ -383,7 +384,7 @@ func publishStoreRecordWithBoundary(directory, name string, data []byte, boundar
 	if _, err := temporary.Write(data); err != nil {
 		return err
 	}
-	if err := temporary.Sync(); err != nil {
+	if err := checkpoint.Flush(temporary.Sync); err != nil {
 		return err
 	}
 	if err := temporary.Close(); err != nil {

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -101,7 +102,7 @@ func (w *JournalWriter) PersistIntent(ctx context.Context, request JournalIntent
 	if _, err := temporary.Write(encoded); err != nil {
 		return nil, journalIntentError(temporaryPath, err)
 	}
-	if err := temporary.Sync(); err != nil {
+	if err := checkpoint.Flush(temporary.Sync); err != nil {
 		return nil, journalIntentError(temporaryPath, err)
 	}
 	if err := temporary.Close(); err != nil {

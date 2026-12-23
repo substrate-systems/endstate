@@ -293,7 +293,7 @@ func atomicWriteTransactionFile(
 	if _, err := temporary.Write(data); err != nil {
 		return err
 	}
-	if err := temporary.Sync(); err != nil {
+	if err := checkpoint.Flush(temporary.Sync); err != nil {
 		return err
 	}
 	if err := temporary.Close(); err != nil {

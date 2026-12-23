@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -1079,7 +1080,7 @@ func writeDurableJSON(path string, value any, publish func(temporary, destinatio
 	if _, err := file.Write(data); err != nil {
 		return err
 	}
-	if err := file.Sync(); err != nil {
+	if err := checkpoint.Flush(file.Sync); err != nil {
 		return err
 	}
 	if err := file.Close(); err != nil {

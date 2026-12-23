@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
@@ -73,6 +74,8 @@ func (d noDesktop) Write(context.Context, desktopsettings.Target, string, deskto
 }
 
 func TestMain(m *testing.M) {
+	checkpoint.WithoutFlush() // the tests of cmd/endstate flush
+
 	// Validation mode deliberately guards ambient hosted workspaces. Unit tests
 	// create their own disposable authority, so inherited runner workspaces are
 	// foreign host state rather than part of the fixture contract.
