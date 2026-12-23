@@ -153,6 +153,12 @@ cannot work, before it writes. A record of 2.37.0 keeps its names, also for such
 next `revert` finishes the exchange when it still holds the key, or removes the scratch key
 and reports the entry as `kept`.
 
+The target needs no key beside it. When Windows does not delete one, the result names it, and
+the undo goes on. One key beside the target can be worth something: when the copy is lost, the
+whole earlier key that a stopped `revert` made is the last one. It stays, and the result
+names it. While a replaced key that cannot be deleted is in the way of an exchange that is
+still needed, `revert` fails and names it.
+
 A registry value is copied with its stored type and bytes. The journal can only put back
 the types that `registry-set` writes, but a copy must hold every type.
 

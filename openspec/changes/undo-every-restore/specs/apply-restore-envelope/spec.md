@@ -203,7 +203,7 @@ A copy that is there and cannot be read SHALL fail the `revert`, and the message
 
 ### Requirement: A Registry Key That No Revert Can Put Back Is Kept
 
-A journal of an earlier engine can name a registry key that a `registry-import` entry may no longer replace, because `revert` could not put it back. `revert` SHALL report that entry as `kept`, SHALL name its copy, SHALL remove the scratch key that a stopped `revert` left for it, SHALL undo the other entries and SHALL close the run.
+A journal of an earlier engine can name a registry key that a `registry-import` entry may no longer replace, because `revert` could not put it back. `revert` SHALL report that entry as `kept`, SHALL name its copy, SHALL undo the other entries and SHALL close the run. For a key that the restore created, it SHALL say that the key can be deleted.
 
 #### Scenario: Target with a blank at the end
 - **WHEN** a journal of engine 2.37.0 has a target that ends with a blank and a file, and `revert` runs
@@ -213,6 +213,19 @@ A journal of an earlier engine can name a registry key that a `registry-import` 
 #### Scenario: A stopped revert of a key directly below the hive
 - **WHEN** engine 2.37.0 left a `revert` of `HKCU\Environment` half-done, and `revert` runs
 - **THEN** the key is the earlier one, and no scratch key is left
+
+### Requirement: A Key Beside The Target Is Removed Or Named
+
+When a registry key is undone or `kept`, `revert` SHALL delete the keys that it or a stopped `revert` put beside it. A key that Windows does not delete SHALL be named in the result, and the undo SHALL go on. When the copy is lost, a key beside the target that is the whole earlier key SHALL stay and SHALL be named.
+
+#### Scenario: Windows does not delete the replaced key
+- **WHEN** the earlier key is back, and Windows refuses to delete the replaced key beside it
+- **THEN** the entry is reverted, and the result names the key that is left
+- **AND** the next `revert` undoes the restore before it
+
+#### Scenario: The copy is lost, and the stopped revert had made the earlier key
+- **WHEN** a `revert` was stopped after it made the whole earlier key beside the target, the copy is missing, and `revert` runs
+- **THEN** the entry is reported as `kept`, and the result names the key beside it, which stays
 
 ### Requirement: A Registry Step That Windows Refuses Names The Way On
 

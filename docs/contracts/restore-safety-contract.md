@@ -141,7 +141,11 @@ changes during the copy. A preview decides in the same way, with a temporary cop
 
 `revert` exchanges the key by two renames beside it. When it finds a journal of an earlier engine
 with a target that a restore refuses now, it reports the entry as `kept` and names the copy. When
-Windows refuses a step, `revert` fails and names the key, the copy and the two ways to go on.
+Windows refuses a step, `revert` fails and names the key, the copy and the two ways to go on. Once
+the earlier key is back, a key beside it that Windows does not delete stops nothing: the entry is
+undone, and the result names that key, which the person can delete. When the copy is lost and a
+stopped `revert` left the whole earlier key beside the target, that key stays, and the result names
+it.
 
 ### Restore Result Per Entry
 

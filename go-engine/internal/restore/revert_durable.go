@@ -340,7 +340,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 			return lostRevertResult(entry, lost), nil
 		}
 		if !legacyRegistryKeyIsBack(entry, prepared, workRoot, boundary) {
-			return keepLegacyRegistryKey(entry, prepared, lost, boundary), nil
+			return keepLegacyRegistryKey(entry, prepared, lost, workRoot, boundary), nil
 		}
 		desired = prepared.Desired
 	} else if err != nil {
@@ -355,8 +355,9 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 		return RevertResult{}, fmt.Errorf("legacy registry revert prepared record differs from journal entry %d", index)
 	}
 
+	var left []string
 	if entry.RestoreType == "registry-import" && entry.BackupCreated && entry.BackupPath != "" {
-		err := applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary)
+		left, err = applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary)
 		if errors.As(err, &lost) {
 			return lostRevertResult(entry, lost), nil
 		}
@@ -386,7 +387,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err := writeImmutableDurableJSON(completedPath, completed); err != nil {
 		return RevertResult{}, err
 	}
-	return RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath}, nil
+	return RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath, MovedAside: left}, nil
 }
 
 func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot string, boundary legacyValidationBoundary) (RevertResult, error) {
@@ -469,6 +470,9 @@ const errNoCopy = lostCopyError("the restore that replaced it made no copy")
 
 // lostRevertResult is the outcome for a target whose earlier content no copy holds.
 func lostRevertResult(entry JournalEntry, lost lostCopyError) RevertResult {
+	if entry.RestoreType == "registry-import" && !entry.TargetExistedBefore && entry.BackupPath == "" {
+		return keptRevertResult(entry, "this change created the key, and it can be deleted. Endstate does not delete it, because "+lost.Error())
+	}
 	return RevertResult{Target: entry.TargetPath, Action: "kept", Reason: "its content before this change cannot be brought back, because " + lost.Error()}
 }
 

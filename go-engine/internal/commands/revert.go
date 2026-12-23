@@ -153,12 +153,12 @@ func emitKeptSetting(emitter *events.Emitter, target string) {
 	emitter.EmitItem(target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
 }
 
-// movedAsideNote names what stays beside a target because Endstate cannot copy it.
+// movedAsideNote names what stays beside a target because Endstate cannot copy or delete it.
 func movedAsideNote(paths []string) string {
 	if len(paths) == 0 {
 		return ""
 	}
-	return "; what Endstate moved aside stays in " + strings.Join(paths, ", ") + ", because it cannot copy all of it"
+	return "; what Endstate moved aside stays in " + strings.Join(paths, ", ") + ", because it cannot copy or delete all of it"
 }
 
 // keptFolderNote says which folder the restore created that the revert leaves

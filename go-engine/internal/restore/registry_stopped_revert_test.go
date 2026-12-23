@@ -4,6 +4,7 @@
 package restore
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,6 +64,25 @@ func (s *stoppedRegistryRevert) requireKey(t *testing.T, value string) {
 	}
 }
 
+// requireKeptWithItsStage checks that the key has "after", and that the key which a stopped revert made
+// from the copy is still there and named.
+func (s *stoppedRegistryRevert) requireKeptWithItsStage(t *testing.T, results []RevertResult, err error) {
+	t.Helper()
+	s.requireKept(t, results, err, s.backup)
+	stage := ""
+	for key, text := range s.fake.exports {
+		if strings.HasSuffix(key, "-stage") && strings.Contains(text, `"before"`) {
+			stage = key
+		}
+	}
+	if stage == "" || len(s.fake.exports) != 2 || !strings.Contains(strings.ToLower(results[0].Reason), stage) {
+		t.Errorf("the registry has %q, and the result is %+v", s.fake.exports, results[0])
+	}
+	if got := s.fake.exports[fakeKey(`HKCU\`+s.key)]; !strings.Contains(got, `"after"`) {
+		t.Errorf("the kept key is %q", got)
+	}
+}
+
 func (s *stoppedRegistryRevert) requireKept(t *testing.T, results []RevertResult, err error, named string) {
 	t.Helper()
 	if err != nil || len(results) != 1 || results[0].Action != "kept" || !strings.Contains(results[0].Reason, named) {
@@ -96,6 +116,8 @@ func TestAnImportRevertThatStoppedAnywhereIsFinished(t *testing.T) {
 					if !copied {
 						s.moveCopyAway(t)
 					}
+					_, held := s.fake.exports[s.scratch(t, "held")]
+					_, staged := s.fake.exports[s.scratch(t, "stage")]
 					results, err := s.revert()
 					if err != nil || len(results) != 1 {
 						t.Fatalf("after %d calls: revert = %+v, %v", calls, results, err)
@@ -104,10 +126,14 @@ func TestAnImportRevertThatStoppedAnywhereIsFinished(t *testing.T) {
 					case "reverted":
 						s.requireKey(t, "before")
 					case "kept":
-						if copied {
+						if copied || held {
 							t.Errorf("after %d calls: %+v", calls, results)
 						}
-						s.requireKey(t, "after")
+						if staged {
+							s.requireKeptWithItsStage(t, results, err)
+						} else {
+							s.requireKey(t, "after")
+						}
 					default:
 						t.Errorf("after %d calls: %+v", calls, results)
 					}
@@ -141,6 +167,10 @@ func TestAnImportRevertThatWindowsRefuses(t *testing.T) {
 			}
 			s.moveCopyAway(t)
 			results, err := s.revert()
+			if step == "rename" {
+				s.requireKeptWithItsStage(t, results, err)
+				return
+			}
 			s.requireKept(t, results, err, s.backup)
 			s.requireKey(t, "after")
 		})
@@ -169,6 +199,217 @@ func TestAHeldKeyThatCannotGoBackIsNamed(t *testing.T) {
 		t.Fatalf("revert = %+v, %v", results, err)
 	}
 	s.requireKey(t, "before")
+}
+
+// An app can write to the key after the revert copied it, so the replaced key is copied before it goes.
+func TestAReplacedKeyThatAnAppWroteToIsCopied(t *testing.T) {
+	for name, write := range map[string]func(t *testing.T, s *stoppedRegistryRevert){
+		"after a stop": func(t *testing.T, s *stoppedRegistryRevert) {
+			s.stopAt(t, "after_registry_target_held")
+			held := s.scratch(t, "held")
+			s.fake.exports[held] = registryTestExport(strings.TrimPrefix(held, `hkcu\`), "written")
+		},
+		"while the revert runs": func(_ *testing.T, s *stoppedRegistryRevert) {
+			s.fake.refuse = func(step, key string) error {
+				if step == "rename" && key == fakeKey(s.target) {
+					s.fake.exports[key], s.fake.refuse = registryTestExport(s.key, "written"), nil
+				}
+				return nil
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+			write(t, s)
+			if results, err := s.revert(); err != nil || results[0].Action != "reverted" {
+				t.Fatalf("revert = %+v, %v", results, err)
+			}
+			s.requireKey(t, "before")
+			copies := 0
+			if err := filepath.WalkDir(s.replaced.dir, func(path string, file os.DirEntry, err error) error {
+				if err != nil || file.IsDir() {
+					return err
+				}
+				data, err := os.ReadFile(path)
+				if bytes.Contains(data, registryTestFile(`"written"`)[2:]) {
+					copies++
+				}
+				return err
+			}); err != nil || copies != 1 {
+				t.Errorf("%d copies hold what the app wrote, %v", copies, err)
+			}
+		})
+	}
+}
+
+// Beside a key that has its earlier state again, a stopped revert can leave a key that Windows does not
+// delete. The result names it, and the undo goes on, also with the older run.
+func TestAKeyBesideThePutBackKeyThatWindowsDoesNotDelete(t *testing.T) {
+	refused := func(step, _ string) error {
+		if step == "delete" {
+			return errors.New("access is denied")
+		}
+		return nil
+	}
+	for name, test := range map[string]struct {
+		left    string
+		prepare func(t *testing.T, s *stoppedRegistryRevert)
+	}{
+		"the replaced key": {"held", func(*testing.T, *stoppedRegistryRevert) {}},
+		"the replaced key, after a stop": {"held", func(t *testing.T, s *stoppedRegistryRevert) {
+			s.stopAt(t, "after_registry_target_held")
+		}},
+		"the replaced key, after a stop, without the copy": {"held", func(t *testing.T, s *stoppedRegistryRevert) {
+			s.stopAt(t, "after_registry_target_held")
+			s.moveCopyAway(t)
+		}},
+		"the stage": {"stage", func(t *testing.T, s *stoppedRegistryRevert) {
+			s.stopAt(t, "after_registry_target_held")
+			held := s.scratch(t, "held")
+			s.fake.exports[fakeKey(`HKCU\`+s.key)] = registryTestExport(s.key, "before")
+			delete(s.fake.exports, held)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+			test.prepare(t, s)
+			left := s.scratch(t, test.left)
+			s.fake.refuse = refused
+			results, err := s.revert()
+			if err != nil || len(results) != 1 || results[0].Action != "reverted" ||
+				len(results[0].MovedAside) != 1 || fakeKey(results[0].MovedAside[0]) != left {
+				t.Fatalf("revert = %+v, %v, want it to name %s", results, err, left)
+			}
+			if _, ok := s.fake.exports[left]; !ok || len(s.fake.exports) != 2 {
+				t.Errorf("the registry has %q", s.fake.exports)
+			}
+			delete(s.fake.exports, left)
+			s.requireKey(t, "before")
+			s.fake.exports[left] = "[" + left + "]"
+
+			older := filepath.Join(t.TempDir(), "prior.reg")
+			if err := os.WriteFile(older, registryTestFile(registryTestExport(s.key, "older")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s.journal.Entries[0].BackupPath, s.workRoot, s.fake.refuse = older, t.TempDir(), nil
+			if results, err := s.revert(); err != nil || results[0].Action != "reverted" || len(results[0].MovedAside) != 0 {
+				t.Fatalf("revert of the older run = %+v, %v", results, err)
+			}
+			if _, ok := s.fake.exports[left]; !ok {
+				t.Errorf("the older run changed %s", left)
+			}
+			delete(s.fake.exports, left)
+			s.requireKey(t, "older")
+		})
+	}
+}
+
+// While the key that a stopped revert moved aside is in the way, a key that changed since cannot be
+// exchanged. The message names what is in the way, and the undo ends when it is gone.
+func TestAHeldKeyInTheWayOfTheExchangeIsNamed(t *testing.T) {
+	s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+	s.stopAt(t, "after_registry_target_held")
+	s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, "changed")
+	held := s.scratch(t, "held")
+	s.fake.refuse = func(step, _ string) error {
+		if step == "delete" {
+			return errors.New("access is denied")
+		}
+		return nil
+	}
+	for range 2 {
+		if _, err := s.revert(); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cannot delete registry key "+held) {
+			t.Fatalf("revert error = %v", err)
+		}
+	}
+	delete(s.fake.exports, held)
+	s.fake.refuse = nil
+	if results, err := s.revert(); err != nil || results[0].Action != "reverted" || len(results[0].MovedAside) != 0 {
+		t.Fatalf("revert = %+v, %v", results, err)
+	}
+	s.requireKey(t, "before")
+}
+
+// Without a copy, the key that a stopped revert made from it can be the last one with the earlier
+// content. Each later revert keeps it and names it. Any other content there goes away.
+func TestAStageThatHoldsTheEarlierKeyIsKept(t *testing.T) {
+	for name, lose := range map[string]func(*testing.T, *stoppedRegistryRevert){
+		"no copy": func(t *testing.T, s *stoppedRegistryRevert) { s.moveCopyAway(t) },
+		"a damaged copy": func(t *testing.T, s *stoppedRegistryRevert) {
+			if err := os.WriteFile(s.backup, []byte("damaged"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		for _, whole := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, a whole stage: %v", name, whole), func(t *testing.T) {
+				s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+				s.stopAt(t, "after_registry_target_held")
+				stage, held := s.scratch(t, "stage"), s.scratch(t, "held")
+				s.fake.exports[fakeKey(s.target)] = registryTestExport(s.key, "after")
+				delete(s.fake.exports, held)
+				if !whole {
+					s.fake.exports[stage] = registryTestExport(strings.TrimPrefix(stage, `hkcu\`), "part")
+				}
+				lose(t, s)
+				for range 2 {
+					results, err := s.revert()
+					if whole {
+						s.requireKeptWithItsStage(t, results, err)
+						continue
+					}
+					s.requireKept(t, results, err, s.backup)
+					s.requireKey(t, "after")
+				}
+			})
+		}
+	}
+}
+
+// A key that a restore of 2.37.0 created below a target that is refused now stays. There is no earlier
+// content to speak of, so the result says that the key can be deleted.
+func TestACreatedKeyThatNoRevertDeletesCanBeDeleted(t *testing.T) {
+	s := newStoppedRegistryRevert(t, `HKCU\Software\App `, `Software\App `)
+	s.journal.Entries[0] = JournalEntry{TargetPath: s.target, Action: "restored", RestoreType: "registry-import"}
+	planned, planErr := PlanRevertWithValidation(s.journal, "", nil)
+	results, err := s.revert()
+	for _, got := range [][]RevertResult{planned, results} {
+		s.requireKept(t, got, errors.Join(planErr, err), "delete")
+		if strings.Contains(got[0].Reason, "content before") || !strings.Contains(got[0].Reason, "created") {
+			t.Errorf("reason = %q", got[0].Reason)
+		}
+	}
+	s.requireKey(t, "after")
+}
+
+// stopAt has the next revert stop at a checkpoint.
+func (s *stoppedRegistryRevert) stopAt(t *testing.T, stop string) {
+	t.Helper()
+	checkpoint := durableRevertCheckpoint
+	durableRevertCheckpoint = func(step string, _ int) error {
+		if step == stop {
+			return errors.New("simulated stop")
+		}
+		return nil
+	}
+	defer func() { durableRevertCheckpoint = checkpoint }()
+	if results, err := s.revert(); err == nil {
+		t.Fatalf("the revert did not stop: %+v", results)
+	}
+}
+
+// scratch gives the name that the fake has for what the revert puts beside the key.
+func (s *stoppedRegistryRevert) scratch(t *testing.T, kind string) string {
+	t.Helper()
+	digest, err := durableLegacyJournalEntryDigest(s.journal.Entries[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, held, err := registryfile.RecordedPlace(`HKCU\` + s.key).Scratch(RevertScratchSuffixes(s.workRoot, 0, digest)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fakeKey(map[string]registryfile.Place{"stage": stage, "held": held}[kind].Key())
 }
 
 // recordOf2370 writes the record that an engine of 2.37.0 made for the entry, by its own rule for the
