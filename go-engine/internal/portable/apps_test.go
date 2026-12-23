@@ -338,3 +338,65 @@ func TestKeePassXCOlderFileIsNotHidden(t *testing.T) {
 		t.Fatalf("waits although KeePassXC has its current file: %+v", r)
 	}
 }
+
+// Every preference of the shipped module goes from the file on Windows to the
+// Flatpak's file and to the one of a distribution package, and nothing else goes.
+func TestLibreOfficeCarriesPreferencesFromWindowsToLinux(t *testing.T) {
+	catalog := shippedCatalog(t)
+	m := catalog["apps.libreoffice"]
+	if got := strings.Join(append(append([]string{}, m.ProcessNames("windows")...), m.ProcessNames("linux")...), ","); got != "soffice.exe,soffice.bin,swriter.exe,scalc.exe,soffice.bin,oosplash" {
+		t.Fatalf("must be closed as %q", got)
+	}
+	want := map[string]string{}
+	for _, line := range strings.Fields(`
+		Calc/Input/HighlightSelection=false Calc/Input/MoveSelection=false Calc/Input/MoveSelectionDirection=3 Calc/Input/SwitchToEditMode=true
+		Common/AutoCorrect/CapitalAtStartSentence=false Common/AutoCorrect/ChangeDash=false Common/AutoCorrect/CorrectAccidentalCapsLock=false
+		Common/AutoCorrect/RemoveDoubleSpaces=true Common/AutoCorrect/SetInetAttribute=false Common/AutoCorrect/TwoCapitalsAtStart=false Common/AutoCorrect/UseReplacementTable=false
+		Common/Help/ExtendedTip=true Common/Misc/ShowTipOfTheDay=false
+		Common/Save/Document/CreateBackup=false Common/Save/Document/EditProperty=true Common/Save/Document/WarnAlienFormat=false
+		Impress/Misc/NewDoc/AutoPilot=false Recovery/AutoSave/Enabled=false Recovery/AutoSave/TimeIntervall=60
+		Writer/Content/NonprintingCharacter/MetaCharacters=true Writer/Layout/Window/SmoothScroll=true Writer/Layout/Window/VerticalRuler=true`) {
+		address, value, _ := strings.Cut(line, "=")
+		want[address] = value
+	}
+	items := ""
+	for address, value := range want {
+		cut := strings.LastIndex(address, "/")
+		items += officeItem(address[:cut], address[cut+1:], value)
+	}
+	home := t.TempDir()
+	private := `<item oor:path="/org.openoffice.UserProfile/Data"><prop oor:name="mail" oor:op="fuse"><value>local-only</value></prop></item>` + "\n" +
+		officeItem("Common/Security/Scripting", "MacroSecurityLevel", "0")
+	putSettings(t, home, "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", officeHead+private+items+officeTail)
+	values, notes := catalog.Capture(home, "windows", []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": m.Matches.Winget[0]}}}, nil)
+	if len(notes) != 0 || len(values) != len(want) || len(values) != len(m.PortableSettings) {
+		t.Fatalf("captured %d of %d values, notes %+v", len(values), len(want), notes)
+	}
+	for _, tc := range []struct {
+		app  manifest.App
+		file string
+	}{
+		{manifest.App{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "org.libreoffice.LibreOffice"}}, ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu"},
+		{manifest.App{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "org.libreoffice.LibreOffice"}, Copy: manifest.InstalledCopy{Package: "apt:libreoffice-core"}}, officeFile},
+	} {
+		home := t.TempDir()
+		applyAll(t, catalog, home, []manifest.App{tc.app}, values)
+		data, err := os.ReadFile(filepath.Join(home, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := configdoc.ParseXCU(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for address, value := range want {
+			cut := strings.LastIndex(address, "/")
+			if got, found, err := doc.Value("/org.openoffice.Office."+address[:cut], address[cut+1:]); err != nil || !found || got != value {
+				t.Errorf("%s: %s is %q (%v, %v), want %s", tc.file, address, got, found, err, value)
+			}
+		}
+		if n := strings.Count(string(data), "<item "); n != len(want) || strings.Contains(string(data), "local-only") {
+			t.Errorf("%s holds %d items", tc.file, n)
+		}
+	}
+}

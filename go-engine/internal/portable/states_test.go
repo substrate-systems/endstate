@@ -48,6 +48,18 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 			"broken":                   {"[GUI\n", ReasonUnreadable, ReasonUnreadable, waits, waits},
 			"a link to a valid file":   {link, ReasonUnreadable, ReasonUnreadable, fromPerson, fromPerson},
 		}},
+		// One value that is no number makes the whole file unreadable, so an undo waits.
+		{"apps.libreoffice", "org.libreoffice.LibreOffice", "calc.enterDirection", "3", "libreoffice/4/user/registrymodifications.xcu", officeDirection("2"), map[string]state{
+			"the same value":           {officeDirection("3"), "3", "present", fromApply, fromApply},
+			"another value":            {officeDirection("1"), "1", "drift", fromPerson, fromPerson},
+			"no file":                  {absent, ReasonNoFile, "drift", fromPerson, fromApply},
+			"no key":                   {officeHead + officeItem("Calc/Input", "MoveSelection", "true") + officeTail, "", "drift", fromPerson, fromApply},
+			"emptied":                  {"", ReasonUnreadable, ReasonUnreadable, waits, waits},
+			"a value outside the list": {officeDirection("4"), ReasonNotCarried, ReasonUnreadable, fromPerson, fromPerson},
+			"a value outside the type": {officeDirection("down"), ReasonUnreadable, ReasonUnreadable, waits, waits},
+			"broken":                   {officeHead, ReasonUnreadable, ReasonUnreadable, waits, waits},
+			"a link to a valid file":   {link, ReasonUnreadable, ReasonUnreadable, fromPerson, fromPerson},
+		}},
 	} {
 		for name, want := range app.states {
 			t.Run(app.module+", "+name, func(t *testing.T) {
@@ -129,4 +141,8 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 			})
 		}
 	}
+}
+
+func officeDirection(value string) string {
+	return officeHead + officeItem("Calc/Input", "MoveSelectionDirection", value) + officeTail
 }

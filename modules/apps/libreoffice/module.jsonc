@@ -10,13 +10,175 @@
 
   "matches": {
     "winget": ["TheDocumentFoundation.LibreOffice"],
-    "exe": ["soffice.exe", "swriter.exe", "scalc.exe"],
+    "exe": ["soffice.exe", "soffice.bin", "swriter.exe", "scalc.exe"],
     "uninstallDisplayName": ["^LibreOffice\\b"]
   },
 
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\LibreOffice\\4\\user\\registrymodifications.xcu" }
   ],
+
+  // LibreOffice holds its settings in memory and writes the whole file.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    // What the pages Load/Save and General of the options hold.
+    "autosave.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Recovery/AutoSave", "key": "Enabled" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Recovery/AutoSave", "key": "Enabled" }
+      }
+    },
+    "autosave.minutes": {
+      "type": "integer", "minimum": 1, "maximum": 60,
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Recovery/AutoSave", "key": "TimeIntervall" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Recovery/AutoSave", "key": "TimeIntervall" }
+      }
+    },
+    "save.backupCopy": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Save/Document", "key": "CreateBackup" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Save/Document", "key": "CreateBackup" }
+      }
+    },
+    "save.editProperties": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Save/Document", "key": "EditProperty" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Save/Document", "key": "EditProperty" }
+      }
+    },
+    "save.warnOtherFormat": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Save/Document", "key": "WarnAlienFormat" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Save/Document", "key": "WarnAlienFormat" }
+      }
+    },
+    "help.extendedTips": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Help", "key": "ExtendedTip" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Help", "key": "ExtendedTip" }
+      }
+    },
+    "help.tipOfTheDay": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Misc", "key": "ShowTipOfTheDay" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/Misc", "key": "ShowTipOfTheDay" }
+      }
+    },
+    // Tools > AutoCorrect Options.
+    "autocorrect.capsLock": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "CorrectAccidentalCapsLock" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "CorrectAccidentalCapsLock" }
+      }
+    },
+    "autocorrect.dashes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ChangeDash" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ChangeDash" }
+      }
+    },
+    "autocorrect.doubleSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "RemoveDoubleSpaces" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "RemoveDoubleSpaces" }
+      }
+    },
+    "autocorrect.links": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "SetInetAttribute" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "SetInetAttribute" }
+      }
+    },
+    "autocorrect.replacements": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "UseReplacementTable" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "UseReplacementTable" }
+      }
+    },
+    "autocorrect.sentenceStart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "CapitalAtStartSentence" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "CapitalAtStartSentence" }
+      }
+    },
+    "autocorrect.twoCapitals": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "TwoCapitalsAtStart" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "TwoCapitalsAtStart" }
+      }
+    },
+    // Writer, Calc and Impress. The direction is 0 down, 1 right, 2 up, 3 left.
+    "writer.formattingMarks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "MetaCharacters" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "MetaCharacters" }
+      }
+    },
+    "writer.smoothScroll": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Layout/Window", "key": "SmoothScroll" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Layout/Window", "key": "SmoothScroll" }
+      }
+    },
+    "writer.verticalRuler": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Layout/Window", "key": "VerticalRuler" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Layout/Window", "key": "VerticalRuler" }
+      }
+    },
+    "calc.enterMoves": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "MoveSelection" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "MoveSelection" }
+      }
+    },
+    "calc.enterDirection": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "MoveSelectionDirection" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "MoveSelectionDirection" }
+      }
+    },
+    "calc.enterEdits": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "SwitchToEditMode" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "SwitchToEditMode" }
+      }
+    },
+    "calc.highlightHeaders": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "HighlightSelection" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "HighlightSelection" }
+      }
+    },
+    "impress.templateSelection": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Impress/Misc/NewDoc", "key": "AutoPilot" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Impress/Misc/NewDoc", "key": "AutoPilot" }
+      }
+    }
+  },
 
   "restore": [
     {
@@ -144,9 +306,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.libreoffice.LibreOffice", "driver": "flatpak" },
-      "equivalents": { "dnf": ["libreoffice"] }
+      "equivalents": { "apt": ["libreoffice", "libreoffice-core"], "dnf": ["libreoffice", "libreoffice-core"], "pacman": ["libreoffice-fresh", "libreoffice-still"], "zypper": ["libreoffice"] },
+      "matches": { "exe": ["soffice.bin", "oosplash"] }
     }
   },
 
-  "notes": "Captures the LibreOffice user profile under %APPDATA%\\LibreOffice\\4\\user: registrymodifications.xcu (all options), autocorrect/autotext, Basic macros and Scripts, toolbar config and color palettes, gallery, templates, custom dictionaries, and installed extensions (uno_packages). Excludes extension/print caches, temp, document backups, and lock files. registrymodifications.xcu can hold encrypted stored passwords, so the profile is flagged sensitive. Confidence: high - profile root and folder roles confirmed by The Document Foundation wiki plus multiple independent sources."
+  "notes": "Captures the LibreOffice user profile under %APPDATA%\\LibreOffice\\4\\user: registrymodifications.xcu (all options), autocorrect/autotext, Basic macros and Scripts, toolbar config and color palettes, gallery, templates, custom dictionaries, and installed extensions (uno_packages). Excludes extension/print caches, temp, document backups, and lock files. registrymodifications.xcu can hold encrypted stored passwords, so the profile is flagged sensitive. Named preferences of saving, help, AutoCorrect, Writer, Calc and Impress also move between Windows and Linux on their own, without the file. Confidence: high - profile root and folder roles confirmed by The Document Foundation wiki plus multiple independent sources."
 }
