@@ -27,9 +27,11 @@ func (adapter RPMAdapter) Inventory(ctx context.Context) (AdapterInventory, erro
 	if runner == nil {
 		runner = ExecRunner{}
 	}
+	// The formats hold real tab and newline characters: dnf5 expands \n but
+	// prints \t literally. dnf4 adds its own row end; the parser skips the blank row.
 	queries := []Command{
-		{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", `--queryformat=%{name}\t%{evr}\t%{arch}\n`}, MaxOutputBytes: MaxCommandOutputBytes},
-		{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", `--qf=%{name}\t%{evr}\t%{arch}\n`}, MaxOutputBytes: MaxCommandOutputBytes},
+		{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", "--queryformat=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
+		{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", "--qf=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
 	}
 	var failures []error
 	inventory := AdapterInventory{}
