@@ -105,7 +105,7 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 	defer projectValidationRestoreResult(result, entry, opts)
 
 	// Validate target key (cross-platform — no OS dependency).
-	place, err := registryfile.ImportPlace(entry.Target)
+	place, err := registryfile.RestorePlace(entry.Target)
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()
@@ -288,7 +288,7 @@ func restoreRegistryImportValidation(result *RestoreResult, place registryfile.P
 		result.Error = err.Error()
 		return result, nil
 	}
-	mappedPlace, err := registryfile.ImportPlace(mappedKey)
+	mappedPlace, err := registryfile.RestorePlace(mappedKey)
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()

@@ -105,13 +105,9 @@ func TestEachTargetIsPutBackOrNothingIsWritten(t *testing.T) {
 				if existed {
 					fake.exports[fakeKey(`HKCU\`+written)] = before
 				}
-				// A name can be too long to put another key beside it, which only an earlier key needs.
 				writes := 2
-				switch tooLong := noRoomBeside(key); {
-				case key == "" || tooLong && existed:
+				if key == "" || noRoomBeside(key) {
 					writes = 0
-				case tooLong:
-					writes = 1
 				}
 
 				var journals []*Journal

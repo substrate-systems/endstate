@@ -96,6 +96,30 @@ func TestValidationRegistryImportRewritesNestedInputAndBackupAtNativeBoundary(t 
 	assertNoLegacyValidationIdentity(t, context, string(backupData))
 }
 
+// In a validation run the key lies deeper than its target says. Without room for the keys of a revert
+// there, the restore and its preview refuse it.
+func TestValidationRegistryImportNeedsRoomBesideTheMappedKey(t *testing.T) {
+	fake := newFakeRegistry(t)
+	context, _ := activeLegacyRestoreValidationContext(t, "legacy-regimport-room")
+	deep := `HKCU\Software\` + strings.Repeat("p", 100) + `\`
+	semanticKey := deep + strings.Repeat("n", 230-len(`HKEY_CURRENT_USER`+deep[len("HKCU"):]))
+	manifestRoot := filepath.Join(context.Root(), "manifests", "legacy-regimport-room")
+	source := filepath.Join(manifestRoot, "payload", "settings.reg")
+	if err := os.MkdirAll(filepath.Dir(source), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, validationRegistryDocument(semanticKey, "after"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, preview := range []bool{true, false} {
+		results, err := RunRestore([]RestoreAction{{Type: "registry-import", Source: "payload/settings.reg", Target: semanticKey, Backup: true}},
+			RestoreOptions{ManifestDir: manifestRoot, BackupDir: filepath.Join(context.Root(), "state", "backups", "room"), RunID: "room", ValidationContext: context, DryRun: preview}, nil)
+		if err != nil || len(results) != 1 || results[0].Status != "failed" || len(fake.imported) != 0 {
+			t.Errorf("preview %v: %+v, %v, imported %q", preview, results, err, fake.imported)
+		}
+	}
+}
+
 func TestValidationRegistryImportSkipsExactMappedStateWithoutBackupOrImport(t *testing.T) {
 	newFakeRegistry(t)
 	context, _ := activeLegacyRestoreValidationContext(t, "legacy-regimport-converged")

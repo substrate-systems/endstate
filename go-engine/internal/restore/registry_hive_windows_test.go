@@ -266,3 +266,48 @@ func TestWindowsPutsAValueBackInEachSpelling(t *testing.T) {
 		}
 	}
 }
+
+// Windows takes a name of 255 characters, which reg.exe does not export by itself, and a path far longer
+// than the one that reg.exe exports. A key that has such keys below it comes back with all of them, or
+// the restore and its preview refuse it.
+func TestWindowsPutsBackTheLongKeysBelowATarget(t *testing.T) {
+	for name, below := range map[string]string{
+		"254 characters": strings.Repeat("c", 254),
+		"255 characters": strings.Repeat("c", 255),
+		"a deep path":    strings.Repeat(strings.Repeat("d", 200)+`\`, 9) + "last",
+	} {
+		t.Run(name, func(t *testing.T) {
+			key := `Software\` + disposableKeyName(t)
+			made, _, err := registry.CreateKey(registry.CURRENT_USER, key+`\`+below, registry.ALL_ACCESS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(made.SetStringValue("Mode", "before"), made.Close()); err != nil {
+				t.Fatal(err)
+			}
+			preview := restoreKey(t, `HKCU\`+key, key, "after", true)
+			result := restoreKey(t, `HKCU\`+key, key, "after", false)
+			if preview.Status != result.Status {
+				t.Errorf("preview = %+v, restore = %+v", preview, result)
+			}
+			t.Logf("restore: %s %s", result.Status, result.Error)
+			if result.Status == "restored" {
+				results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir())
+				if err != nil || len(results) != 1 || results[0].Action != "reverted" {
+					t.Fatalf("revert = %+v, %v", results, err)
+				}
+			}
+			kept, err := registry.OpenKey(registry.CURRENT_USER, key+`\`+below, registry.QUERY_VALUE)
+			if err != nil {
+				t.Fatalf("the key below the target is gone: %v", err)
+			}
+			defer kept.Close()
+			if got, _, err := kept.GetStringValue("Mode"); err != nil || got != "before" {
+				t.Errorf("the value below the target is %q, %v", got, err)
+			}
+			if children := keysIn(t, key); len(children) != 1 {
+				t.Errorf("the target has %d keys, want the earlier one", len(children))
+			}
+		})
+	}
+}

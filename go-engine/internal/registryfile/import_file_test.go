@@ -115,6 +115,15 @@ func TestImportFileReadsTheOlderFormat(t *testing.T) {
 	}
 }
 
+// reg.exe exports each key below the target that has a name of 254 characters, at any depth.
+func TestImportFileTakesTheLongestNameThatIsExported(t *testing.T) {
+	key := `[HKEY_CURRENT_USER\Software\Vendor\App\` + strings.Repeat("n", 254) + `\` + strings.Repeat("m", 254) + `]`
+	got, err := ImportFile([]byte(testHeader+testKey+key+"\r\n"), testTarget, testTarget)
+	if err != nil || !strings.Contains(decodeUTF16LE(t, got), key) {
+		t.Fatalf("the file to import = %q, %v", got, err)
+	}
+}
+
 func TestImportFileRefusesWhatHasMoreThanOneReading(t *testing.T) {
 	other := `[HKEY_CURRENT_USER\Software\Other]`
 	file := func(body string) []byte { return []byte(testHeader + testKey + body + "\r\n") }
@@ -145,6 +154,9 @@ func TestImportFileRefusesWhatHasMoreThanOneReading(t *testing.T) {
 		"text after a key":                  file(`[HKEY_CURRENT_USER\Software\Vendor\App] one`),
 		"two keys in a line":                file(strings.TrimSpace(testKey) + " " + other),
 		"a bracket in a key":                file(`[HKEY_CURRENT_USER\Software\Vendor\App\[a]]`),
+		"a long name below the target":      file(`[HKEY_CURRENT_USER\Software\Vendor\App\` + strings.Repeat("n", 255) + `]`),
+		"a long name in the middle":         file(`[HKEY_CURRENT_USER\Software\Vendor\App\` + strings.Repeat("n", 255) + `\Sub]`),
+		"a long name in a removed key":      file(`[-HKEY_CURRENT_USER\Software\Vendor\App\` + strings.Repeat("n", 255) + `]`),
 		"a blank before the hive":           file(`[ HKEY_CURRENT_USER\Software\Vendor\App]`),
 		"slashes between the names":         file(`[HKEY_CURRENT_USER/Software/Vendor/App]`),
 		"an empty name in a key":            file(`[HKEY_CURRENT_USER\Software\Vendor\App\\Sub]`),

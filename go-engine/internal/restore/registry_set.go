@@ -152,11 +152,10 @@ var putBackRegistryCopy = registryfile.PutBackFile
 // legacyRegistryKeyPlace gives the place of the key of an entry. It fails for a target that a restore
 // refuses now. A key with a copy also needs names for the keys that a revert puts beside it.
 func legacyRegistryKeyPlace(entry JournalEntry) (registryfile.Place, error) {
-	place, err := registryfile.ImportPlace(entry.TargetPath)
-	if err == nil && entry.BackupCreated && entry.BackupPath != "" {
-		_, _, err = place.Scratch(strings.Repeat("0", 16))
+	if entry.BackupCreated && entry.BackupPath != "" {
+		return registryfile.RestorePlace(entry.TargetPath)
 	}
-	return place, err
+	return registryfile.ImportPlace(entry.TargetPath)
 }
 
 // legacyRegistryKeyCopy gives the place of the key and its exported copy. exists is false when the

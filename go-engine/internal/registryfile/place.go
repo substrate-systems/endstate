@@ -31,8 +31,8 @@ type Place struct {
 	Name   string
 }
 
-// ImportPlace gives the place that target names, and is the one check of a target: a restore, its
-// preview and a revert ask nothing else. A backslash follows the name of the hive. After it a slash
+// ImportPlace gives the place that target names, and is the one check of its names for a restore, its
+// preview and a revert. A backslash follows the name of the hive. After it a slash
 // separates names as a backslash does, and backslashes at the end say nothing. It refuses what a revert
 // could not put back: a name that is empty or that begins or ends with a blank, a name or a path that is
 // too long for reg.exe, and the key of the user's classes, which is a hive of its own, with the key that
@@ -102,6 +102,19 @@ func (place Place) Scratch(suffix string) (stage, held Place, err error) {
 		return Place{}, Place{}, fmt.Errorf("the name of registry key %q is too long to put another key beside it", place.Key())
 	}
 	return stage, held, nil
+}
+
+// RestorePlace gives the place that a restore writes. Beyond ImportPlace it asks for room for the keys
+// that a revert puts beside it, also when there is no earlier key, because the next restore has one.
+func RestorePlace(target string) (Place, error) {
+	place, err := ImportPlace(target)
+	if err != nil {
+		return Place{}, err
+	}
+	if _, _, err := place.Scratch(strings.Repeat("0", 16)); err != nil {
+		return Place{}, err
+	}
+	return place, nil
 }
 
 // ScratchTarget gives the place beside which Scratch gave this one.

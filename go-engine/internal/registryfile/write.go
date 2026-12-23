@@ -16,7 +16,7 @@ const currentUser = "HKEY_CURRENT_USER"
 
 // ImportFile reads a registry file and gives the file to import in its place, with target moved to
 // destination. It holds the keys and values that were read, each written anew, and no comments. Each
-// key must lie at or below target.
+// key must lie at or below target, and have no name that reg.exe could not export again.
 func ImportFile(data []byte, target, destination string) ([]byte, error) {
 	read, err := parseFile(data)
 	if err != nil {
@@ -28,6 +28,9 @@ func ImportFile(data []byte, target, destination string) ([]byte, error) {
 	for _, item := range read.entries {
 		if strings.ContainsAny(item.key, "[]") {
 			return nil, fmt.Errorf("registry file has a bracket in the name of the key %q", item.key)
+		}
+		if slices.ContainsFunc(strings.Split(item.key, `\`), func(name string) bool { return length(name) > maxExportedName }) {
+			return nil, fmt.Errorf("registry file has a key with a name of more than %d characters: %q", maxExportedName, item.key)
 		}
 	}
 	return written(read.entries, target, destination)

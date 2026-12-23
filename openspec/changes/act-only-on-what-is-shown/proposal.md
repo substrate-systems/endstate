@@ -67,12 +67,11 @@ Without a filter a restore writes the same as before, also for older saves.
 - A `registry-import` entry fails before it writes, in a preview too, when `revert` could not put
   back the key that it replaces:
   - A name in the key has a line break or a similar character.
-  - The last name of the target has more than 214 characters, or its path, with
-    `HKEY_CURRENT_USER`, more than 255. An entry that creates such a key goes on, because `revert`
-    only deletes that key.
   - The key changes while the restore copies it.
-- A `registry-import` entry fails when a name in its target has more than 254 characters or its
-  path, with `HKEY_CURRENT_USER`, more than 295, because `reg.exe` does not export such a key.
+- A `registry-import` entry fails when a name in its target, or in a key of its file, has more than
+  254 characters, when the last name of the target has more than 214, or when the path of the target,
+  with `HKEY_CURRENT_USER`, has more than 255. `reg.exe` does not export a longer key, and `revert`
+  gives two longer names beside the target.
 - A `registry-import` entry fails when a name in its target is empty or has a blank at an end, or
   when the target is `HKCU\Software` or `HKCU\Software\Classes` as a whole. When an earlier engine
   replaced such a key, `revert` leaves it as it is and names the copy.

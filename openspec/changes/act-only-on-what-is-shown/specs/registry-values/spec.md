@@ -56,7 +56,12 @@ After a restore copied the key that it replaces, and before it writes, it SHALL 
 
 #### Scenario: Name too long for the names of a revert
 
-- **WHEN** the present key has a name of 215 characters, `revert` needs 40 more for the names that it gives beside the key, and `reg.exe` exports no name of more than 254
+- **WHEN** the target has a name of 215 characters, with or without a present key, `revert` needs 40 more for the names that it gives beside the key, and `reg.exe` exports no name of more than 254
+- **THEN** the restore and its preview fail, and nothing is written
+
+#### Scenario: Long name below the target
+
+- **WHEN** the file has a key below the target with a name of 255 characters
 - **THEN** the restore and its preview fail, and nothing is written
 
 #### Scenario: Path that an export cuts off
