@@ -82,12 +82,13 @@ func Content(export []byte, key string) (string, error) {
 // asciiLower lowers A to Z only. strings.ToLower makes one name of names that Windows keeps apart, such
 // as İ and i.
 func asciiLower(name string) string {
-	return strings.Map(func(letter rune) rune {
+	lower := []byte(name) // by bytes, because a name can have half of a surrogate pair
+	for index, letter := range lower {
 		if 'A' <= letter && letter <= 'Z' {
-			return letter + 'a' - 'A'
+			lower[index] += 'a' - 'A'
 		}
-		return letter
-	}, name)
+	}
+	return string(lower)
 }
 
 // parseCopy reads an export of key, which begins with key and removes nothing.

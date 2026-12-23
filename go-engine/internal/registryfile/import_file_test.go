@@ -588,4 +588,7 @@ func TestContentKeepsNamesApartThatWindowsKeepsApart(t *testing.T) {
 			t.Errorf("%q and %q are two names", names[0], names[1])
 		}
 	}
+	if halves := [2]string{asciiLower("A\xed\xa0\x80"), asciiLower("A\xed\xa0\x81")}; halves != [2]string{"a\xed\xa0\x80", "a\xed\xa0\x81"} {
+		t.Errorf("the halves of a surrogate pair became %q", halves)
+	}
 }
