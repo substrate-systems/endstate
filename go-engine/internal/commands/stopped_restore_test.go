@@ -27,7 +27,6 @@ type stopFixture struct {
 	root, home, manifest string
 	// before is the home before the restore under test, after the home it makes.
 	before, after map[string]string
-	stops         []stop
 }
 
 // stop is the disk as a kill leaves it right after step.
@@ -183,6 +182,9 @@ func (f *stopFixture) observe(run func()) []stop {
 	dir := f.t.TempDir()
 	last := ""
 	end := checkpoint.Observe(func(step, path string) {
+		if step == "placed" {
+			return // Windows alone has this step, and a stop costs most there; the other systems test the same moments
+		}
 		digest := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q", readStopTree(f.t, f.root))))
 		if digest == last {
 			return

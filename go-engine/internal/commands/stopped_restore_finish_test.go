@@ -85,7 +85,9 @@ func TestTheFinishOfAStoppedRestoreCanStop(t *testing.T) {
 				f.t = t
 				f.at(first)
 				seconds := f.observe(func() { command(&f) })
-				if len(seconds) < 5 {
+				// The journal is written, the records are closed, and they are removed. A system
+				// that syncs a folder after each new name in it has more steps.
+				if len(seconds) < 3 {
 					t.Fatalf("the command has only %d steps", len(seconds))
 				}
 				for index, second := range seconds {
@@ -133,7 +135,7 @@ func TestOnlyOneCommandFinishesAStoppedRestore(t *testing.T) {
 	f.at(unfinished)
 	tried := 0
 	end := checkpoint.Observe(func(step, path string) {
-		if step == "synced" {
+		if step == "synced" || step == "placed" {
 			return
 		}
 		tried++

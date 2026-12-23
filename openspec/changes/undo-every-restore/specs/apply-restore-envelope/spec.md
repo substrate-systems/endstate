@@ -11,7 +11,7 @@ Before a restore entry of any type changes its target, the engine SHALL copy the
 #### Scenario: The computer loses power after the record
 - **WHEN** the record of an entry is on the disk
 - **THEN** its copy, and every folder entry that leads to the copy, was synced before it
-- **AND** every folder entry that leads to the record is synced before the target is written
+- **AND** every folder entry that leads to the record is on the disk before the target is written
 
 #### Scenario: The target cannot be copied
 - **WHEN** a target folder holds a socket, a file that cannot be read, or a link that the system does not let the engine create again
@@ -121,7 +121,7 @@ A damaged record of a stopped restore, or one of a newer version, SHALL NOT make
 - **AND** the warning says that a newer Endstate can undo that restore
 
 ### Requirement: Revert Keeps A Target That It Cannot Copy Or Compare
-When a target in a restore journal, or a folder above it, became a link, or a target folder holds an object that the engine cannot copy or compare on that system, `revert` SHALL leave the target as it is and report it as `kept`, with the reason and the path of the copy. It SHALL undo the other targets and close the run. The message SHALL say that the undo of this change ends there, and that the undo of an older change can still replace the target after a copy.
+When a target in a restore journal, or a folder above it, became a link, or a target folder holds an object that the engine cannot copy or compare on that system, such as a socket or, on Windows, a link or junction, `revert` SHALL leave the target as it is and report it as `kept`, with the reason and the path of the copy. It SHALL undo the other targets and close the run. The message SHALL say that the undo of this change ends there, and that the undo of an older change can still replace the target after a copy.
 
 #### Scenario: Link in place of a restored file
 - **WHEN** the person replaced one of two restored files with a link and `revert` runs twice
@@ -135,6 +135,10 @@ When a target in a restore journal, or a folder above it, became a link, or a ta
 #### Scenario: Socket in a restored folder
 - **WHEN** an app made a socket in one of two restored folders and `revert` runs
 - **THEN** that folder is unchanged and reported as `kept`, and the other folder has its earlier content
+
+#### Scenario: Link in a restored folder on Windows
+- **WHEN** somebody made a link in one of two restored folders on Windows and `revert` runs
+- **THEN** that folder is unchanged and reported as `kept`, the reason names the link, and the other folder has its earlier content
 
 #### Scenario: File that cannot be read at the moment
 - **WHEN** one restored file cannot be read and `revert` runs

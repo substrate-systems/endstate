@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -182,10 +183,16 @@ func TestARecoveryLeavesATargetThatBecameALink(t *testing.T) {
 		moveBehindLink(t, filepath.Join(f.home, "app"), filepath.Join(f.home, "own"))
 		f.leavesOneObject("app", "is now a link", "one before")
 	})
-	// The recovery cannot compare a folder with a link in it. The revert copies the link with it.
+	// The recovery cannot compare a folder with a link in it. The revert copies the link with it, but
+	// on Windows, where most accounts may not make a link, it keeps the folder and names the link.
 	t.Run("in the target", func(t *testing.T) {
 		f := newStoppedSet(t, setCases()["folder and file"])
-		link(t, "one", filepath.Join(f.home, "app", "current"))
+		current := filepath.Join(f.home, "app", "current")
+		link(t, "one", current)
+		if runtime.GOOS == "windows" {
+			f.leavesOneObject("app", current+", which is a link", "one before")
+			return
+		}
 		if message := stoppedEarly(f.restore(f.manifest).Warnings); !strings.Contains(message, filepath.Join(f.home, "app")) {
 			t.Errorf("restore says %q", message)
 		}

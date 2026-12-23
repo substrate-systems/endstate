@@ -250,13 +250,17 @@ func TestALinkInAFolder(t *testing.T) {
 			f.homeIs("after the revert", before)
 		})
 	}
-	if runtime.GOOS == "windows" {
-		return
-	}
 	t.Run("made after the restore", func(t *testing.T) {
 		f := newTwoTargetFixture(t)
 		f.restore(f.manifest)
-		link(t, filepath.Join(f.home, "z.txt"), filepath.Join(f.home, "app", "mine"))
+		mine := filepath.Join(f.home, "app", "mine")
+		link(t, filepath.Join(f.home, "z.txt"), mine)
+		if runtime.GOOS == "windows" {
+			want := f.tree()
+			want["z.txt"] = "z before"
+			f.keepsOneTarget("app", mine+", which is a link", "one before", want)
+			return
+		}
 		data := f.revertAgrees()
 		f.homeIs("after the revert", f.before)
 		if copies := readStopTree(t, *data.BackupLocation); !slices.ContainsFunc(slices.Collect(maps.Keys(copies)), func(name string) bool {

@@ -8,9 +8,12 @@ package configrestore
 import (
 	"errors"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"golang.org/x/sys/windows"
 )
 
+// publishFileNoReplace needs no sync of the folder after the move. With MOVEFILE_WRITE_THROUGH,
+// MoveFileEx returns after the move is on the disk.
 func publishFileNoReplace(temporary, destination string) (publicationState, error) {
 	from, err := windows.UTF16PtrFromString(temporary)
 	if err != nil {
@@ -23,5 +26,6 @@ func publishFileNoReplace(temporary, destination string) (publicationState, erro
 	if err := windows.MoveFileEx(from, to, windows.MOVEFILE_WRITE_THROUGH); err != nil {
 		return publicationAmbiguous, errors.Join(ErrPublicationAmbiguous, err)
 	}
+	checkpoint.Reached("placed", destination)
 	return publicationDurable, nil
 }

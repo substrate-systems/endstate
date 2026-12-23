@@ -19,10 +19,12 @@ record. For the others:
    or a saved "did not exist".
 2. **Record.** Write `state/config-restore/open/<restore run>/<number>.json`. Sync
    the file and its folder. For the first record, also sync `open` and the folder
-   that holds it, so that the new names are on the disk before the first write. A
-   record holds its format version, the identity
-   and start of the run, the place of the journal in the run's order, and the
-   journal entry as `revert` needs it. It never changes.
+   that holds it, so that the new names are on the disk before the first write. On
+   Windows, a record gets its name with `MoveFileEx` and `MOVEFILE_WRITE_THROUGH`, which
+   returns after the move is on the disk, so its folder gets no sync after that. This
+   holds for the journal and its registration too. A record holds its format version,
+   the identity and start of the run, the place of the journal in the run's order, and
+   the journal entry as `revert` needs it. It never changes.
 3. **Write** the target.
 4. **Mark.** After a successful write, create the empty file `<number>.done`. It is
    not synced. If it is lost, the next command names a target that was finished.
@@ -120,7 +122,7 @@ link itself, `revert` puts it back, and the comparison counts its text. A restor
 never writes through it. On Windows, creating a link needs a right that most
 accounts do not have, and a junction or a cloud placeholder is no link that
 Endstate can create. There a restore entry fails before its write and names the
-link. An older engine refuses to undo a run whose copy holds a link.
+link, and a `revert` keeps a folder in which a link was made later. An older engine refuses to undo a run whose copy holds a link.
 
 ## A Revert That Was Stopped
 

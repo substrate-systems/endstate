@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,6 +67,15 @@ func TestEveryWriteWaitsForItsRecordOnTheDisk(t *testing.T) {
 				}
 				return found
 			}
+			// named looks for the step that put a new name in folder on the disk. Windows does it
+			// with the move that gives the file its name, the other systems with a sync of the folder.
+			named := func(what string, mark int, folder string) int {
+				t.Helper()
+				if runtime.GOOS == "windows" {
+					return since(what, mark, "placed", func(path string) bool { return filepath.Dir(path) == folder })
+				}
+				return since(what, mark, "synced", isPath(folder))
+			}
 			folders := 0
 			check = func(step, path string) {
 				switch {
@@ -83,7 +93,7 @@ func TestEveryWriteWaitsForItsRecordOnTheDisk(t *testing.T) {
 					if len(targets) > 0 {
 						previous = log[:len(log)-1].last("recorded", isInside(folder))
 					}
-					since("the run has the record", max(start, previous), "synced", isPath(folder))
+					named("the run has the record", max(start, previous), folder)
 					if entry.BackupPath != "" {
 						copied := log.last("written", isInside(entry.BackupPath))
 						if copied < 0 {
@@ -109,11 +119,11 @@ func TestEveryWriteWaitsForItsRecordOnTheDisk(t *testing.T) {
 					}
 					t.Errorf("%s %s before its record", step, path)
 				case step == "published" && filepath.Dir(path) == filepath.Join(f.root, "logs"):
-					since("the logs folder has the journal", log.last("written", isInside(f.home)), "synced", isPath(filepath.Dir(path)))
+					named("the logs folder has the journal", log.last("written", isInside(f.home)), filepath.Dir(path))
 				case step == "closed":
 					folders++
 					journal := since("the journal is written", start, "published", isInside(filepath.Join(f.root, "logs")))
-					registered := since("the journal is registered", journal, "synced", isPath(filepath.Join(state, "config-restore", "v1", "legacy-members")))
+					registered := named("the journal is registered", journal, filepath.Join(state, "config-restore", "v1", "legacy-members"))
 					since("the folder of records is closed", registered, "synced", isPath(open))
 				}
 			}
