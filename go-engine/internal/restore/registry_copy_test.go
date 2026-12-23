@@ -30,7 +30,8 @@ const (
 // fakeRegistry has the keys of a user as reg.exe exports them, each under the root of the export. It
 // takes the place of reg.exe and of the registry, so that these tests run on each system. It has the
 // limits of Windows: a slash and a blank are characters of a name, no name has more than 255
-// characters, and a rename changes the last name of a key only, to one that no other key has.
+// characters, and a rename changes the last name of a key only, to one that no other key has. It has
+// those of reg.exe too, which refuses a name of 255 characters and cuts a long path off in an export.
 type fakeRegistry struct {
 	exports  map[string]string            // the text of the export of each key, by the lower-case name
 	imported []string                     // the text of each file that was imported
@@ -66,7 +67,11 @@ func fakeKey(key string) string {
 
 func (fake *fakeRegistry) step(step, key string) error {
 	for _, name := range strings.Split(fakeKey(key), `\`) {
-		if name == "" || len(utf16.Encode([]rune(name))) > 255 {
+		longest := 255
+		if step == "export" || step == "delete" {
+			longest = 254
+		}
+		if name == "" || len(utf16.Encode([]rune(name))) > longest {
 			return fmt.Errorf("%s: there can be no key %s", step, key)
 		}
 	}
@@ -85,6 +90,10 @@ func (fake *fakeRegistry) export(place registryfile.Place, path string) error {
 	text, ok := fake.exports[fakeKey(place.Key())]
 	if err := fake.step("export", place.Key()); err != nil || !ok {
 		return errors.Join(err, fmt.Errorf("export %s: found %v", place.Key(), ok))
+	}
+	if _, root, _ := strings.Cut(text, "["); strings.Contains(root, "]") {
+		root, _, _ = strings.Cut(root, "]")
+		text = strings.ReplaceAll(text, "["+root, "["+root[:min(len(root), 295)])
 	}
 	return os.WriteFile(path, registryTestFile(text), 0o600)
 }

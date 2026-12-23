@@ -15,7 +15,8 @@ import (
 // registryTargets has each way to write the target of a registry-import entry, with the key that it
 // names. An empty key is for a target that no restore writes.
 func registryTargets() map[string]string {
-	long, longest := strings.Repeat("n", 215), strings.Repeat("n", 216)
+	long, longest := strings.Repeat("n", 214), strings.Repeat("n", 215)
+	deep := `Software\` + strings.Repeat("p", 100) + `\` // 128 characters with the name of the hive
 	return map[string]string{
 		`HKCU\Software\Vendor\App`:              `Software\Vendor\App`,
 		`hkcu\software\VENDOR\app`:              `software\VENDOR\app`,
@@ -32,6 +33,11 @@ func registryTargets() map[string]string {
 		`HKCU\` + long:                          long,
 		`HKCU\Software\` + long:                 `Software\` + long,
 		`HKCU\Software\` + longest:              `Software\` + longest,
+		`HKCU\Software\` + longest + long[:39]:  `Software\` + longest + long[:39],
+		`HKCU\` + deep + long[:127]:             deep + long[:127],
+		`HKCU\` + deep + long[:128]:             deep + long[:128],
+		`HKCU\` + deep + long[:167]:             deep + long[:167],
+		`HKCU\` + deep + long[:168]:             "",
 		`HKCU\Software`:                         "",
 		`HKEY_CURRENT_USER\software\`:           "",
 		`HKCU:\Software\Vendor\App`:             "",
@@ -53,6 +59,11 @@ func registryTargets() map[string]string {
 		`HKLM\Software\App`:                     "",
 		`HKCU\Software\` + longest + long[:40]:  "",
 	}
+}
+
+// noRoomBeside says whether the last name or the path of key is too long to put another key beside it.
+func noRoomBeside(key string) bool {
+	return len(key)-strings.LastIndex(key, `\`)-1 > 214 || len(`HKEY_CURRENT_USER\`+key) > 255
 }
 
 func registryTestExport(key, value string) string {
@@ -96,7 +107,7 @@ func TestEachTargetIsPutBackOrNothingIsWritten(t *testing.T) {
 				}
 				// A name can be too long to put another key beside it, which only an earlier key needs.
 				writes := 2
-				switch tooLong := strings.HasSuffix(key, strings.Repeat("n", 216)); {
+				switch tooLong := noRoomBeside(key); {
 				case key == "" || tooLong && existed:
 					writes = 0
 				case tooLong:

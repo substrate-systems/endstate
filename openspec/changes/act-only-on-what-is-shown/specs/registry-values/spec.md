@@ -56,7 +56,12 @@ After a restore copied the key that it replaces, and before it writes, it SHALL 
 
 #### Scenario: Name too long for the names of a revert
 
-- **WHEN** the present key has a name of 216 characters, and `revert` needs 40 more for the names that it gives beside the key
+- **WHEN** the present key has a name of 215 characters, `revert` needs 40 more for the names that it gives beside the key, and `reg.exe` exports no name of more than 254
+- **THEN** the restore and its preview fail, and nothing is written
+
+#### Scenario: Path that an export cuts off
+
+- **WHEN** the path of the target, with the name of its hive, has 296 characters, of which `reg.exe` exports 295 and reports success
 - **THEN** the restore and its preview fail, and nothing is written
 
 ### Requirement: The target of a registry file names one key

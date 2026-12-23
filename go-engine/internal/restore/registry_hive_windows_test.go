@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,22 +37,27 @@ func disposableKeyName(t *testing.T) string {
 func keysWithName(t *testing.T, name string) (found []string) {
 	t.Helper()
 	for _, parent := range []string{"", "Software"} {
-		key, err := registry.OpenKey(registry.CURRENT_USER, parent, registry.ENUMERATE_SUB_KEYS)
-		if err != nil {
-			t.Fatal(err)
-		}
-		children, err := key.ReadSubKeyNames(-1)
-		_ = key.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, child := range children {
+		for _, child := range keysIn(t, parent) {
 			if strings.Contains(child, name) {
 				found = append(found, strings.TrimPrefix(parent+`\`+child, `\`))
 			}
 		}
 	}
 	return found
+}
+
+func keysIn(t *testing.T, parent string) []string {
+	t.Helper()
+	key, err := registry.OpenKey(registry.CURRENT_USER, parent, registry.ENUMERATE_SUB_KEYS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	children, err := key.ReadSubKeyNames(-1)
+	_ = key.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return children
 }
 
 func nativeKeyDigest(t *testing.T, key string) durableLegacyRevertState {
@@ -74,9 +80,14 @@ func TestWindowsPutsAKeyBackWhereverItLies(t *testing.T) {
 		"directly under the hive":   func(name string) (string, string) { return `HKCU\` + name, name },
 		"the other name, backslash": func(name string) (string, string) { return `HKEY_CURRENT_USER\` + name + `\`, name },
 		"a slash":                   func(name string) (string, string) { return `HKCU\Software/` + name, `Software\` + name },
-		"215 characters": func(name string) (string, string) {
-			name += strings.Repeat("n", 215-len(name))
+		"214 characters": func(name string) (string, string) {
+			name += strings.Repeat("n", 214-len(name))
 			return `HKCU\Software\` + name, `Software\` + name
+		},
+		"a path of 255 characters": func(name string) (string, string) {
+			key := `Software\` + name + strings.Repeat("p", 100) + `\`
+			key += strings.Repeat("n", 255-len(`HKEY_CURRENT_USER\`+key))
+			return `HKCU\` + key, key
 		},
 	} {
 		for _, existed := range []bool{true, false} {
@@ -122,6 +133,15 @@ func TestWindowsPutsAKeyBackWhereverItLies(t *testing.T) {
 						if err != nil || len(results) != 1 || results[0].Action != want {
 							t.Fatalf("revert %d = %+v, %v, want %s", index, results, err, want)
 						}
+					}
+					// The restore made the parent of a deep key, which stays.
+					if parent := filepath.Dir(key); filepath.Base(parent) != "Software" && parent != "." {
+						children := keysIn(t, parent)
+						if existed && !slices.Equal(children, []string{filepath.Base(key)}) || !existed && len(children) != 0 ||
+							existed && nativeKeyDigest(t, key) != before {
+							t.Errorf("the parent has %q, or the key differs from the earlier one", children)
+						}
+						return
 					}
 					left := keysWithName(t, filepath.Base(key))
 					if existed && (len(left) != 1 || nativeKeyDigest(t, key) != before) || !existed && len(left) != 0 {

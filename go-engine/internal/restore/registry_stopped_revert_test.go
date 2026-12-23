@@ -992,13 +992,13 @@ func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
 	states := [][3]string{{"after"}, {"after", ""}, {"after", "before"}, {"after", "part"}, {"after", "", "after"}, {"", "before", "after"},
 		{"", "part", "after"}, {"", "", "after"}, {"before", "", "after"}, {"before", "before", "after"}, {"before"}}
 	for target, key := range registryTargets() {
-		tooLong := strings.HasSuffix(target, strings.Repeat("n", 216))
+		_, path, _ := strings.Cut(strings.ReplaceAll(target, "/", `\`), `\`)
+		tooLong := noRoomBeside(path)
 		if key != "" && !tooLong {
 			continue
 		}
-		_, path, _ := strings.Cut(strings.ReplaceAll(target, "/", `\`), `\`)
 		for name, copied := range copies {
-			if tooLong && strings.HasPrefix(name, "never made") {
+			if key != "" && strings.HasPrefix(name, "never made") {
 				continue // no key goes beside it, so a revert can delete it
 			}
 			for index, state := range states {
@@ -1007,7 +1007,7 @@ func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
 					continue
 				}
 				if index > 1 && (tooLong || strings.Contains(target, `\\`)) {
-					continue // Windows has no key with such a name
+					continue // 2.37.0 stops before it puts a key at the second name, or Windows has none with it
 				}
 				t.Run(fmt.Sprintf("%s, the copy is %s, %d %q", target, name, index, state), func(t *testing.T) {
 					s := newStoppedRegistryRevert(t, target, strings.TrimSuffix(path, `\`))

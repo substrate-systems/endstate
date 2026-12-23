@@ -131,14 +131,16 @@ The target names one key below `HKEY_CURRENT_USER`, directly below it too. The h
 a colon there fails. Later in the path a slash separates two names as a backslash does, and
 backslashes at the end do not count. A target fails when one of its names is empty or has a blank at
 an end. `HKCU\Software` and `HKCU\Software\Classes` fail as a whole, because Windows keeps `Classes` as
-a hive of its own.
+a hive of its own. A target also fails when one of its names has more than 254 characters or its path,
+with `HKEY_CURRENT_USER`, more than 295, because `reg.exe` does not export such a key.
 
 The restore keeps the export of the key that it replaces. Before it writes, it takes the steps of
 `revert` with that copy, up to the state that the copy gives back, which must be the state that the
 key has now. If a step fails, the entry fails, and nothing is written. This happens when a key or a
 value has a line break or a similar character in its name, when the last name of the target has
-more than 215 characters, because `revert` gives two longer names beside the key, and when the key
-changes during the copy. A preview decides in the same way, with a temporary copy that it removes.
+more than 214 characters or its path, with `HKEY_CURRENT_USER`, more than 255, because `revert` gives
+two longer names beside the key, and when the key changes during the copy. A preview decides in the
+same way, with a temporary copy that it removes.
 
 `revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
 and names the key, the copy and the two ways to go on. When Windows refuses to rename the replaced
