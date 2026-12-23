@@ -32,7 +32,7 @@ func TestRPMAdapterUsesUserInstalledLedgerAndDNFFallback(t *testing.T) {
 }
 
 // This catches a query format whose separators only one DNF generation expands:
-// dnf5 expands \n but prints \t literally, and dnf4 also ends each row itself.
+// dnf5 before 5.4.9 expands \n but prints \t literally, and dnf4 also ends each row itself.
 func TestRPMQueryFormatParsesWithBothDNFGenerations(t *testing.T) {
 	for _, test := range []struct {
 		name, path, option string
