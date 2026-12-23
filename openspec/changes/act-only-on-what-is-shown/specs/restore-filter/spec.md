@@ -9,7 +9,7 @@
 
 ### Requirement: A restore filter limits everything that a restore writes
 
-The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs. A filter SHALL NOT limit what the engine does about an earlier interrupted restore, which the result reports.
+The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs.
 
 #### Scenario: Filter restricts restore to listed modules
 
@@ -39,13 +39,6 @@ The apply, restore, rebuild and verify commands SHALL support a `--restore-filte
 
 - **WHEN** `--restore-filter` is given without a value, or with only separators
 - **THEN** the command fails with `MANIFEST_VALIDATION_ERROR` and changes nothing
-
-#### Scenario: Interrupted restore and another filter
-
-- **WHEN** a restore with one filter was interrupted, and the next restore has another filter or none
-- **THEN** a config set that was interrupted is undone first, with every target that it wrote
-- **AND** what an interrupted inline list wrote stays until `revert`, and the result names it
-- **AND** the new filter alone decides what is written
 
 #### Scenario: Value after an equals sign
 
@@ -81,6 +74,17 @@ The apply, restore, rebuild and verify commands SHALL support a `--restore-filte
 - **THEN** commands.apply.flags includes "--restore-filter"
 - **AND** commands.restore.flags includes "--restore-filter"
 
+### Requirement: A filter does not limit the care for an interrupted restore
+
+A filter SHALL NOT limit what the engine does about an earlier interrupted restore, and the result SHALL report it.
+
+#### Scenario: Interrupted restore and another filter
+
+- **WHEN** a restore with one filter was interrupted, and the next restore has another filter or none
+- **THEN** a config set that was interrupted is undone first, with every target that it wrote
+- **AND** what an interrupted inline list wrote stays until `revert`, and the result names it
+- **AND** the new filter alone decides what is written
+
 ### Requirement: A filter counts an entry for a module only through the catalogue
 
 With a filter, a restore entry SHALL count for the module that it names only when that module in this engine's catalogue has, on this system, an entry of the same kind with the same target, and the entry's source stays inside the setup. Targets SHALL be compared after the expansion that the restore itself uses. Every other entry SHALL need `_manifest`. The check SHALL apply to each entry of a legacy lane by itself.
@@ -109,7 +113,7 @@ With a filter, a restore entry SHALL count for the module that it names only whe
 
 ### Requirement: Results list everything that a restore can write
 
-The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL describe what `apply` and `rebuild` can write, and `restore --dry-run` what `restore` writes. `plan` SHALL build the list without evaluating a package or a configuration. App preferences SHALL have no row there: `settings[]` is the second list of what a restore writes, and preferences that the filter leaves out are absent from it.
+The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. App preferences SHALL have no row there: `settings[]` is the second list of what a restore writes, and preferences that the filter leaves out are absent from it.
 
 #### Scenario: Manifest with only inline entries
 
@@ -121,6 +125,10 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 - **WHEN** a preview runs with `--restore-filter apps.vscode`
 - **THEN** rows that the filter leaves out are present with `selected: false`
 - **AND** `settings[]` holds only the preferences of apps.vscode
+
+### Requirement: The list says what its command can write
+
+`plan` SHALL describe what `apply` and `rebuild` can write, and `restore --dry-run` what `restore` writes. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL build the list without evaluating a package or a configuration.
 
 #### Scenario: Home Manager configuration
 
@@ -135,7 +143,7 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 
 ### Requirement: A row says what a restore entry does
 
-A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL have `folder: true` when the source is a folder inside the setup. The engine SHALL NOT look at a source outside the setup or on a network share for this. For a setup in an archive, `plan` SHALL answer from the entries of the archive and SHALL look up nothing beside it. A row SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`. A config set with only a `claimedModule` SHALL NOT be restored, and `_manifest` SHALL NOT select it.
+A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL have `folder: true` when the source is a folder inside the setup. The engine SHALL NOT look at a source outside the setup or on a network share for this.
 
 #### Scenario: Registry value
 
@@ -148,6 +156,10 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 - **THEN** its row has `folder: true`
 - **AND** the row of a file, of a source outside the setup and of a source that is not there has no `folder`
 
+### Requirement: A plan of an archive reads only the archive
+
+For a setup in an archive, `plan` SHALL answer from the entries of the archive and SHALL look up nothing beside it.
+
 #### Scenario: Source that is a folder in an archive
 
 - **WHEN** `plan` runs on a `.endstate` or `.zip` file that has entries below the source of an entry or of a config set
@@ -158,6 +170,10 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 
 - **WHEN** two entries of an archive have different names, and both are extracted to `manifest.jsonc` or to `metadata.json`
 - **THEN** `rebuild` refuses the archive and changes nothing
+
+### Requirement: A row names a module that the catalogue confirms
+
+A row of `restoreEntries` SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`. A config set with only a `claimedModule` SHALL NOT be restored, and `_manifest` SHALL NOT select it.
 
 #### Scenario: App that can be a Flatpak or another package
 
@@ -172,7 +188,7 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 
 ### Requirement: Manifest paths on a network share
 
-A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share. An entry of `verify` whose path or command is on a network share belongs to no module: with `--no-restore`, or with a filter that lacks `_manifest`, `verify` and `rebuild` SHALL NOT look it up, and SHALL report its item as skipped with the reason `network_path_not_checked`. `plan` SHALL name every such path in a warning and in the list `networkPaths`.
+A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share.
 
 #### Scenario: Include from a share
 
@@ -193,6 +209,10 @@ A manifest SHALL NOT include a file from a network share unless the including ma
 
 - **WHEN** the source or the target of a restore entry names a network share
 - **THEN** a preview does not open it, and lists the entry as planned with the reason `network_path_not_checked`
+
+### Requirement: Checks on a network share belong to no module
+
+An entry of `verify` whose path or command is on a network share belongs to no module: with `--no-restore`, or with a filter that lacks `_manifest`, `verify` and `rebuild` SHALL NOT look it up, and SHALL report its item as skipped with the reason `network_path_not_checked`. `plan` SHALL name every such path in a warning and in the list `networkPaths`.
 
 #### Scenario: Verify entry with a filter
 

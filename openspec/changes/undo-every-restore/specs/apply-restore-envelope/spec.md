@@ -55,7 +55,8 @@ Before a `revert` replaces or deletes a file, a folder, a registry value or a re
 - **THEN** `revert` reports the value as `kept`, undoes the other targets and closes the run
 
 ### Requirement: The Next Revert Finishes A Stopped One
-What the `revert` of a restore without a config set puts beside a target SHALL have a name that belongs to one run and one entry. When such a `revert` was stopped, the next one SHALL copy what the stopped one moved aside before it removes it, and SHALL copy and replace a file, folder or registry key that changed since. It SHALL also finish such a `revert` that engine 2.37.0 left half-done. A target that became a link, or a folder that holds an object that the engine cannot copy, SHALL be `kept`. When what a stopped `revert` moved aside holds such an object, it SHALL stay beside the target, the result SHALL name it, and the `revert` SHALL finish.
+
+What the `revert` of a restore without a config set puts beside a target SHALL have a name that belongs to one run and one entry. When such a `revert` was stopped, the next one SHALL copy what the stopped one moved aside before it removes it, and SHALL copy and replace a file, folder or registry key that changed since. It SHALL also finish such a `revert` that engine 2.37.0 left half-done.
 
 #### Scenario: Stop while the file for a registry import is written
 - **WHEN** a `revert` stops before that file has its final name, and a restore or a `revert` runs
@@ -72,6 +73,10 @@ What the `revert` of a restore without a config set puts beside a target SHALL h
 #### Scenario: An app writes under an imported key
 - **WHEN** the `revert` of a `registry-import` was stopped, an app wrote a value under the key, and `revert` runs again
 - **THEN** the key is the earlier one, and the backup folder holds the key with the value of the app
+
+### Requirement: What A Stopped Revert Moved Aside Is Not Lost
+
+When a `revert` was stopped, a target that became a link, or a folder that holds an object that the engine cannot copy, SHALL be `kept` by the next one. When what the stopped `revert` moved aside holds such an object, it SHALL stay beside the target, the result SHALL name it, and the `revert` SHALL finish.
 
 #### Scenario: Socket in the folder that a stopped revert moved aside
 - **WHEN** a `revert` was stopped after it moved a folder aside, a socket appears in the moved folder, and `revert` runs again
@@ -134,16 +139,13 @@ A damaged record of a stopped restore, or one of a newer version, SHALL NOT make
 - **AND** the warning says that a newer Endstate can undo that restore
 
 ### Requirement: Revert Keeps A Target That It Cannot Copy Or Compare
-When a target in a restore journal, or a folder above it, became a link, or a target folder holds an object that the engine cannot copy or compare on that system, such as a socket or, on Windows, a link or junction, `revert` SHALL leave the target as it is and report it as `kept`, with the reason and the path of the copy. It SHALL undo the other targets and close the run. The message SHALL say that the undo of this change ends there, and that the undo of an older change can still replace the target after a copy.
+
+When a target in a restore journal, or a folder above it, became a link, or a target folder holds an object that the engine cannot copy or compare on that system, such as a socket or, on Windows, a link or junction, `revert` SHALL leave the target as it is and report it as `kept`, with the reason and the path of the copy. It SHALL undo the other targets and close the run.
 
 #### Scenario: Link in place of a restored file
 - **WHEN** the person replaced one of two restored files with a link and `revert` runs twice
 - **THEN** the first `revert` keeps the link, names the copy and gives the other file its earlier content
 - **AND** the second `revert` undoes the restore before it, also when the link is gone by then
-
-#### Scenario: An older restore wrote the kept target too
-- **WHEN** `revert` kept a target that became a link, the person removed the link and wrote a file there, and `revert` undoes an older restore of the same target
-- **THEN** the target has the content from before the older restore, and the backup folder holds the file of the person
 
 #### Scenario: Socket in a restored folder
 - **WHEN** an app made a socket in one of two restored folders and `revert` runs
@@ -157,8 +159,17 @@ When a target in a restore journal, or a folder above it, became a link, or a ta
 - **WHEN** one restored file cannot be read and `revert` runs
 - **THEN** the `revert` fails and the run stays the newest
 
+### Requirement: A Kept Target Ends The Undo Of One Change
+
+The message for a target that `revert` cannot copy or compare SHALL say that the undo of this change ends there, and that the undo of an older change can still replace the target after a copy.
+
+#### Scenario: An older restore wrote the kept target too
+- **WHEN** `revert` kept a target that became a link, the person removed the link and wrote a file there, and `revert` undoes an older restore of the same target
+- **THEN** the target has the content from before the older restore, and the backup folder holds the file of the person
+
 ### Requirement: Revert Names A Target Whose Earlier Content Is Lost
-When a restore changed a target that existed before that change, and no copy of the content before the change is left, `revert` SHALL NOT change the target for this entry and SHALL report the entry as `kept`. The copy of a registry value or key that cannot be parsed SHALL count as lost. The reason SHALL say that the content before this change cannot be brought back and why, and SHALL name the place of a copy that is missing or cannot be parsed. `revert` SHALL undo the other entries, also an older one of the same target, and close the run, and SHALL NOT report such an entry as `nothing to revert`. A copy that is there and cannot be read SHALL fail the `revert`, and the message SHALL name the target, the copy and the way to go on. A preview SHALL say the same, with one exception: after a stopped `revert`, it can report `kept` for an entry that the live `revert` finishes with the earlier content that the stopped one put beside the target. A config set SHALL be refused as a whole, before a target changes, and the message SHALL name the folder that holds its records.
+
+When a restore changed a target that existed before that change, and no copy of the content before the change is left, `revert` SHALL NOT change the target for this entry and SHALL report the entry as `kept`, never as `nothing to revert`. The copy of a registry value or key that cannot be parsed SHALL count as lost. `revert` SHALL undo the other entries, also an older one of the same target, and close the run.
 
 #### Scenario: The copy of one file is missing
 - **WHEN** something removed the copy of one of two restored files, and `revert` runs
@@ -169,22 +180,38 @@ When a restore changed a target that existed before that change, and no copy of 
 - **THEN** each target that the restore replaced is reported as `kept`, and a file, folder or registry key that the restore created is removed
 - **AND** a registry value that `registry-set` created is reported as `kept`, because the record that it did not exist is in that folder too
 
+#### Scenario: Only the newer copy of a target is missing
+- **WHEN** one restore changed a file twice, the copy from before the second change is missing, and `revert` runs
+- **THEN** the second change is reported as `kept`, and the undo of the first gives the file the content from before the restore
+
+### Requirement: The Reason For A Lost Copy Names Its Place
+
+The reason of an entry whose copy is lost SHALL say that the content before this change cannot be brought back and why, and SHALL name the place of a copy that is missing or cannot be parsed.
+
 #### Scenario: The copy of a registry value is damaged
 - **WHEN** the copy of one registry value or key is cut off, and `revert` runs
 - **THEN** that entry is reported as `kept`, with the place of the copy and the cause, and the other targets have their earlier content
+
+### Requirement: A Copy That Cannot Be Read Fails The Revert
+
+A copy that is there and cannot be read SHALL fail the `revert`, and the message SHALL name the target, the copy and the way to go on.
 
 #### Scenario: A copy cannot be read at the moment
 - **WHEN** Endstate has no right to read the copy of one of two restored files, and `revert` runs
 - **THEN** no target changes, and the message names the file, its copy and the two ways to go on
 - **AND** after the person moved the copy to another place, `revert` reports that file as `kept` and undoes the rest
 
+### Requirement: A Preview Names A Lost Copy
+
+A preview of a `revert` SHALL report a lost copy as the live `revert` does, with one exception: after a stopped `revert`, it can report `kept` for an entry that the live `revert` finishes with the earlier content that the stopped one put beside the target.
+
 #### Scenario: The copy is lost after a stopped revert
 - **WHEN** a `revert` was stopped after it put the earlier content of a file beside it, the copy is missing, and `revert --dry-run` and then `revert` run
 - **THEN** the preview can report the file as `kept`, and the live `revert` gives it its earlier content
 
-#### Scenario: Only the newer copy of a target is missing
-- **WHEN** one restore changed a file twice, the copy from before the second change is missing, and `revert` runs
-- **THEN** the second change is reported as `kept`, and the undo of the first gives the file the content from before the restore
+### Requirement: A Config Set With A Lost Copy Is Refused
+
+When a copy of a config set is missing, `revert` SHALL refuse the set as a whole, before a target changes, and the message SHALL name the folder that holds its records.
 
 #### Scenario: The copy of a config set is missing
 - **WHEN** one copy of a finished config set is gone and `revert` runs
