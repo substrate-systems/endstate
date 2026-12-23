@@ -17,6 +17,7 @@ func TestOtherNamesASourceThatIsNotStandard(t *testing.T) {
 		t.Fatal(err)
 	}
 	pin := inputs.Nixpkgs.FlakeRef
+	const earlier = "github:NixOS/nixpkgs/5880666fd9eb563038431edb35c2d0aa595884e6" // v2.35.0
 	const unknown = "github:NixOS/nixpkgs/0123456789abcdef0123456789abcdef01234567"
 	for _, test := range []struct{ driver, ref, want string }{
 		{"nix", "hello", ""},
@@ -27,6 +28,8 @@ func TestOtherNamesASourceThatIsNotStandard(t *testing.T) {
 		{"nix", pin + "?narHash=" + inputs.Nixpkgs.NarHash + "#hello", ""},
 		{"nix", pin + "?narHash=sha256-other#hello", pin + "?narHash=sha256-other"},
 		{"nix", pin + "?dir=other#hello", pin + "?dir=other"},
+		{"nix", earlier + "#hello", ""},
+		{"nix", earlier + "?narHash=" + inputs.Nixpkgs.NarHash + "#hello", earlier + "?narHash=" + inputs.Nixpkgs.NarHash},
 		{"nix", unknown + "#hello", unknown},
 		{"nix", "github:example/tools#demo", "github:example/tools"},
 		{"nix", "github:example/tools", "github:example/tools"},

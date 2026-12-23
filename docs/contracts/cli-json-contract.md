@@ -695,7 +695,7 @@ named in full, never assumed to be standard.
 
 | Driver | Standard, so without `otherSource` | `otherSource` otherwise |
 |--------|------------------------------------|-------------------------|
-| `nix` | a plain package name; `nixpkgs#name`; the Nixpkgs revision of the engine release, with a matching `narHash` if it has one | the part before `#`, for example `github:example/tools` |
+| `nix` | a plain package name; `nixpkgs#name`; the Nixpkgs revision of this or an earlier engine release, with a matching `narHash` if it has one | the part before `#`, for example `github:example/tools` |
 | `winget` | always; the Microsoft Store shows in `source` as `msstore` | - |
 | `chocolatey` | a plain package ID | the reference |
 | `brew` | a plain name, `homebrew/core/...`, `homebrew/cask/...`, each also after `cask:` | the tap, for example `example/tools`, or the reference |

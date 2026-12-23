@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,24 +36,40 @@ func NixpkgsAttribute(ref string) (string, bool) {
 	return attr, true
 }
 
+//go:embed nixpkgs-pins.json
+var embeddedPins []byte
+
+// nixpkgsPin is a Nixpkgs input that a release had.
+type nixpkgsPin struct {
+	Revision string `json:"revision"`
+	NarHash  string `json:"narHash"`
+}
+
+// nixpkgsPins are the pins of this release and of every earlier one, newest last. None
+// is ever removed: the saves of a release name its pin. A file that cannot be parsed
+// leaves no pin known, so that every pinned source is named.
+var nixpkgsPins = func() []nixpkgsPin {
+	var pins []nixpkgsPin
+	if json.Unmarshal(embeddedPins, &pins) != nil {
+		return nil
+	}
+	return pins
+}()
+
 // IsReleaseNixpkgs reports whether source, the part of a reference before "#", is the
-// Nixpkgs input of a release. A narHash in it must agree; no other parameter may stand
-// there.
+// Nixpkgs input of this or an earlier release. A narHash in it must agree; no other
+// parameter may stand there.
 func IsReleaseNixpkgs(source string) bool {
-	inputs, err := Load()
-	if err != nil {
-		return false
-	}
 	address, query, queried := strings.Cut(source, "?")
-	if address != inputs.Nixpkgs.FlakeRef {
+	revision, ok := strings.CutPrefix(address, nixpkgsPrefix)
+	if !ok || nixpkgsPrefix == "" {
 		return false
-	}
-	if !queried {
-		return true
 	}
 	hash, named := strings.CutPrefix(query, "narHash=")
-	hash, err = url.PathUnescape(hash)
-	return named && err == nil && hash == inputs.Nixpkgs.NarHash
+	hash, err := url.PathUnescape(hash)
+	return slices.ContainsFunc(nixpkgsPins, func(pin nixpkgsPin) bool {
+		return revision == pin.Revision && (!queried || named && err == nil && hash == pin.NarHash)
+	})
 }
 
 var nixpkgsPrefix = func() string {
