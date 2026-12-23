@@ -21,3 +21,9 @@
 
 - [x] 4.1 Ubuntu package in a container: write, start, close, read back, from a used and from a clean profile, and undo
 - [ ] 4.2 Windows: the same steps
+
+## 5. After the first review
+
+- [x] 5.1 No created file on Windows and for the Flatpak; the preferences wait for the first start
+- [x] 5.2 The text of `verify` for a value that LibreOffice dropped
+- [x] 5.3 `catalog/packages/libreoffice.jsonc` and the package names of the module

@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 const libreOfficeItem = `<item oor:path="/org.openoffice.Office.Calc/Input"><prop oor:name="MoveSelectionDirection" oor:op="fuse"><value>2</value></prop></item>`
@@ -149,6 +151,38 @@ func TestVerifySaysWhyLibreOfficeDroppedAValue(t *testing.T) {
 					}
 				}
 			})
+		})
+	}
+}
+
+// A person can have chosen the whole suite or one program of it. Each package that
+// the catalogue names stands for LibreOffice: the transfer lists the app, not the
+// package, and carries its preferences.
+func TestCaptureKnowsEachPackageOfLibreOffice(t *testing.T) {
+	parts := []string{"libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"}
+	sources := map[string]linuxSources{}
+	for _, name := range parts {
+		sources["apt "+name], sources["rpm "+name] = linuxSources{apt: []string{name}}, linuxSources{rpm: []string{name}}
+	}
+	for _, name := range []string{"libreoffice-fresh", "libreoffice-still"} {
+		sources["pacman "+name] = linuxSources{arch: []string{name}}
+	}
+	for label, source := range sources {
+		t.Run(label, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", "")
+			putHome(t, home, map[string]string{".config/libreoffice/4/user/registrymodifications.xcu": strings.Replace(string(configdoc.NewXCU()), "</oor:items>", libreOfficeItem+"\n</oor:items>", 1)})
+			values, warnings, written := captureFromSources(t, source, home, CaptureFlags{})
+			if !slices.Equal(values, []string{"apps.libreoffice/calc.enterDirection=2"}) || len(warnings) != 0 {
+				t.Errorf("captured %v, warnings %+v", values, warnings)
+			}
+			var mf manifest.Manifest
+			if err := json.Unmarshal(readCaptureManifestBytes(t, written), &mf); err != nil {
+				t.Fatal(err)
+			}
+			if len(mf.Apps) != 1 || mf.Apps[0].ID != "libreoffice" || mf.Apps[0].Refs["linux"] != "org.libreoffice.LibreOffice" || len(mf.SourceInventory) != 0 {
+				t.Errorf("listed %+v, inventory %v", mf.Apps, mf.SourceInventory)
+			}
 		})
 	}
 }

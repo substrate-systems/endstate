@@ -306,7 +306,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.libreoffice.LibreOffice", "driver": "flatpak" },
-      "equivalents": { "apt": ["libreoffice", "libreoffice-core"], "dnf": ["libreoffice", "libreoffice-core"], "pacman": ["libreoffice-fresh", "libreoffice-still"], "zypper": ["libreoffice"] },
+      "equivalents": { "apt": ["libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"], "dnf": ["libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"], "pacman": ["libreoffice-fresh", "libreoffice-still"], "zypper": ["libreoffice"] },
       "matches": { "exe": ["soffice.bin", "oosplash"] }
     }
   },
