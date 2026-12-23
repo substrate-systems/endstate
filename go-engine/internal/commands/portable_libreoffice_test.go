@@ -109,3 +109,46 @@ func TestLibreOfficePreferencesWaitForItsFirstStart(t *testing.T) {
 		})
 	}
 }
+
+// A value that LibreOffice dropped is only gone from its file. Verify says what
+// that means and does not claim to see who holds another value.
+func TestVerifySaysWhyLibreOfficeDroppedAValue(t *testing.T) {
+	empty := string(configdoc.NewXCU())
+	other := strings.Replace(empty, "</oor:items>", strings.Replace(libreOfficeItem, ">2<", ">1<", 1)+"\n</oor:items>", 1)
+	const says = "The settings file of LibreOffice does not hold this value. If Endstate wrote it, LibreOffice dropped it, because the app or an administrator has its own value. Endstate reads only this file and cannot see that other value."
+	for label, content := range map[string]string{"Windows": empty, "Flatpak": empty, "distribution package": empty, "Windows, another value": other} {
+		t.Run(label, func(t *testing.T) {
+			host, _, changed := strings.Cut(label, ",")
+			onLibreOfficeHost(t, host, func(transfer, file string) {
+				putFile(t, file, content)
+				if host == "Flatpak" {
+					if _, e := RunApply(ApplyFlags{Manifest: transfer}); e != nil { // installs it
+						t.Fatal(e)
+					}
+				}
+				for _, noRestore := range []bool{false, true} {
+					raw, e := RunVerify(VerifyFlags{Manifest: transfer, NoRestore: noRestore})
+					if e != nil {
+						t.Fatal(e)
+					}
+					var item VerifyItem
+					for _, r := range raw.(*VerifyResult).Results {
+						if r.Type == "setting" {
+							item = r
+						}
+					}
+					status, reason, message := "fail", driver.ReasonConfigDrift, says
+					if noRestore {
+						status, reason = "skipped", settingRestoreDisabled
+					}
+					if noRestore || changed {
+						message = ""
+					}
+					if item.Status != status || item.Reason != reason || item.Message != message {
+						t.Errorf("no restore %v: %+v", noRestore, item)
+					}
+				}
+			})
+		})
+	}
+}

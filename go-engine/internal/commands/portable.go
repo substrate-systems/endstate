@@ -452,6 +452,16 @@ func (packages settingPackages) writeWarnings(catalog portable.Catalog, running 
 	return out
 }
 
+// droppedMessage explains a preference that LibreOffice's settings file does not
+// hold. LibreOffice drops a value when its installation or an administrator sets
+// one for good, and the engine sees only that the value is not there.
+func droppedMessage(m *modules.Module, id string, change *portable.Change) string {
+	if m.PortableSettings[id].Targets[hostOSFn()].Format != modules.FormatLibreOffice || change == nil || change.Created || change.Previous != nil {
+		return ""
+	}
+	return fmt.Sprintf("The settings file of %[1]s does not hold this value. If Endstate wrote it, %[1]s dropped it, because the app or an administrator has its own value. Endstate reads only this file and cannot see that other value.", m.DisplayName)
+}
+
 func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Catalog, filter string, noRestore bool, emitter *events.Emitter) {
 	available := settingPackages{}
 	for _, item := range v.Results {
@@ -472,10 +482,11 @@ func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Cat
 			item.Status, eventStatus = "fail", "failed"
 			if r.Status == "drift" {
 				item.Reason = driver.ReasonConfigDrift
+				item.Message = droppedMessage(catalog[r.ModuleID], r.ID, obs.Change)
 				if noRestore {
 					// Apply with restore off leaves a differing setting alone and
 					// reports it restore_disabled; verify reports it the same way.
-					item.Status, item.Reason, eventStatus = "skipped", settingRestoreDisabled, "skipped"
+					item.Status, item.Reason, item.Message, eventStatus = "skipped", settingRestoreDisabled, "", "skipped"
 				}
 			}
 		}
