@@ -6,7 +6,7 @@ name everything that the setup can change, and a filter has to limit all of it.
 ## What Changes
 
 - `plan`, `apply`, `restore` and `rebuild` return `restoreEntries`: one row for each
-  thing that a setup can write, with what it does, where, and for which module.
+  thing that the command can write, with what it does, where, and for which module.
 - `--restore-filter` limits everything that a restore writes. The word `_manifest`
   selects what belongs to no module, the Home Manager configuration included.
 - With a filter, an entry counts for a module only when this engine's catalogue gives

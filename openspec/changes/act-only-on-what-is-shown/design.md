@@ -21,7 +21,8 @@ restore" means only with `--enable-restore`. **New** marks what this change adds
 
 Config sets and settings take target and writer from the engine's own catalogue. The
 targets of a legacy lane come from the manifest, so each of its entries is a row of its
-own. `rebuild` acts through `apply`. No manifest reaches the `native` command.
+own. `rebuild` acts through `apply`. `restore` never activates `homeManager`, so its list has
+no such row. No manifest reaches the `native` command.
 
 ## Decisions
 

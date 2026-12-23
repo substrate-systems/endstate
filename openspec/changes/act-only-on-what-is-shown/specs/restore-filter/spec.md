@@ -96,7 +96,7 @@ With a filter, a restore entry SHALL count for the module that it names only whe
 
 ### Requirement: Results list everything that a restore can write
 
-The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane, each config set and the Home Manager configuration, whether or not the filter selects it. `plan` SHALL build the list without evaluating a package or a configuration.
+The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL build the list without evaluating a package or a configuration.
 
 #### Scenario: Manifest with only inline entries
 
@@ -110,8 +110,13 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 
 #### Scenario: Home Manager configuration
 
-- **WHEN** a manifest has `homeManager`
+- **WHEN** `plan`, `apply` or `rebuild` runs on a manifest with `homeManager`
 - **THEN** its row says that an activation runs programs, replaces the active configuration, and that its contents are unknown
+
+#### Scenario: Restore command and Home Manager
+
+- **WHEN** `restore` runs on a manifest with `homeManager`
+- **THEN** `restoreEntries` has no row for the configuration, and nothing activates it
 
 ### Requirement: A row says what a restore entry does
 
