@@ -5,28 +5,31 @@
 
 package restore
 
-import "fmt"
+import (
+	"errors"
 
-func durableLegacyRegistryStates(JournalEntry, string, legacyValidationBoundary) (durableLegacyRevertState, durableLegacyRevertState, error) {
-	return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("durable legacy registry revert is only supported on Windows")
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+)
+
+var errDurableRegistry = errors.New("durable legacy registry revert is only supported on Windows")
+
+func durableRegistryKeyExists(registryfile.Place) (bool, error) { return false, errDurableRegistry }
+
+func registryKeyValuesNative(registryfile.Place) (map[string][]registryfile.Value, error) {
+	return nil, errDurableRegistry
 }
 
-func applyDurableLegacyRegistryRevert(entry JournalEntry, _ int, _ legacyValidationBoundary) error {
-	return fmt.Errorf("durable legacy %s revert is only supported on Windows", entry.RestoreType)
+func renameDurableRegistryKeyNative(registryfile.Place, registryfile.Place) error {
+	return errDurableRegistry
 }
 
-func durableLegacyRegistryScratchTargets(JournalEntry, string, legacyValidationBoundary) (string, string, error) {
-	return "", "", nil
+func durableRegistryValueStates(entry JournalEntry, boundary legacyValidationBoundary) (durableLegacyRevertState, durableLegacyRevertState, error) {
+	if _, err := plannedRevertAction(entry, boundary); err != nil {
+		return durableLegacyRevertState{}, durableLegacyRevertState{}, err
+	}
+	return durableLegacyRevertState{}, durableLegacyRevertState{}, errDurableRegistry
 }
 
-func validateDurableLegacyRegistryScratchAvailable(string, string, string, legacyValidationBoundary) error {
-	return fmt.Errorf("durable legacy registry revert is only supported on Windows")
-}
-
-func applyDurableLegacyRegistryImportSwap(JournalEntry, durableLegacyRevertPrepared, int, string, legacyValidationBoundary) error {
-	return fmt.Errorf("durable legacy registry revert is only supported on Windows")
-}
-
-func keepReplacedLegacyRegistryState(JournalEntry, durableLegacyRevertPrepared, string, legacyValidationBoundary) error {
-	return fmt.Errorf("durable legacy registry revert is only supported on Windows")
+func replaceDurableRegistryValue(JournalEntry, durableLegacyRevertPrepared, legacyValidationBoundary) error {
+	return errDurableRegistry
 }

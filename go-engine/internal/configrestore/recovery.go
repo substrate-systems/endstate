@@ -11,8 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,9 +33,11 @@ var ErrRecoveryRequired = errors.New("config restore recovery required")
 // something edited it after the restore. The rollback leaves it as it is.
 var ErrTargetChangedSinceRestore = errors.New("target changed since the restore")
 
-// ChangedTargetError names the target that ErrTargetChangedSinceRestore is about.
+// ChangedTargetError names the target that ErrTargetChangedSinceRestore is about, and the copy of
+// its earlier state, which is empty when the restore created the target.
 type ChangedTargetError struct {
 	Target string
+	Copy   string
 	Err    error
 }
 
@@ -237,7 +241,7 @@ func validateLegacyRevertWorkTree(ctx context.Context, root string, journal *res
 			// residue before it writes the next durable record.
 			continue
 		}
-		if isLegacyRegistryStateTemp(entry.Name()) {
+		if isLegacyRegistryStateTemp(entry.Name()) || isUnfinishedAtomicWrite(entry.Name()) {
 			if err := os.Remove(path); err != nil {
 				return err
 			}
@@ -266,6 +270,11 @@ func isLegacyRevertRecordTemp(name string) bool {
 
 func isLegacyRegistryStateTemp(name string) bool {
 	return isLegacyRevertWorkScratch(name, ".registry-state-", ".reg")
+}
+
+// isUnfinishedAtomicWrite knows what a stop leaves of the file from which a registry key is imported.
+func isUnfinishedAtomicWrite(name string) bool {
+	return isLegacyRevertWorkScratch(name, safepath.TemporaryPrefix, "")
 }
 
 func isLegacyRevertWorkScratch(name, prefix, suffix string) bool {
@@ -297,11 +306,14 @@ type legacyRevertWorkPrepared struct {
 	HeldPath      string                `json:"heldPath,omitempty"`
 }
 
+// legacyRevertWorkCompleted has each field of the record that the restore package writes, in its order. A
+// record with another field stops every later restore and revert.
 type legacyRevertWorkCompleted struct {
-	Version     int    `json:"version"`
-	EntryIndex  int    `json:"entryIndex"`
-	EntryDigest string `json:"entryDigest"`
-	Action      string `json:"action"`
+	Version     int      `json:"version"`
+	EntryIndex  int      `json:"entryIndex"`
+	EntryDigest string   `json:"entryDigest"`
+	Action      string   `json:"action"`
+	MovedAside  []string `json:"movedAside,omitempty"`
 }
 
 func validateLegacyRevertWorkRecord(path, name string, journal *restore.Journal) error {
@@ -379,13 +391,18 @@ func readLegacyRevertWorkPrepared(path string, index int, entry restore.JournalE
 	if record.DesiredSource != expectedSource {
 		return record, fmt.Errorf("legacy revert prepared record %q desired source differs from its journal entry", path)
 	}
+	suffixes := restore.RevertScratchSuffixes(filepath.Dir(path), index, digest)
 	if entry.RestoreType == "registry-import" {
-		stage, held, err := legacyRevertRegistryImportScratch(entry.TargetPath, digest)
-		if err != nil {
-			return record, err
-		}
 		if entry.BackupCreated && entry.BackupPath != "" {
-			if record.StagePath != stage || record.HeldPath != held {
+			known := false
+			for _, suffix := range suffixes {
+				stage, held, err := legacyRevertRegistryImportScratch(entry.TargetPath, suffix)
+				if err != nil {
+					return record, err
+				}
+				known = known || record.StagePath == stage && record.HeldPath == held
+			}
+			if !known {
 				return record, fmt.Errorf("legacy revert prepared record %q scratch paths differ from its journal entry", path)
 			}
 		} else if record.StagePath != "" || record.HeldPath != "" {
@@ -396,9 +413,10 @@ func readLegacyRevertWorkPrepared(path string, index int, entry restore.JournalE
 			return record, fmt.Errorf("legacy revert prepared record %q has unexpected registry scratch paths", path)
 		}
 	} else {
-		suffix := digest[:16]
-		if record.StagePath != legacyRevertFilesystemScratch(entry.TargetPath, suffix, "stage") ||
-			record.HeldPath != legacyRevertFilesystemScratch(entry.TargetPath, suffix, "held") {
+		if !slices.ContainsFunc(suffixes[:], func(suffix string) bool {
+			return record.StagePath == legacyRevertFilesystemScratch(entry.TargetPath, suffix, "stage") &&
+				record.HeldPath == legacyRevertFilesystemScratch(entry.TargetPath, suffix, "held")
+		}) {
 			return record, fmt.Errorf("legacy revert prepared record %q scratch paths differ from its journal entry", path)
 		}
 	}
@@ -490,11 +508,11 @@ func parseLegacyRegistryImportStageName(name string) (int, bool) {
 	return index, err == nil
 }
 
-func legacyRevertRegistryImportScratch(target, digest string) (string, string, error) {
-	if len(digest) < 16 {
-		return "", "", fmt.Errorf("legacy registry-import entry digest is invalid")
-	}
-	normalized := strings.ReplaceAll(target, "/", "\\")
+// legacyRevertRegistryImportScratch gives the names that a record can have for the keys beside target.
+// It takes each target that an engine up to 2.37.0 took, also one that a restore refuses now, so that
+// its record does not stop every later command.
+func legacyRevertRegistryImportScratch(target, suffix string) (string, string, error) {
+	normalized := strings.TrimRight(strings.ReplaceAll(target, "/", "\\"), "\\")
 	firstSeparator := strings.Index(normalized, "\\")
 	if firstSeparator < 0 {
 		return "", "", fmt.Errorf("legacy registry-import target has no subkey")
@@ -512,7 +530,6 @@ func legacyRevertRegistryImportScratch(target, digest string) (string, string, e
 	if parent != "" {
 		prefix += parent + `\`
 	}
-	suffix := digest[:16]
 	return prefix + "." + name + ".endstate-revert-" + suffix + "-stage",
 		prefix + "." + name + ".endstate-revert-" + suffix + "-held", nil
 }
@@ -738,11 +755,13 @@ func readStoredTransactionDescriptorWithBoundary(root string, boundary HostBound
 }
 
 func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransaction) (*PendingRevert, error) {
-	plan, err := g.newGenerationRevertPlan(transaction.intent)
+	plan, err := g.newRecoveryPlan(transaction.intent)
 	if err != nil {
 		return nil, err
 	}
 	transactionID := transaction.descriptor.TransactionID
+	ctx = withTransactionID(ctx, transactionID)
+	g.removeTransactionTemporaries(ctx, plan)
 	if aside := g.interruptedAside(ctx, transactionID, plan); aside != nil {
 		return aside, nil
 	}
@@ -756,9 +775,17 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 	}
 	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
 		if plan.holdsDesktopValue() || g.holdsRecords {
+			maps.Copy(undone.refused, plan.left)
 			return g.newInterruptedRevert(transactionID, plan, undone.refused, err), nil
 		}
 		return nil, err
+	}
+	left, values := g.leftTargets(transaction, plan)
+	if err := g.recordLeftTargets(left); err != nil {
+		return nil, fmt.Errorf("record the targets that the recovery left: %w", err)
+	}
+	if len(values) > 0 {
+		g.reportStopped(StoppedRestore{RestoreRunID: left.restoreRunID, RunID: left.runID, StartedAt: left.started, LeftValues: values, Undone: true})
 	}
 	if _, err := PersistRolledBackMarker(ctx, transaction.intent, ValidationNotRun); err != nil {
 		return nil, fmt.Errorf("persist recovered terminal record: %w", err)
@@ -767,9 +794,8 @@ func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransac
 }
 
 // interruptedAside checks, without writing, whether an interrupted transaction can be
-// undone now, and describes it when it cannot. A file of a set with a desktop value that
-// was edited in the meantime counts too: it must not stop other restores. A transaction of
-// files alone gives nil unless the guard holds those as well.
+// undone now, and describes it when it cannot. A transaction of files alone gives nil unless the
+// guard holds those as well.
 func (g *Guard) interruptedAside(ctx context.Context, transactionID string, plan *generationRevertPlan) *PendingRevert {
 	if !plan.holdsDesktopValue() && !g.holdsRecords {
 		return nil

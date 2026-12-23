@@ -102,7 +102,7 @@ func Matches(element Element, desired Installable) bool {
 		// differently, and adding it again would collide with the installed files.
 		// An unchanged bare request can keep its installed pin.
 		return desired.Ref != "" &&
-			(element.RequestedRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
+			(element.RequestedRef == desired.Ref || element.DefaultRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
 	}
 	return false
 }
@@ -157,6 +157,9 @@ type Element struct {
 	// provenance instead of reducing an immutable profile entry to a bare attr.
 	OriginalURL string
 	URL         string
+	// DefaultRef is the attribute by which a bare request names this element: it comes
+	// from the source that bare attributes expand against, at any revision. Else "".
+	DefaultRef string
 }
 
 // Set is the currently-installed package set plus the active generation number.
@@ -262,10 +265,22 @@ type Pruner interface {
 // from the switch and reports them failed, so one bad attribute does not sink
 // the whole set.
 type AvailabilityChecker interface {
-	// Unavailable checks toAdd in one evaluation and returns Installable.Ref ->
-	// reason for each installable that cannot be realized. An error means the
-	// check itself failed; the caller then realizes the whole set unfiltered.
-	Unavailable(toAdd []Installable) (map[string]string, error)
+	// Unavailable checks toAdd and answers by Installable.Ref for each installable
+	// that cannot be realized. An error means the backend itself does not work; the
+	// caller then realizes the whole set unfiltered.
+	Unavailable(toAdd []Installable) (map[string]Unavailability, error)
+}
+
+// ReasonSourceUnreadable marks an installable whose package source the backend
+// cannot read. It says nothing about the package.
+const ReasonSourceUnreadable = "source_unreadable"
+
+// Unavailability is why a backend cannot realize an installable. Source and Cause
+// belong to ReasonSourceUnreadable: the package source, and what the backend said.
+type Unavailability struct {
+	Reason string
+	Source string
+	Cause  string
 }
 
 // HomeActivator is an OPTIONAL realizer capability: activating a declared

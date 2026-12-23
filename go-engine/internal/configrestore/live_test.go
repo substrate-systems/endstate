@@ -12,8 +12,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 func TestBeginLiveCreatesVersionedTransactionRootWithImmutableDescriptor(t *testing.T) {
@@ -598,7 +602,81 @@ func TestBeginLiveReapsPreIntentTransactionRoot(t *testing.T) {
 	}
 }
 
-func TestBeginLiveBlocksNewMutationWhenPendingTargetHasUnrelatedDrift(t *testing.T) {
+// A registry value that somebody changed after the stop gets a record that a revert can use. An
+// earlier value of a type that registry-set does not write stays in its copy, which has a name.
+func TestBeginLiveLeavesAChangedRegistryValue(t *testing.T) {
+	const key, name = `HKCU\Software\Example`, "Setting"
+	for kind, test := range map[string]struct {
+		prior    RegistryReadResult
+		recorded bool
+	}{
+		"text":   {RegistryReadResult{Exists: true, ValueType: RegistryTypeSZ, Data: []byte{'a', 0, 0, 0}}, true},
+		"absent": {RegistryReadResult{}, true},
+		"binary": {RegistryReadResult{Exists: true, ValueType: 3, Data: []byte{1, 2}}, false},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			ctx, stateDir := context.Background(), t.TempDir()
+			registry := &memoryRegistryMutator{values: map[string]RegistryReadResult{}}
+			if test.prior.Exists {
+				registry.values[key+"\x00"+name] = test.prior
+			}
+			guard, err := BeginLive(ctx, stateDir, "apply-crash", registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, err := guard.CreateTransactionRoot("capture-crash")
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepared, err := PrepareSnapshots(ctx, SnapshotRequest{TransactionRoot: root, RegistryReader: registry, Set: &MaterializedSet{Actions: []Action{{
+				Kind: ActionRegistrySet, Strategy: "registry-set", Target: key + `\` + name, SnapshotRequired: true,
+				RegistryValue: &RegistryValue{Key: key, ValueName: name, ValueType: "REG_SZ", Data: "new"},
+			}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			lineage := testJournalLineage()
+			lineage.RunID, lineage.CaptureID = "apply-crash", "capture-crash"
+			if _, err := PersistJournalIntent(ctx, JournalIntentRequest{Prepared: prepared, TransactionRoot: root, Lineage: lineage}); err != nil {
+				t.Fatal(err)
+			}
+			edited := RegistryReadResult{Exists: true, ValueType: RegistryTypeSZ, Data: []byte{'b', 0, 0, 0}}
+			registry.values[key+"\x00"+name] = edited
+			if err := guard.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			next, err := BeginLive(ctx, stateDir, "restore-next", registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer next.Close()
+			if got := registry.values[key+"\x00"+name]; !slices.Equal(got.Data, edited.Data) {
+				t.Errorf("the recovery changed the value: %+v", got)
+			}
+			runs, err := next.ActiveStoreRuns(ctx)
+			stopped := next.StoppedRestores()
+			if err != nil || len(stopped) != 1 {
+				t.Fatalf("stopped = %+v, %v", stopped, err)
+			}
+			if test.recorded {
+				if len(runs) != 1 || !slices.Equal(stopped[0].Unfinished, []string{key + `\` + name}) || len(stopped[0].LeftValues) != 0 {
+					t.Fatalf("history %+v, stopped %+v", runs, stopped)
+				}
+				return
+			}
+			if len(runs) != 0 || len(stopped[0].LeftValues) != 1 || stopped[0].LeftValues[0].Target != key+`\`+name {
+				t.Fatalf("history %+v, stopped %+v", runs, stopped)
+			}
+			if copied, err := loadRegistrySnapshot(stopped[0].LeftValues[0].Copy); err != nil || !slices.Equal(copied.Data, test.prior.Data) {
+				t.Errorf("the copy = %+v, %v", copied, err)
+			}
+		})
+	}
+}
+
+// A file that somebody wrote after the stop gets a record and blocks nothing.
+func TestBeginLiveRecordsATargetWithUnrelatedDrift(t *testing.T) {
 	fixture := prepareStoredDelete(t, "before")
 	if err := os.WriteFile(fixture.target, []byte("unrelated"), 0o600); err != nil {
 		t.Fatal(err)
@@ -607,9 +685,16 @@ func TestBeginLiveBlocksNewMutationWhenPendingTargetHasUnrelatedDrift(t *testing
 		t.Fatal(err)
 	}
 
-	guard, err := BeginLive(context.Background(), fixture.stateDir, "restore-blocked", nil)
-	if guard != nil || !errors.Is(err, ErrRecoveryRequired) {
-		t.Fatalf("BeginLive() = (%v, %v), want recovery_required", guard, err)
+	guard, err := BeginLive(context.Background(), fixture.stateDir, "restore-next", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Close()
+	if stopped := guard.StoppedRestores(); len(stopped) != 1 || !slices.Equal(stopped[0].Unfinished, []string{fixture.target}) || len(guard.Recovered()) != 0 {
+		t.Fatalf("stopped = %+v, recovered %+v", stopped, guard.Recovered())
+	}
+	if runs, err := guard.ActiveStoreRuns(context.Background()); err != nil || len(runs) != 1 || runs[0].RunID() != "apply-crash" {
+		t.Fatalf("history = %+v, %v", runs, err)
 	}
 	if data, readErr := os.ReadFile(fixture.target); readErr != nil || string(data) != "unrelated" {
 		t.Fatalf("unrelated drift was changed: %q, %v", data, readErr)
@@ -661,5 +746,50 @@ func prepareStoredDelete(t *testing.T, prior string) storedDeleteFixture {
 	}
 	return storedDeleteFixture{
 		stateDir: stateDir, root: root, target: target, guard: guard, prepared: prepared, intent: intent,
+	}
+}
+
+// A restore that stopped while Windows imported a file left that file in the folder for its copies. The
+// next command removes it, and nothing else there.
+func TestTheNextCommandRemovesTheFileThatAStoppedRestoreImported(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "state")
+	stopped := func(runID string, others ...string) (folder string) {
+		guard, err := BeginLive(context.Background(), stateDir, runID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorder, err := guard.RecordEntries(RestoreJournal{LogsDir: filepath.Join(stateDir, "logs")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := recorder.Begin(restore.JournalEntry{TargetPath: `HKCU\Software\App`, Action: "restored", RestoreType: "registry-import"}); err != nil {
+			t.Fatal(err)
+		}
+		folder = filepath.Join(stateDir, "backups", runID)
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range append(others, safepath.OwnedTemporaryPrefix(recorder.ID())+"1.reg") {
+			if err := os.WriteFile(filepath.Join(folder, name), []byte("text"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := guard.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return folder
+	}
+	empty := stopped("no-copy")
+	kept := stopped("with-copies", "copy.reg", safepath.OwnedTemporaryPrefix("another-run")+"1.reg")
+	next, err := BeginLive(context.Background(), stateDir, "next", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if _, err := os.Stat(empty); !os.IsNotExist(err) {
+		t.Errorf("the folder without a copy stayed: %v", err)
+	}
+	if left, err := os.ReadDir(kept); err != nil || len(left) != 2 {
+		t.Errorf("the folder with a copy holds %v, %v, want the two other files", left, err)
 	}
 }

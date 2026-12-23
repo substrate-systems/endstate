@@ -98,7 +98,7 @@ func verifyTransactionTargetState(
 		if actual.Exists {
 			actualKind = StateRegistryValue
 		}
-		if actualKind != want.Kind || digestRegistrySnapshot(actual) != want.Digest {
+		if actualKind != want.Kind || !hasRegistryDigest(actual, want.Digest) {
 			return fmt.Errorf("registry state differs from recorded %s state", statePosition(desired))
 		}
 		return nil

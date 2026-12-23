@@ -22,13 +22,13 @@ func TestValidationSameRunLegacyJournalsRemainSafe(t *testing.T) {
 		RunID: "apply-same-second", JournalLogsDir: filepath.Join(context.Root(), "logs"),
 		ManifestDir: filepath.Join(context.Root(), "manifests"), ValidationContext: context,
 	}
-	first, err := writeLegacyConfigRestoreJournal(options, []restore.RestoreResult{{
+	first, err := writeLegacyConfigRestoreJournal(t, options, []restore.RestoreResult{{
 		ID: "first", Target: `%APPDATA%\Endstate\settings.json`, Status: "restored", RestoreType: "copy",
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := writeLegacyConfigRestoreJournal(options, []restore.RestoreResult{{
+	second, err := writeLegacyConfigRestoreJournal(t, options, []restore.RestoreResult{{
 		ID: "second", Target: `%APPDATA%\Endstate\settings.json`, Status: "restored", RestoreType: "copy",
 	}})
 	if err != nil {

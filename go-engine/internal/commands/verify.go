@@ -76,11 +76,12 @@ type VerifyFlags struct {
 	// Rebuild retains its selected configuration scope for the fresh comparison.
 	selectedModules []*modules.Module
 	// RestoreFilter limits the settings and captured configuration that verify
-	// checks to the modules a run restored.
+	// checks to the modules a run restored. Without the reserved word it also
+	// leaves out the checks of paths on a network share.
 	RestoreFilter  string
 	restoreTargets []string
-	// NoRestore reports portable settings as not checked, for a setup that left
-	// restore off.
+	// NoRestore reports portable settings and paths on a network share as not
+	// checked, for a setup that left restore off.
 	NoRestore bool
 }
 
@@ -165,6 +166,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	leaveOutHomeManager(mf, flags.RestoreFilter)
 
 	// --- 1b. Synthesize manual apps from configModules (non-fatal) ---
 	repoRoot := config.ResolveRepoRoot()
@@ -326,7 +328,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Status = driver.StatusSkipped
 			item.Reason = driver.ReasonFiltered
 			item.Message = route.err.Error()
-			emitter.EmitItem(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
 			results = append(results, item)
 			continue
 		}
@@ -362,7 +364,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Status = "fail"
 			item.Reason = driver.ReasonInstallFailed
 			item.Message = detectErr.Error()
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
 		} else if got, want := presence.Version, strings.TrimSpace(app.Version); presence.Present && want != "" && got != "" && got != want {
 			// Installed, but at a version different from the one the manifest
 			// declares: version drift (a failure distinct from "missing"). Only
@@ -372,23 +374,23 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Version = got
 			item.Expected = want
 			item.Message = fmt.Sprintf("installed %s, want %s", got, want)
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
 		} else if presence.Present {
 			item.Status = "pass"
 			item.Version = presence.Version
-			emitter.EmitItem(ref, route.driverName, "present", "", "Verified installed", itemName)
+			emitter.EmitPackage(ref, route.driverName, "present", "", "Verified installed", itemName)
 		} else {
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
 			item.Message = "Missing - not installed"
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
 		}
 
 		results = append(results, item)
 	}
 
 	// --- 4. Run manifest verify entries through verifier dispatcher ---
-	verifyEntries, notRestored := scopeRestoredVerifies(mf.Verify, flags.restoredRegistryValues)
+	verifyEntries, notChecked := scopeVerifies(mf.Verify, flags)
 	if len(verifyEntries) > 0 {
 		verifyResults, verifyErr := runVerifierFn(verifyEntries, currentValidationMode)
 		if verifyErr != nil {
@@ -406,7 +408,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			results = append(results, item)
 		}
 	}
-	results = append(results, notRestored...)
+	results = append(results, notChecked...)
 
 	configResults, configErr := verifyCapturedConfigurations(flags, mf, emitter)
 	if configErr != nil {
@@ -510,6 +512,13 @@ func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envel
 
 func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
 	if err != nil {
+		if errors.Is(err, manifest.ErrBundleEntries) {
+			return nil, envelope.NewError(
+				envelope.ErrManifestValidationError,
+				"The setup file holds two entries for its manifest or for its metadata, or a name of only dots and spaces.",
+			).WithDetail(map[string]string{"path": path, "error": err.Error()}).
+				WithRemediation("Create the setup file again, so that it holds one of each and no such name.")
+		}
 		if errors.Is(err, manifest.ErrValidation) {
 			return nil, envelope.NewError(
 				envelope.ErrManifestValidationError,
@@ -529,9 +538,15 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 }
 
 // resolveAppRef returns the package ref for an app on the host platform via the
-// shared manifest.ResolveRef resolver (prefers refs[GOOS], else first non-empty).
+// shared manifest.ResolveRef resolver.
 func resolveAppRef(app manifest.App) string {
 	return manifest.ResolveRef(app, hostOSFn())
+}
+
+// isManualHere reports a manual app without a package for this system. No package lane
+// takes it, whatever driver it names for another system.
+func isManualHere(app manifest.App) bool {
+	return app.Manual != nil && app.Refs[hostOSFn()] == ""
 }
 
 // buildRunID constructs the run identifier that a command uses for its

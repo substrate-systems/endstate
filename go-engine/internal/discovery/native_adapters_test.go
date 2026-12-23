@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,35 @@ func TestRPMAdapterUsesUserInstalledLedgerAndDNFFallback(t *testing.T) {
 	}
 	if len(runner.commands) != 2 || runner.commands[0].Path != "dnf5" || runner.commands[1].Path != "dnf" {
 		t.Fatalf("fallback commands = %+v", runner.commands)
+	}
+}
+
+// This catches a query format whose separators only one DNF generation expands:
+// dnf5 before 5.4.9 expands \n but prints \t literally, and dnf4 also ends each row itself.
+func TestRPMQueryFormatParsesWithBothDNFGenerations(t *testing.T) {
+	for _, test := range []struct {
+		name, path, option string
+		escapes            *strings.Replacer
+		rowEnd             string
+	}{
+		{name: "dnf5", path: "dnf5", option: "--queryformat=", escapes: strings.NewReplacer(`\n`, "\n")},
+		{name: "dnf4", path: "dnf", option: "--qf=", escapes: strings.NewReplacer(`\n`, "\n", `\t`, "\t"), rowEnd: "\n"},
+		{name: "dnf5 as dnf", path: "dnf", option: "--qf=", escapes: strings.NewReplacer(`\n`, "\n")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runner := &dnfFormatRunner{path: test.path, option: test.option, escapes: test.escapes, rowEnd: test.rowEnd}
+			inventory, err := (RPMAdapter{Runner: runner}).Inventory(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []InventoryItem{
+				{Source: "rpm", Kind: EvidencePackage, Ref: "fd-find", DisplayName: "fd-find", Version: "10.2.0-1.fc45", Explicit: true},
+				{Source: "rpm", Kind: EvidencePackage, Ref: "ripgrep", DisplayName: "ripgrep", Version: "14.1.1-2.fc45", Explicit: true},
+			}
+			if !reflect.DeepEqual(inventory.Items, want) || inventory.Ignored != 0 {
+				t.Fatalf("inventory = %#v ignored=%d, want %#v ignored=0", inventory.Items, inventory.Ignored, want)
+			}
+		})
 	}
 }
 
@@ -79,8 +109,8 @@ func TestRPMSourceReportsBoundedFallbackAttempts(t *testing.T) {
 				t.Errorf("source report = %+v, want state=%s retries=%d", result.Sources, test.state, test.retries)
 			}
 			want := []Command{
-				{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", `--queryformat=%{name}\t%{evr}\t%{arch}\n`}, MaxOutputBytes: MaxCommandOutputBytes},
-				{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", `--qf=%{name}\t%{evr}\t%{arch}\n`}, MaxOutputBytes: MaxCommandOutputBytes},
+				{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", "--queryformat=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
+				{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", "--qf=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
 			}
 			if !reflect.DeepEqual(runner.commands, want[:test.queries]) {
 				t.Fatalf("query sequence = %+v, want %+v", runner.commands, want[:test.queries])
@@ -146,6 +176,29 @@ func TestNativeAdaptersRejectMalformedRows(t *testing.T) {
 	if _, err := parseFlatpakApplications([]byte("not-an-app\t1\n")); err == nil {
 		t.Fatal("Flatpak parser accepted malformed output")
 	}
+}
+
+// dnfFormatRunner renders the requested query format as one DNF generation does.
+type dnfFormatRunner struct {
+	path, option string
+	escapes      *strings.Replacer
+	rowEnd       string
+}
+
+func (runner *dnfFormatRunner) Run(_ context.Context, command Command) ([]byte, error) {
+	if command.Path != runner.path {
+		return nil, ErrNotAvailable
+	}
+	format, ok := strings.CutPrefix(command.Args[len(command.Args)-1], runner.option)
+	if !ok {
+		return nil, errors.New("query has no format option")
+	}
+	var output strings.Builder
+	for _, row := range [][3]string{{"ripgrep", "14.1.1-2.fc45", "x86_64"}, {"fd-find", "10.2.0-1.fc45", "x86_64"}} {
+		tags := strings.NewReplacer("%{name}", row[0], "%{evr}", row[1], "%{arch}", row[2])
+		output.WriteString(tags.Replace(runner.escapes.Replace(format)) + runner.rowEnd)
+	}
+	return []byte(output.String()), nil
 }
 
 type sequenceResult struct {

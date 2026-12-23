@@ -6,6 +6,7 @@ package modules
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -99,6 +100,26 @@ func (m *Module) PlatformEntries(goos string) ([]RestoreDef, []VerifyDef) {
 	return restores, verifies
 }
 
+// HostRestores returns every restore entry that the module declares for goos: those of
+// PlatformEntries and those of its config sets.
+func (m *Module) HostRestores(goos string) []RestoreDef {
+	if m == nil {
+		return nil
+	}
+	restores, _ := m.PlatformEntries(goos)
+	host := FilterCatalogForPlatform(map[string]*Module{m.ID: m}, goos)[m.ID]
+	if host == nil || host.Config == nil {
+		return restores
+	}
+	restores = slices.Clone(restores)
+	for _, set := range host.Config.Sets {
+		for _, generation := range set.Generations {
+			restores = append(restores, generation.Restore...)
+		}
+	}
+	return restores
+}
+
 // The registry entry types run on Windows only. Both sets are closed: the
 // manifest schema fixes the restore and verify types the engine runs.
 var (
@@ -155,6 +176,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			if strings.TrimSpace(p.Install.Ref) == "" {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref is required", goos)
 			}
+			if manifest.RefStartsWithDash(p.Install.Ref) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref %q must not start with \"-\"", goos, p.Install.Ref)
+			}
 			// A mapping to a driver its OS cannot run could only ever skip.
 			canonical, known := manifest.NormalizeAppDriver(p.Install.Driver)
 			// Only installed catalogue entries can request a native transaction.
@@ -163,6 +187,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			}
 			if p.Install.RequiresUnfree && (canonical != "" || goos == PlatformWindows) {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "requiresUnfree needs a Nix target")
+			}
+			if canonical == "chocolatey" && manifest.RefIsEveryChocolateyPackage(p.Install.Ref) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref %q names every package in Chocolatey", goos, p.Install.Ref)
 			}
 			p.Install.Driver = canonical
 			// Nix capture records bare attribute names and apply expands them

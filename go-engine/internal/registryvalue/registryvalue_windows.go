@@ -103,3 +103,40 @@ func Read(key, valueName string) (value Value, found, keyFound bool, err error) 
 		return Value{Type: name}, true, true, nil
 	}
 }
+
+// ReadRaw returns the type and the stored bytes of the named value, whatever its type. found is
+// false when the key or the value is missing.
+func ReadRaw(key, valueName string) (valueType uint32, data []byte, found bool, err error) {
+	hiveName, subkey, ok := splitKey(key)
+	if !ok {
+		return 0, nil, false, fmt.Errorf("unsupported registry key %q", key)
+	}
+	hive := registry.CURRENT_USER
+	if hiveName == "hklm" {
+		hive = registry.LOCAL_MACHINE
+	}
+	opened, err := registry.OpenKey(hive, subkey, registry.QUERY_VALUE)
+	if notFound(err) {
+		return 0, nil, false, nil
+	}
+	if err != nil {
+		return 0, nil, false, err
+	}
+	defer opened.Close()
+
+	size, valueType, err := opened.GetValue(valueName, nil)
+	for err == nil && size > len(data) {
+		data = make([]byte, size)
+		size, valueType, err = opened.GetValue(valueName, data)
+		if errors.Is(err, registry.ErrShortBuffer) {
+			err = nil // the value grew since the last call
+		}
+	}
+	if notFound(err) {
+		return 0, nil, false, nil
+	}
+	if err != nil {
+		return 0, nil, false, err
+	}
+	return valueType, data[:size], true, nil
+}

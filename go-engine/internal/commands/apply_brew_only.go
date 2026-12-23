@@ -60,24 +60,20 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	}
 
 	actions := make([]ApplyAction, 0, len(entries))
-	idx := map[string]int{}
-	presentCount, skippedRealizer := 0, 0
+	presentCount, skippedRealizer, uncheckedCount := 0, 0, 0
 	for _, e := range entries {
 		if e.isManual {
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			if envErr != nil {
+				return nil, envErr
 			}
-			a := ApplyAction{ID: e.app.ID, Driver: "manual", Name: e.name, Manual: e.app.Manual}
-			if exists {
-				a.Status, a.Reason, a.Message = "present", "already_installed", fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "present", "already_installed", a.Message, e.name)
+			a.Manual = e.app.Manual
+			switch a.Status {
+			case driver.StatusPresent:
 				presentCount++
-			} else {
-				a.Status, a.Reason, a.Message = "to_install", "manual_required", fmt.Sprintf("Not found at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
+			case driver.StatusSkipped:
+				uncheckedCount++
 			}
-			idx[e.app.ID] = len(actions)
 			actions = append(actions, a)
 			continue
 		}
@@ -85,8 +81,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		msg := "Package backend is not set up; skipped"
 		a := ApplyAction{ID: e.app.ID, Ref: stringPtr(e.ref), Driver: "nix", Name: e.name,
 			Status: "skipped", Reason: "backend_unavailable", Message: msg}
-		emitter.EmitItem(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
-		idx[e.app.ID] = len(actions)
+		emitter.EmitPackage(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
 		actions = append(actions, a)
 		skippedRealizer++
 	}
@@ -95,7 +90,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
 	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
-	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, brewToInstall, skippedRealizer+brewPlanSkipped+len(unsupportedActions), 0)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, brewToInstall, uncheckedCount+skippedRealizer+brewPlanSkipped+len(unsupportedActions), 0)
 	evidence := newBrewOnlyConfigRestoreEvidenceSource(
 		brewDrv, flags.configRestoreBrewErr, restApps, brewApps, firstAppSlice(unsupportedApps),
 	)
@@ -115,7 +110,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		result := &ApplyResult{
 			DryRun:                  true,
 			Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-			Summary:                 ApplySummary{Total: totalApps, Skipped: skippedRealizer + presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+			Summary:                 ApplySummary{Total: totalApps, Skipped: uncheckedCount + skippedRealizer + presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 			Actions:                 dryActions,
 			ConfigModuleMap:         configModuleMap,
 			PackageModuleMap:        packageModuleMap,
@@ -130,16 +125,16 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	successCount, skippedCount, failedCount := 0, 0, 0
 
 	// Manual apps: present → success; otherwise skipped (manual_required).
-	for _, e := range entries {
+	for i, e := range entries { // actions has one row for each entry, in this order
 		if !e.isManual {
 			continue
 		}
-		if actions[idx[e.app.ID]].Status == "present" {
+		if actions[i].Status == "present" {
 			successCount++
 		} else {
-			actions[idx[e.app.ID]].Status = "skipped"
-			actions[idx[e.app.ID]].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[idx[e.app.ID]].Message, e.name)
+			actions[i].Status = "skipped"
+			actions[i].Reason = "manual_required"
+			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[i].Message, e.name)
 			skippedCount++
 		}
 	}

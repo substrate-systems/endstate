@@ -18,7 +18,7 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 		Source: source,
 		Target: target,
 	}
-	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	boundary := targetBoundary(opts)
 
 	// Check source exists.
 	if _, err := boundary.stat("source-stat", source); os.IsNotExist(err) {
@@ -101,17 +101,9 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 		result.Status = "restored"
 		return result, nil
 	}
-	// Backup target if exists and backup requested.
-	if entry.Backup && targetExists {
-		backupDir := restoreBackupDirectory(opts)
-		backupPath, backupErr := CreateBackupWithValidation(target, backupDir, opts.ValidationContext)
-		if backupErr != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup failed: %v", backupErr)
-			return result, nil
-		}
-		result.BackupPath = backupPath
-		result.BackupCreated = true
+	finished, ok := beginFileWrite(entry, target, result, opts)
+	if !ok {
+		return result, nil
 	}
 
 	if err := boundary.atomicWrite("target-atomic-write", target, []byte(mergedContent), 0o644); err != nil {
@@ -119,6 +111,7 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 		result.Error = fmt.Sprintf("write failed: %v", err)
 		return result, nil
 	}
+	finished()
 
 	result.Status = "restored"
 	return result, nil

@@ -160,12 +160,14 @@ The defined warning codes are:
 - `module_catalog_unavailable` (`capture`): no config module catalog could be reached, so the capture records installed apps but none of their settings. Emitted when no repo root resolves; a catalog that loads but contains no modules is a correctly configured install that matched nothing and does NOT warn, and an unreadable catalog is a hard `CAPTURE_FAILED` rather than a warning. Not emitted under `--sanitize`, which opts out of config modules deliberately.
 - `source_inventory_unmapped` (`plan`, `apply`, `verify`): `sourceInventory` packages that nothing explains on this system: no module, package catalogue entry, `leftBehind` note, suggestion or dependency section. The message ends with the package list.
 - `source_inventory_dependencies` (`plan`, `apply`, `verify`): `sourceInventory` packages that the capture filed under a library, font or debug section (see `sourceInventorySections`). Other programs pull these in, so the engine does not install them by name. The message ends with the package list. It is advisory: it does not make the outcome `partial`.
-- `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the catalog cannot be loaded or is empty.
+- `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The reserved word `_manifest` is no such entry. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the catalog cannot be loaded or is empty.
+- `restore_entries_not_selected` (`apply`, `restore`, `rebuild`, with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. The message gives their number and the modules that they name, and says that `_manifest` selects them. See *Which restore entries a filter selects*.
+- `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` is on a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
 - `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
-- `backend_setup_required` (`plan`, `apply --dry-run`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
+- `backend_setup_required` (`plan`, `apply`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. `apply` reports it when neither `--bootstrap-backends` nor `--no-bootstrap` is given. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
 - `backend_setup_manual` (`plan`, `apply`, `verify`; Linux): the same, on a host where this process cannot run the setup. The message ends with the command for a terminal. Additive in schema `1.0`.
 - `backend_setup_cancelled` (`apply`; Linux): the person closed the authorization window. Additive in schema `1.0`.
 - `backend_setup_not_authorized` (`apply`; Linux): authorization was refused, or nothing on the host could ask for it. KDE reports a closed window this way too. The message ends with the command for a terminal. Additive in schema `1.0`.
@@ -176,6 +178,7 @@ The defined warning codes are:
 - `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
 - `setting_write_failed` (`rollback`): app preferences could not be written back. One warning per app, file and cause; `moduleId` names the app, and the message holds the preferences, the file or registry key, the cause and the next step. When the value changed in the meantime, the code is `setting_conflict`. Additive in schema `1.0`.
 - `interrupted_restore_undone` (`apply`, `restore`, `rollback`; for `rebuild` in `data.apply.warnings`): the command first undid what it could of an interrupted restore, and its own results do not list what that changed back. One warning names every file, registry value and desktop setting that has its earlier state again. In a dry run it names the ones that a live run would change back, and says that the preview shows them as they are now. A command that is refused or fails after this recovery says it in `error.message` too, also when the recovery itself stopped part way. It is advisory. Additive in schema `1.0`.
+- `restore_stopped_early` (`apply`, `restore`, `rollback`, `revert`; for `rebuild` in `data.apply.warnings`): an earlier restore stopped before it finished. One warning per restore, in the first live command after the stop and in each dry run before it. The message names the run, each target that may be unfinished, and the next step. It also names a registry value that cannot be undone, with the copy of its earlier value, and records that are damaged or of a newer Endstate, with their folder. A command that fails says it in `error.message`. It is advisory; see "Restores that stopped early". Additive in schema `1.0`.
 - `recovery_required` (`apply`, `restore`, `rollback`): an interrupted restore that cannot be undone yet holds a target of the command. For an inline `restore` entry (Linux), which was not restored, the message holds the target, the cause and the next step. For an app's preferences, which were not written or not undone, there is one warning per app and interrupted restore: `moduleId` names the app, and the message holds the preferences, the cause and the next step. When the record of an interrupted restore does not say what the restore wrote, every preference waits, and the message names the folder of the record. In a rollback the message also names the packages that stay with the app. Additive in schema `1.0`.
 
 For `plan`, `apply`, and `verify`, `possible_duplicate` is an advisory ownership warning based only on routed, non-manual per-package entries. Two entries qualify when their resolved driver names differ and their non-empty explicit manifest `displayName` values are equal after trimming outer whitespace and case-insensitive comparison. Refs, IDs, versions, inferred or backend-detected labels, substrings, punctuation normalization, and fuzzy similarity are not duplicate evidence. Whole-set realizer and manual entries do not participate.
@@ -314,6 +317,12 @@ Plasma. On other platforms `supported` is false and `backends` is `[]`. The obje
 describes the build, not the session: a session that is missing or of an unsupported
 release is reported by the command that needs it. Consumers MUST treat an absent object
 as unsupported.
+
+`features.restoreFilter` is an additive object. When it is present, `--restore-filter`
+limits everything that a restore writes, and `plan` and a preview list it in
+`restoreEntries` and `settings[]` (see *Command: `plan`*). `manifestEntries` is the word
+that selects what belongs to no module. Consumers MUST read the word from there, and MUST
+treat an absent object as an engine without this limit.
 
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
@@ -548,6 +557,86 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 ---
 
+## Command: `plan`
+
+Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`). Apps can share an `id`: each has its own row, with its own version and source. `data.networkPaths` lists the paths of the warning `network_path_not_checked`, and is absent when there are none.
+
+`plan` describes what `apply` and `rebuild` can do. `restore --dry-run` describes what `restore` does, which can be less: it writes no app preferences and activates no `homeManager` configuration. `--restore-filter` limits `apply`, `rebuild` and `restore` by the same rule.
+
+Two lists together hold what `apply --enable-restore` can write on this system. `data.restoreEntries` has a row for each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. `data.settings[]` is the second list: the app preferences of the manifest (see *Cross-OS Bundles*). They have no row in `restoreEntries`. Each list is absent when it has nothing.
+
+`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) `plan` answers both from the entries of the archive: a source is a folder when the archive has an entry below it. On Windows and macOS only the extracted files settle a source with a `~`, a colon, a letter beyond ASCII, or a name of dots and spaces; such a row has `folder`, unless the archive holds exactly that file. It looks up nothing beside the archive.
+
+Every command that takes an archive reads the manifest and the metadata that an extraction gives, also when the only entry is named `/manifest.jsonc`, `/metadata.json` or `.\metadata.json`. Each of them refuses an archive in which two entries are its `manifest.jsonc` or its `metadata.json` (`MANIFEST_VALIDATION_ERROR`, in `rebuild` `MANIFEST_PARSE_ERROR`), so what `plan` read is what `rebuild` runs. On Windows they refuse in the same way an archive with a name of only dots and spaces, other than `.` and `..`.
+
+`apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
+
+`settings[]` keeps nothing that is left out: preferences that `--restore-filter` or `--only` leaves out are absent from it. `restore` writes no preferences and has no `settings[]`; `rebuild` has it in its `apply` result.
+
+```json
+{
+  "restoreEntries": [
+    { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "module": "apps.demo" },
+    { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "module": "apps.player" },
+    { "type": "copy", "target": "/home/user/.config/demo/old.json", "source": "./configs/demo/old.json", "claimedModule": "apps.demo" },
+    { "type": "copy", "target": "/home/user/.config/demo/themes", "source": "./own/themes", "folder": true },
+    { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
+    { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" },
+    { "type": "config-set", "source": "./configs/capture-1", "captureId": "capture-1", "configSetId": "settings", "module": "apps.example" },
+    { "type": "home-manager" },
+    { "type": "home-manager-file", "target": "/home/user/.demorc", "source": "./demorc" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` declare is `home-manager-file`. An activation of a `home-manager` row runs a program that the configuration builds and replaces the active configuration. |
+| `target` | The target, expanded as the restore expands it. On a row with `folder`, everything in the source is written below it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. On `home-manager-file` it is the place where Home Manager writes the file, which the `XDG_*` variables of the shell do not change. |
+| `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. Absent in the result of `restore`, which always writes `target`. |
+| `source` | The source as the manifest gives it: a file, the payload folder of a config set, or the flake or file of a `homeManager` configuration. |
+| `folder` | `true` when the source is a folder inside the setup. Absent otherwise. The engine does not look at a source outside the setup, one that a link leads out of the setup, or one on a network share, so `folder` is absent on such a row too, whatever the source is. A restore still follows a link in the source. |
+| `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
+| `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
+| `captureId`, `configSetId` | `config-set` only: the identity of the set, as in `configResolutions[]`. |
+| `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*: the module confirms the place that is written, never the content. A `registry-import` entry writes the values that its source file holds. The row does not list them. |
+| `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. A `config-set` row with a `claimedModule` is not restored, because this engine has no definition for it, and `_manifest` does not select it. |
+| `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
+
+### Paths on a network share
+
+`plan`, `apply --dry-run` and a restore preview do not look up a manifest path on a network share, because a lookup contacts the server. They answer with the reason `network_path_not_checked`:
+
+- A manual app whose `manual.verifyPath` is on a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
+- A restore entry whose `source` or `target` is on a share has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look.
+
+The relative sources of a setup that lies on a share itself are read as before.
+
+A `verify` entry whose `path` or `command` is on a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`. With `--no-restore`, or with a `--restore-filter` that does not contain `_manifest`, `verify` and `rebuild` do not look at the path: the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
+
+A run without `--dry-run` and `verify` use every other path, a `manual.verifyPath` included. The reason, the warning and `networkPaths` are additive in schema `1.0`.
+
+### Which restore entries a filter selects
+
+`--restore-filter` of `apply`, `restore`, `rebuild` and `verify` limits everything that a restore writes. It names config modules, as `apps.demo` or `demo`, and with the reserved word `_manifest` everything that belongs to no module.
+
+A restore entry names a module in `fromModule`, else by the folder of its `source` (`configs/<module>/`). It belongs to that module when the module in the engine's catalogue has, on this system, an entry with
+
+- the same kind: a file that is written, `delete-glob` with the same `pattern`, a registry key, or a registry value;
+- the same target after expansion, not one inside or above it;
+
+and when its `source` stays inside the setup, after the links in its parent folders are followed. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
+
+A filter that names nothing, because its value is missing, empty or has only separators, fails with `MANIFEST_VALIDATION_ERROR` before anything changes. The value can also follow an equals sign, as in `--restore-filter=apps.demo`. No module can take a reserved word as its name: the catalogue refuses a module whose `id`, or its part after `apps.`, starts with `_`.
+
+The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries without `fromModule`, also when the folder of their `source` names a module.
+
+Without a filter the engine does not ask which module owns an entry: every entry runs.
+
+A filter does not limit what the command does about an earlier restore that was interrupted. An interrupted config set is undone first, whatever it wrote (see *Interrupted restore* under `revert`). For inline entries and the module restore of an older bundle no target changes for this: what the interrupted restore wrote stays until `revert`, and the result names it (see *Restores that stopped early*). Then the filter alone decides what the command writes.
+
+---
+
 ## Command: `apply`
 
 Executes provisioning plan.
@@ -656,6 +745,25 @@ single package is the cause, every package of the set reports `install_failed`. 
 consumer that does not recognize the reason still handles the action as a normal
 `failed` item.
 
+### Package sources
+
+A row in `actions[]` of `plan`, `apply` and `apply --dry-run`, and a package's item
+event, has `otherSource` when the reference does not prove that the package comes from
+the standard source of its driver. The value names the other source. A consumer that
+offers a setup for review shows it. A reference that the engine does not recognize is
+named in full, never assumed to be standard.
+
+| Driver | Standard, so without `otherSource` | `otherSource` otherwise |
+|--------|------------------------------------|-------------------------|
+| `nix` | a plain package name; `nixpkgs#name`; the Nixpkgs revision of this or an earlier engine release, with a matching `narHash` if it has one | the part before `#`, for example `github:example/tools` |
+| `winget` | always; the Microsoft Store shows in `source` as `msstore` | - |
+| `chocolatey` | a plain package ID | the reference |
+| `brew` | a plain name, `homebrew/core/...`, `homebrew/cask/...`, each also after `cask:` | the tap, for example `example/tools`, or the reference |
+| `flatpak` | always; the engine installs from Flathub | - |
+
+In `apply`, `version` is the installed version of a package that is there, when the
+driver reports it. On any other row it is the version that the manifest asks for.
+
 ### `restoreModulesAvailable`
 
 Lists the config modules this manifest carries restorable payload for, so a
@@ -684,7 +792,9 @@ carries no settings.
 
 ### Driver Selection and Bootstrap
 
-Package items returned by plan, apply, and verify include the resolved lowercase `driver`. On Windows, an omitted app driver resolves to `winget`; an explicit `chocolatey` app uses its `refs.windows` value only with Chocolatey. The globally known manifest driver names are `winget`, `chocolatey`, and `brew` (recognized case-insensitively). A known driver unsupported on the host is a visible skipped item. A globally unknown driver fails manifest validation. An explicit driver is authoritative: unavailability or failure never falls back to another package manager.
+Package items returned by plan, apply, and verify include the resolved lowercase `driver`. On Windows, an omitted app driver resolves to `winget`; an explicit `chocolatey` app uses its `refs.windows` value only with Chocolatey. The globally known manifest driver names are `winget`, `chocolatey`, and `brew` (recognized case-insensitively). A known driver unsupported on the host is a visible skipped item. A globally unknown driver fails manifest validation. With `chocolatey`, the reference `all` fails with `INVALID_PACKAGE_REF`, because Chocolatey reads it as every package. An explicit driver is authoritative: unavailability or failure never falls back to another package manager.
+
+An app has one reference on one system, the same in `plan`, a preview, `apply` and `verify`: the one in `refs` for that system. Without one, an app with `manual` is manual on that system, and no package manager gets it. On macOS such an app that names the driver of another system is a skipped item of that driver. Any other app is skipped on Linux and macOS. On Windows it uses the first reference that is not empty, in the alphabetical order of the systems in `refs`.
 
 `apply` reuses the existing backend-bootstrap flags for required optional drivers:
 
@@ -699,7 +809,7 @@ Package items returned by plan, apply, and verify include the resolved lowercase
 
 On Linux the `nix` backend counts as present only when the store that the engine uses answers, through the daemon or directly on a single-user installation. An installed Nix with a stopped daemon counts as absent.
 
-When programs need the backend and it is absent, `plan`, `apply --dry-run` and `verify` succeed. They list each of those programs as skipped with the reason `backend_unavailable` (`plan` has it in the additive `actions[].reason`) and add one `backend_setup_required` or `backend_setup_manual` warning. The warning has `driver: "nix"`. Its message gives the number of programs, says that the setup happens once and needs the administrator password, and names no backend product outside a command. When no selected program needs the backend, the result has no such warning.
+When programs need the backend and it is absent, `plan`, `apply --dry-run`, `apply` without a bootstrap flag and `verify` succeed. They list each of those programs as skipped with the reason `backend_unavailable` (`plan` has it in the additive `actions[].reason`) and add one `backend_setup_required` or `backend_setup_manual` warning. The warning has `driver: "nix"`. Its message gives the number of programs, says that the setup happens once and needs the administrator password, and names no backend product outside a command. When no selected program needs the backend, the result has no such warning.
 
 With `--bootstrap-backends`, `apply` runs one of these setups:
 
@@ -721,7 +831,7 @@ When routed package entries qualify for the runtime ownership advisory described
 
 ### Generation-Aware Configuration Output (Apply, Restore, and Rebuild)
 
-When restore-capable input contains configuration payloads, apply, standalone restore, and rebuild add `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]` to their command data. This is additive in stdout schema `1.0`. Application-install `items[]`/`actions[]` remain unchanged. If the input contains no config payloads, these config fields are omitted. If config payloads are present, no config field is omitted: all arrays are present and use `[]`, never `null`, when empty; `reason` and `remediation` use `null` when absent.
+When restore-capable input contains configuration payloads, apply, standalone restore, and rebuild add `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]` to their command data. This is additive in stdout schema `1.0`. Application-install `items[]`/`actions[]` remain unchanged. If the input contains no config payloads, these config fields are omitted, unless a restore entry failed: then `apply` and `rebuild` add them, and `restoreItems[]` names the entry. If config payloads are present, no config field is omitted: all arrays are present and use `[]`, never `null`, when empty; `reason` and `remediation` use `null` when absent.
 
 ```json
 {
@@ -783,7 +893,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 
 `sourceInstance` and every `targetCandidates[]` member carry portable, non-secret identity and version evidence. Host-local target roots and locators are internal engine data and never appear in command results. `targetCandidates[]`, `migrationPath[]`, `resolvedTargets[]`, and `restoreItems[]` are non-null arrays. The engine authors each row's distilled `label`, `message`, nullable `remediation`, and technical details. GUIs render those values verbatim and do not reconstruct them from versions, candidates, modules, or bundle data.
 
-`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `desktop_change_refused`, `setting_conflict`, and `already_up_to_date`.
+`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, and `already_up_to_date`.
 
 `status` is independent from `resolution` and is terminal in the envelope. It is exactly:
 
@@ -798,7 +908,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 
 For `failed`, `rolled_back`, and `rollback_failed`, `reason` retains the primary execution failure. Rollback outcome is carried by `status`; it never overwrites that cause. `configResolutionSummary.selected` counts `planned`, `restored`, `failed`, `rolled_back`, and `rollback_failed`; `skipped` counts `skipped`; `failed` counts `failed`, `rolled_back`, and `rollback_failed`.
 
-Legacy manifest/bundle v1 payloads are represented as `legacy_unverified` with unknown generation fields omitted. Every explicit schema-v1 module lane uses `configSetId: "legacy"` and the deterministic, domain-separated capture ID returned by `bundle.LegacyCaptureID(moduleId)`. Anonymous inline restore actions without a module-lane association remain ordinary `restoreItems[]`; the engine does not fabricate config-resolution rows, instances, versions, or generations for them. Legacy lanes retain explicit restore consent, conflict handling, backup, journal, and revert. Invalid manifest-v2 generation provenance never becomes `legacy_unverified` and never falls back to a flat restore path.
+Legacy manifest/bundle v1 payloads are represented as `legacy_unverified` with unknown generation fields omitted. Every explicit schema-v1 module lane uses `configSetId: "legacy"` and the deterministic, domain-separated capture ID returned by `bundle.LegacyCaptureID(moduleId)`. A lane with a `registry-import` entry that fails its check before the first write, for example because of a line in the file that the engine does not read, is `failed` with the reason `staging_validation_failed`, and its `message` ends with the target of the entry and the cause. Anonymous inline restore actions without a module-lane association remain ordinary `restoreItems[]`; the engine does not fabricate config-resolution rows, instances, versions, or generations for them. Legacy lanes retain explicit restore consent, conflict handling, backup, journal, and revert. Invalid manifest-v2 generation provenance never becomes `legacy_unverified` and never falls back to a flat restore path.
 
 Schema-v3 config captures add `sourcePlatform` and retain `captureModule.schemaVersion: 3` for the authored snapshot. Source platform is required and must match instance evidence when present. Legacy schema-v2 captures remain Windows-scoped. Generation IDs remain local; module, platform, config set, and generation qualify their identity.
 
@@ -998,7 +1108,7 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 
 | Status | Meaning |
 |--------|---------|
-| `restored` | The action changed the target. In a dry run, the action would change the target and nothing was changed. |
+| `restored` | The action changed the target. In a dry run, the action would change the target and nothing was changed. With the `reason` `network_path_not_checked`, the dry run did not compare the files (see *Paths on a network share* under `plan`). |
 | `skipped_up_to_date` | The target already has the desired state, so nothing needed to change. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete. |
 | `skipped_missing_source` | An optional input is not included in the saved setup. |
 | `failed` | The action could not complete; `error` says why. A required input that the saved setup does not include fails with `error` "The saved setup does not include this required file."; `source` carries the path. |
@@ -1015,16 +1125,16 @@ The engine automatically maps only one viable target or one unique exact-version
 
 ### App-Subset Selection (`--only`)
 
-`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. Omitting `--only` leaves behaviour unchanged.
+`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. An id selects every app with exactly that `id`, and no other app. Apps can share an `id`, for example one program from two package managers, so a client offers one choice for all of them. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. The exception is a restore entry without `fromModule`: `--only` does not limit it, and `--restore-filter` does (see *Which restore entries a filter selects*). Omitting `--only` leaves behaviour unchanged.
 
 | Flag | Behavior |
 |------|----------|
-| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. |
+| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. So is a manifest with an app that `--only` cannot name, because its `id` is empty, has spaces around it or has a comma; without `--only` that manifest still loads. The form `--only=<ids>` is accepted too. |
 | `--dry-run` | Can be combined with `--only` to preview the subset plan without executing. This is the GUI's per-app selection preview path. |
 
 `--only` cannot be combined with `--prune` — prune converges to the exact manifest set, and pruning against a deliberate subset would classify every unselected app as drift. The combination is rejected with `MANIFEST_VALIDATION_ERROR`.
 
-`rebuild --only <ids>` accepts the same app-id list and propagates it to the underlying apply, so installs, config restore, and verification are scoped alike. This lets a recipient take part of a shared capture bundle.
+`rebuild --only <ids>` accepts the same app-id list and propagates it to the underlying apply, so installs, config restore, and verification are scoped alike. `verify --only <ids>` follows the same rule. This lets a recipient take part of a shared capture bundle.
 
 ### Advertised Restorable Modules (`restoreModulesAvailable`)
 
@@ -1195,7 +1305,7 @@ Three layers apply:
 
 `metadata.redaction` reports what happened: per-rule replacement counts, files scanned and changed, and `unscanned` — the payloads that could not be decoded as text. Their contents were neither examined nor altered.
 
-**Known limits, by design.** Redaction does not replace: bare usernames outside a path context; licence-key or product-key shapes; paths on drives without a `Users` directory; or anything inside a payload listed in `unscanned`. A sharer should review the bundle before sending it. These limits are deliberate — patterns aggressive enough to catch them corrupt functional configuration at an unacceptable rate.
+**Known limits, by design.** Redaction does not replace: bare usernames outside a path context; licence-key or product-key shapes; paths on drives without a `Users` directory; or anything inside a payload listed in `unscanned`. It does not replace home folder paths of Linux and macOS, or the part of a Windows user name after a space. So a share bundle can still show the user name and the names of folders. A sharer should review the bundle before sending it. These limits are deliberate — patterns aggressive enough to catch them corrupt functional configuration at an unacceptable rate.
 
 ### Cross-OS Bundles
 
@@ -1229,9 +1339,14 @@ A package that the capture filed under a library, font or debug section (`source
 The Endstate desktop app (`apps.endstate`) has no install on Linux or macOS, because it does not install through a package source there yet. A plan reports it `skipped` with reason `unsupported_on_<os>` and a note that the engine already runs the plan. It never reports the app `present`.
 The `leftBehind` list in `catalog/alternatives.json` gives a note for a source package that the catalogue leaves on its source OS and that no module explains, such as a background service or a driver. A module's own unsupported note wins over the list. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the note as `mapping.note`. A distribution package from `sourceInventory` is then not listed in `source_inventory_unmapped`. Each note says what happens to the app, then why, then what the person does.
 Endstate never enables a service or adds a repository for a suggestion. A suggestion that runs a service says so in its note and names the line the person runs to start it. A suggestion that installs through PackageKit needs an administrator step that the person approves separately, and the skipped row's note says so before the person chooses it.
-A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable` or `eval_failed`.
+A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable`, `eval_failed` or `source_unreadable`. `apply` checks each package source by itself, in a pure evaluation, and no answer costs an app of another source:
+- `source_unreadable`: Nix cannot read the package source, the engine's own included. Each app of that source fails, and its `message` names the source. One warning `source_unreadable` for each such source has the source in `source` and Nix's own text in `message`. Nix does not tell a source that did not answer from one that holds no usable flake, so the warning names both.
+- `eval_failed`: the source can be read, but the evaluation of this package fails, for example because something that the package needs cannot be fetched. The other apps of the source install.
+
+Only when Nix itself does not work, or gives no usable answer, does the run have the warning `availability_check_failed`. Every package then goes to the install, which reports the cause.
+
 When the module catalog cannot be reached or loaded and the manifest holds an app with a reference for another system only, or a `sourceInventory` and no app with a reference for this system, `plan`, `apply` and `verify` fail with `MODULE_CATALOG_UNAVAILABLE` instead of skipping every app. A manifest whose apps all have a reference for this system keeps working without a catalog, and its `sourceInventory` is reported unmapped.
-Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed`, `other_copy_installed`, `two_copies_installed` and `capture_source_unavailable`.
+Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed`, `source_unreadable`, `other_copy_installed`, `two_copies_installed` and `capture_source_unavailable`.
 Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.
 
 Plan and apply return `settings[]` with `appId`, `moduleId`, `id`, `class`, `status` and optional `reason`.
@@ -1271,7 +1386,7 @@ Verify includes setting results with `type: "setting"`. Apply needs `--enable-re
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
 A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies`, `setting_conflict` and `interrupted_restore_undone` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
-`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore.
+`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path is on a network share: `--no-restore`, or a filter without `_manifest`, leaves it unchecked (see *Paths on a network share* under `plan`).
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
@@ -1412,6 +1527,27 @@ diagnostic text, not a stable machine reason. Direct restores and package result
 still complete. Preview reports a blocked captured set with the same status and
 reason as apply, without building or activating.
 
+#### The config stage under a restore filter
+
+`--restore-filter` governs the declared `homeManager` configuration too. The reserved
+word `_manifest` in the filter selects it, for example `apps.git,_manifest`. A filter
+without the word leaves it out: `apply`, its dry run, `rebuild` and `verify` do not
+prepare, evaluate, activate or verify it. Selected captured sets that Home Manager
+places still run.
+
+An activation removes the files of the active Home Manager configuration that the new
+one does not hold. When a filter is given and the activation holds only captured sets,
+the engine compares both lists of files. If the activation would remove a file, it does
+not run. Its captured sets report `status: "skipped"` with `reason:
+"home_files_would_be_removed"`, and the command returns `RESTORE_FAILED` with that
+reason in `error.detail.reason`. The message names some of the files. The remediation
+names `_manifest` only when the filter left out a declared `homeManager`. It does not
+advise a run without a filter, because that run would remove the files. A list that
+cannot be read gives `target_detection_failed`. A dry run gives the same answers, except
+when evaluation cannot list every target; then the warning about the incomplete check
+applies. Package results and direct restores still complete. Without a filter this check
+does not run.
+
 #### Generated flake (the `homeManager.config` wrapper)
 
 When the manifest uses `homeManager.config`, the engine generates a wrapper flake and prepares its frozen activation through the same native resolution path:
@@ -1515,7 +1651,7 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 | `--from <path>` | Required. A local capture bundle (`.endstate`, or the legacy `.zip`; matched case-insensitively) or a `.jsonc` manifest. A value containing a URL scheme (`://`) is rejected with `NOT_SUPPORTED`; a missing path returns `MANIFEST_NOT_FOUND`; an empty value returns `MANIFEST_VALIDATION_ERROR`; a bundle without `manifest.jsonc` returns `MANIFEST_PARSE_ERROR`. |
 | `--confirm` | Required for a live run (restore on, not `--dry-run`). Without it a live rebuild refuses with `CONFIRMATION_REQUIRED` **before any mutation** (before extraction, planning, install, or restore). |
 | `--dry-run` | Preview only: previews the plan without installing, restoring, or verifying. Needs no `--confirm`. The result carries no `verify` data. |
-| `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. The result reports `restore: "disabled"`. |
+| `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. Verification leaves out the entries of `verify` whose path is on a network share. The result reports `restore: "disabled"`. |
 | `--bootstrap-backends` | Propagated unchanged to the underlying apply stage; authorizes bootstrap and verification of selected missing optional backends. |
 | `--no-bootstrap` | Propagated unchanged to the underlying apply stage; unavailable backend lanes are visibly skipped. |
 | `--events jsonl` | Stream events to stderr. `rebuild` composes the apply stream (including config-resolution/config-migration events when applicable) and verify stream unchanged; it defines no rebuild-only event type. |
@@ -1550,7 +1686,8 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 ```
 
 - `bundle` is present only for a bundle input (with `extracted: true`); it is omitted for a bare-manifest rebuild. The metadata fields under `bundle` are best-effort (read from the bundle's `metadata.json`) and omitted when unavailable.
-- For bundle input containing config payloads, `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]` at the top level of rebuild `data` are canonical. The nested `apply` result may mirror them. Config-free input omits all three fields; payload-bearing input keeps the arrays present as `[]` when empty.
+- For bundle input containing config payloads, `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]` at the top level of rebuild `data` are canonical. The nested `apply` result may mirror them. Config-free input omits all three fields, unless a restore entry failed; payload-bearing input keeps the arrays present as `[]` when empty.
+- `restoreEntries` at the top level of rebuild `data` is the list that `plan` describes, with `selected`; the nested `apply` result mirrors it.
 - `apply` carries the underlying `apply` command result; `verify` carries the underlying `verify` command result and is omitted on `--dry-run`.
 - `restore` reflects the configured posture (`"enabled"` unless `--no-restore`), not whether restore executed — a `--dry-run` reports `"enabled"` while executing nothing.
 
@@ -2023,26 +2160,49 @@ endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]
 | `outcome` | `complete`, `partial` when at least one item is pending, or `preview` for a dry run. |
 | `revertedRestoreRunId` | The restore run that the reverted journal belongs to. `null` when the revert undid no restore run: there is nothing to revert, all that is left is pending, or the revert only recovered an interrupted restore. It means nothing to undo only when `revertCount`, `pendingCount` and `keptCount` are all `0`. |
 | `revertCount`, `skipCount`, `failCount` | Count of `results` whose `status` is `reverted` or `dry-run`, `skip`, and failed. A failed entry fails the command with `RESTORE_FAILED`, so a success response carries `failCount` `0`. |
-| `pendingCount`, `keptCount` | Count of `results` whose `status` is `pending`, and `kept`. See "Desktop settings in a revert". |
+| `pendingCount`, `keptCount` | Count of `results` whose `status` is `pending`, and `kept`. See "Desktop settings in a revert" and "Files and folders that a revert keeps". |
 | `backupLocation` | The absolute path of the folder `state/backups/<revert-run>/` that holds a copy of every target the revert replaced or deleted, taken before the revert changed it. `null` when the revert replaced nothing, or only recovered an interrupted restore, which keeps no copy, and in a dry run, which writes nothing. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. |
 | `results[].id` | The target path, which identifies the item. |
 | `results[].type` | Always `revert`. |
 | `results[].targetPath` | The file or registry target that the restore changed. |
-| `results[].status` | `reverted`, `dry-run` (would be reverted), `skip`, `kept` (a desktop setting that changed after the restore and stays as it is) or `pending` (stays as the restore wrote it; a later revert finishes it). Pending items come last. |
-| `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. When the restore created a folder that now holds files the restore did not write, the reason ends with `; kept <folder> because it holds other files` (`; would keep ...` in a dry run). |
+| `results[].status` | `reverted`, `dry-run` (would be reverted), `skip`, `kept` (this change is not undone: a desktop setting that changed after the restore, a file or folder that a revert cannot copy or compare, or a target whose content before this change cannot be brought back) or `pending` (stays as the restore wrote it; a later revert finishes it). Pending items come last. |
+| `results[].reason` | A short human-readable cause, such as `restored from backup`, `deleted created target` or `nothing to revert`. When the restore created a folder that now holds files the restore did not write, the reason ends with `; kept <folder> because it holds other files` (`; would keep ...` in a dry run). When something that a revert put beside the target stays there, the reason names it. |
 | `results[].action` | `reverted` (prior content restored), `deleted` (a target that the restore created was removed) or `skipped`. A dry run reports the action that a live run would take. |
-| `results[].backupUsed` | The backup that the revert reads to restore the prior content. Omitted when there is none. |
-| `results[].remediation` | Pending items only: what the person does to finish the item, as one or more sentences. |
+| `results[].backupUsed` | The backup that the revert reads to restore the prior content. For a `kept` file or folder, the backup that still holds it. Omitted when there is none. |
+| `results[].remediation` | Pending items: what the person does to finish the item, as one or more sentences. A `kept` file, folder or registry target: that the undo of this change ends here, that the undo of an older change can still replace the target after a copy (not for a registry key that no restore may replace), and where its earlier content is, when a copy is left. |
 | `results[].restoreRunId`, `results[].moduleId`, `results[].configSetId` | Pending items only: the restore run, module and config set that the item belongs to. |
+| `warnings` | Optional list of `{code,message}`. The only code is `restore_stopped_early`. Additive in schema `1.0`. |
 | `journalUsed` | The absolute path of the legacy journal. A generation-aware run reports no journal path, so it can be empty while `results` lists the targets. |
 
 ### Backup before revert
 
-A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder.
+A live revert copies each target that it replaces or deletes, as the target is at that moment, into a new folder `state/backups/<revert-run>/` before it changes the target. The copy uses the same backup layout as a restore. The copy of a registry value holds its stored type and bytes, whatever the type, and the copy of a registry key is a `.reg` file. A target that cannot be copied stays as it is, and the error names it. `backupLocation` names that folder. A failed revert that already copied a target reports the folder in `error.detail.backupLocation`. An interrupted live revert that resumes under a new run reports the copies that the new run takes. A copy taken before the interruption stays in the earlier run's backup folder. What the interrupted revert had moved aside, and what changed since, is copied too before it is replaced or removed.
 
-For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore. It fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. `error.detail.target` names the edited target. The remediation is one self-contained instruction that names it too: `Change <target> back to the state the restore wrote or to its earlier state, then revert again.` A desktop setting is not such a target: it is `kept`, as "Desktop settings in a revert" describes. When a file or registry value cannot be written back, `error.message` names it with the cause, `error.detail.target` holds it, and the remediation is the next step.
+For a legacy journal, an edit made after the restore survives in that folder: the revert replaces the edited target with its prior content after the copy. A generation-aware restore records the exact state it wrote, so its revert refuses a target that holds neither that state nor the state before the restore, or that became a link. This includes a folder to which something added a file. When a revert of that restore was itself stopped, the next one copies an edited target into its backup folder and replaces it. It still refuses a target that became a link, and a folder that holds a link or, for example, a socket. A refusal fails with `RESTORE_FAILED` and `error.detail.reason` `target_changed_since_restore`, for a dry run and a live run alike, with the engine's technical description in `error.detail.diagnostic`. A live revert checks every config set of the restore run before it changes the first one, so a refusal in any set, including the oldest, which the revert reaches last, changes nothing in the whole run: every target stays as it is, no copy is taken and `error.detail.backupLocation` is absent. An edit made while a live revert is running can still stop it part way; the next revert continues from there. `error.detail.target` names the edited target. The remediation is one self-contained instruction that names it too: `Change <target> back to the state the restore wrote or to its earlier state, which is in <copy>, then revert again.` The part about the copy is absent when the restore created the target. A desktop setting is not such a target: it is `kept`, as "Desktop settings in a revert" describes. When a file or registry value cannot be written back, `error.message` names it with the cause, `error.detail.target` holds it, and the remediation is the next step.
 
 A revert removes only what the restore wrote. When the restore created a folder for a target, the revert removes that folder only if the revert leaves it empty. A folder that now holds a file the restore did not write stays with its files, the revert still succeeds for that target, and the result's `reason` names the kept folder. A dry run and a live run name the same folders. A retry after a partial revert reaches the same result.
+
+### Files and folders that a revert keeps
+
+A revert of a legacy journal keeps a target that it cannot copy or compare: one that became a link or lies below one, or a folder that holds something that Endstate cannot copy, such as a socket or, on Windows, a link or junction. Most Windows accounts may not make a link, so a copy could not hold it. On Linux and macOS, a revert copies such a link and undoes the folder. The item has status `kept` and action `skipped`, `reason` says why, and the other targets are undone. The restore run closes, so its undo does not try that target again, and `backupUsed` and `remediation` name the copy of its earlier content. The engine keeps no record of a `kept` target. When an older restore wrote the same target and nothing prevents the change any more, the undo of that restore replaces it, after a copy. A file that cannot be read or written at the moment still fails the revert, which can run again after the person corrected that.
+
+It also reports an entry of the journal as `kept` when the content of the target before that entry is lost: the copy that the entry names is missing, the copy of a registry value or key cannot be parsed or has a name with a line break, or the engine that replaced the target made no copy. An engine before 2.32 did not save a registry value of a type that it could not write, and an engine up to 2.37.0 made no copy for an entry without `backup: true`. `reason` says that the content before this change cannot be brought back, and why, with the place of the copy. `backupUsed` is absent. The other entries are undone, also an older one of the same target, and the restore run closes. This holds for a file, a folder, a registry value and a registry key, in a dry run too. After a stopped revert, the dry run can report `kept` for an entry that the live revert finishes with the earlier content that the stopped one put beside the target. A target that the restore itself left unchanged is no such case. Any other change of a copy is not recognised, because a journal holds no digest of it: a file that was cut off, edited or emptied, a folder that lost some of its files, or a registry copy that still can be parsed. The revert puts back what the copy holds now, with the reason `restored from backup`.
+
+A journal, for example one of an engine up to 2.37.0, can name a registry key that a `registry-import` entry may not replace. A revert only asks Windows which keys are there. It changes no registry key for that entry, whatever a stopped revert left there and whatever became of the copy. The entry is `kept`, the others are undone, and the restore run closes. `reason` says that Endstate does not undo a registry key with this path, where the restore put its copy and whether nothing is there now, or that it made no copy. It also says when there is no registry key at the target now. A live revert also names each key beside the target that is in the record of a stopped revert and is there now. `backupUsed` is absent.
+
+A copy that is there and that Endstate cannot use now, for example because of its access rights or because Windows refuses to change the registry key, fails the revert with `RESTORE_FAILED`. The message names the target and the copy, `error.detail` holds `target` and `reason`, and `remediation` names the two ways out: make the copy readable and the target writable, or move the copy to another place. After the move, the next revert reports the entry as `kept` and undoes the rest. One case has another way out: Windows refused to rename the replaced registry key back, so there is no key at the target. The message and `remediation` then name the key and say to rename it to the name of the target, which is in `error.detail.target`, and to revert again. The copy has no part in that, so a move of the copy changes nothing. When there is a key at the target again, for example because an app made it, the name is taken: the message and `remediation` then say only to revert again.
+
+A config set changes back as a whole or not at all, so it is refused when one of its copies is missing, has changed or cannot be parsed. The message names the folder that holds the records of the set, and `remediation` the two ways out: put the missing file back from a backup, or move that folder away. Each config set has a folder of its own. After the move, Endstate can no longer undo that set, and the next revert undoes what is left, first the other sets of the same restore.
+
+In a restore without a config set, what a stopped revert had moved aside can come to hold something that cannot be copied, such as a socket. The next revert then leaves it, names it in `reason`, and finishes. A revert does the same with a registry key beside the target that Endstate cannot read, copy or delete and, when the copy is lost, with one that holds the whole earlier key. `reason` says whether such a key was moved aside or is a copy that an undo put beside the target. When a revert fails after that, `error.message` names what stays.
+
+An engine up to 2.37.0 could keep only the part of a text before its first zero in the copy of a registry key. When the key has more of that text, `reason` names it, and the copy of the revert holds all of it. When Windows leaves a key or a value out of a copy, the revert fails with `RESTORE_FAILED`, and `error.remediation` says to revert again, and then to rename or delete what it names.
+
+A revert takes a registry key for the earlier one, or for one that it saved, only when each value has the same type and the same bytes, also in each line of a text. The case of A to Z in the name of a key makes no difference. When the copy is lost, the record of a stopped revert decides. That record leaves out empty lines, lines that begin with `;` and blanks at both ends of a line, also inside a text. So when a key beside the target is the whole earlier key by that record, the target must also have every byte of that key. If it does not, the entry is `kept`, and `reason` names the key beside the target, which stays.
+
+### Restores that stopped early
+
+An inline `restore` list and the module restore of an older bundle copy each target and record the change on the disk before they write it, also without `backup: true`. When the target cannot be copied, the entry is `failed` and its target is unchanged. When such a restore stops, for example at a crash or a power cut, the next live command that restores or reverts puts it into the history and gives the warning `restore_stopped_early`. It changes no target for this. `revert` undoes that restore in the usual order, and the same restore, run again, writes what is not up to date. A write that failed is reported as `failed`, and `revert` undoes it too.
 
 ### Desktop settings in a revert
 
@@ -2054,7 +2214,7 @@ A revert undoes a desktop setting whether or not its desktop runs. The journal h
 
 The next revert starts with a pending config set again. While everything that is left of a restore run is pending, that run stays the newest one: the revert changes nothing, returns `revertedRestoreRunId` `null`, adds no backup and leaves the older runs alone, however often it runs. `--skip-pending` goes on to the restore before it and reports the items of both. A client checks that `commands.revert.flags` lists the flag before it sends it. An older change of a target that a newer pending change also holds is `pending` too, because undoing the older one first would write over the newer one.
 
-**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, or a file of the same config set was edited, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. Except for the Home Manager writes named below, no part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
+**Interrupted restore.** Every live command that restores or reverts first undoes a restore that was interrupted. When a desktop refuses that, or a file of the same config set cannot be written back, only the config set that holds the setting waits; the others are recovered. A revert lists it as `pending` and undoes the newest finished restore. Except for the Home Manager writes named below, no part of an `apply` or `restore` writes a target that it holds, and everything else is applied:
 
 - A config set, and the module restore of an older bundle, is `skipped` with reason `recovery_required`, the cause in `message` and the next step in `remediation`.
 - An inline `restore` entry is `failed`, its error starts with `recovery_required`, and the warning `recovery_required` names its target.
@@ -2062,13 +2222,15 @@ The next revert starts with a pending config set again. While everything that is
 - An app preference that `apply` would write is `skipped` with reason `recovery_required`, and the warning `recovery_required` names it. The same holds for one that `rollback --run-id <id> --enable-restore` would undo. The rollback undoes the other preferences and removes the packages of the other apps. The package of the app with the held preference stays, because an uninstaller can delete the file. A package that two apps name stays when either of them has a held preference, and so does a package whose app the history does not name. The package profile of the Nix backend goes back as a whole, so all of it stays when it holds such a package. The warning names the packages that stay. The rollback returns `ROLLBACK_FAILED` with `partial` and the text of every such warning, also when the removal of a package fails too. The run stays open, so the same undo finishes once the interrupted restore is undone.
 - When nothing in the command shares a target with it, an `error` event names it. A command that has no configuration but app preferences sends no such event.
 
+A file, folder or registry value that the recovery does not recognise does not stop it: one that somebody edited, or that became a link. The recovery leaves that target as it is and names it in the warning `restore_stopped_early`. The target gets a journal of its own under the run of the interrupted restore, so `revert` gives it its earlier content, after a copy of what is there. A target that `revert` cannot copy, as "Files and folders that a revert keeps" describes, is reported as `kept` instead. The other exception is a registry value whose earlier type `registry-set` does not write, such as `REG_BINARY`: the warning names it and the copy of its earlier value, and no revert changes it.
+
 A target is held under every path that leads to it, also when the link above HOME through which a path goes was not there at the time of the restore.
 
 The engine does not see every write of a Home Manager activation, so these can still change a held target: an activation block, a module that writes KDE settings from one, `dconf.settings` of a flake that exposes only its activation package, a key that Home Manager resets because a later generation no longer manages it, and a `dconf.databases` entry named `user`.
 
-An interrupted restore of files alone that cannot be undone, because a file was edited since or cannot be written, stops every live command that restores or reverts with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`. `error.message` names the target that stopped the recovery, with the cause, and what the recovery had changed back before it. A restore record that is damaged or cannot be read, also the journal of a finished restore, stops these commands in the same way, and so does any other file or folder in the folder of the restore records; `error.message` names the record or the file. App preferences are no such restore: an `apply` whose only configuration is app preferences, and a rollback that undoes them, go on and leave out only a preference whose file or registry value the interrupted restore holds. Two more commands write nothing but a Home Manager generation, so they go on when their build writes none of its files: the rollback below, and an `apply` whose only configuration is Home Manager. When it is refused, an `apply` with a Home Manager generation adds that it has finished its package step but did not activate Home Manager.
+An interrupted restore of files alone that cannot be undone, because a file cannot be read or written, stops every live command that restores or reverts with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`. `error.message` names the target that stopped the recovery, with the cause, and what the recovery had changed back before it. A restore record that is damaged or cannot be read, also the journal of a finished restore, stops these commands in the same way, and so does any other file or folder in the folder of the restore records; `error.message` names the record or the file. App preferences are no such restore: an `apply` whose only configuration is app preferences, and a rollback that undoes them, go on and leave out only a preference whose file or registry value the interrupted restore holds. Two more commands write nothing but a Home Manager generation, so they go on when their build writes none of its files: the rollback below, and an `apply` whose only configuration is Home Manager. When it is refused, an `apply` with a Home Manager generation adds that it has finished its package step but did not activate Home Manager.
 
-For app preferences and for these two commands a record that cannot be used counts for what it can hold. The record of a restore that finished holds nothing, whatever else is damaged in it, and neither does a file that is no record. The damaged record of an interrupted restore holds the targets that it still names. When it names none, or the restore history cannot be opened at all, every preference waits with `recovery_required`; nothing else of the command does, except the packages named above. A Home Manager generation is then not activated, and the command fails with `RESTORE_FAILED` and the same reason. The message names the folder and gives two ways out: put the folder back from a backup, or move it to another place. After a move Endstate can no longer undo that restore. No message about a held preference names `--skip-pending`, because a revert with that flag leaves the interrupted restore as it is.
+For app preferences and for these two commands a record that cannot be used counts for what it can hold. The record of a restore that finished holds nothing, whatever else is damaged in it, and neither does a file that is no record. The damaged record of an interrupted restore holds the targets that it still names. When it names none, or the restore history cannot be opened at all, every preference waits with `recovery_required`; nothing else of the command does, except the packages named above. A Home Manager generation is then not activated, and the command fails with `RESTORE_FAILED` and the same reason. The message names the folder and gives two ways out: put the folder back from a backup, or move it to another place. After a move, Endstate can no longer undo the changes that the folder records. No message about a held preference names `--skip-pending`, because a revert with that flag leaves the interrupted restore as it is.
 
 `rollback --to <n> --enable-restore` follows the same rule when it reactivates a Home Manager generation: it first undoes the interrupted restores that it can, then refuses with `RESTORE_FAILED` and `error.detail.reason` `recovery_required` when the recorded build writes a held target. It refuses before it changes the packages. An interrupted restore that shares no target with the build does not stop it, and neither does the record of a finished restore. The record of an interrupted restore that names no target always does. Two builds count as writing a held target because the record cannot say: one that is no longer available, for every held target, and one whose activation script calls dconf, for a held GNOME setting. A rollback without `--enable-restore` is not affected.
 
@@ -2076,7 +2238,7 @@ A dry run of `apply`, `restore` or a rollback that restores reports the same for
 
 A `revert` lists each target that this recovery changed back in `results[]` with status `reverted` and counts it in `revertCount`. A target that the interrupted restore had not changed yet is not listed. `apply`, `restore` and `rollback` name these targets in the warning `interrupted_restore_undone`. When the recovery is all that the revert did, `revertedRestoreRunId` stays `null`, because no finished restore was undone. A `revert` that fails has no `results[]`, so its `error.message` names what it had changed back before the failure, whether by the recovery or by itself. It does not name a target that an earlier try had already changed back. An `apply` or `restore` that fails after its configuration step keeps in `data` what that step restored. The exception is an `apply` whose only configuration is inline `restore` entries: its `data` has no configuration arrays, so only the item events name the files that it restored.
 
-A desktop setting that this recovery keeps, because it changed after the interrupted restore, is named by an item event with reason `setting_conflict`: by `revert` as a `kept` result, by `apply` and `restore` as a `setting_conflict` warning. When the recovery ran for app preferences only, or in a rollback, the warning alone names it.
+A desktop setting that this recovery keeps, because it changed after the interrupted restore, is named by an item event with reason `setting_conflict`: by `revert` as a `kept` result, by `apply` and `restore` as a `setting_conflict` warning. When the recovery ran for app preferences only, or in a rollback, the warning alone names it. A `revert` that then undoes an older restore of the same setting keeps the setting there too.
 
 An `apply`, `rebuild`, `restore` or `rollback` whose recovery kept a setting does not write that setting. What would write it is left out as for a held target above, with the same exceptions in a Home Manager activation, but with `setting_conflict` in place of `recovery_required`:
 
@@ -2088,9 +2250,9 @@ A dry run reports the same. The recovery has closed the interrupted restore, so 
 
 ### Dry run
 
-`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two, a target or the desktop session changes, or only the write can show that a desktop refuses a setting. An item that would stay pending has status `pending` in a dry run too.
+`--dry-run` reads the same history as a live run and reports each item that the live run would revert, with the same `action` and with `status` `dry-run` in place of `reverted`. A live run that follows reverts exactly the items that the dry run listed, unless a restore or another revert runs between the two, a stopped revert left the earlier content of a target beside it and the copy is lost, a target or the desktop session changes, or only the write can show that a desktop refuses a setting. An item that would stay pending has status `pending` in a dry run too.
 
-A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. When a live command could finish such a recovery, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
+A dry run writes no target file, backup, restore journal, store record or temporary file. It creates no store directory and does not recover an interrupted restore. It lists a restore that stopped early as the live revert would undo it. When a live command could finish such a recovery, the dry run fails with `RESTORE_FAILED` and `error.detail.reason` `recovery_required`, so a client can tell it apart from an unreadable store; the live command finishes the recovery. A streaming dry run emits each item with status `would_revert` and reason `dry_run`.
 
 Older engines ran the real revert when they were sent `--dry-run`. A client checks that `commands.revert.flags` in the capabilities response lists `--dry-run` before it sends the flag, and offers no preview when the flag is absent.
 

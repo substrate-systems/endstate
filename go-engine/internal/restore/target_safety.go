@@ -46,14 +46,14 @@ func ValidateFilesystemTarget(target string) error {
 		}
 		if isLinkOrReparse(info) {
 			if !safepath.IsHomeAncestorLink(current) {
-				return fmt.Errorf("restore target component %q is a link or reparse point", current)
+				return &safepath.UnsupportedPathError{Path: current, Info: info, Err: fmt.Errorf("restore target component %q is a link or reparse point", current)}
 			}
 			if info, err = os.Stat(current); err != nil {
 				return err
 			}
 		}
 		if index > 0 && !info.IsDir() {
-			return fmt.Errorf("restore target parent %q is not a directory", current)
+			return &safepath.UnsupportedPathError{Path: current, Info: info, Err: fmt.Errorf("restore target parent %q is not a directory", current)}
 		}
 	}
 	return nil
@@ -223,7 +223,8 @@ func toggledCase(value string) (string, bool) {
 	return value, false
 }
 
-func atomicRestoreWrite(target string, data []byte, mode os.FileMode) error {
+// atomicRestoreWrite puts the ID of owner in the name of the temporary file, if there is one.
+func atomicRestoreWrite(owner, target string, data []byte, mode os.FileMode) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
@@ -233,13 +234,20 @@ func atomicRestoreWrite(target string, data []byte, mode os.FileMode) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
-	if err := safepath.AtomicWriteFile(target, data, mode); err != nil {
+	write := safepath.AtomicWriteFile
+	if owner != "" {
+		write = func(target string, data []byte, mode os.FileMode) error {
+			return safepath.AtomicWriteFileFor(owner, target, data, mode)
+		}
+	}
+	if err := write(target, data, mode); err != nil {
 		return err
 	}
 	return ValidateFilesystemTarget(target)
 }
 
-func atomicRestoreCopy(source, target string) error {
+// atomicRestoreCopy puts the ID of owner in the name of the temporary file, if there is one.
+func atomicRestoreCopy(owner, source, target string) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
@@ -256,7 +264,13 @@ func atomicRestoreCopy(source, target string) error {
 	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
 		return fmt.Errorf("restore source %q is not a safe regular file", source)
 	}
-	if err := safepath.AtomicCopyFile(source, target, info.Mode()); err != nil {
+	copyFile := safepath.AtomicCopyFile
+	if owner != "" {
+		copyFile = func(source, target string, mode os.FileMode) error {
+			return safepath.AtomicCopyFileFor(owner, source, target, mode)
+		}
+	}
+	if err := copyFile(source, target, info.Mode()); err != nil {
 		return err
 	}
 	return ValidateFilesystemTarget(target)

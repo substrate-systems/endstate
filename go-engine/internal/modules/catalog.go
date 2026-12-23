@@ -15,6 +15,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 )
 
 // CatalogDiagnostic is a structured explanation for a module that the catalog
@@ -42,7 +43,7 @@ type CatalogDiagnostic struct {
 func LoadCatalog(modulesRoot string) (map[string]*Module, error) {
 	catalog, diagnostics, err := LoadCatalogWithDiagnostics(modulesRoot)
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", diagnostic.Message)
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Clean(diagnostic.Message))
 	}
 	return catalog, err
 }
@@ -262,7 +263,7 @@ func CatalogTierDirs(repoRoot string) ([]CatalogTier, error) {
 func GetCatalog(repoRoot string) (map[string]*Module, error) {
 	catalog, diagnostics, err := GetCatalogWithDiagnostics(repoRoot)
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", diagnostic.Message)
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Clean(diagnostic.Message))
 	}
 	return catalog, err
 }
@@ -328,6 +329,9 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 func validateModule(mod *Module, filePath string) error {
 	if mod.ID == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'id' field")
+	}
+	if strings.HasPrefix(strings.TrimPrefix(mod.ID, "apps."), "_") {
+		return validationError(mod, filePath, DiagnosticInvalidID, "a module name cannot start with '_': a restore filter reserves such words")
 	}
 	if mod.DisplayName == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'displayName' field")

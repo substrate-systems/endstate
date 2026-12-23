@@ -58,9 +58,9 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
 	if set.CauseDetail != "" && projected.Reason != nil {
 		switch *projected.Reason {
-		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused:
+		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:
 			projected.Message += " Cause: " + set.CauseDetail
-		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict:
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved:
 			projected.Message = set.CauseDetail
 		}
 	}
@@ -192,6 +192,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonTargetDetectionFailed:
 		message = "Target detection failed, so compatibility could not be determined."
 		remediation = "Review the detection failure, resolve its cause, and retry."
+	case ReasonHomeFilesWouldBeRemoved:
+		message = "Activating only the selected settings would remove files of the active Home Manager configuration."
+		remediation = "Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter."
 	case ReasonDesktopChangeRefused:
 		message = "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
 		remediation = "Follow the remedy in the cause, or leave this setting out of the restore, then retry."

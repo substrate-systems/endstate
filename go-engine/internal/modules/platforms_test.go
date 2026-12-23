@@ -6,6 +6,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -34,6 +35,8 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 		"unknown driver":     `{"linux": {"class": "exact", "install": {"ref": "ripgrep", "driver": "snap"}}}`,
 		"unknown manager":    `{"linux": {"class": "exact", "equivalents": {"yum": ["ripgrep"]}}}`,
 		"nix flake ref":      `{"linux": {"class": "exact", "install": {"ref": "nixpkgs#ripgrep"}}}`,
+		"ref with a dash":    `{"linux": {"class": "exact", "install": {"ref": "-ripgrep"}}}`,
+		"every package":      `{"windows": {"class": "exact", "install": {"ref": "ALL", "driver": "chocolatey"}}}`,
 		"unknown target OS":  `{"freebsd": {"class": "exact", "install": {"ref": "ripgrep"}}}`,
 		"flatpak off linux":  `{"darwin": {"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"}}}`,
 		"winget off windows": `{"linux": {"class": "exact", "install": {"ref": "X.X", "driver": "winget"}}}`,
@@ -76,6 +79,18 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 				t.Fatalf("diagnostics = %+v, want one %s naming apps.x", diagnostics, DiagnosticInvalidPlatform)
 			}
 		})
+	}
+}
+
+// A restore filter has reserved words, which start with "_". No module can have such a name.
+func TestAModuleNameDoesNotStartWithAnUnderscore(t *testing.T) {
+	for _, id := range []string{"_manifest", "apps._manifest", "apps._x"} {
+		catalog, diagnostics, err := GetCatalogWithDiagnostics(writeTierModules(t, map[string]string{
+			"x": `{"id": "` + id + `", "displayName": "X", "matches": {"winget": ["X.X"]}}`,
+		}))
+		if err != nil || len(catalog) != 0 || len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticInvalidID {
+			t.Errorf("%s: catalog %v, diagnostics %+v, %v; want one %s", id, catalog, diagnostics, err, DiagnosticInvalidID)
+		}
 	}
 }
 
@@ -128,6 +143,38 @@ func TestPlatformClaimConflicts(t *testing.T) {
 			t.Fatalf("err=%v diagnostics=%+v; want none", err, diagnostics)
 		}
 	})
+}
+
+// The entries of a module for one system include those of its config sets.
+func TestHostRestores(t *testing.T) {
+	entry := func(target string) RestoreDef { return RestoreDef{Type: "copy", Source: "./a", Target: target} }
+	sets := func(targets ...string) *ConfigDef {
+		set := ConfigSetDef{ID: "settings"}
+		for _, target := range targets {
+			set.Generations = append(set.Generations, GenerationDef{ID: "g-" + target, Restore: []RestoreDef{entry(target)}})
+		}
+		return &ConfigDef{Sets: []ConfigSetDef{set}}
+	}
+	for name, test := range map[string]struct {
+		module *Module
+		goos   string
+		want   []string
+	}{
+		"entries of the module":  {&Module{ID: "apps.x", Restore: []RestoreDef{entry("~/.xrc")}}, "linux", []string{"~/.xrc"}},
+		"each generation":        {&Module{ID: "apps.x", ModuleSchemaVersion: 2, Config: sets("a", "b")}, "windows", []string{"a", "b"}},
+		"sets of another system": {&Module{ID: "apps.x", ModuleSchemaVersion: 2, Config: sets("a")}, "linux", nil},
+		"no module":              {nil, "linux", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, restore := range test.module.HostRestores(test.goos) {
+				got = append(got, restore.Target)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Errorf("targets = %v, want %v", got, test.want)
+			}
+		})
+	}
 }
 
 func TestPlatformEntries_LinuxNeverEmitsWindowsPaths(t *testing.T) {

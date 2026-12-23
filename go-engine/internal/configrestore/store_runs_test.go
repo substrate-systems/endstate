@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -588,13 +589,34 @@ func TestBeginLiveRejectsLegacyPreparedStateKindForFilesystemEntry(t *testing.T)
 }
 
 func TestBeginLiveBindsRegistryImportStageAndState(t *testing.T) {
+	const own, earlier = 0, 1 // this engine, and an engine up to 2.37.0
+	for target, engines := range map[string][]int{
+		`HKCU\Software\Endstate\Target`:       {own, earlier},
+		`HKCU\Environment`:                    {own, earlier},
+		`HKEY_CURRENT_USER\Software/Endstate`: {own, earlier},
+		`HKCU\Software\Endstate\Target\`:      {own},
+		`HKCU\Software\Endstate\Target `:      {earlier}, // from here on, a restore refuses the target now
+		`HKCU\Software\\Target`:               {earlier},
+		`HKCU\Software`:                       {earlier},
+		`HKCU\Software\Classes`:               {earlier},
+		`HKCU\` + strings.Repeat("n", 216):    {earlier},
+	} {
+		for _, engine := range engines {
+			t.Run(fmt.Sprintf("%s, engine %d", target, engine), func(t *testing.T) {
+				testBeginLiveBindsRegistryImportStageAndState(t, target, engine)
+			})
+		}
+	}
+}
+
+func testBeginLiveBindsRegistryImportStageAndState(t *testing.T, target string, suffix int) {
 	ctx := context.Background()
 	stateDir := t.TempDir()
 	first, err := BeginLive(ctx, stateDir, "legacy-registry-stage-source", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	journalPath, entry := writeLegacyRegistryImportTestJournal(t)
+	journalPath, entry := writeLegacyRegistryImportTestJournal(t, target)
 	member, err := first.RegisterLegacyJournal(journalPath)
 	if err != nil {
 		t.Fatal(err)
@@ -607,7 +629,7 @@ func TestBeginLiveBindsRegistryImportStageAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, held := testLegacyRegistryImportScratch(entry.TargetPath, digest)
+	stage, held := testLegacyRegistryImportScratch(entry.TargetPath, restore.RevertScratchSuffixes(workRoot, 0, digest)[suffix])
 	prepared := legacyRevertWorkPrepared{
 		Version: 1, EntryIndex: 0, EntryDigest: digest, Target: entry.TargetPath,
 		Before:        legacyRevertWorkState{Kind: "registry-key", Digest: strings.Repeat("a", 64)},
@@ -1091,7 +1113,7 @@ func equalLegacyRevertWorkFiles(left, right map[string][]byte) bool {
 	return true
 }
 
-func writeLegacyRegistryImportTestJournal(t *testing.T) (string, restore.JournalEntry) {
+func writeLegacyRegistryImportTestJournal(t *testing.T, target string) (string, restore.JournalEntry) {
 	t.Helper()
 	directory := t.TempDir()
 	backup := filepath.Join(directory, "prior.reg")
@@ -1099,7 +1121,7 @@ func writeLegacyRegistryImportTestJournal(t *testing.T) (string, restore.Journal
 		t.Fatal(err)
 	}
 	entry := restore.JournalEntry{
-		TargetPath: `HKCU\Software\Endstate\Target`, TargetExistedBefore: true,
+		TargetPath: target, TargetExistedBefore: true,
 		BackupCreated: true, BackupPath: backup, Action: "restored", RestoreType: "registry-import",
 	}
 	data, err := json.Marshal(restore.Journal{RunID: "legacy-registry", Entries: []restore.JournalEntry{entry}})
@@ -1113,12 +1135,9 @@ func writeLegacyRegistryImportTestJournal(t *testing.T) (string, restore.Journal
 	return path, entry
 }
 
-func testLegacyRegistryImportScratch(target, digest string) (string, string) {
-	parts := strings.Split(target, `\`)
-	parent := strings.Join(parts[1:len(parts)-1], `\`)
-	name := parts[len(parts)-1]
-	prefix := `HKCU\` + parent + `\`
-	suffix := digest[:16]
-	return prefix + "." + name + ".endstate-revert-" + suffix + "-stage",
-		prefix + "." + name + ".endstate-revert-" + suffix + "-held"
+func testLegacyRegistryImportScratch(target, suffix string) (string, string) {
+	_, path, _ := strings.Cut(strings.TrimRight(strings.ReplaceAll(target, "/", `\`), `\`), `\`)
+	at := strings.LastIndex(path, `\`) + 1
+	scratch := `HKCU\` + path[:at] + "." + path[at:] + ".endstate-revert-" + suffix
+	return scratch + "-stage", scratch + "-held"
 }

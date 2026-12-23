@@ -17,6 +17,9 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 type filesystemEntry struct {
@@ -73,7 +76,7 @@ func scanFilesystemNode(
 		return err
 	}
 	if isLinkOrReparse(info) {
-		return fmt.Errorf("filesystem state contains link or reparse point %q", hostPath)
+		return &safepath.UnsupportedPathError{Path: hostPath, Info: info, Err: fmt.Errorf("filesystem state contains link or reparse point %q", hostPath)}
 	}
 	portable := filepath.ToSlash(relative)
 	switch {
@@ -102,6 +105,9 @@ func scanFilesystemNode(
 			if err := checkSnapshotContext(ctx); err != nil {
 				return err
 			}
+			if ownTransactionTemporary(ctx, directoryEntry) {
+				continue
+			}
 			childPath := filepath.Join(hostPath, directoryEntry.Name())
 			if err := validateHostIO(ctx, childPath); err != nil {
 				return err
@@ -120,7 +126,7 @@ func scanFilesystemNode(
 		}
 		return nil
 	default:
-		return fmt.Errorf("filesystem state contains unsupported special file %q", hostPath)
+		return &safepath.UnsupportedPathError{Path: hostPath, Info: info, Err: fmt.Errorf("filesystem state contains unsupported special file %q", hostPath)}
 	}
 }
 
@@ -374,7 +380,7 @@ func copySnapshotFile(ctx context.Context, source, destination string, mode os.F
 		current.Mode().Perm() != openedInfo.Mode().Perm() || current.Size() != openedInfo.Size() {
 		return fmt.Errorf("snapshot source %q changed during copy", source)
 	}
-	if err := output.Sync(); err != nil {
+	if err := checkpoint.Flush(output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

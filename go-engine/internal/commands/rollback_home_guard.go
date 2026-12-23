@@ -23,8 +23,8 @@ import (
 // runs after its writes. A preview only looks. aside is what stays.
 func recoverInterruptedRestores(notes *commandNotes, dryRun bool, runID string) (aside []*configrestore.PendingRevert, release func(), err error) {
 	ctx := configrestore.WithHeldRecords(desktopSettingsContext(context.Background()))
-	stateDir, _ := restoreDirectories(resolveRepoRootFn())
-	options := configRestoreExecutionOptions{StateDir: stateDir, RunID: runID, HostBoundary: newConfigRestoreHostBoundary(currentValidationMode)}
+	stateDir, logsDir := restoreDirectories(resolveRepoRootFn())
+	options := configRestoreExecutionOptions{StateDir: stateDir, JournalLogsDir: logsDir, RunID: runID, HostBoundary: newConfigRestoreHostBoundary(currentValidationMode)}
 	options.Registry, _ = newConfigRestorePlatformAdapters(currentValidationMode)
 	if dryRun {
 		aside, err = notes.preview(ctx, options)

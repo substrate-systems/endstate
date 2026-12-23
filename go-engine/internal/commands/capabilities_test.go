@@ -105,6 +105,29 @@ func TestRunCapabilities_HostedBackupIfChangedAdvertised(t *testing.T) {
 	}
 }
 
+// A client reads the word for entries without a module from the capabilities.
+func TestCapabilitiesGiveTheWordForEntriesWithoutAModule(t *testing.T) {
+	data, envErr := RunCapabilities()
+	if envErr != nil {
+		t.Fatal(envErr)
+	}
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Features struct {
+			RestoreFilter map[string]any `json:"restoreFilter"`
+		} `json:"features"`
+	}
+	if err := json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	if filter := got.Features.RestoreFilter; len(filter) != 1 || filter["manifestEntries"] != "_manifest" {
+		t.Errorf("features.restoreFilter = %v", filter)
+	}
+}
+
 // TestRunCapabilities_CaptureFlags_IncludesPin verifies that the capabilities
 // envelope advertises --pin in commands.capture.flags so clients can gate a
 // pinned-capture option on engine support.

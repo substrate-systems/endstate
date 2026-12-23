@@ -24,7 +24,7 @@ const (
 	editorRef = "org.example.Editor"
 	viewerRef = "org.example.Viewer"
 	// movedAway is the consequence of the way out that always works.
-	movedAway = "After the move, Endstate can no longer undo that restore."
+	movedAway = "After the move, Endstate can no longer undo the changes that this folder records."
 )
 
 // withViewer adds an app without preferences to the manifest.
@@ -307,47 +307,34 @@ func TestTheAdviceForAHeldPreferenceEndsTheWait(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		plan   *desktopsettings.Error
-		edit   string // what the person makes of the held file
 		advice string
 		follow func(t *testing.T, h interruptedPreferences)
 		wrap   string // after the second apply
 	}{
 		"the desktop allows it": {
-			plan: refused.Fix("ask the administrator to remove the lock").Or("run the command without a desktop session"), edit: wrapHeld, advice: theLock,
+			plan: refused.Fix("ask the administrator to remove the lock").Or("run the command without a desktop session"), advice: theLock,
 			follow: func(_ *testing.T, h interruptedPreferences) { h.desktop.allow() }, wrap: wrapWritten,
 		},
 		"no step is known": {
-			plan: desktopsettings.Refuse(desktopsettings.ReasonScopeUnproven, "the store gives no reason"), edit: wrapHeld,
+			plan:   desktopsettings.Refuse(desktopsettings.ReasonScopeUnproven, "the store gives no reason"),
 			advice: "To go on without this undo, move ",
 			follow: move, wrap: "{\"wrap\": true, \"theme\": 1}\n",
 		},
 		"the step does not help": {
-			plan: refused.Fix("ask the administrator to remove the lock").Or("run the command without a desktop session"), edit: wrapHeld,
+			plan:   refused.Fix("ask the administrator to remove the lock").Or("run the command without a desktop session"),
 			advice: "To go on without this undo, move ", follow: move, wrap: "{\"wrap\": true, \"theme\": 1}\n",
-		},
-		"the file as the restore wrote it": {
-			edit: "{\"wrap\": false, \"theme\": 2}\n", advice: " back to the state the restore wrote or to its earlier state",
-			follow: func(t *testing.T, h interruptedPreferences) { putFile(t, h.wrap, wrapHeld) }, wrap: wrapWritten,
-		},
-		"the file as it was before": {
-			edit: "{\"wrap\": false, \"theme\": 2}\n", advice: " back to the state the restore wrote or to its earlier state",
-			follow: func(t *testing.T, h interruptedPreferences) { putFile(t, h.wrap, wrapUnwritten) }, wrap: wrapWritten,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withInterruptedPreferences(t, func(h interruptedPreferences) {
 				h.hold(t, h.wrap, wrapHeld)
-				h.desktop.allow()
-				if tc.plan != nil {
-					h.desktop.plan = tc.plan
-				}
-				putFile(t, h.wrap, tc.edit)
+				h.desktop.plan = tc.plan
 				result := h.apply(t, false)
 				wantHeld(t, "apply", result, "applied", tc.advice)
 				if text := held(result.Warnings)[0].Message; strings.Contains(text, "--skip-pending") {
 					t.Errorf("the advice does not end the wait: %s", text)
 				}
-				h.wantFile(t, h.wrap, tc.edit)
+				h.wantFile(t, h.wrap, wrapHeld)
 				tc.follow(t, h)
 				if again := h.apply(t, false); again.Outcome != "complete" {
 					t.Fatalf("second apply = %+v, %+v", again.Settings, again.Warnings)
@@ -356,6 +343,27 @@ func TestTheAdviceForAHeldPreferenceEndsTheWait(t *testing.T) {
 			})
 		})
 	}
+}
+
+// An edited file waits for nothing: its earlier content is in the history, so the preference goes
+// into the file as the person left it.
+func TestAnEditedFileOfAnInterruptedRestoreHoldsNoPreference(t *testing.T) {
+	withInterruptedPreferences(t, func(h interruptedPreferences) {
+		h.hold(t, h.wrap, wrapHeld)
+		h.desktop.allow()
+		putFile(t, h.wrap, "{\"wrap\": false, \"theme\": 2}\n")
+		for _, dryRun := range []bool{true, false} {
+			result, outcome := h.apply(t, dryRun), map[bool]string{true: "preview", false: "complete"}[dryRun]
+			if result.Outcome != outcome || !strings.Contains(stoppedEarly(result.Warnings), h.wrap) {
+				t.Fatalf("apply, dry run %t = %+v, %+v", dryRun, result.Settings, result.Warnings)
+			}
+		}
+		h.wantFile(t, h.wrap, "{\"wrap\": true, \"theme\": 2}\n")
+		if data := revertData(t, RevertFlags{}); data.RevertCount != 1 || data.BackupLocation == nil {
+			t.Fatalf("revert = %+v", data)
+		}
+		h.wantFile(t, h.wrap, wrapUnwritten)
+	})
 }
 
 // A rollback and an apply of preferences say which targets their recovery changed back,

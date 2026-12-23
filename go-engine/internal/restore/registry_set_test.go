@@ -202,6 +202,10 @@ func TestRestoreRegistrySet_SharedBackupDirKeepsEachRunsPriorValue(t *testing.T)
 	}
 }
 
+func readRegistrySetBackup(path string) (*registrySetBackup, error) {
+	return legacyRegistryValueCopy(JournalEntry{BackupCreated: true, BackupPath: path}, legacyValidationBoundary{})
+}
+
 func TestRestoreRegistrySet_DryRunMakesNoChange(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("registry operations require Windows")

@@ -18,6 +18,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -46,6 +47,8 @@ type StoreMember struct {
 	restoreRun   string
 	memberID     string
 	sourceDigest string
+	// unregistered holds the journal that a preview shows of a restore that stopped early.
+	unregistered *openRun
 }
 
 func (m *StoreMember) Kind() StoreMemberKind {
@@ -145,6 +148,13 @@ func (g *Guard) RegisterLegacyJournal(path string) (*StoreMember, error) {
 	if err := g.requireLeaseLocked(); err != nil {
 		return nil, err
 	}
+	return g.registerLegacyJournalLocked(path, &openRun{
+		restoreRunID: g.restoreRunID, runID: g.runID, started: g.runStartedAt, ordinal: g.nextOrdinal,
+	})
+}
+
+// registerLegacyJournalLocked binds the journal at path to the identity and ordinal of run.
+func (g *Guard) registerLegacyJournalLocked(path string, run *openRun) (*StoreMember, error) {
 	if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil, fmt.Errorf("legacy journal path must be a clean absolute path")
 	}
@@ -174,7 +184,7 @@ func (g *Guard) RegisterLegacyJournal(path string) (*StoreMember, error) {
 		return nil, fmt.Errorf("project legacy journal identity: %w", err)
 	}
 	disk, encoded, err := newLegacyMember(
-		memberID, g.restoreRunID, g.runID, g.runStartedAt, g.nextOrdinal, journalIdentity, journalDigest,
+		memberID, run.restoreRunID, run.runID, run.started, run.ordinal, journalIdentity, journalDigest,
 	)
 	if err != nil {
 		return nil, err
@@ -182,7 +192,9 @@ func (g *Guard) RegisterLegacyJournal(path string) (*StoreMember, error) {
 	if err := publishImmutableStoreRecord(g.legacyMembers, memberID+".json", encoded, g.boundary); err != nil {
 		return nil, fmt.Errorf("publish legacy member: %w", err)
 	}
-	g.nextOrdinal++
+	if run.restoreRunID == g.restoreRunID {
+		g.nextOrdinal = max(g.nextOrdinal, run.ordinal+1)
+	}
 	return legacyHandle(g.storeRoot, disk), nil
 }
 
@@ -284,6 +296,9 @@ func (g *Guard) PreviewLegacyMemberRevert(ctx context.Context, member *StoreMemb
 	defer g.mu.Unlock()
 	if err := g.requireReadLeaseLocked(); err != nil {
 		return nil, err
+	}
+	if member != nil && member.unregistered != nil {
+		return slices.Clone(member.unregistered.journalData), nil
 	}
 	_, journalData, err := g.pinnedLegacyJournalLocked(member)
 	if err != nil {
@@ -425,6 +440,10 @@ func (g *Guard) RevertGenerationMember(
 	if err != nil {
 		return nil, err
 	}
+	if err := g.markRevertStarted(member.memberID); err != nil {
+		return nil, fmt.Errorf("record the start of the revert: %w", err)
+	}
+	ctx = withTransactionID(ctx, member.memberID)
 	untouched := plan.targetsAtPrior(ctx, g.registry)
 	undone := g.undoActions(context.WithoutCancel(ctx), plan, replaced)
 	for index := range undone.actions {
@@ -435,6 +454,8 @@ func (g *Guard) RevertGenerationMember(
 		return result, errors.Join(append(undone.failures, undone.refusals...)...)
 	}
 	if len(undone.refusals) > 0 {
+		// Only desktop values are left, so a file that differs later is somebody's edit.
+		g.removeRevertMark(member.memberID)
 		return result, newPendingRevert(plan, undone.refused, errors.Join(undone.refusals...))
 	}
 	_, encoded, err := newMemberRevert(StoreMemberGeneration, member.memberID, member.sourceDigest)
@@ -445,8 +466,67 @@ func (g *Guard) RevertGenerationMember(
 	if err := publishImmutableStoreRecord(root, "reverted.json", encoded, g.boundary); err != nil {
 		return result, fmt.Errorf("publish generation revert record: %w", err)
 	}
+	g.removeRevertMark(member.memberID)
 	result.ActionCount = len(result.Actions)
 	return result, nil
+}
+
+func (g *Guard) startedRevertsFolder() string {
+	return filepath.Join(filepath.Dir(g.storeRoot), "reverting")
+}
+
+// markRevertStarted returns after the mark is on the disk. A revert that stops halfway through a
+// folder leaves a state that looks like an edit, and the mark lets the next one replace it. The
+// folder of the marks is beside the store, because an older engine refuses an unknown file in it.
+func (g *Guard) markRevertStarted(transactionID string) error {
+	folder := g.startedRevertsFolder()
+	if err := ensureStoreDirectory(g.boundary, folder); err != nil {
+		return err
+	}
+	path := filepath.Join(folder, transactionID)
+	if err := validateBoundaryHostIO(g.boundary, path); err != nil {
+		return err
+	}
+	if err := rejectExistingTargetLinks(path); err != nil {
+		return err
+	}
+	mark, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := mark.Close(); err != nil {
+		return err
+	}
+	// A mark or a folder that is there already can be of a command that stopped before its sync.
+	for _, sync := range []func() error{
+		func() error { return syncDurableFile(path) },
+		func() error { return syncDurableDirectory(folder) },
+		func() error { return syncDurableDirectory(filepath.Dir(folder)) },
+	} {
+		if err := sync(); err != nil {
+			return err
+		}
+	}
+	checkpoint.Reached("recorded", path)
+	return nil
+}
+
+func (g *Guard) revertStarted(transactionID string) (bool, error) {
+	mark := filepath.Join(g.startedRevertsFolder(), transactionID)
+	if err := validateBoundaryHostIO(g.boundary, mark); err != nil {
+		return false, err
+	}
+	info, err := os.Lstat(mark)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return err == nil && info.Mode().IsRegular(), err
+}
+
+// removeRevertMark is not synced: a mark that comes back makes a revert keep a copy and replace,
+// where it would refuse.
+func (g *Guard) removeRevertMark(transactionID string) {
+	_ = os.Remove(filepath.Join(g.startedRevertsFolder(), transactionID))
 }
 
 // undoContext carries the host boundary and the backend that undoes desktop values.
@@ -456,11 +536,14 @@ func (g *Guard) undoContext(ctx context.Context) context.Context {
 
 // generationRevertPlan is what a revert of one generation member will do.
 // keptParents holds, per action, the restore-created parent that it leaves in place,
-// and kept the desktop values that it leaves because something changed them.
+// and kept the desktop values that it leaves because something changed them. left holds the
+// other targets that a recovery leaves, and is nil for a revert. replaceAny says
+// that an earlier revert of the member stopped: a state that nothing proves can be its work.
 type generationRevertPlan struct {
 	semanticActions, actions []JournalAction
 	keptParents              []string
-	kept                     map[int]bool
+	kept, left               map[int]bool
+	replaceAny               bool
 	lineage                  JournalLineage
 }
 
@@ -468,6 +551,13 @@ func (g *Guard) newGenerationRevertPlan(intent *JournalIntent) (*generationRever
 	plan := &generationRevertPlan{semanticActions: intent.Actions(), lineage: intent.Lineage(), kept: make(map[int]bool)}
 	var err error
 	plan.actions, err = resolveJournalActionsForHostIO(plan.semanticActions, g.boundary)
+	for index, action := range plan.actions {
+		// A value that the recovery in this command kept is somebody's choice, also when an older
+		// restore wrote the same one.
+		plan.kept[index] = action.DesktopTarget != nil && slices.ContainsFunc(g.recovered, func(done GenerationRevertAction) bool {
+			return done.Kept && done.DesktopTarget != nil && done.DesktopTarget.Identity() == action.DesktopTarget.Identity()
+		})
+	}
 	return plan, err
 }
 
@@ -483,8 +573,12 @@ func (p *generationRevertPlan) keepsValue(index int, err error) bool {
 
 // named adds the step and the target, with the desktop that owns it.
 func (p *generationRevertPlan) named(step string, index int, err error) error {
-	if errors.Is(err, ErrTargetChangedSinceRestore) {
-		err = &ChangedTargetError{Target: generationActionTarget(p.semanticActions[index]), Err: err}
+	if errors.Is(err, ErrTargetChangedSinceRestore) || errors.Is(err, errTargetNotComparable) {
+		changed := &ChangedTargetError{Target: generationActionTarget(p.semanticActions[index]), Err: err}
+		if prior := p.semanticActions[index].Prior; prior.Kind != StateAbsent {
+			changed.Copy = prior.BackupPath
+		}
+		err = changed
 	} else {
 		undo := &UndoError{Target: generationActionTarget(p.semanticActions[index]), Err: err}
 		if target := p.actions[index].DesktopTarget; target != nil {
@@ -520,16 +614,23 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 	}
 	for index := len(plan.actions) - 1; index >= 0; index-- {
 		action := plan.actions[index]
+		if plan.kept[index] {
+			undone.actions = append(undone.actions, plan.undoneAction(index, "", true))
+			continue
+		}
 		forget := func() {}
 		if replaced != nil {
 			var err error
-			if forget, err = keepReplacedGenerationState(ctx, action, replaced, g.registry); err != nil {
+			if forget, err = keepReplacedGenerationState(ctx, action, replaced, g.registry, plan.replaceAny); err != nil {
 				failed(index, "back up before revert", err)
 				continue
 			}
 		}
-		keptParent, err := rollbackTransactionAction(ctx, action, g.registry)
+		keptParent, err := rollbackTransactionAction(ctx, action, g.registry, plan.replaceAny)
 		plan.kept[index] = err != nil && plan.keepsValue(index, err)
+		if plan.leaves(index, err) {
+			continue
+		}
 		if err != nil && !plan.kept[index] {
 			// A retry of a write that keeps failing must not leave a folder each time.
 			if action.Kind == ActionDesktopValue {
@@ -543,7 +644,7 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 		undone.actions = append(undone.actions, plan.undoneAction(index, keptParent, plan.kept[index]))
 	}
 	for index, action := range plan.actions {
-		if undone.refused[index] || plan.kept[index] {
+		if undone.refused[index] || plan.kept[index] || plan.left[index] {
 			continue
 		}
 		if err := verifyRolledBackActionState(ctx, action, g.registry); err != nil {
@@ -579,6 +680,13 @@ func (g *Guard) generationRevertPlanLocked(ctx context.Context, member *StoreMem
 	plan, err := g.newGenerationRevertPlan(intent)
 	if err != nil {
 		return nil, err
+	}
+	if plan.replaceAny, err = g.revertStarted(member.memberID); err != nil {
+		return nil, err
+	}
+	ctx = withTransactionID(ctx, member.memberID)
+	if !g.preview {
+		g.removeTransactionTemporaries(ctx, plan)
 	}
 	if walk == nil {
 		walk = g.NewRevertWalk(nil)
@@ -919,6 +1027,15 @@ func (g *Guard) activeStoreRunsLocked(ctx context.Context) ([]*StoreRun, error) 
 			return nil, err
 		}
 	}
+	for _, run := range g.unregistered {
+		member, err := run.member(g)
+		if err != nil {
+			return nil, err
+		}
+		if err := add(run.restoreRunID, run.runID, run.started, member); err != nil {
+			return nil, err
+		}
+	}
 
 	result := make([]*StoreRun, 0, len(runs))
 	for _, run := range runs {
@@ -1064,7 +1181,12 @@ func (g *Guard) loadActiveGenerationMember(ctx context.Context, member *StoreMem
 	} else if reverted {
 		return nil, ErrStoreMemberReverted
 	}
-	return ReadJournalIntentWithBoundary(ctx, root, g.boundary)
+	intent, err := ReadJournalIntentWithBoundary(ctx, root, g.boundary)
+	if err != nil {
+		// The record itself is fine, so a copy in it is missing or changed.
+		return nil, &RecoveryError{TransactionID: member.memberID, Record: root, Err: err}
+	}
+	return intent, nil
 }
 
 func (g *Guard) loadLegacyMember(member *StoreMember) (legacyMemberDisk, error) {
@@ -1152,6 +1274,9 @@ func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryM
 		action := p.actions[index]
 		var err error
 		if action.Kind == ActionDesktopValue {
+			if p.kept[index] {
+				continue
+			}
 			err = checkDesktopRollback(ctx, action)
 			if err != nil && p.keepsValue(index, err) {
 				p.kept[index] = true
@@ -1163,14 +1288,18 @@ func (p *generationRevertPlan) preflight(ctx context.Context, registry RegistryM
 			}
 		} else if action.Kind == ActionRegistrySet {
 			_, err = classifyRegistryRollbackState(ctx, action, registry)
+			err = acceptUnknown(err, p.replaceAny)
 		} else {
 			_, _, err = classifyFilesystemRollbackState(ctx, action)
-			if err == nil {
+			if err = acceptUnknown(err, p.replaceAny); err == nil {
 				if action.Prior.Kind == StateAbsent {
 					gone[canonicalFilesystemTarget(action.Target)] = struct{}{}
 				}
 				p.keptParents[index], err = planTransactionParentRemoval(ctx, action.MissingParents, gone)
 			}
+		}
+		if p.leaves(index, err) {
+			continue
 		}
 		if err != nil {
 			return refusal, p.named("preflight revert", index, err)
@@ -1202,15 +1331,18 @@ func (p *generationRevertPlan) targetsAtPrior(ctx context.Context, registry Regi
 
 // keepReplacedGenerationState copies the current target into the revert backup
 // when the rollback is about to replace or delete it. A target already at its
-// prior state, or absent, has nothing to keep. A target that classification
-// cannot place is left to the rollback, which classifies it again, refuses it
-// and writes nothing, so there is nothing to keep either. forget takes back the copy
-// of a desktop value that the rollback did not replace after all.
+// prior state, or absent, has nothing to keep. A target that is edited or cannot be
+// compared is left to the rollback, which classifies it again, refuses it and writes
+// nothing, so there is nothing to keep either. A file or registry value that cannot be
+// read is an error: the rollback may be able to read it, and would replace it without a
+// copy. forget takes back the copy of a desktop value that the rollback did not replace
+// after all.
 func keepReplacedGenerationState(
 	ctx context.Context,
 	action JournalAction,
 	replaced *restore.RevertBackup,
 	registry RegistryMutator,
+	replaceAny bool,
 ) (forget func(), err error) {
 	forget = func() {}
 	switch action.Kind {
@@ -1231,8 +1363,9 @@ func keepReplacedGenerationState(
 		}
 		return replaced.SaveRecord(action.Target, "current-desktop.json", append(data, '\n'))
 	case ActionRegistrySet:
-		if class, err := classifyRegistryRollbackState(ctx, action, registry); err != nil || class == rollbackStatePrior {
-			return forget, nil
+		class, err := classifyRegistryRollbackState(ctx, action, registry)
+		if err = acceptUnknown(err, replaceAny); err != nil || class == rollbackStatePrior {
+			return forget, unlessRefused(err)
 		}
 		current, err := readTransactionRegistrySnapshot(ctx, registry, action.RegistryKey, action.RegistryValueName)
 		if err != nil || !current.Exists {
@@ -1246,9 +1379,17 @@ func keepReplacedGenerationState(
 		return forget, err
 	default:
 		class, current, err := classifyFilesystemRollbackState(ctx, action)
-		if err != nil || class == rollbackStatePrior || current.Kind == StateAbsent {
-			return forget, nil
+		if err = acceptUnknown(err, replaceAny); err != nil || class == rollbackStatePrior || current.Kind == StateAbsent {
+			return forget, unlessRefused(err)
 		}
 		return forget, replaced.Save(action.Target)
 	}
+}
+
+// unlessRefused drops an error that makes the rollback refuse the target.
+func unlessRefused(err error) error {
+	if errors.Is(err, ErrTargetChangedSinceRestore) || errors.Is(err, errTargetNotComparable) {
+		return nil
+	}
+	return err
 }

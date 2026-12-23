@@ -844,10 +844,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			}
 			// Module provenance travels with every bundle, not just mixed-v2 ones.
 			// Restore input building routes an entry with an empty FromModule into
-			// ordinaryRestores, which is converted with an empty filter and is never
-			// reached by --only scoping — so a plain v1 bundle's entries were
-			// unfilterable, and a recipient running `apply --only <app>
-			// --enable-restore` got every module's config instead of the selection.
+			// ordinaryRestores, which --only scoping never reaches.
 			entry.FromModule = stage.mod.ID
 			// LegacyCaptureID stays v2-only: the v1 input validator rejects a
 			// manifest that carries explicit v2 legacy identity.

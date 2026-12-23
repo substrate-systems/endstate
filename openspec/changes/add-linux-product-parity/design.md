@@ -807,7 +807,7 @@ write can show, such as a missing writer tool or a read-only file. The next reco
 would take the new value for the person's choice, close the run and lose the state from
 before it. The command that ran the recovery names a value that recovery kept. An apply,
 restore, rebuild or rollback then does not write that target itself. A revert goes on with
-the older restore, and can change the value when that restore had set exactly it.
+the older restore and keeps the value there too, also when that restore had set exactly it.
 
 A desktop value that is neither the restored nor the earlier one is the person's later
 choice, and so is a value outside the contract. Revert keeps it, says so with the word
@@ -824,9 +824,9 @@ the authority and the next revert starts with it again. A run with nothing but p
 sets stays the newest one, and only `--skip-pending` goes past it, because the person
 asked for that change to be undone and not an older one. An older change of a pending
 target waits for the newer one. An interrupted restore follows the same rule: recovery
-sets one aside when it holds a desktop value and any of its targets, also an edited file,
-cannot be undone. It goes on with the others and holds back only other changes of the
-same targets, older or later.
+sets one aside when it holds a desktop value and any of its targets cannot be undone. An
+edited file does not count; `undo-every-restore` says what happens to it. Recovery goes
+on with the others and holds back only other changes of the same targets, older or later.
 
 Build the foundation against that concrete preference's workflow. Prove inherited
 absence, explicit false, content drift, reconciliation, interrupted mutation,

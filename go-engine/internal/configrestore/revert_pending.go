@@ -36,7 +36,7 @@ type PendingRevert struct {
 	// held. Only WithHeldRecords gives such a restore.
 	Unknown bool
 	// Record is the folder with the record of an interrupted restore. Without that folder
-	// Endstate can no longer undo the restore, and nothing holds its targets.
+	// Endstate can no longer undo what it records, and nothing holds its targets.
 	Record string
 	// Targets are the targets left as they are, in the order the revert undoes them.
 	Targets []string
@@ -164,11 +164,11 @@ func (g *Guard) asideInStore(ctx context.Context, root, transactionID string) (b
 	if err != nil {
 		return false, err
 	}
-	plan, err := g.newGenerationRevertPlan(intent)
+	plan, err := g.newRecoveryPlan(intent)
 	if err != nil {
 		return false, err
 	}
-	aside := g.interruptedAside(ctx, transactionID, plan)
+	aside := g.interruptedAside(withTransactionID(ctx, transactionID), transactionID, plan)
 	if aside == nil {
 		return false, nil
 	}
@@ -197,7 +197,7 @@ func (g *Guard) PreviewSetAside(ctx context.Context) ([]*PendingRevert, error) {
 		id := transaction.descriptor.TransactionID
 		aside, err := g.asideInStore(ctx, filepath.Join(g.transactions, id), id)
 		if err == nil && !aside {
-			err = g.previewRecovery(ctx, transaction.intent)
+			err = g.previewRecovery(ctx, transaction)
 		}
 		if err != nil {
 			if err = (&RecoveryError{TransactionID: id, Err: err}); !g.holdsRecords {
@@ -211,19 +211,32 @@ func (g *Guard) PreviewSetAside(ctx context.Context) ([]*PendingRevert, error) {
 
 // previewRecovery adds what a live command would change back in one interrupted restore,
 // as recoverOne does. It adds nothing when the undo is refused.
-func (g *Guard) previewRecovery(ctx context.Context, intent *JournalIntent) error {
-	plan, err := g.newGenerationRevertPlan(intent)
+func (g *Guard) previewRecovery(ctx context.Context, transaction storedPendingTransaction) error {
+	plan, err := g.newRecoveryPlan(transaction.intent)
 	if err != nil {
 		return err
 	}
+	ctx = withTransactionID(ctx, transaction.descriptor.TransactionID)
 	if refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{})); errors.Join(refusal, err) != nil {
 		return nil
 	}
 	untouched := plan.targetsAtPrior(ctx, g.registry)
 	for index := len(plan.actions) - 1; index >= 0; index-- {
-		if action := plan.undoneAction(index, plan.keptParents[index], plan.kept[index]); !untouched[action.Target] {
+		action := plan.undoneAction(index, plan.keptParents[index], plan.kept[index])
+		// The undo of a newer interrupted set comes first and gives the state that this one wrote.
+		if plan.left[index] && slices.ContainsFunc(g.recovered, func(newer GenerationRevertAction) bool { return newer.Target == action.Target }) {
+			delete(plan.left, index)
+		}
+		if !untouched[action.Target] && !plan.left[index] {
 			g.recovered = append(g.recovered, action)
 		}
+	}
+	if left, values := g.leftTargets(transaction, plan); len(plan.left) > 0 {
+		stopped := StoppedRestore{RestoreRunID: left.restoreRunID, RunID: left.runID, StartedAt: left.started, LeftValues: values, Undone: len(left.entries) == 0}
+		for _, record := range left.entries {
+			stopped.Unfinished = append(stopped.Unfinished, record.entry.TargetPath)
+		}
+		g.reportStopped(stopped)
 	}
 	return nil
 }

@@ -5,12 +5,15 @@ package restore
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // registrySetBackup is the prior-value record persisted to the backup/journal
@@ -36,8 +39,8 @@ type registrySetBackup struct {
 const registrySetUnreadablePriorMessage = "The current value of this setting cannot be read, so restore leaves it unchanged."
 
 // registrySetUnsupportedPriorMessage is the failure message for a registry-set
-// whose current value has a type that a backup cannot restore exactly.
-const registrySetUnsupportedPriorMessage = "The current value of this setting has a type that restore cannot back up, so restore leaves it unchanged."
+// whose current value has a type, or a text with bytes, that a backup cannot restore exactly.
+const registrySetUnsupportedPriorMessage = "The current value of this setting has a type or data that restore cannot back up, so restore leaves it unchanged."
 
 // registrySetTarget renders a human-readable target string (Key\ValueName) for
 // a registry-set action, used in results and events. It is cross-platform so
@@ -76,7 +79,7 @@ func writeRegistrySetBackup(backup registrySetBackup, opts RestoreOptions) (stri
 	if err := boundary.authorizeBackupDir(backupDir); err != nil {
 		return "", err
 	}
-	if err := boundary.mkdirAll("registry-set-backup-directory-mkdir", backupDir, 0755); err != nil {
+	if err := boundary.mkdirAllDurable("registry-set-backup-directory-mkdir", backupDir, 0755); err != nil {
 		return "", fmt.Errorf("cannot create backup directory: %w", err)
 	}
 	safe := strings.NewReplacer(`\`, "_", ` `, "_", "/", "_", ":", "_").Replace(
@@ -111,19 +114,75 @@ func writeRegistrySetBackup(backup registrySetBackup, opts RestoreOptions) (stri
 	if err := boundary.writeFile("registry-set-backup-write", backupPath, data, 0644); err != nil {
 		return "", fmt.Errorf("cannot write registry-set backup: %w", err)
 	}
+	if err := syncWrittenCopy(backupPath, backupDir); err != nil {
+		return "", fmt.Errorf("cannot sync registry-set backup: %w", err)
+	}
 	return backupPath, nil
 }
 
-// readRegistrySetBackup reads a prior-value sidecar written by
-// writeRegistrySetBackup. Used by revert.
-func readRegistrySetBackup(path string) (*registrySetBackup, error) {
-	data, err := os.ReadFile(path)
+// errUnsavedRegistryValue says that there was an earlier value, but not what it was. An engine
+// before 2.32 made such a backup for a type that registry-set does not write.
+const errUnsavedRegistryValue = lostCopyError("Endstate did not save it, because it could not write a value of that type")
+
+// legacyRegistryValueCopy reads the copy that writeRegistrySetBackup made of a value.
+func legacyRegistryValueCopy(entry JournalEntry, boundary legacyValidationBoundary) (*registrySetBackup, error) {
+	data, exists, err := readLegacyRevertCopy(entry, boundary)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read registry-set backup: %w", err)
+		return nil, err
+	}
+	if !exists {
+		return nil, errNoCopy // every registry-set records the state before it, also that there was none
 	}
 	var b registrySetBackup
 	if err := json.Unmarshal(data, &b); err != nil {
-		return nil, fmt.Errorf("cannot parse registry-set backup: %w", err)
+		return nil, damagedCopy(entry, err)
+	}
+	if b.Key == "" {
+		return nil, damagedCopy(entry, errors.New("it names no registry key"))
+	}
+	if b.Existed && b.PriorType == "" {
+		return nil, errUnsavedRegistryValue
 	}
 	return &b, nil
+}
+
+// putBackRegistryCopy gives the file that puts the exported copy of a key back.
+var putBackRegistryCopy = registryfile.PutBackFile
+
+// legacyRegistryKeyPlace gives the place of the key of an entry. It fails for a target that a restore
+// refuses now. A key with a copy also needs names for the keys that a revert puts beside it.
+func legacyRegistryKeyPlace(entry JournalEntry) (registryfile.Place, error) {
+	if entry.BackupCreated && entry.BackupPath != "" {
+		return registryfile.RestorePlace(entry.TargetPath)
+	}
+	return registryfile.ImportPlace(entry.TargetPath)
+}
+
+// legacyRegistryKeyCopy gives the place of the key and its exported copy. exists is false when the
+// restore created the key. A restore asks here before it writes, and the revert and its preview ask
+// here too, so none of them takes a target or a copy that another refuses.
+func legacyRegistryKeyCopy(entry JournalEntry, boundary legacyValidationBoundary) (place registryfile.Place, data []byte, exists bool, _ error) {
+	place, err := legacyRegistryKeyPlace(entry)
+	if err != nil {
+		return place, nil, false, lostCopyError(err.Error())
+	}
+	data, exists, err = readLegacyRevertCopy(entry, boundary)
+	if err != nil || !exists {
+		return place, nil, false, err
+	}
+	if _, err := putBackRegistryCopy(data, place.Key(), place.Key()); err != nil {
+		return place, nil, false, damagedCopy(entry, err)
+	}
+	return place, data, true, nil
+}
+
+// readLegacyRevertCopy reads the file that holds the earlier state of a registry target. exists is
+// false when the restore made none, because it created the target.
+func readLegacyRevertCopy(entry JournalEntry, boundary legacyValidationBoundary) (data []byte, exists bool, _ error) {
+	path, err := legacyRevertBackup(entry, boundary)
+	if err != nil || path == "" {
+		return nil, false, err
+	}
+	data, _, err = safepath.ReadRegularFile(path)
+	return data, err == nil, unusableCopy(entry, err)
 }

@@ -234,6 +234,15 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.desktopSettings` is the canonical gate for text about GNOME and KDE Plasma settings. `supported` is true on Linux and `backends` lists `gsettings` and `kconfig`. The GUI MUST treat an absent object as unsupported, MUST NOT look at the session itself, and renders the cause that the engine puts in a diagnostic or resolution message. Desktop modules use the id prefix `desktop.`.
 
+`features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
+
+- What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
+- `_manifest` is one switch for all entries that belong to no module, together with the `homeManager` configuration, so the GUI offers one choice for all of them.
+- The filter does not limit packages; `--only` leaves packages out. Apps can share an `id`, and `--only` then takes all of them, so the GUI offers one choice for all rows with one `id`.
+- `networkPaths` of `plan` lists the paths on a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore` or with a filter without `_manifest`. The GUI shows them before that run.
+- A restore of the person's own save runs without a filter, because a filter can leave out settings of an older save whose module has changed its targets since.
+- A GUI that shows a setup from someone else MUST call `plan` first. It may start a preview (`apply --dry-run` or `rebuild --dry-run`) only with the filter that the person chose, because a preview with restore on can fetch and evaluate a Home Manager configuration.
+
 `features.profileInspection` is the canonical gate for `profile inspect <manifest-path> --json`. When it is true, the GUI can inspect only an extracted manifest path. When it is absent or false, the GUI MUST show an update-required state and MUST NOT parse manifests, catalog metadata, snapshots, or current-machine state to infer settings ownership. The engine alone resolves restricted includes, root-only exclusions, saved-profile ownership, catalog enrichment, association, grouping, labels, counts, and ordering.
 
 ### GUI Responsibilities
@@ -250,7 +259,7 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 - Package items use the CLI-resolved `driver`; the GUI never retries through a different package manager. Known unsupported-host drivers remain visible as skipped.
 - Capture may pass repeatable `--driver <name>` filters. With no filter, it captures all available drivers.
 - Prefer `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
-- Parse additive warnings from capture, plan, apply, and verify as `{code,message,driver?,source?,ref?,moduleId?}`. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
+- Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
 - `rebootRequired: true` on a successful apply item/item event is a restart-needed state, not a warning or failure.
 
 ### Capture Progress and Store Sources
@@ -263,7 +272,7 @@ WinGet capture includes `winget` and `msstore` by default. The GUI should expose
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
 
-On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup:
+On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup. `apply` without a bootstrap flag says the same beside its consent event:
 
 - `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`.
 - `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.

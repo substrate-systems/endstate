@@ -114,7 +114,7 @@ func leafAttr(s string) string {
 // presentInSet reports whether ref's leaf attribute matches an installed element.
 func presentInSet(set realizer.Set, ref string) bool {
 	for _, element := range set.Elements {
-		if element.ID != "" && element.RequestedRef == ref {
+		if realizer.Matches(element, realizer.Installable{Ref: ref}) {
 			return true
 		}
 	}
@@ -234,7 +234,7 @@ type preparedHomeManager struct {
 	// importRef is the generated module that the owning configuration has to import.
 	importRef                string
 	capturedPreparationError error
-	forceBlock               planner.ResolutionReason
+	forceBlock               configRestoreBlock
 	// explicitProjected and definedOutside come from the explicit configuration's
 	// own preparation, never from the combined one: the combined module defines
 	// the typed programs itself.
@@ -438,24 +438,21 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 
 	actions := make([]ApplyAction, 0, len(entries))
 	rows := map[string][]int{} // package reference -> its actions
-	presentCount, toInstallCount := 0, 0
+	presentCount, toInstallCount, uncheckedCount := 0, 0, 0
 	for position, e := range entries {
 		entries[position].row = len(actions)
 		switch {
 		case e.isManual:
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			if envErr != nil {
+				return nil, envErr
 			}
-			a := ApplyAction{ID: e.app.ID, Driver: "manual", Name: e.name}
-			if exists {
-				a.Status, a.Reason, a.Message = "present", "already_installed", fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "present", "already_installed", a.Message, e.name)
+			switch a.Status {
+			case driver.StatusPresent:
 				presentCount++
-			} else {
-				a.Status, a.Reason, a.Message = "to_install", "manual_required", fmt.Sprintf("Not found at %s", expanded)
-				a.Manual = e.app.Manual
-				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
+			case driver.StatusSkipped:
+				uncheckedCount++
+			default:
 				toInstallCount++
 			}
 			actions = append(actions, a)
@@ -469,11 +466,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					a.Resolution = el.Resolution
 					a.Version = nix.StorePathVersion(el.Name, el.StorePaths)
 				}
-				emitter.EmitItem(ref, driverName, "present", "already_installed", "Already installed", e.name)
+				emitter.EmitPackage(ref, driverName, "present", "already_installed", "Already installed", e.name)
 				presentCount++
 			} else {
 				a.Status, a.Reason = "to_install", "missing"
-				emitter.EmitItem(ref, driverName, "to_install", "missing", "Will be installed", e.name)
+				emitter.EmitPackage(ref, driverName, "to_install", "missing", "Will be installed", e.name)
 				toInstallCount++
 			}
 			rows[ref] = append(rows[ref], len(actions))
@@ -487,7 +484,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
 	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
-	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, toInstallCount+brewToInstall, brewPlanSkipped+len(unsupportedActions), 0)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, toInstallCount+brewToInstall, uncheckedCount+brewPlanSkipped+len(unsupportedActions), 0)
 	configSession, configSessionErr := prepareApplyConfigRestore(
 		context.Background(),
 		flags,
@@ -523,7 +520,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			dryActions = append(dryActions, unsupportedActions...)
 			return &ApplyResult{
 				DryRun: true, Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-				Summary:         ApplySummary{Total: totalApps, Skipped: presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+				Summary:         ApplySummary{Total: totalApps, Skipped: presentCount + uncheckedCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 				Actions:         dryActions,
 				ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
 				Warnings: previewWarnings, ConfigResultFields: configFields,
@@ -564,7 +561,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		return &ApplyResult{
 			DryRun:                  true,
 			Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-			Summary:                 ApplySummary{Total: totalApps, Skipped: presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+			Summary:                 ApplySummary{Total: totalApps, Skipped: presentCount + uncheckedCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 			Actions:                 dryActions,
 			ConfigModuleMap:         configModuleMap,
 			PackageModuleMap:        packageModuleMap,
@@ -658,10 +655,13 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	}()
 	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, uniqueRefs(diff.ToAdd))
 	for _, ins := range unavailable {
-		reason := ins.reason
+		reason := ins.why.Reason
 		msg := fmt.Sprintf("Not installable from Nix on this host (%s)", reason)
+		if reason == realizer.ReasonSourceUnreadable {
+			msg = fmt.Sprintf("The package source %s could not be read, so this app was not installed.", ins.why.Source)
+		}
 		for _, i := range rows[ins.Ref] {
-			emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
+			emitter.EmitPackage(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 			actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
 			failedCount++
 		}
@@ -683,7 +683,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		for _, ins := range toAdd {
 			for _, i := range rows[ins.Ref] {
-				emitter.EmitItem(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
+				emitter.EmitPackage(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
 			}
 		}
 		res, realizeErr := r.Realize(toAdd)
@@ -693,7 +693,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		failItem := func(ins realizer.Installable, failure realizer.ItemFailure) {
 			reason, msg := itemFailureText(failure, names[ins.Ref], names)
 			for _, i := range rows[ins.Ref] {
-				emitter.EmitItem(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
+				emitter.EmitPackage(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 				actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg
 				failedCount++
 			}
@@ -731,7 +731,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					continue
 				}
 				for _, i := range rows[ins.Ref] {
-					emitter.EmitItem(ins.Ref, driverName, "failed", "install_failed", msg, actions[i].Name)
+					emitter.EmitPackage(ins.Ref, driverName, "failed", "install_failed", msg, actions[i].Name)
 					actions[i].Status, actions[i].Reason, actions[i].Message = "failed", "install_failed", msg
 					failedCount++
 				}
@@ -743,7 +743,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					continue
 				}
 				for _, i := range rows[ins.Ref] {
-					emitter.EmitItem(ins.Ref, driverName, "installed", "", "Installed", actions[i].Name)
+					emitter.EmitPackage(ins.Ref, driverName, "installed", "", "Installed", actions[i].Name)
 					actions[i].Status, actions[i].Reason = "installed", ""
 					// Best-effort: parse the installed version from the post-realize set.
 					if el, ok := installedElement(res.After, ins); ok {
@@ -849,10 +849,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			}
 		case e.isNix:
 			if _, present := installedElement(cur, e.ins); present {
-				emitter.EmitItem(e.ins.Ref, driverName, "present", "", "Verified installed", e.name)
+				emitter.EmitPackage(e.ins.Ref, driverName, "present", "", "Verified installed", e.name)
 				verifyPass++
 			} else {
-				emitter.EmitItem(e.ins.Ref, driverName, "failed", "missing", "Missing after apply", e.name)
+				emitter.EmitPackage(e.ins.Ref, driverName, "failed", "missing", "Missing after apply", e.name)
 				verifyFail++
 			}
 		}
@@ -1122,13 +1122,17 @@ func homeGenerationReference(flags ApplyFlags, mf *manifest.Manifest, home *prep
 	return result
 }
 
-// WarningAvailabilityCheckFailed reports that the pre-switch availability
-// evaluation itself failed, so the whole set went to the switch unfiltered.
+// WarningAvailabilityCheckFailed reports that the backend could not run the
+// pre-switch availability check, so the whole set went to the switch unfiltered.
 const WarningAvailabilityCheckFailed = "availability_check_failed"
+
+// WarningSourceUnreadable names a package source that the backend could not read
+// and holds the cause. The apps of that source carry the reason of the same name.
+const WarningSourceUnreadable = realizer.ReasonSourceUnreadable
 
 type unavailableInstallable struct {
 	realizer.Installable
-	reason string
+	why realizer.Unavailability
 }
 
 // filterUnavailable removes the installables the realizer reports it cannot
@@ -1139,19 +1143,27 @@ func filterUnavailable(r realizer.Realizer, toAdd []realizer.Installable) ([]rea
 	if !ok || len(toAdd) == 0 {
 		return toAdd, nil, nil
 	}
-	reasons, err := checker.Unavailable(toAdd)
+	answers, err := checker.Unavailable(toAdd)
 	if err != nil {
 		return toAdd, nil, []CommandWarning{{Code: WarningAvailabilityCheckFailed, Driver: r.Name(),
 			Message: "The pre-install availability check failed, so every package was sent to the install: " + err.Error()}}
 	}
 	var keep []realizer.Installable
 	var dropped []unavailableInstallable
+	var warnings []CommandWarning
+	warned := map[string]bool{}
 	for _, ins := range toAdd {
-		if reason, bad := reasons[ins.Ref]; bad {
-			dropped = append(dropped, unavailableInstallable{Installable: ins, reason: reason})
-		} else {
+		why, bad := answers[ins.Ref]
+		if !bad {
 			keep = append(keep, ins)
+			continue
+		}
+		dropped = append(dropped, unavailableInstallable{Installable: ins, why: why})
+		if why.Reason == realizer.ReasonSourceUnreadable && !warned[why.Source] {
+			warned[why.Source] = true
+			warnings = append(warnings, CommandWarning{Code: WarningSourceUnreadable, Driver: r.Name(), Source: why.Source,
+				Message: fmt.Sprintf("The package source %s could not be read, so its apps were not installed. It did not answer, or it holds no usable flake: %s", why.Source, why.Cause)})
 		}
 	}
-	return keep, dropped, nil
+	return keep, dropped, warnings
 }

@@ -151,7 +151,7 @@ func TestApplyHomeDisjointFromDirectCollisionAndExistingSymlink(t *testing.T) {
 	}
 }
 
-func TestApplyHomeOrdinaryCollisionWithoutConfigResultFields(t *testing.T) {
+func TestApplyHomeOrdinaryCollisionWithoutConfigPayloads(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Home Manager symlink workflow")
 	}
@@ -178,8 +178,11 @@ func TestApplyHomeOrdinaryCollisionWithoutConfigResultFields(t *testing.T) {
 			flags := ApplyFlags{Manifest: filepath.Join(root, "manifest.json"), EnableRestore: true,
 				configRestoreRepoRoot: root, configRestoreRuntime: newConfigRestoreRuntimeFromInputs(inputs, emptyConfigCatalogSnapshot())}
 			raw, err := runApplyRealizer(flags, &manifest.Manifest{HomeManager: &manifest.HomeManagerConfig{Flake: "path:/fixture#profile"}}, backend, noopEmitter(), "ordinary-collision", nil, nil, nil, nil, nil)
-			if err == nil || err.Code != envelope.ErrRestoreFailed || raw.(*ApplyResult).ConfigResultFields != nil || raw.(*ApplyResult).HomeManager.Activated || backend.homeObservation.Generation != 0 {
-				t.Fatalf("private collision flag lost with absent config fields: %+v %+v", raw, err)
+			if err == nil || err.Code != envelope.ErrRestoreFailed || raw.(*ApplyResult).HomeManager.Activated || backend.homeObservation.Generation != 0 {
+				t.Fatalf("private collision flag lost without config payloads: %+v %+v", raw, err)
+			}
+			if items := raw.(*ApplyResult).RestoreItems; len(items) != 1 || items[0].Status != "failed" || items[0].Target != target {
+				t.Fatalf("items = %+v, want the failed entry", items)
 			}
 			if got, err := os.ReadFile(homeTarget); err != nil || string(got) != "prior" {
 				t.Fatalf("ordinary collision mutated target: %q %v", got, err)

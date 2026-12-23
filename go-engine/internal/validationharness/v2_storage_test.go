@@ -174,6 +174,44 @@ func TestV2CommittedAndRevertMarkersRejectWrongDigestOrMember(t *testing.T) {
 	})
 }
 
+// The engine keeps the folder for the marks of a revert that runs. A mark that is still there after
+// the revert means that the revert did not finish.
+func TestV2RevertStorageAllowsOnlyAnEmptyFolderForRevertMarks(t *testing.T) {
+	id := strings.Repeat("e", 32)
+	for name, test := range map[string]struct {
+		add        func(t *testing.T, folder string)
+		coordinate string
+	}{
+		// No reverted.json exists here, so a store that passes the check fails at the next one.
+		"no folder": {func(*testing.T, string) {}, "reverted.json"},
+		"empty folder": {func(t *testing.T, folder string) {
+			if err := os.MkdirAll(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, "reverted.json"},
+		"a file": {func(t *testing.T, folder string) { writeV2TestFile(t, folder, []byte("x")) }, "storage"},
+		"a mark": {func(t *testing.T, folder string) { writeV2TestFile(t, filepath.Join(folder, id), nil) }, "storage"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runtime, _, _ := v2EvidenceFixture(t)
+			store := filepath.Join(runtime.Root, "state", "config-restore")
+			root := filepath.Join(store, "v1", "transactions", id)
+			if err := os.MkdirAll(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			before, failure := snapshotV2Storage(runtime)
+			if failure != nil {
+				t.Fatal(failure)
+			}
+			test.add(t, filepath.Join(store, "reverting"))
+			binding := v2TransactionBinding{Root: root, ID: id, TerminalDigest: strings.Repeat("a", 64)}
+			if failure := validateV2RevertStorage(runtime, before, binding); failure == nil || failure.Coordinate != test.coordinate {
+				t.Fatalf("failure %+v, want coordinate %q", failure, test.coordinate)
+			}
+		})
+	}
+}
+
 func TestV2TransactionRejectsCorruptActionLineageValidationPriorAndMarker(t *testing.T) {
 	tests := []struct {
 		name       string

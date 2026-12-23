@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configvalidate"
@@ -24,6 +25,7 @@ func (e *TransactionExecutor) Execute(ctx context.Context, request TransactionRe
 	if err != nil {
 		return failedTransactionResult(ReasonCommitFailed, err, true), transactionError(ReasonCommitFailed, err, nil)
 	}
+	ctx = withTransactionID(ctx, filepath.Base(verifiedIntent.transactionRoot))
 	actions, err := resolveJournalActionsForHostIO(verifiedIntent.Actions(), request.Boundary)
 	if err != nil {
 		return failedTransactionResult(ReasonCommitFailed, err, true), transactionError(ReasonCommitFailed, err, nil)
@@ -316,7 +318,7 @@ func (e *TransactionExecutor) rollback(
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
 		}
-		if _, err := rollbackTransactionAction(ctx, action, request.Registry); err != nil {
+		if _, err := rollbackTransactionAction(ctx, action, request.Registry, false); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue

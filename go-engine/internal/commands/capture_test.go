@@ -913,6 +913,10 @@ func TestRunCapture_DefaultName_IsCaptured(t *testing.T) {
 
 func TestRunCapture_ProfileName_UsedAsManifestName(t *testing.T) {
 	tmpDir := t.TempDir()
+	// A named save also goes to the profiles folder, which must not be the person's own.
+	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir)
+	t.Setenv("XDG_DATA_HOME", "")
 	outPath := filepath.Join(tmpDir, "test-profile-name.jsonc")
 
 	var result *CaptureResult

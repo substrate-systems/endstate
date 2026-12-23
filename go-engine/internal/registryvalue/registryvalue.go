@@ -7,6 +7,12 @@
 // captured value and a restored value always have the same representation.
 package registryvalue
 
+import (
+	"bytes"
+	"encoding/binary"
+	"unicode/utf16"
+)
+
 // Value is one named registry value. Type is the REG_* name. Data holds a
 // REG_DWORD as a decimal string and a REG_SZ or REG_EXPAND_SZ verbatim,
 // unexpanded and with every space and tab kept. Data is empty for any other
@@ -14,4 +20,15 @@ package registryvalue
 type Value struct {
 	Type string
 	Data string
+}
+
+// Holds reports whether text gives back data, the stored bytes of a REG_SZ or REG_EXPAND_SZ. It does not
+// when data has more after its first zero, half a character, or half a surrogate pair. A zero at the end,
+// or none, is the same text: Windows adds it when it can.
+func Holds(text string, data []byte) bool {
+	var stored []byte
+	for _, unit := range utf16.Encode([]rune(text)) {
+		stored = binary.LittleEndian.AppendUint16(stored, unit)
+	}
+	return bytes.Equal(data, stored) || bytes.Equal(data, append(stored, 0, 0))
 }

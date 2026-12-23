@@ -5,18 +5,23 @@ package manifest
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
 // BundleManifestEntry is the archive-root path every capture bundle stores its
 // manifest at. See the capture-bundle-zip contract.
 const BundleManifestEntry = "manifest.jsonc"
+
+// ErrBundleEntries is the error of a bundle whose entries give more than one manifest or
+// more than one metadata file, or have a name that Windows cannot give to a file.
+var ErrBundleEntries = fmt.Errorf("%w", ErrValidation)
 
 // maxBundleManifestBytes caps what will be read out of an archive entry. A
 // capture manifest is a list of apps and config lanes — tens of KB in practice.
@@ -87,7 +92,7 @@ func LoadManifestOrBundle(path string) (*Manifest, error) {
 	var meta struct {
 		OS string `json:"os"`
 	}
-	raw, err := readBundleEntry(&archive.Reader, path, "metadata.json")
+	raw, err := readBundleEntry(&archive.Reader, path, bundleMetadataEntry)
 	if err != nil {
 		return nil, err
 	}
@@ -118,18 +123,68 @@ func ReadBundleManifest(bundlePath string) ([]byte, error) {
 	return readBundleEntry(&archive.Reader, bundlePath, BundleManifestEntry)
 }
 
+// BundleHasFolder returns a check whether a path relative to the bundle is a folder in it.
+// The check compares the paths that an extraction gives, and extracts nothing. Outside
+// Linux it takes a name that only the extracted files can settle for a folder.
+func BundleHasFolder(bundlePath string) (func(path string) bool, error) {
+	archive, err := zip.OpenReader(bundlePath)
+	if err != nil {
+		return nil, fmt.Errorf("manifest: cannot read bundle %q: %w", bundlePath, err)
+	}
+	defer func() { _ = archive.Close() }()
+
+	names := make([]string, 0, len(archive.File))
+	for _, file := range archive.File {
+		name := file.Name
+		if file.FileInfo().IsDir() && !strings.HasSuffix(name, "/") {
+			name += "/"
+		}
+		names = append(names, name)
+	}
+	return bundleFolders(runtime.GOOS, names), nil
+}
+
+// CheckExtractedBundle refuses an extraction whose manifest or metadata is not the one that
+// the readers of the archive get. A file system can give one file more names than
+// BundleEntryPath knows.
+func CheckExtractedBundle(bundlePath, dir string) error {
+	archive, err := zip.OpenReader(bundlePath)
+	if err != nil {
+		return fmt.Errorf("manifest: cannot read bundle %q: %w", bundlePath, err)
+	}
+	defer func() { _ = archive.Close() }()
+	for _, name := range []string{BundleManifestEntry, bundleMetadataEntry} {
+		want, err := readBundleEntry(&archive.Reader, bundlePath, name)
+		if err != nil {
+			return err
+		}
+		var got []byte
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
+			if got, err = os.ReadFile(filepath.Join(dir, name)); err != nil {
+				return err
+			}
+		}
+		if !bytes.Equal(got, want) {
+			return fmt.Errorf("%w: another entry of the bundle was extracted to %s", ErrBundleEntries, name)
+		}
+	}
+	return nil
+}
+
 func readBundleEntry(archive *zip.Reader, bundlePath, entryName string) ([]byte, error) {
 	var found *zip.File
 	for _, file := range archive.File {
-		// Compare on the normalized archive path so a bundle written with
-		// backslashes still resolves, and so only the ROOT entry matches — a
-		// nested configs/.../manifest.jsonc must never be mistaken for it.
-		name := path.Clean(strings.ReplaceAll(file.Name, `\`, "/"))
+		// Only the ROOT entry matches — a nested configs/.../manifest.jsonc must
+		// never be mistaken for it.
+		name, err := BundleEntryPath(file.Name)
+		if err != nil {
+			return nil, err
+		}
 		if name != entryName {
 			continue
 		}
 		if found != nil {
-			return nil, fmt.Errorf("%w: duplicate %s", ErrValidation, entryName)
+			return nil, fmt.Errorf("%w: two entries of the bundle are its %s", ErrBundleEntries, entryName)
 		}
 		found = file
 	}

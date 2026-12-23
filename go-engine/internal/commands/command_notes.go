@@ -58,6 +58,16 @@ func (notes *commandNotes) keptSettings() []configrestore.Action {
 // begin undoes the interrupted restores that it can and holds the restore lock until the
 // guard is closed. It notes what that changed, also when it ends in an error.
 func (notes *commandNotes) begin(ctx context.Context, options configRestoreExecutionOptions) (liveConfigRestoreGuard, error) {
+	guard, err := notes.beginRevert(ctx, options)
+	if err == nil && guard != nil {
+		notes.stoppedEarly(guard.StoppedRestores(), stoppedRestoreStep, false)
+	}
+	return guard, err
+}
+
+// beginRevert is begin for a revert, which says at its end what it did about a stopped restore.
+func (notes *commandNotes) beginRevert(ctx context.Context, options configRestoreExecutionOptions) (liveConfigRestoreGuard, error) {
+	ctx = configrestore.WithJournalFolder(ctx, options.JournalLogsDir)
 	guard, err := beginLiveConfigRestoreFn(ctx, options.StateDir, options.RunID, options.Registry, options.HostBoundary)
 	if err != nil {
 		notes.recovered(recoveredBefore(err), false)
@@ -78,6 +88,7 @@ func (notes *commandNotes) preview(ctx context.Context, options configRestoreExe
 	}
 	aside, err := guard.PreviewSetAside(ctx)
 	notes.recovered(guard.Recovered(), true)
+	notes.stoppedEarly(guard.StoppedRestores(), stoppedRestoreStep, true)
 	return aside, errors.Join(err, guard.Close())
 }
 
@@ -103,6 +114,50 @@ func (notes *commandNotes) recovered(actions []configrestore.GenerationRevertAct
 		notes.add(CommandWarning{Code: "interrupted_restore_undone", Message: message})
 	}
 	notes.add(kept...)
+}
+
+// stoppedRestoreStep is what a command that is not a revert says about the next step. The command can
+// be the restore that finishes the stopped one, so this does not ask for one.
+const stoppedRestoreStep = "A restore of the same manifest finishes it. To undo it, run revert, which undoes newer restores first."
+
+// stoppedEarly notes the restores that stopped before they were finished. step says what a
+// person can do about one that is in the history.
+func (notes *commandNotes) stoppedEarly(restores []configrestore.StoppedRestore, step string, dryRun bool) {
+	for _, stopped := range restores {
+		notes.add(CommandWarning{Code: "restore_stopped_early", Message: describeStoppedRestore(stopped, step, dryRun)})
+	}
+}
+
+func describeStoppedRestore(stopped configrestore.StoppedRestore, step string, dryRun bool) string {
+	if stopped.Newer != "" {
+		return "A restore of a newer Endstate stopped before it finished. Its records are in " + stopped.Newer +
+			". Undo it with that version. If you do not need to undo it, move that folder to another place."
+	}
+	name := "An earlier restore"
+	if stopped.RunID != "" {
+		name += " (" + stopped.RunID + ")"
+	}
+	sentences := []string{name + " stopped before it finished."}
+	if len(stopped.Unfinished) > 0 {
+		sentences = append(sentences, "It may not have finished these targets: "+strings.Join(stopped.Unfinished, ", ")+".")
+	} else if stopped.RunID != "" && len(stopped.LeftValues) == 0 {
+		sentences = append(sentences, "It finished each target that it had started.")
+	}
+	for _, value := range stopped.LeftValues {
+		sentences = append(sentences, "Endstate leaves "+value.Target+" as it is, and no revert can undo it. Its earlier value is in "+value.Copy+".")
+	}
+	if len(stopped.Damaged) > 0 {
+		moved := "This command moves them to "
+		if dryRun {
+			moved = "A command that is not a preview moves them to "
+		}
+		sentences = append(sentences, "Some of its records are damaged, so Endstate does not know their targets and cannot undo them. "+
+			moved+strings.Join(stopped.Damaged, ", ")+".")
+	}
+	if stopped.RunID != "" && !stopped.Undone {
+		sentences = append(sentences, step)
+	}
+	return strings.Join(sentences, " ")
 }
 
 // recoveredBefore gives what a recovery had done when it stopped with an error.

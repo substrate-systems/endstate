@@ -773,6 +773,44 @@ func TestParseArgs_CaptureDriverRequiresValue(t *testing.T) {
 	}
 }
 
+// A restore filter that names nothing must not run as a restore without a filter.
+func TestRestoreFilterThatNamesNothingIsRefused(t *testing.T) {
+	for _, command := range []string{"apply", "restore", "rebuild", "verify"} {
+		for name, value := range map[string][]string{
+			"no value": {}, "another flag": {"--json"}, "empty": {""}, "separators": {" , ,"},
+		} {
+			args := append([]string{command, "--restore-filter"}, value...)
+			_, err := dispatch(parseArgs(args))
+			if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, "--restore-filter") {
+				t.Errorf("%s, %s: error = %+v, want %s", command, name, err, envelope.ErrManifestValidationError)
+			}
+		}
+	}
+	if parsed := parseArgs([]string{"apply", "--restore-filter", "--json"}); !parsed.jsonMode {
+		t.Error("the flag after an empty --restore-filter is lost")
+	}
+}
+
+// The value of a selection can follow an equals sign. An argument in that form must not be
+// ignored, because the run would then select everything.
+func TestSelectionFlagsTakeTheirValueAfterAnEqualsSign(t *testing.T) {
+	for _, flag := range []string{"--restore-filter", "--only"} {
+		for _, command := range []string{"apply", "rebuild", "verify"} {
+			got := parseArgs([]string{command, flag + "=apps.alpha,_manifest", "--json"})
+			want := parseArgs([]string{command, flag, "apps.alpha,_manifest", "--json"})
+			if !reflect.DeepEqual(got, want) || got.only+got.restoreFilter != "apps.alpha,_manifest" {
+				t.Errorf("%s %s=: parsed %+v, want %+v", command, flag, got, want)
+			}
+			for _, empty := range [][]string{{flag + "="}, {flag, ""}, {flag, " , "}} {
+				_, err := dispatch(parseArgs(append([]string{command}, empty...)))
+				if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, flag) {
+					t.Errorf("%s %q: error = %+v, want %s", command, empty, err, envelope.ErrManifestValidationError)
+				}
+			}
+		}
+	}
+}
+
 func TestParseArgs_RebuildBootstrapFlags(t *testing.T) {
 	got := parseArgs([]string{"rebuild", "--from", "machine.zip", "--bootstrap-backends", "--no-bootstrap"})
 	if !got.bootstrapBackends || !got.noBootstrap {
@@ -1041,5 +1079,16 @@ func TestRevertDryRunFlagReachesTheCommand(t *testing.T) {
 	}
 	if content, _ := os.ReadFile(target); string(content) != "prior" {
 		t.Fatalf("revert left the target as %q, want the prior content", content)
+	}
+}
+
+// Text of a setup does not control the terminal. JSON for a client has its own escapes.
+func TestTextForPeopleHasNoControlCharacters(t *testing.T) {
+	const text = "demo\x1b[2J\u009b1mname"
+	var out bytes.Buffer
+	printError(&out, envelope.NewError(envelope.ErrManifestValidationError, text).WithRemediation(text))
+	printData(&out, map[string]string{"name": text})
+	if got := out.String(); strings.ContainsAny(got, "\x1b\u009b") || strings.Count(got, "name") != 4 {
+		t.Errorf("output = %q", got)
 	}
 }

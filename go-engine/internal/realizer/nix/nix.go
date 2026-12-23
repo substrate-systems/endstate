@@ -232,6 +232,32 @@ func (b *Backend) ResolveInstallable(ref string) string {
 	return b.Pin + "#" + r
 }
 
+// bareRef returns the bare attribute that names an installed package: a saved manifest
+// records the pinned source, and a request without one means the same package at the
+// revision that is installed. It is "" for a package of another source.
+func (b *Backend) bareRef(r *realizer.InputResolution) string {
+	if r == nil {
+		return ""
+	}
+	source, attribute, _ := strings.Cut(r.ExpandedRef, "#")
+	if repository := flakeRepository(source); repository == "" || repository != flakeRepository(b.Pin) {
+		return ""
+	}
+	return attribute
+}
+
+// flakeRepository returns the GitHub repository of a flakeref without its revision, or ""
+// for every other form, and for a folder or another host that the query names.
+func flakeRepository(ref string) string {
+	path, query, _ := strings.Cut(ref, "?")
+	path, github := strings.CutPrefix(path, "github:")
+	parts := strings.SplitN(path, "/", 3)
+	if !github || len(parts) < 2 || strings.Contains(query, "dir=") || strings.Contains(query, "host=") {
+		return ""
+	}
+	return strings.ToLower(parts[0] + "/" + parts[1])
+}
+
 // generation reads the active generation number from the profile symlink
 // (<profile> -> <profile>-<N>-link). Returns 0 when the profile does not exist.
 func (b *Backend) generation() int {
@@ -264,6 +290,10 @@ func (b *Backend) Current() (realizer.Set, error) {
 	}
 	set.Generation = b.generation()
 	provision.BindResolutions(set, b.prepared)
+	for key, element := range set.Elements {
+		element.DefaultRef = b.bareRef(element.Resolution)
+		set.Elements[key] = element
+	}
 	return set, nil
 }
 

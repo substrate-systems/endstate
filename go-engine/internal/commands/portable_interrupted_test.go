@@ -171,7 +171,7 @@ func TestAPreferenceWaitsForAnInterruptedRestoreOfItsFile(t *testing.T) {
 		},
 		"HOME passed a link then": func(t *testing.T, h interruptedPreferences) (string, string, [3]string) {
 			linked := h.linkedHome(t)
-			return filepath.Join(linked, ".config", "editor", "wrap.json"), "is a link or reparse point", [3]string{linked, h.home, linked}
+			return filepath.Join(linked, ".config", "editor", "wrap.json"), theLock, [3]string{linked, h.home, linked}
 		},
 		"XDG_CONFIG_HOME names the same directory by another path": func(t *testing.T, h interruptedPreferences) (string, string, [3]string) {
 			linked := h.linkedHome(t)
