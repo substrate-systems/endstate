@@ -31,7 +31,8 @@ const (
 // takes the place of reg.exe and of the registry, so that these tests run on each system. It has the
 // limits of Windows: a slash and a blank are characters of a name, no name has more than 255
 // characters, and a rename changes the last name of a key only, to one that no other key has. It has
-// those of reg.exe too, which refuses a name of 255 characters and cuts a long path off in an export.
+// those of reg.exe too, which refuses a name of 255 characters and cuts the path of an exported key off
+// after 295. The paths of the keys in these tests are ASCII.
 type fakeRegistry struct {
 	exports  map[string]string            // the text of the export of each key, by the lower-case name
 	imported []string                     // the text of each file that was imported

@@ -1006,7 +1006,8 @@ func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
 				if index > 0 && (!isHKCUKey(target) || strings.HasSuffix(target, `\`) || strings.HasPrefix(name, "never made")) {
 					continue
 				}
-				if index > 1 && (tooLong || strings.Contains(target, `\\`)) {
+				longName := len(path)-strings.LastIndex(path, `\`)-1 > 214
+				if index > 1 && (longName || strings.Contains(target, `\\`)) {
 					continue // 2.37.0 stops before it puts a key at the second name, or Windows has none with it
 				}
 				t.Run(fmt.Sprintf("%s, the copy is %s, %d %q", target, name, index, state), func(t *testing.T) {
@@ -1015,7 +1016,7 @@ func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					want = "Endstate does not undo a registry key of this name. " + want
+					want = "Endstate does not undo a registry key with this path. " + want
 					place := registryfile.RecordedPlace(registryfile.CanonicalKey(target))
 					names := [3]string{place.Key()}
 					if index > 0 {
@@ -1059,6 +1060,27 @@ func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// 2.37.0 could create a key that has no room for another key beside it. A revert needs none to delete it.
+func TestAKeyWithoutRoomBesideItThatTheRestoreCreatedIsDeleted(t *testing.T) {
+	for _, key := range []string{`Software\` + strings.Repeat("n", 215), `Software\` + strings.Repeat("n", 254),
+		`Software\` + strings.Repeat("p", 200) + `\` + strings.Repeat("n", 67)} {
+		if !noRoomBeside(key) {
+			t.Fatalf("%s has room beside it", key)
+		}
+		fake := newFakeRegistry(t)
+		fake.exports[fakeKey(`HKCU\`+key)] = registryTestExport(key, "after")
+		journal := &Journal{Entries: []JournalEntry{{TargetPath: `HKCU\` + key, Action: "restored", RestoreType: "registry-import"}}}
+		planned, err := PlanRevertWithValidation(journal, "", nil)
+		if err != nil || len(planned) != 1 || planned[0].Action != "deleted" {
+			t.Errorf("the preview = %+v, %v, want deleted", planned, err)
+		}
+		results, err := RunRevertDurable(journal, "", t.TempDir())
+		if err != nil || len(results) != 1 || results[0].Action != "deleted" || len(fake.exports) != 0 {
+			t.Errorf("revert = %+v, %v, want deleted; the registry has %d keys", results, err, len(fake.exports))
 		}
 	}
 }

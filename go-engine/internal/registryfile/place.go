@@ -99,7 +99,7 @@ func (place Place) Scratch(suffix string) (stage, held Place, err error) {
 	name := "." + place.Name + scratchMark + suffix
 	stage, held = Place{place.Parent, name + "-stage"}, Place{place.Parent, name + "-held"}
 	if !stage.exportable() || !held.exportable() {
-		return Place{}, Place{}, fmt.Errorf("the name of registry key %q is too long to put another key beside it", place.Key())
+		return Place{}, Place{}, fmt.Errorf("the name or the path of registry key %q is too long to put another key beside it", place.Key())
 	}
 	return stage, held, nil
 }

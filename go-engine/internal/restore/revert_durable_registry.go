@@ -213,7 +213,7 @@ func legacyRegistryKeyIsBack(prepared durableLegacyRevertPrepared, workRoot stri
 // there. It only asks Windows which keys of the record of a stopped revert there are, and the reason says
 // what is there, not what it is worth.
 func keepRefusedRegistryKey(entry JournalEntry, prepared durableLegacyRevertPrepared, boundary legacyValidationBoundary) RevertResult {
-	reason := "Endstate does not undo a registry key of this name. The restore "
+	reason := "Endstate does not undo a registry key with this path. The restore "
 	if !entry.BackupCreated || entry.BackupPath == "" {
 		reason += "made no copy"
 	} else {
