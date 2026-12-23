@@ -208,6 +208,13 @@ func (p placement) waits(home string) (bool, error) {
 	return 0 < version && version < p.older.Below, nil
 }
 
+// needsStart reports that p's app has to make p's file itself. A run with the
+// real app has shown that LibreOffice takes a file that Endstate made only for a
+// distribution's package, which keeps it in the person's configuration directory.
+func (p placement) needsStart() bool {
+	return p.target.Format == modules.FormatLibreOffice && !strings.HasPrefix(p.target.File, xdgConfig)
+}
+
 // readBy reports whether version of the app reads p's file. An unknown version
 // counts as a new one: Endstate then installs the app in the same run, or its
 // package manager names no version.

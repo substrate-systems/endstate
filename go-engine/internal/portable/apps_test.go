@@ -380,6 +380,10 @@ func TestLibreOfficeCarriesPreferencesFromWindowsToLinux(t *testing.T) {
 		{manifest.App{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "org.libreoffice.LibreOffice"}, Copy: manifest.InstalledCopy{Package: "apt:libreoffice-core"}}, officeFile},
 	} {
 		home := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", "")
+		if tc.app.Copy.Package == "" {
+			putSettings(t, home, tc.file, officeHead+officeTail)
+		}
 		applyAll(t, catalog, home, []manifest.App{tc.app}, values)
 		data, err := os.ReadFile(filepath.Join(home, tc.file))
 		if err != nil {
@@ -398,5 +402,75 @@ func TestLibreOfficeCarriesPreferencesFromWindowsToLinux(t *testing.T) {
 		if n := strings.Count(string(data), "<item "); n != len(want) || strings.Contains(string(data), "local-only") {
 			t.Errorf("%s holds %d items", tc.file, n)
 		}
+	}
+}
+
+// No run has shown that LibreOffice takes a file that Endstate made on Windows or
+// in the Flatpak. There the preferences wait for its first start. For a
+// distribution package apply makes the file.
+func TestLibreOfficeWaitsForItsFirstStart(t *testing.T) {
+	catalog := shippedCatalog(t)
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.libreoffice", ID: "calc.enterDirection", SourceOS: "windows", Value: json.RawMessage("2")}
+	flatpak := map[string]string{"linux": "org.libreoffice.LibreOffice"}
+	for label, tc := range map[string]struct {
+		platform, file string
+		app            manifest.App
+		waits          bool
+	}{
+		"Windows": {"windows", "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu",
+			manifest.App{ID: "app", Installed: true, Refs: map[string]string{"windows": "TheDocumentFoundation.LibreOffice"}}, true},
+		"Flatpak": {"linux", ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu",
+			manifest.App{ID: "app", Installed: true, Driver: "flatpak", Refs: flatpak}, true},
+		"distribution package": {"linux", officeFile,
+			manifest.App{ID: "app", Installed: true, Driver: "flatpak", Refs: flatpak, Copy: manifest.InstalledCopy{Package: "apt:libreoffice-core"}}, false},
+	} {
+		t.Run(label, func(t *testing.T) {
+			home, apps := t.TempDir(), []manifest.App{tc.app}
+			t.Setenv("XDG_CONFIG_HOME", "")
+			there := func() bool {
+				_, err := os.Lstat(filepath.Join(home, tc.file))
+				return err == nil
+			}
+			result, change := catalog.Inspect(home, tc.platform, apps, setting)
+			if tc.waits != (change == nil) || tc.waits != (result.Reason == ReasonMigrationPending) || tc.waits != (result.Status == "skipped") {
+				t.Fatalf("without a file: %+v, change %v", result, change != nil)
+			}
+			// There is nothing to read either way, and nobody set LibreOffice up.
+			if values, notes := catalog.Capture(home, tc.platform, apps, nil); len(values) != 0 || len(notes) != 0 {
+				t.Fatalf("captured %+v, notes %+v", values, notes)
+			}
+			if !tc.waits {
+				if err := catalog.Execute(home, tc.platform, *change, false, false); err != nil || !there() {
+					t.Fatalf("made no file: %v", err)
+				}
+				if err := catalog.Execute(home, tc.platform, *change, true, false); err != nil || there() {
+					t.Fatalf("undo left the file: %v", err)
+				}
+			}
+
+			// LibreOffice has started: its file is there.
+			putSettings(t, home, tc.file, officeHead+officeTail)
+			result, change = catalog.Inspect(home, tc.platform, apps, setting)
+			if change == nil || change.Created {
+				t.Fatalf("with a file: %+v", result)
+			}
+			// The file can go between the check and the write.
+			if err := os.Remove(filepath.Join(home, tc.file)); err != nil {
+				t.Fatal(err)
+			}
+			if err := catalog.Execute(home, tc.platform, *change, false, false); !IsConflict(err) || there() {
+				t.Fatalf("made a file that was not agreed: %v", err)
+			}
+			putSettings(t, home, tc.file, officeHead+officeTail)
+			if err := catalog.Execute(home, tc.platform, *change, false, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := catalog.Execute(home, tc.platform, *change, true, false); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := os.ReadFile(filepath.Join(home, tc.file)); err != nil || string(data) != officeHead+officeTail {
+				t.Fatalf("undo left %q (%v)", data, err)
+			}
+		})
 	}
 }

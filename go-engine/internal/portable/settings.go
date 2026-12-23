@@ -56,7 +56,8 @@ type Change struct {
 
 // Why Capture did not read a preference.
 const (
-	// The older file that the module names still waits for the app to move it.
+	// The app has to make its settings file first: from the older file that the
+	// module names, or because Endstate does not make this one.
 	ReasonMigrationPending = "app_migration_pending"
 	ReasonUnreadable       = "setting_unreadable"
 	// The installed version of the app keeps its settings in another file.
@@ -361,7 +362,9 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 	waits := false
 	d, err := at.read(home, def)
 	if err == nil && d.data == nil {
-		waits, err = at.waits(home)
+		if waits = at.needsStart(); !waits {
+			waits, err = at.waits(home)
+		}
 	}
 	if err != nil {
 		r.Status = "failed"
@@ -527,6 +530,10 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 		return nil
 	}
 	if !undo && d.data == nil {
+		// LibreOffice's file was there at the check, or the app has to make it.
+		if d.xcu != nil && (!c.Created || at.needsStart()) {
+			return errConflict
+		}
 		if waits, err := at.waits(home); err != nil || waits {
 			return errConflict
 		}

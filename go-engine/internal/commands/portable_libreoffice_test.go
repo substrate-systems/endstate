@@ -1,0 +1,111 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+)
+
+const libreOfficeItem = `<item oor:path="/org.openoffice.Office.Calc/Input"><prop oor:name="MoveSelectionDirection" oor:op="fuse"><value>2</value></prop></item>`
+
+// onLibreOfficeHost runs body on a computer that has LibreOffice as label says,
+// with a transfer of one preference and the path of the app's settings file.
+func onLibreOfficeHost(t *testing.T, label string, body func(transfer, file string)) {
+	t.Helper()
+	withShippedCatalog(t)
+	observed := settingProcesses
+	t.Cleanup(func() { settingProcesses = observed })
+	settingProcesses = processes()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	mf := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows",
+	"apps":[{"id":"office","refs":{"windows":"TheDocumentFoundation.LibreOffice"}}],
+	"settings":[{"appId":"office","moduleId":"apps.libreoffice","sourceOs":"windows","id":"calc.enterDirection","value":2}]}`)
+	if label == "Windows" {
+		placeOnHostOS(t, "windows")
+		winget := &mockDriver{installed: map[string]bool{"TheDocumentFoundation.LibreOffice": true}, versions: map[string]string{}}
+		withMockDriver(winget, func() {
+			newDriverFn = func() (driver.Driver, error) { return wingetDriver{winget}, nil }
+			body(mf, filepath.Join(home, "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"))
+		})
+		return
+	}
+	const below = "libreoffice/4/user/registrymodifications.xcu"
+	file, packages := filepath.Join(home, ".var/app/org.libreoffice.LibreOffice/config", below), map[string]bool{}
+	if label == "distribution package" {
+		file, packages = filepath.Join(home, ".config", below), map[string]bool{"libreoffice-core": true}
+	}
+	flatpak := &fakeBrewDriver{installed: map[string]bool{}} // a run installs the Flatpak
+	withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.APT, installed: packages})
+	placeOnHostOS(t, "linux")
+	withRealizerOnly(&fakeRealizer{currentSet: setOf(1)}, func() { body(mf, file) })
+}
+
+// Where no run has shown that LibreOffice takes a file that Endstate made, the
+// person starts it once and applies again.
+func TestLibreOfficePreferencesWaitForItsFirstStart(t *testing.T) {
+	for label, waits := range map[string]bool{"Windows": true, "Flatpak": true, "distribution package": false} {
+		t.Run(label, func(t *testing.T) {
+			onLibreOfficeHost(t, label, func(transfer, file string) {
+				said := func(step string, warnings []CommandWarning, again string) {
+					t.Helper()
+					warnings = slices.DeleteFunc(slices.Clone(warnings), func(w CommandWarning) bool { return w.ModuleID != "apps.libreoffice" })
+					if again == "" {
+						if len(warnings) != 0 {
+							t.Errorf("%s: warnings %+v", step, warnings)
+						}
+						return
+					}
+					want := "LibreOffice has not made its settings file yet, so the preferences of LibreOffice are not written. Start LibreOffice once, close it, then " + again + "."
+					if len(warnings) != 1 || warnings[0].Code != "app_migration_pending" || warnings[0].Message != want {
+						t.Errorf("%s: warnings %+v", step, warnings)
+					}
+				}
+				apply := func() *ApplyResult {
+					t.Helper()
+					raw, e := RunApply(ApplyFlags{Manifest: transfer, EnableRestore: true})
+					if e != nil {
+						t.Fatal(e)
+					}
+					return raw.(*ApplyResult)
+				}
+				plan, again := "", ""
+				if waits {
+					plan, again = "apply", "apply again"
+				}
+				raw, e := RunPlan(PlanFlags{Manifest: transfer})
+				if e != nil {
+					t.Fatal(e)
+				}
+				said("plan", raw.(*PlanResult).Warnings, plan)
+				applied := apply()
+				said("apply", applied.Warnings, again)
+				_, err := os.Lstat(file)
+				if waits {
+					if !os.IsNotExist(err) || applied.Settings[0].Status != "skipped" || applied.Settings[0].Reason != "app_migration_pending" || applied.Outcome != "partial" {
+						t.Fatalf("file %v, outcome %s, settings %+v", err, applied.Outcome, applied.Settings)
+					}
+					// The person starts LibreOffice, which makes its file.
+					putFile(t, file, string(configdoc.NewXCU()))
+					applied = apply()
+					said("apply again", applied.Warnings, "")
+				}
+				if data, err := os.ReadFile(file); err != nil || !strings.Contains(string(data), libreOfficeItem) || applied.Settings[0].Status != "applied" {
+					t.Fatalf("holds %q (%v), settings %+v", data, err, applied.Settings)
+				}
+			})
+		})
+	}
+}

@@ -279,8 +279,11 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 }
 
 // olderFileMessage is the notice for an app that has yet to make the settings
-// file that Endstate reads and writes from its older file.
+// file that Endstate reads and writes, from its older file or at its first start.
 func olderFileMessage(m *modules.Module, done, again string) string {
+	if len(m.PortableSettingsOlderFiles) == 0 {
+		return fmt.Sprintf("%[1]s has not made its settings file yet, so the preferences of %[1]s %[2]s Start %[1]s once, close it, then %[3]s.", m.DisplayName, done, again)
+	}
 	app := "the current version of " + m.DisplayName
 	if m.PortableSettingsSince != "" {
 		app = m.DisplayName + " " + m.PortableSettingsSince + " or later"
