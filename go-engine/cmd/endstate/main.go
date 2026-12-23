@@ -20,6 +20,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -759,17 +760,13 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 	} else {
 		// Human-readable output.
 		if cmdErr != nil {
-			fmt.Fprintf(stderr, "Error [%s]: %s\n", cmdErr.Code, cmdErr.Message)
-			if cmdErr.Remediation != "" {
-				fmt.Fprintf(stderr, "Remediation: %s\n", cmdErr.Remediation)
-			}
+			printError(stderr, cmdErr)
 			return 1
 		}
 		// For commands with non-JSON output, pretty-print data as indented JSON as a
 		// readable fallback until each command has a bespoke human formatter.
 		if data != nil {
-			b, _ := json.MarshalIndent(data, "", "  ")
-			fmt.Fprintln(stdout, string(b))
+			printData(stdout, data)
 		}
 	}
 
@@ -777,6 +774,18 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 		return 1
 	}
 	return 0
+}
+
+func printError(w io.Writer, err *envelope.Error) {
+	fmt.Fprintf(w, "Error [%s]: %s\n", err.Code, terminal.Clean(err.Message))
+	if err.Remediation != "" {
+		fmt.Fprintf(w, "Remediation: %s\n", terminal.Clean(err.Remediation))
+	}
+}
+
+func printData(w io.Writer, data interface{}) {
+	b, _ := json.MarshalIndent(data, "", "  ")
+	fmt.Fprintln(w, terminal.Clean(string(b)))
 }
 
 func redactCLIError(value *envelope.Error, roots []string) *envelope.Error {

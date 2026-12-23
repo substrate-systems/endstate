@@ -1081,3 +1081,14 @@ func TestRevertDryRunFlagReachesTheCommand(t *testing.T) {
 		t.Fatalf("revert left the target as %q, want the prior content", content)
 	}
 }
+
+// Text of a setup does not control the terminal. JSON for a client has its own escapes.
+func TestTextForPeopleHasNoControlCharacters(t *testing.T) {
+	const text = "demo\x1b[2J\u009b1mname"
+	var out bytes.Buffer
+	printError(&out, envelope.NewError(envelope.ErrManifestValidationError, text).WithRemediation(text))
+	printData(&out, map[string]string{"name": text})
+	if got := out.String(); strings.ContainsAny(got, "\x1b\u009b") || strings.Count(got, "name") != 4 {
+		t.Errorf("output = %q", got)
+	}
+}
