@@ -328,6 +328,11 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err != nil {
 		return RevertResult{}, err
 	}
+	if entry.RestoreType == "registry-import" {
+		if _, err := legacyRegistryKeyPlace(entry); err != nil {
+			return keepRefusedRegistryKey(entry, prepared, boundary), nil
+		}
+	}
 	if found && prepared.HeldPath != "" {
 		if err := finishLegacyRegistryExchange(entry, prepared, workRoot, boundary); err != nil {
 			return RevertResult{}, unusableCopy(entry, err)
@@ -339,7 +344,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 		if !found || prepared.StagePath == "" {
 			return lostRevertResult(entry, lost), nil
 		}
-		if !legacyRegistryKeyIsBack(entry, prepared, workRoot, boundary) {
+		if !legacyRegistryKeyIsBack(prepared, workRoot, boundary) {
 			return keepLegacyRegistryKey(entry, prepared, lost, workRoot, boundary), nil
 		}
 		desired = prepared.Desired
@@ -470,9 +475,6 @@ const errNoCopy = lostCopyError("the restore that replaced it made no copy")
 
 // lostRevertResult is the outcome for a target whose earlier content no copy holds.
 func lostRevertResult(entry JournalEntry, lost lostCopyError) RevertResult {
-	if entry.RestoreType == "registry-import" && !entry.TargetExistedBefore && entry.BackupPath == "" {
-		return keptRevertResult(entry, "this change created the key, and it can be deleted. Endstate does not delete it, because "+lost.Error())
-	}
 	return RevertResult{Target: entry.TargetPath, Action: "kept", Reason: "its content before this change cannot be brought back, because " + lost.Error()}
 }
 

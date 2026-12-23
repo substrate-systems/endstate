@@ -149,26 +149,27 @@ func legacyRegistryValueCopy(entry JournalEntry, boundary legacyValidationBounda
 // putBackRegistryCopy gives the file that puts the exported copy of a key back.
 var putBackRegistryCopy = registryfile.PutBackFile
 
+// legacyRegistryKeyPlace gives the place of the key of an entry. It fails for a target that a restore
+// refuses now. A key with a copy also needs names for the keys that a revert puts beside it.
+func legacyRegistryKeyPlace(entry JournalEntry) (registryfile.Place, error) {
+	place, err := registryfile.ImportPlace(entry.TargetPath)
+	if err == nil && entry.BackupCreated && entry.BackupPath != "" {
+		_, _, err = place.Scratch(strings.Repeat("0", 16))
+	}
+	return place, err
+}
+
 // legacyRegistryKeyCopy gives the place of the key and its exported copy. exists is false when the
 // restore created the key. A restore asks here before it writes, and the revert and its preview ask
 // here too, so none of them takes a target or a copy that another refuses.
 func legacyRegistryKeyCopy(entry JournalEntry, boundary legacyValidationBoundary) (place registryfile.Place, data []byte, exists bool, _ error) {
-	data, exists, err := readLegacyRevertCopy(entry, boundary)
-	if err != nil {
-		return place, nil, false, err
-	}
-	place, err = registryfile.ImportPlace(entry.TargetPath)
-	if err == nil && exists {
-		_, _, err = place.Scratch(strings.Repeat("0", 16))
-	}
-	if err != nil && exists {
-		return place, nil, false, lostCopyError(err.Error() + ". The copy of it is at " + entry.BackupPath)
-	}
+	place, err := legacyRegistryKeyPlace(entry)
 	if err != nil {
 		return place, nil, false, lostCopyError(err.Error())
 	}
-	if !exists {
-		return place, nil, false, nil
+	data, exists, err = readLegacyRevertCopy(entry, boundary)
+	if err != nil || !exists {
+		return place, nil, false, err
 	}
 	if _, err := putBackRegistryCopy(data, place.Key(), place.Key()); err != nil {
 		return place, nil, false, damagedCopy(entry, err)

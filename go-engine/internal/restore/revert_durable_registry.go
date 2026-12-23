@@ -128,7 +128,7 @@ func durableLegacyRegistryScratchTargets(entry JournalEntry, suffix string) (str
 	if entry.RestoreType != "registry-import" || !entry.BackupCreated || entry.BackupPath == "" {
 		return "", "", nil
 	}
-	place, err := registryfile.ImportPlace(entry.TargetPath)
+	place, err := legacyRegistryKeyPlace(entry)
 	if err != nil {
 		return "", "", err
 	}
@@ -188,13 +188,39 @@ func returnHeldLegacyRegistryKey(held, target registryfile.Place, boundary legac
 }
 
 // legacyRegistryKeyIsBack says whether the key has the earlier state in the record of a stopped revert.
-func legacyRegistryKeyIsBack(entry JournalEntry, prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary) bool {
-	place, err := registryfile.ImportPlace(entry.TargetPath)
-	if err != nil {
-		return false
-	}
+func legacyRegistryKeyIsBack(prepared durableLegacyRevertPrepared, workRoot string, boundary legacyValidationBoundary) bool {
+	place := registryfile.RecordedPlace(prepared.HeldPath).ScratchTarget()
 	now, _, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
 	return err == nil && now == prepared.Desired
+}
+
+// keepRefusedRegistryKey is the outcome for a key whose target a restore refuses. A revert changes nothing
+// there. It only asks Windows which keys of the record of a stopped revert there are, and the reason says
+// what is there, not what it is worth.
+func keepRefusedRegistryKey(entry JournalEntry, prepared durableLegacyRevertPrepared, boundary legacyValidationBoundary) RevertResult {
+	reason := "Endstate does not undo a registry key of this name. The restore "
+	if !entry.BackupCreated || entry.BackupPath == "" {
+		reason += "made no copy"
+	} else {
+		reason += "put its copy at " + entry.BackupPath
+		var lost lostCopyError
+		if _, err := boundary.existingBackup(entry.BackupPath); errors.As(err, &lost) {
+			reason += ", and nothing is there now"
+		}
+	}
+	for _, name := range []string{prepared.StagePath, prepared.HeldPath} {
+		if name == "" {
+			continue
+		}
+		place := registryfile.RecordedPlace(name)
+		_, exists, err := nativeRegistryKey(place, boundary)
+		if err != nil {
+			reason += ". The record of a stopped revert names the registry key " + place.Key() + ", and Windows does not say whether it is there"
+		} else if exists {
+			reason += ". The record of a stopped revert names the registry key " + place.Key() + ", which is there now"
+		}
+	}
+	return RevertResult{Target: entry.TargetPath, Action: "kept", Reason: reason, Refused: true}
 }
 
 // keepLegacyRegistryKey is lostRevertResult for a key beside which a stopped revert left other keys. A

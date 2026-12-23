@@ -71,7 +71,8 @@ Without a filter a restore writes the same as before, also for older saves.
     goes on, because `revert` only deletes that key.
   - The key changes while the restore copies it.
 - A `registry-import` entry fails when a name in its target is empty or has a blank at an end, or
-  when the target is `HKCU\Software` or `HKCU\Software\Classes` as a whole.
+  when the target is `HKCU\Software` or `HKCU\Software\Classes` as a whole. When an earlier engine
+  replaced such a key, `revert` leaves it as it is and names the copy.
 - When a `registry-import` entry of a module fails its check, the module's other settings are not
   restored either. The settings of other modules are.
 - An archive in which two entries are its manifest, or its metadata, is refused by every command.

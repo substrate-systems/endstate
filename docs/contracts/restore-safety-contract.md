@@ -139,13 +139,15 @@ value has a line break or a similar character in its name, when the last name of
 more than 215 characters, because `revert` gives two longer names beside the key, and when the key
 changes during the copy. A preview decides in the same way, with a temporary copy that it removes.
 
-`revert` exchanges the key by two renames beside it. When it finds a journal of an earlier engine
-with a target that a restore refuses now, it reports the entry as `kept` and names the copy. When
-Windows refuses a step, `revert` fails and names the key, the copy and the two ways to go on. Once
-the earlier key is back, a key beside it that Windows does not delete stops nothing: the entry is
-undone, and the result names that key, which the person can delete. When the copy is lost and a
-stopped `revert` left the whole earlier key beside the target, that key stays, and the result names
-it.
+`revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
+and names the key, the copy and the two ways to go on. Once the earlier key is back, a key beside
+it that Windows does not delete stops nothing: the entry is undone, and the result names that key,
+which the person can delete. When the copy is lost and a stopped `revert` left the whole earlier
+key beside the target, that key stays, and the result names it.
+
+A journal of an earlier engine can have a target that a restore refuses now. `revert` then changes
+no registry key for that entry, also none that a stopped `revert` left beside the target. It
+reports the entry as `kept`, and names the place of the copy and the keys that are there.
 
 ### Restore Result Per Entry
 

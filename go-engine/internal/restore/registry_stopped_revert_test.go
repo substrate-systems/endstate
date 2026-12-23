@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -366,22 +367,6 @@ func TestAStageThatHoldsTheEarlierKeyIsKept(t *testing.T) {
 	}
 }
 
-// A key that a restore of 2.37.0 created below a target that is refused now stays. There is no earlier
-// content to speak of, so the result says that the key can be deleted.
-func TestACreatedKeyThatNoRevertDeletesCanBeDeleted(t *testing.T) {
-	s := newStoppedRegistryRevert(t, `HKCU\Software\App `, `Software\App `)
-	s.journal.Entries[0] = JournalEntry{TargetPath: s.target, Action: "restored", RestoreType: "registry-import"}
-	planned, planErr := PlanRevertWithValidation(s.journal, "", nil)
-	results, err := s.revert()
-	for _, got := range [][]RevertResult{planned, results} {
-		s.requireKept(t, got, errors.Join(planErr, err), "delete")
-		if strings.Contains(got[0].Reason, "content before") || !strings.Contains(got[0].Reason, "created") {
-			t.Errorf("reason = %q", got[0].Reason)
-		}
-	}
-	s.requireKey(t, "after")
-}
-
 // stopAt has the next revert stop at a checkpoint.
 func (s *stoppedRegistryRevert) stopAt(t *testing.T, stop string) {
 	t.Helper()
@@ -451,46 +436,125 @@ func TestAnImportRevertThat2370LeftDirectlyUnderTheHive(t *testing.T) {
 }
 
 // A journal can have a target that no restore writes now: an engine up to 2.37.0 wrote some of them, and
-// a journal can come from anywhere. Its key stays as it is, the result names the copy, and nothing of a
-// stopped revert stays beside it.
-func TestAJournalOf2370WithATargetThatIsRefusedNow(t *testing.T) {
+// a journal can come from anywhere. The revert leaves the whole registry as it is, whatever a stopped one
+// left there and whatever became of the copy, and the reason says only what is there.
+func TestARevertLeavesAKeyOfARefusedTargetAlone(t *testing.T) {
+	copies := map[string]func(s *stoppedRegistryRevert) (says string, err error){
+		"there": func(s *stoppedRegistryRevert) (string, error) { return "The restore put its copy at " + s.backup, nil },
+		"damaged": func(s *stoppedRegistryRevert) (string, error) {
+			return "The restore put its copy at " + s.backup, os.WriteFile(s.backup, []byte("damaged"), 0o600)
+		},
+		"of another key": func(s *stoppedRegistryRevert) (string, error) {
+			return "The restore put its copy at " + s.backup, os.WriteFile(s.backup, registryTestFile(registryTestExport("Else", "before")), 0o600)
+		},
+		"a folder": func(s *stoppedRegistryRevert) (string, error) {
+			return "The restore put its copy at " + s.backup, errors.Join(os.Remove(s.backup), os.Mkdir(s.backup, 0o700))
+		},
+		"gone": func(s *stoppedRegistryRevert) (string, error) {
+			return "The restore put its copy at " + s.backup + ", and nothing is there now", os.Remove(s.backup)
+		},
+		"never made": func(s *stoppedRegistryRevert) (string, error) {
+			s.journal.Entries[0] = JournalEntry{TargetPath: s.target, TargetExistedBefore: true, Action: "restored", RestoreType: "registry-import"}
+			return "The restore made no copy", nil
+		},
+		"never made, because the key is new": func(s *stoppedRegistryRevert) (string, error) {
+			s.journal.Entries[0] = JournalEntry{TargetPath: s.target, Action: "restored", RestoreType: "registry-import"}
+			return "The restore made no copy", nil
+		},
+	}
+	// What the target, the stage and the held key have. The first is without a record.
+	states := [][3]string{{"after"}, {"after", ""}, {"after", "before"}, {"after", "part"}, {"after", "", "after"}, {"", "before", "after"},
+		{"", "part", "after"}, {"", "", "after"}, {"before", "", "after"}, {"before", "before", "after"}, {"before"}}
 	for target, key := range registryTargets() {
 		tooLong := strings.HasSuffix(target, strings.Repeat("n", 216))
-		if _, path, _ := registryfile.SplitKey(target); key != "" && !tooLong || path == "" {
+		if key != "" && !tooLong {
 			continue
 		}
-		records := []string{"no record", "a stage", "a held key"}
-		if !isHKCUKey(target) || strings.HasSuffix(target, `\`) { // 2.37.0 made no record for it
-			records = records[:1]
-		} else if tooLong || strings.Contains(target, `\\`) { // Windows has no key with such a name
-			records = []string{"no record", "a record alone"}
-		}
-		for _, record := range records {
-			t.Run(target+", "+record, func(t *testing.T) {
-				_, path, _ := strings.Cut(strings.ReplaceAll(target, "/", `\`), `\`)
-				s := newStoppedRegistryRevert(t, target, strings.TrimSuffix(path, `\`))
-				if record != "no record" {
-					stage, held := s.recordOf2370(t)
-					switch record {
-					case "a stage":
-						s.fake.exports[fakeKey(stage)] = registryTestExport(strings.TrimPrefix(stage, `HKCU\`), "before")
-					case "a held key":
-						s.fake.exports[fakeKey(held)] = registryTestExport(strings.TrimPrefix(held, `HKCU\`), "after")
-						delete(s.fake.exports, fakeKey(`HKCU\`+s.key))
+		_, path, _ := strings.Cut(strings.ReplaceAll(target, "/", `\`), `\`)
+		for name, copied := range copies {
+			if tooLong && strings.HasPrefix(name, "never made") {
+				continue // no key goes beside it, so a revert can delete it
+			}
+			for index, state := range states {
+				// 2.37.0 made no record for these, and none for an entry without a copy.
+				if index > 0 && (!isHKCUKey(target) || strings.HasSuffix(target, `\`) || strings.HasPrefix(name, "never made")) {
+					continue
+				}
+				if index > 1 && (tooLong || strings.Contains(target, `\\`)) {
+					continue // Windows has no key with such a name
+				}
+				t.Run(fmt.Sprintf("%s, the copy is %s, %d %q", target, name, index, state), func(t *testing.T) {
+					s := newStoppedRegistryRevert(t, target, strings.TrimSuffix(path, `\`))
+					want, err := copied(s)
+					if err != nil {
+						t.Fatal(err)
 					}
-				}
-				if planned, err := PlanRevertWithValidation(s.journal, "", nil); true {
-					s.requireKept(t, planned, err, s.backup)
-				}
-				results, err := s.revert()
-				s.requireKept(t, results, err, s.backup)
-				s.requireKey(t, "after")
-				if strings.Contains(results[0].Reason, "you can delete") {
-					t.Errorf("the result names a key that is not there: %+v", results)
-				}
-			})
+					want = "Endstate does not undo a registry key of this name. " + want
+					planned, err := PlanRevertWithValidation(s.journal, "", nil)
+					if err != nil || len(planned) != 1 || planned[0].Action != "kept" || planned[0].Reason != want {
+						t.Errorf("the preview = %+v, %v, want kept: %s", planned, err, want)
+					}
+					names := [3]string{`HKCU\` + s.key}
+					if index > 0 {
+						names[1], names[2] = s.recordOf2370(t)
+					}
+					s.fake.exports = map[string]string{}
+					for i, value := range state {
+						if value == "" {
+							continue
+						}
+						s.fake.exports[fakeKey(names[i])] = registryTestExport(strings.TrimPrefix(names[i], `HKCU\`), value)
+						if i > 0 {
+							want += ". The record of a stopped revert names the registry key " + names[i] + ", which is there now"
+						}
+					}
+					was := maps.Clone(s.fake.exports)
+					s.fake.refuse = func(step, key string) error {
+						if step != "query" {
+							t.Errorf("the revert asks Windows for %s of %s", step, key)
+						}
+						return nil
+					}
+					for range 2 {
+						results, err := s.revert()
+						if err != nil || len(results) != 1 || results[0].Action != "kept" || results[0].Reason != want ||
+							results[0].BackupUsed != "" || len(results[0].MovedAside) != 0 {
+							t.Errorf("revert = %+v, %v, want kept: %s", results, err, want)
+						}
+						if !maps.Equal(s.fake.exports, was) {
+							t.Fatalf("the registry had %q and has %q", was, s.fake.exports)
+						}
+					}
+				})
+			}
 		}
 	}
+}
+
+// An entry that the restore did not write needs no undo, also with a target that is refused now.
+func TestAnEntryOfARefusedTargetThatWasNotWrittenIsSkipped(t *testing.T) {
+	s := newStoppedRegistryRevert(t, `HKCU\Software\Classes`, `Software\Classes`)
+	s.journal.Entries[0].Action = "skipped_up_to_date"
+	planned, planErr := PlanRevertWithValidation(s.journal, "", nil)
+	results, err := s.revert()
+	if planErr != nil || err != nil || planned[0].Action != "skipped" || results[0].Action != "skipped" {
+		t.Errorf("the preview = %+v, %v, the revert = %+v, %v, want skipped", planned, planErr, results, err)
+	}
+}
+
+// When Windows does not say whether a key of the record is there, the reason does not say it either.
+func TestAKeyBesideARefusedTargetThatWindowsDoesNotShow(t *testing.T) {
+	s := newStoppedRegistryRevert(t, `HKCU\Software\Classes`, `Software\Classes`)
+	stage, _ := s.recordOf2370(t)
+	s.fake.refuse = func(_, key string) error {
+		if key == fakeKey(stage) {
+			return errors.New("access is denied")
+		}
+		return nil
+	}
+	results, err := s.revert()
+	s.requireKept(t, results, err, stage+", and Windows does not say whether it is there")
+	s.requireKey(t, "after")
 }
 
 // reg.exe wrote the root of an export as 2.37.0 gave it, with a backslash at the end of the target.

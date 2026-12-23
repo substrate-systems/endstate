@@ -23,6 +23,12 @@ func PlanRevertWithValidation(journal *Journal, backupDir string, context *valid
 	results := make([]RevertResult, 0, len(journal.Entries))
 	for index := len(journal.Entries) - 1; index >= 0; index-- {
 		entry := journal.Entries[index]
+		if entry.Action == "restored" && entry.RestoreType == "registry-import" {
+			if _, err := legacyRegistryKeyPlace(entry); err != nil {
+				results = append(results, keepRefusedRegistryKey(entry, durableLegacyRevertPrepared{}, boundary))
+				continue
+			}
+		}
 		action, err := plannedRevertAction(entry, boundary)
 		var lost lostCopyError
 		if errors.As(err, &lost) {

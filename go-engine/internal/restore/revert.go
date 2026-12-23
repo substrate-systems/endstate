@@ -16,6 +16,8 @@ type RevertResult struct {
 	// MovedAside names what this revert or a stopped one put beside the target and cannot copy or
 	// delete, so it stays there.
 	MovedAside []string `json:"movedAside,omitempty"`
+	// Refused says that no revert replaces the target, also not the one of an older change.
+	Refused bool `json:"-"`
 	// Unchanged says that the target had its earlier state before this revert, for
 	// example because an earlier try changed it back.
 	Unchanged bool `json:"-"`

@@ -148,10 +148,15 @@ socket, is `kept`, as the section before says. "Config Sets" has the rule for a 
 
 A registry key is exchanged by two renames beside it, so a stop never leaves a part of it.
 Windows renames a key inside one parent, and the hive itself can be that parent, so
-`HKCU\Environment` needs no rule of its own. A new restore refuses a key whose exchange
-cannot work, before it writes. A record of 2.37.0 keeps its names, also for such a key: the
-next `revert` finishes the exchange when it still holds the key, or removes the scratch key
-and reports the entry as `kept`.
+`HKCU\Environment` needs no rule of its own. A record of 2.37.0 keeps its names, so the next
+`revert` can finish the exchange.
+
+A new restore refuses a key whose exchange cannot work, before it writes. A journal of an
+earlier engine can still name such a key. `revert` then leaves the registry as it is, also
+the keys that a stopped `revert` put beside the target: Endstate cannot tell which key such a
+name stands for in Windows, or which of the keys is the last one with some content. The reason
+says only what is known without that: where the copy was put, and which of the keys in the
+record are there. It does not say that a key can be deleted, or that content is lost or back.
 
 The target needs no key beside it. When Windows does not delete one, the result names it, and
 the undo goes on. One key beside the target can be worth something: when the copy is lost, the

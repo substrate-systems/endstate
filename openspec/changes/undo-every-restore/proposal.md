@@ -84,6 +84,10 @@ goes on to an older restore.
   whole. The message names the folder that holds its records. When the person has no backup of
   the copy and moves that folder away, Endstate can no longer undo that set. The next `revert`
   undoes what is left, first the other config sets of the same restore.
+- **A registry key that no restore may replace** is left alone. A journal of an engine up to
+  2.37.0 can name one, such as `HKCU\Software\Classes`. `revert` changes no registry key for
+  that entry, also not what a stopped `revert` of 2.37.0 left beside the target. It reports
+  the entry as `kept` with the place of the copy, and undoes the rest.
 - **`kept` closes the undo of one restore, and leaves no record.** That restore does not try
   the target again, also when the link or the socket is gone by then. When an older restore
   wrote the same target, its undo can still replace it, after a copy. The message names the

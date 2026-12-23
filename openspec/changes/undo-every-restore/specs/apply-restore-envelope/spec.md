@@ -203,12 +203,16 @@ A copy that is there and cannot be read SHALL fail the `revert`, and the message
 
 ### Requirement: A Registry Key That No Revert Can Put Back Is Kept
 
-A journal of an earlier engine can name a registry key that a `registry-import` entry may no longer replace, because `revert` could not put it back. `revert` SHALL report that entry as `kept`, SHALL name its copy, SHALL undo the other entries and SHALL close the run. For a key that the restore created, it SHALL say that the key can be deleted.
+A journal can name a registry key that a `registry-import` entry may not replace. `revert` SHALL change neither that key nor a key beside it, SHALL report the entry as `kept`, SHALL undo the other entries and SHALL close the run. The reason SHALL say that Endstate does not undo a key of this name, and SHALL name the place of the copy and each key beside the target that the record of a stopped `revert` names and that is there now.
 
 #### Scenario: Target with a blank at the end
 - **WHEN** a journal of engine 2.37.0 has a target that ends with a blank and a file, and `revert` runs
 - **THEN** the key is unchanged and reported as `kept` with the place of its copy, and the file has its earlier content
 - **AND** the next `revert` undoes the restore before it
+
+#### Scenario: A stopped revert of a key that is refused now
+- **WHEN** engine 2.37.0 left a `revert` of `HKCU\Software\Classes` half-done, the copy is missing, and `revert` runs
+- **THEN** no registry key changes, and the reason names the key beside the target and the place where the copy was
 
 #### Scenario: A stopped revert of a key directly below the hive
 - **WHEN** engine 2.37.0 left a `revert` of `HKCU\Environment` half-done, and `revert` runs

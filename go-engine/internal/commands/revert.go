@@ -142,7 +142,10 @@ func keptSettingWarning(target string) CommandWarning {
 // keptTargetNote says that this change is undone as far as it can be, and where the earlier content
 // of a kept target is.
 func keptTargetNote(result restore.RevertResult) string {
-	note := "The undo of this change ends here. The undo of an older change of the same target can still replace it, after a copy."
+	note := "The undo of this change ends here."
+	if !result.Refused {
+		note += " The undo of an older change of the same target can still replace it, after a copy."
+	}
 	if result.BackupUsed != "" {
 		note += " Its earlier content is in " + result.BackupUsed + "."
 	}
