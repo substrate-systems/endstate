@@ -53,6 +53,7 @@ func isHKCUKey(target string) bool {
 // ValidateRegistryImportScope proves that every key section in a registry
 // import stays at or below the action's declared HKCU target. This makes the
 // target usable as the complete collision and rollback scope for the import.
+// It refuses a file whose lines another program can read differently.
 func ValidateRegistryImportScope(source, target string) error {
 	if err := ValidateRegistryTarget(target); err != nil {
 		return err
@@ -65,15 +66,23 @@ func ValidateRegistryImportScope(source, target string) error {
 	if err != nil {
 		return err
 	}
+	if err := registryfile.CheckLines(content); err != nil {
+		return err
+	}
 	declared := normalizeRegistryImportKey(target)
 	sections := 0
+	continued := false // the value on the line before goes on
 	for lineNumber, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
 			continue
 		}
 		if !strings.HasPrefix(line, "[") {
+			continued = strings.HasSuffix(line, `\`)
 			continue
+		}
+		if continued {
+			return fmt.Errorf("registry key section inside a continued value on line %d", lineNumber+1)
 		}
 		if !strings.HasSuffix(line, "]") || strings.Count(line, "[") != 1 || strings.Count(line, "]") != 1 {
 			return fmt.Errorf("malformed registry key section on line %d", lineNumber+1)

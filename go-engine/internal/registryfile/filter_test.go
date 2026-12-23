@@ -151,3 +151,21 @@ func TestFilterSecretsFailsClosedOnUnclassifiableExports(t *testing.T) {
 		})
 	}
 }
+
+// A copy that Windows exported may hold any character in a value, but no key section that
+// another program would find there.
+func TestCheckExportRefusesASectionBehindAnAmbiguousBreak(t *testing.T) {
+	export := func(value string) string {
+		return "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Vendor]\r\n\"Note\"=\"" + value + "\"\r\n\r\n"
+	}
+	for _, value := range []string{"one\rtwo", "one\r\ntwo", "one\vtwo [three]"} {
+		if err := registryfile.CheckExport(export(value), `HKCU\Software\Vendor`); err != nil {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
+	for _, value := range []string{"one\r[HKEY_CURRENT_USER\\Software\\Other]\r", "one\r [two]", "one\x00[two]"} {
+		if err := registryfile.CheckExport(export(value), `HKCU\Software\Vendor`); err == nil {
+			t.Errorf("%q: want an error", value)
+		}
+	}
+}

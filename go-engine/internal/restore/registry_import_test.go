@@ -271,6 +271,35 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 			content: "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Software\\Vendor\n",
 			wantErr: "malformed registry key section",
 		},
+		{
+			name:    "carriage return without a line feed",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\r\"Root\"=\"ok\"\r\n",
+			wantErr: "ambiguous character U+000D on line 4",
+		},
+		{
+			name:    "null character",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\x00\"Root\"=\"ok\"\r\n",
+			wantErr: "ambiguous character U+0000",
+		},
+		{
+			name:    "byte order mark inside the file",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\ufeff\"Root\"=\"ok\"\r\n",
+			wantErr: "ambiguous character U+FEFF",
+		},
+		{
+			name:    "UTF-16 without its last byte",
+			content: "\xff\xfe[\x00]",
+			wantErr: "malformed UTF-16LE",
+		},
+		{
+			name:    "section inside a continued value",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=hex:01,\\\r\n[HKCU\\Software\\Vendor\\Child]\r\n",
+			wantErr: "continued value on line 5",
+		},
+		{
+			name:    "continued value",
+			content: "\ufeffWindows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Root\"=hex:01,\\\r\n  02\r\n\r\n[HKCU\\Software\\Vendor\\Child]\r\n",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

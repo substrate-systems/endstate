@@ -52,11 +52,10 @@ func RewriteSubtree(data []byte, expectedRoot, replacementRoot string) ([]byte, 
 		return nil, err
 	}
 
-	normalizedText := strings.ReplaceAll(text, "\r\n", "\n")
-	if strings.ContainsRune(normalizedText, '\r') {
-		return nil, fmt.Errorf("registry file contains ambiguous carriage returns")
+	if err := CheckLines(text); err != nil {
+		return nil, err
 	}
-	lines := strings.Split(normalizedText, "\n")
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	if len(lines) == 0 || lines[0] != registryHeader {
 		return nil, fmt.Errorf("registry file has an invalid or misplaced header")
 	}
@@ -225,6 +224,41 @@ func validateText(value string) error {
 		}
 		if character == 0 || unicode.IsControl(character) {
 			return fmt.Errorf("registry file contains ambiguous control content")
+		}
+	}
+	return nil
+}
+
+// CheckLines refuses a registry file with a character that ends or hides a line for one
+// program and not for another. The lines that a caller then checks are the lines that
+// reg.exe reads.
+func CheckLines(text string) error { return checkBreaks(text, false) }
+
+// checkBreaks refuses a key section behind an ambiguous line break. Unless anyValue is set
+// it also refuses each carriage return without a line feed, null, end-of-file character and
+// byte order mark inside the text.
+func checkBreaks(text string, anyValue bool) error {
+	line, behind := 1, false
+	for index, character := range text {
+		switch character {
+		case '\n':
+			line, behind = line+1, false
+		case '\r', 0, 0x1a, 0xfeff:
+			if strings.HasPrefix(text[index:], "\r\n") {
+				continue
+			}
+			if !anyValue {
+				return fmt.Errorf("registry file has the ambiguous character %U on line %d", character, line)
+			}
+			behind = true
+		case '\v', '\f', 0x85, 0x2028, 0x2029:
+			behind = true
+		case '[':
+			if behind {
+				return fmt.Errorf("registry file has a key section behind an ambiguous line break on line %d", line)
+			}
+		default:
+			behind = behind && unicode.IsSpace(character)
 		}
 	}
 	return nil

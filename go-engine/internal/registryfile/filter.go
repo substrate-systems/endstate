@@ -152,8 +152,12 @@ type registryExportEntry struct {
 }
 
 // CheckExport says why text is no whole reg.exe export of root. It parses as FilterSecrets does,
-// but takes any character in a value, because reg.exe writes and reads them all.
+// but takes any character in a value, because reg.exe writes and reads them all. It refuses
+// only a key section behind a character that another program can read as the end of a line.
 func CheckExport(text, root string) error {
+	if err := checkBreaks(text, true); err != nil {
+		return err
+	}
 	root = strings.TrimRight(root, `\/`)
 	document, err := tokenizeRegistryExport(text, root)
 	if err != nil {

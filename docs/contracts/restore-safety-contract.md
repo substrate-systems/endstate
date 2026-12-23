@@ -107,6 +107,21 @@ rejected before any registry access. `registry-set` performs no uninstall,
 debloat, service, or scheduled-task changes — it is a reversible single-value
 write.
 
+### `registry-import`: one reading of the file
+
+The engine checks that a `registry-import` file has only keys inside its declared target. The
+program that imports the file must read the same keys. So the restore of a file fails, in a
+preview too, before anything is written, when the two could read it differently:
+
+- a carriage return without a line feed after it, a NUL, an end-of-file character (U+001A), or
+  a byte order mark inside the text;
+- a key section that starts after another character that some readers take as a line break, or
+  inside a value that continues on the next line;
+- an encoding other than UTF-8 or UTF-16 little endian, or a UTF-16 file with an odd length.
+
+A file that Windows exports, with CRLF, passes. `revert` puts back a copy that Windows made. A
+text value in it can hold any character, so there only a hidden key section is refused.
+
 ### Restore Result Per Entry
 
 Each restore entry emits a result with:
