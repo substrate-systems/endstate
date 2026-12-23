@@ -58,7 +58,7 @@ func MoveExport(export []byte, from, to string) ([]byte, error) {
 
 // Content gives the keys and values of export, the copy of key that reg.exe made. Two exports have the
 // same content only when each byte of each value is the same. The order of the keys and values, the case
-// of the letters in the name of a key, the line ends of the file and its comments make no difference.
+// of A to Z in the name of a key, the line ends of the file and its comments make no difference.
 func Content(export []byte, key string) (string, error) {
 	read, err := parseCopy(export, key)
 	if err != nil {
@@ -70,13 +70,24 @@ func Content(export []byte, key string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		lines[index] = fmt.Sprintf("%q ", strings.ToLower(place))
+		lines[index] = fmt.Sprintf("%q ", asciiLower(place))
 		if item.value {
 			lines[index] += writtenValue(item)
 		}
 	}
 	slices.Sort(lines)
 	return strings.Join(lines, "\n"), nil
+}
+
+// asciiLower lowers A to Z only. strings.ToLower makes one name of names that Windows keeps apart, such
+// as İ and i.
+func asciiLower(name string) string {
+	return strings.Map(func(letter rune) rune {
+		if 'A' <= letter && letter <= 'Z' {
+			return letter + 'a' - 'A'
+		}
+		return letter
+	}, name)
 }
 
 // parseCopy reads an export of key, which begins with key and removes nothing.

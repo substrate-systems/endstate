@@ -569,3 +569,23 @@ func FuzzImportFile(f *testing.F) {
 	f.Add([]byte("REGEDIT4\r\n\r\n" + testKey + "\"Path\"=hex(2):61,00\r\n"))
 	f.Fuzz(func(t *testing.T, data []byte) { checkImportFile(t, data) })
 }
+
+// Windows keeps İ and i apart, so a key whose name differs in such a letter is another key.
+func TestContentKeepsNamesApartThatWindowsKeepsApart(t *testing.T) {
+	content := func(name string) string {
+		t.Helper()
+		got, err := Content(testEncodeUTF16LE(testHeader+testKey+strings.Replace(testKey, "]", `\`+name+"]", 1)), testTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if content("Settings") != content("SETTINGS") {
+		t.Error("two cases of A to Z are one name")
+	}
+	for _, names := range [][2]string{{"Settings", "Settİngs"}, {"Link", "Lin\u212a"}, {"å", "\u212b"}} {
+		if content(names[0]) == content(names[1]) {
+			t.Errorf("%q and %q are two names", names[0], names[1])
+		}
+	}
+}
