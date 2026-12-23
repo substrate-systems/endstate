@@ -158,7 +158,7 @@ func TestAKeyThatChangesWhileItIsCopiedIsNotWritten(t *testing.T) {
 		exports := 0
 		fake.refuse = func(step, _ string) error {
 			if step == "export" {
-				if exports++; exports == 1 {
+				if exports++; exports == 2 {
 					fake.exports[fakeKey(registryTestTarget)] = registryTestExport(key, "changed")
 				}
 			}

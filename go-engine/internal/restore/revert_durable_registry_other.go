@@ -15,7 +15,7 @@ var errDurableRegistry = errors.New("durable legacy registry revert is only supp
 
 func durableRegistryKeyExists(registryfile.Place) (bool, error) { return false, errDurableRegistry }
 
-func registryKeyNamesNative(registryfile.Place) (map[string][]string, error) {
+func registryKeyValuesNative(registryfile.Place) (map[string][]registryfile.Value, error) {
 	return nil, errDurableRegistry
 }
 

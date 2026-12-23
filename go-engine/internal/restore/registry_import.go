@@ -25,7 +25,7 @@ var (
 	registryImportExportNative = func(place registryfile.Place, path string) error {
 		return exportWholeRegistryKey(place, path, func(place registryfile.Place, path string) error {
 			return exec.Command("reg", "export", place.Key(), path, "/y").Run()
-		}, registryKeyNamesNative)
+		}, registryKeyValuesNative)
 	}
 	registryImportApplyNative = func(path string) error {
 		return exec.Command("reg", "import", path).Run()
@@ -35,10 +35,10 @@ var (
 // exportWholeRegistryKey exports the key at place to path, for a restore, its preview and a revert. No
 // other function exports a key that something then writes or deletes. reg.exe leaves out what it cannot
 // write and says that it succeeded, so this fails unless the export has each key and value that Windows
-// lists.
+// lists, and corrects the data that is not what Windows holds.
 func exportWholeRegistryKey(
 	place registryfile.Place, path string, export func(registryfile.Place, string) error,
-	list func(registryfile.Place) (map[string][]string, error),
+	list func(registryfile.Place) (map[string][]registryfile.Value, error),
 ) error {
 	if err := export(place, path); err != nil {
 		return err
@@ -51,7 +51,11 @@ func exportWholeRegistryKey(
 	if err != nil {
 		return fmt.Errorf("compare the copy with the key: %w", err)
 	}
-	return registryfile.CheckWhole(data, place.Key(), listed)
+	whole, err := registryfile.WholeCopy(data, place.Key(), listed)
+	if err != nil || bytes.Equal(whole, data) {
+		return err
+	}
+	return os.WriteFile(filepath.Clean(path), whole, 0o600)
 }
 
 // ValidateRegistryTarget validates that the key of a registry-set is an HKCU (current

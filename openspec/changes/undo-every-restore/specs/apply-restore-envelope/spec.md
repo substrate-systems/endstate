@@ -55,12 +55,16 @@ Before a `revert` replaces or deletes a file, a folder, a registry value or a re
 - **THEN** `revert` reports the value as `kept`, undoes the other targets and closes the run
 
 ### Requirement: The Copy Of A Registry Key Is Compared With The Key
-A restore, its preview and a `revert` SHALL use a copy of a registry key only when it has the name of each key and value that Windows lists at and below that key. When a name is missing, or when Windows does not list them all, the copy SHALL count as failed, and the error SHALL name what is missing or cannot be read.
+A restore, its preview and a `revert` SHALL use a copy of a registry key only when it has the name of each key and value that Windows lists at and below that key. When a name is missing, or when Windows does not list them all, the copy SHALL count as failed, and the error SHALL name what is missing or cannot be read. The copy SHALL have the type and each byte of each value, also when Windows writes other data into an export.
 
 #### Scenario: Windows leaves a key out of the copy
 - **WHEN** the target has a key or a value that Windows leaves out of an export without an error, and a user runs `restore`, its preview or `revert`
 - **THEN** the entry fails, its message names what the copy lacks, and `revert` says to rename or delete it
 - **AND** nothing in the registry is written, renamed or deleted
+
+#### Scenario: Windows writes other data into the copy
+- **WHEN** the target has a text with more bytes after a zero, or a text without a zero at its end, and a user runs `restore` and then `revert`
+- **THEN** the value has the same type and the same bytes as before the restore
 
 #### Scenario: The key that a stopped revert moved aside
 - **WHEN** a `revert` stopped after it moved the present key aside, Windows leaves something out of the copy of that key, and `revert` runs again

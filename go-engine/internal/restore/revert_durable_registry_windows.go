@@ -36,10 +36,10 @@ func durableRegistryKeyExists(place registryfile.Place) (bool, error) {
 // key above it would have no end.
 const deepestRegistryKey = 600
 
-// registryKeyNamesNative lists the names of the values of each key at and below place, by the path of
-// that key below place.
-func registryKeyNamesNative(place registryfile.Place) (map[string][]string, error) {
-	names := map[string][]string{}
+// registryKeyValuesNative lists the values of each key at and below place, by the path of that key below
+// place.
+func registryKeyValuesNative(place registryfile.Place) (map[string][]registryfile.Value, error) {
+	values := map[string][]registryfile.Value{}
 	var list func(parent registry.Key, path, below string, depth int) error
 	list = func(parent registry.Key, path, below string, depth int) error {
 		if depth > deepestRegistryKey {
@@ -50,18 +50,27 @@ func registryKeyNamesNative(place registryfile.Place) (map[string][]string, erro
 			return fmt.Errorf("read the key %q below it: %w", below, err)
 		}
 		defer key.Close()
-		if _, twice := names[below]; twice {
+		if _, twice := values[below]; twice {
 			return fmt.Errorf("Windows lists the key %q below it twice", below)
 		}
-		if names[below], err = key.ReadValueNames(0); err != nil {
+		names, err := key.ReadValueNames(0)
+		if err != nil {
 			return fmt.Errorf("read the values of the key %q below it: %w", below, err)
 		}
-		for _, name := range names[below] {
+		values[below] = nil
+		for _, name := range names {
 			// The list cuts a name off at a zero character. No value has the name then, or the list has it
-			// twice, which CheckWhole refuses.
-			if _, _, err := key.GetValue(name, nil); err != nil {
+			// twice, which WholeCopy refuses.
+			data := make([]byte, 256)
+			size, kind, err := key.GetValue(name, data)
+			for err == registry.ErrShortBuffer {
+				data = make([]byte, size)
+				size, kind, err = key.GetValue(name, data)
+			}
+			if err != nil {
 				return fmt.Errorf("read the value %q of the key %q below it: %w", name, below, err)
 			}
+			values[below] = append(values[below], registryfile.Value{Name: name, Kind: kind, Data: data[:size]})
 		}
 		children, err := key.ReadSubKeyNames(0)
 		if err != nil {
@@ -74,7 +83,7 @@ func registryKeyNamesNative(place registryfile.Place) (map[string][]string, erro
 		}
 		return nil
 	}
-	return names, list(registry.CURRENT_USER, strings.TrimPrefix(place.Key(), `HKCU\`), "", 0)
+	return values, list(registry.CURRENT_USER, strings.TrimPrefix(place.Key(), `HKCU\`), "", 0)
 }
 
 var regRenameKeyProc = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegRenameKey")

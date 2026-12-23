@@ -173,7 +173,8 @@ have another line break, or no text, so the `revert` imports it again from the c
 `reg.exe` leaves out what it cannot write and says that it succeeded. A list of its limits would never
 be known to be complete, so the engine trusts no export by itself. One function exports a key for the
 restore, the preview and the `revert`, and then looks in the export for the name of each key and value
-that Windows lists. This is not the parser of a restore, because a `revert` also saves a key whose copy
+that Windows lists. It also compares the type and the bytes of each value, and writes those that Windows
+holds where they differ, because `reg.exe` ends a text at its first zero. This is not the parser of a restore, because a `revert` also saves a key whose copy
 that parser refuses. It reads the export once and goes over the data of each value, so a line of a text
 is never a name, and the time follows the size of the copy. A list with one name twice is refused,
 because Windows cuts a name off at a zero character and the copy can lack one of the two. The limits of names stay for the target, which a preview on any

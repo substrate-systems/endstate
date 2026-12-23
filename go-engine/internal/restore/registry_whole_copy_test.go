@@ -82,8 +82,8 @@ func TestNothingIsWrittenWhenWindowsDoesNotListAKey(t *testing.T) {
 	fake := newFakeRegistry(t)
 	fake.exports[fakeKey(registryTestTarget)] = registryTestExport(`Software\Vendor\App`, "before")
 	registryImportExportNative = func(place registryfile.Place, path string) error {
-		return exportWholeRegistryKey(place, path, fake.exportFile, func(registryfile.Place) (map[string][]string, error) {
-			return map[string][]string{"": nil}, errors.New("access denied")
+		return exportWholeRegistryKey(place, path, fake.exportFile, func(registryfile.Place) (map[string][]registryfile.Value, error) {
+			return map[string][]registryfile.Value{"": nil}, errors.New("access denied")
 		})
 	}
 	result := importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"new\"\r\n", RestoreOptions{BackupDir: t.TempDir()})
@@ -107,5 +107,18 @@ func TestAKeyThatStaysIsNamedAfterALaterStop(t *testing.T) {
 		if err != nil || len(results) != 1 || !results[0].Unchanged || len(results[0].MovedAside) != 1 || fakeKey(results[0].MovedAside[0]) != held {
 			t.Fatalf("revert = %+v, %v, want it to name %s", results, err, held)
 		}
+	}
+}
+
+// reg.exe can write other data than Windows holds. The copy of a restore has the bytes that Windows holds.
+func TestTheCopyOfARestoreHasTheBytesOfTheRegistry(t *testing.T) {
+	fake := newFakeRegistry(t)
+	present := registryTestHeader + registryTestKey + "\"Mode\"=hex(1):61,00,00,00,62,00,00,00\r\n\r\n"
+	fake.exports[fakeKey(registryTestTarget)] = present
+	fake.leaveOut = func(text string) string {
+		return strings.ReplaceAll(text, "hex(1):61,00,00,00,62,00,00,00", `"a"`)
+	}
+	if !restoreAndRevertKeyIn(t, fake, present) {
+		t.Error("the restore did not write")
 	}
 }

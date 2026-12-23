@@ -4,6 +4,8 @@
 package registryfile
 
 import (
+	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -13,9 +15,27 @@ import (
 	"time"
 )
 
+// texts lists values that each hold text, by the names in listed.
+func texts(text string, listed map[string][]string) map[string][]Value {
+	values := map[string][]Value{}
+	for below, names := range listed {
+		values[below] = nil
+		for _, name := range names {
+			values[below] = append(values[below], Value{name, textType, encodeWide(text + "\x00")})
+		}
+	}
+	return values
+}
+
+// whole checks for the names in listed only: each value counts as the data that export has for it.
+func whole(export []byte, key string, listed map[string][]string) error {
+	_, err := WholeCopy(export, key, texts("", listed))
+	return err
+}
+
 // An export passes only with each key and value that Windows lists, whatever their names are. The same
 // name stands in many keys here, so a name that is found in another key does not count.
-func TestCheckWholeMissesNothing(t *testing.T) {
+func TestWholeCopyMissesNothing(t *testing.T) {
 	names := []string{
 		"a", "A b", "[a]", "a]", `"a"`, "=", "@", ";a", "a\nb", "a\r\nb", "é", "\U0001f600", "\xed\xa0\x80",
 		"HKEY_CURRENT_USER", strings.Repeat("n", 255), "a/b", "%s", " a",
@@ -55,11 +75,11 @@ func TestCheckWholeMissesNothing(t *testing.T) {
 			}
 			return encodeFile(text)
 		}
-		if err := CheckWhole(export(-1), key, listed); err != nil {
+		if err := whole(export(-1), key, listed); err != nil {
 			t.Fatalf("seed %d: the whole copy: %v", seed, err)
 		}
 		for index, item := range items {
-			if CheckWhole(export(index), key, listed) == nil {
+			if whole(export(index), key, listed) == nil {
 				t.Fatalf("seed %d: the copy lacks %q of %q and passes", seed, item.line, item.below)
 			}
 		}
@@ -67,11 +87,11 @@ func TestCheckWholeMissesNothing(t *testing.T) {
 }
 
 // Windows keeps no order of its own, so a list in another order passes too.
-func TestCheckWholeTakesEachOrder(t *testing.T) {
+func TestWholeCopyTakesEachOrder(t *testing.T) {
 	export := encodeFile(registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\A]\r\n\"one\"=\"1\"\r\n@=\"2\"\r\n\"three\"=\"3\"\r\n")
 	listed := []string{"three", "", "one"}
 	for range 3 {
-		if err := CheckWhole(export, `HKCU\a`, map[string][]string{"": slices.Clone(listed)}); err != nil {
+		if err := whole(export, `HKCU\a`, map[string][]string{"": slices.Clone(listed)}); err != nil {
 			t.Error(err)
 		}
 		listed = append(listed[1:], listed[0])
@@ -79,21 +99,21 @@ func TestCheckWholeTakesEachOrder(t *testing.T) {
 }
 
 // reg.exe cuts a long path off, and the copy then names another key.
-func TestCheckWholeRefusesTheCopyOfAnotherKey(t *testing.T) {
+func TestWholeCopyRefusesTheCopyOfAnotherKey(t *testing.T) {
 	for _, root := range []string{`HKEY_CURRENT_USER\Software\Ap`, `HKEY_CURRENT_USER\Software\App\Sub`, ``} {
 		export := encodeFile(fmt.Sprintf("%s\r\n\r\n[%s]\r\n", registryHeader, root))
-		if err := CheckWhole(export, `HKCU\Software\App`, map[string][]string{"": nil}); err == nil {
+		if err := whole(export, `HKCU\Software\App`, map[string][]string{"": nil}); err == nil {
 			t.Errorf("the copy of %q passes", root)
 		}
 	}
-	if err := CheckWhole(nil, `HKCU\Software\App`, map[string][]string{"": nil}); err == nil {
+	if err := whole(nil, `HKCU\Software\App`, map[string][]string{"": nil}); err == nil {
 		t.Error("an empty copy passes")
 	}
 }
 
 // A line of a text can look like a key or a value of the export. It is neither, and many of them take
 // no more time than another text of that size.
-func TestCheckWholeReadsNoNameInAText(t *testing.T) {
+func TestWholeCopyReadsNoNameInAText(t *testing.T) {
 	const key = `HKCU\Software\App`
 	start := registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\Software\\App]\r\n"
 	for _, line := range []string{"[", "[a", "[HKEY_CURRENT_USER", "@=", `\"a\"=`, "]"} {
@@ -106,7 +126,7 @@ func TestCheckWholeReadsNoNameInAText(t *testing.T) {
 			fmt.Fprintf(&many, "\"%s\"=\"1\"\r\n", name)
 		}
 		began := time.Now()
-		if err := CheckWhole(encodeFile(start+text+many.String()), key, map[string][]string{"": names}); err != nil {
+		if err := whole(encodeFile(start+text+many.String()), key, map[string][]string{"": names}); err != nil {
 			t.Errorf("%s: %v", line, err)
 		}
 		if took := time.Since(began); took > 20*time.Second {
@@ -114,7 +134,7 @@ func TestCheckWholeReadsNoNameInAText(t *testing.T) {
 		}
 	}
 	export := encodeFile(start + "@=\"\r\n\\\"a\\\"=1\r\n[HKEY_CURRENT_USER\\\\Software\\\\App]\r\n\"\r\n\"b\"=\"\"\r\n")
-	if err := CheckWhole(export, key, map[string][]string{"": {"", "b"}}); err != nil {
+	if err := whole(export, key, map[string][]string{"": {"", "b"}}); err != nil {
 		t.Error(err)
 	}
 	for name, listed := range map[string]map[string][]string{
@@ -124,7 +144,7 @@ func TestCheckWholeReadsNoNameInAText(t *testing.T) {
 	} {
 		export := encodeFile(start + "\"text\"=\"\r\n@=\\\"1\\\"\r\n\\\"a\\\"=\\\"1\\\"\r\n[HKEY_CURRENT_USER\\\\Software\\\\App\\\\b]\r\n\"\r\n")
 		var lack *LackError
-		if err := CheckWhole(export, key, listed); !errors.As(err, &lack) {
+		if err := whole(export, key, listed); !errors.As(err, &lack) {
 			t.Errorf("%s in a text: %v", name, err)
 		}
 	}
@@ -132,9 +152,52 @@ func TestCheckWholeReadsNoNameInAText(t *testing.T) {
 
 // The list cuts a name off at a zero character. Two values then have one name in it, and the copy can
 // lack one of them.
-func TestCheckWholeRefusesANameThatIsListedTwice(t *testing.T) {
+func TestWholeCopyRefusesANameThatIsListedTwice(t *testing.T) {
 	export := encodeFile(registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\A]\r\n\"a\"=\"1\"\r\n")
-	if err := CheckWhole(export, `HKCU\A`, map[string][]string{"": {"a", "a"}}); err == nil {
+	if err := whole(export, `HKCU\A`, map[string][]string{"": {"a", "a"}}); err == nil {
 		t.Error("the copy passes")
+	}
+}
+
+// reg.exe ends a text at its first zero and gives one to a text that has none. The copy gets the bytes
+// that Windows holds, and nothing else in it changes.
+func TestWholeCopyHasEachByte(t *testing.T) {
+	const key, start = `HKCU\App`, registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\App]\r\n"
+	wide := func(text string) []byte { return encodeWide(text) }
+	for name, test := range map[string]struct {
+		value    Value
+		exported string
+		want     string // empty: as exported
+	}{
+		"a text":                   {Value{"", textType, wide("a\nb\x00")}, "\"a\r\nb\"", ""},
+		"a text without an end":    {Value{"", textType, wide("a")}, `"a"`, "hex(1):61,00"},
+		"a text that goes on":      {Value{"", textType, wide("a\x00b\x00")}, `"a"`, "hex(1):61,00,00,00,62,00,00,00"},
+		"a text of no bytes":       {Value{"", textType, nil}, `""`, "hex(1):"},
+		"a text of an odd length":  {Value{"", textType, append(wide("a\x00"), 1)}, `"a"`, "hex(1):61,00,00,00,01"},
+		"a text with a return":     {Value{"", textType, wide("a\r\nb\x00")}, "\"a\r\r\nb\"", ""},
+		"a list without an end":    {Value{"", textListType, wide("a")}, "hex(7):61,00,00,00", "hex(7):61,00"},
+		"a number":                 {Value{"", numberType, []byte{1, 0, 0, 0}}, "dword:00000001", ""},
+		"a number of three bytes":  {Value{"", numberType, []byte{1, 0, 0}}, "dword:00000001", "hex(4):01,00,00"},
+		"bytes":                    {Value{"", binaryType, []byte{1, 2}}, "hex:01,\\\r\n  02", ""},
+		"other bytes":              {Value{"", binaryType, []byte{1, 3}}, "hex:01,\\\r\n  02", "hex:01,03"},
+		"data that cannot be read": {Value{"", binaryType, []byte{1}}, "what", "hex:01"},
+		"a type without a name":    {Value{"", 0x20, []byte{1}}, "hex(20):01", ""},
+		"another type":             {Value{"", binaryType, []byte{1, 0, 0, 0}}, "dword:00000001", "hex:01,00,00,00"},
+		"more after the data":      {Value{"", numberType, []byte{1, 0, 0, 0}}, "dword:00000001 a", "dword:00000001"},
+	} {
+		around := func(data string) []byte {
+			return encodeFile(start + "\"first\"=\"1\"\r\n@=" + data + "\r\n\"last\"=\"1\"\r\n\r\n[HKEY_CURRENT_USER\\App\\b]\r\n\r\n")
+		}
+		one := encodeWide("1\x00")
+		listed := map[string][]Value{"": {{"first", textType, one}, test.value, {"last", textType, one}}, `\b`: nil}
+		got, err := WholeCopy(around(test.exported), key, listed)
+		if err != nil || !bytes.Equal(got, around(cmp.Or(test.want, test.exported))) {
+			text, _, _ := decode(got)
+			t.Errorf("%s: %v, the copy is %q", name, err, text)
+		}
+		// The copy that comes out needs no correction.
+		if again, err := WholeCopy(got, key, listed); err != nil || !bytes.Equal(again, got) {
+			t.Errorf("%s, again: %v", name, err)
+		}
 	}
 }

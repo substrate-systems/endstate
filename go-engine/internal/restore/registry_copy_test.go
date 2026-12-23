@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -90,7 +91,7 @@ func (fake *fakeRegistry) exists(place registryfile.Place) (bool, error) {
 }
 
 func (fake *fakeRegistry) export(place registryfile.Place, path string) error {
-	return exportWholeRegistryKey(place, path, fake.exportFile, fake.names)
+	return exportWholeRegistryKey(place, path, fake.exportFile, fake.values)
 }
 
 func (fake *fakeRegistry) exportFile(place registryfile.Place, path string) error {
@@ -108,27 +109,38 @@ func (fake *fakeRegistry) exportFile(place registryfile.Place, path string) erro
 	return os.WriteFile(path, registryTestFile(text), 0o600)
 }
 
-// fakeEntry is a key, a default value or another value of an export, with the text of the value.
-var fakeEntry = regexp.MustCompile(`(?ms)^\[(.*?)\]\r\n|^(@)=(?:"(?:[^"\\]|\\.)*")?|^"((?:[^"\\]|\\.)*)"=(?:"(?:[^"\\]|\\.)*")?`)
+// fakeEntry is a key, or a value of an export with its name and its data.
+var fakeEntry = regexp.MustCompile(`(?ms)^\[(.*?)\]\r\n|^(?:@|"((?:[^"\\]|\\.)*)")=("(?:[^"\\]|\\.)*"|(?:\\\r\n|[^\r\n])*)`)
 
-// names lists what the registry holds, whatever reg.exe exports.
-func (fake *fakeRegistry) names(place registryfile.Place) (map[string][]string, error) {
-	names, root, below := map[string][]string{}, "", ""
+// values lists what the registry holds, whatever reg.exe exports.
+func (fake *fakeRegistry) values(place registryfile.Place) (map[string][]registryfile.Value, error) {
+	values, root, below := map[string][]registryfile.Value{}, "", ""
+	plain := strings.NewReplacer(`\\`, `\`, `\"`, `"`, "\r\n", "\n")
 	for _, entry := range fakeEntry.FindAllStringSubmatch(fake.exports[fakeKey(place.Key())], -1) {
-		switch key, name := strings.ReplaceAll(entry[1], "\r\n", "\n"), strings.ReplaceAll(entry[3], "\r\n", "\n"); {
-		case key != "":
+		if entry[1] != "" {
+			key := strings.ReplaceAll(entry[1], "\r\n", "\n")
 			root = cmp.Or(root, key)
 			below = strings.TrimPrefix(key, root)
-			if names[below] == nil {
-				names[below] = []string{}
-			}
-		case entry[2] != "":
-			names[below] = append(names[below], "")
-		default:
-			names[below] = append(names[below], strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(name))
+			values[below] = append(values[below], []registryfile.Value{}...)
+			continue
 		}
+		value := registryfile.Value{Name: plain.Replace(entry[2]), Kind: 1}
+		if text, quoted := strings.CutPrefix(entry[3], `"`); quoted {
+			value.Data = registryTestFile(plain.Replace(strings.TrimSuffix(text, `"`)) + "\x00")[2:]
+		} else if number, ok := strings.CutPrefix(entry[3], "dword:"); ok {
+			parsed, _ := strconv.ParseUint(number, 16, 32)
+			value.Kind, value.Data = 4, binary.LittleEndian.AppendUint32(nil, uint32(parsed))
+		} else {
+			kind, data, _ := strings.Cut(entry[3], ":")
+			value.Kind = 3
+			if _, err := fmt.Sscanf(kind, "hex(%x)", &value.Kind); err != nil && kind != "hex" {
+				return nil, fmt.Errorf("the test has no reading of %q", entry[3])
+			}
+			value.Data, _ = hex.DecodeString(strings.NewReplacer(",", "", "\\\r\n", "", " ", "").Replace(data))
+		}
+		values[below] = append(values[below], value)
 	}
-	return names, nil
+	return values, nil
 }
 
 func (fake *fakeRegistry) remove(place registryfile.Place) error {
@@ -340,7 +352,7 @@ func TestACopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
 		"a value name with a separator": {"\"one\u2028two\"=\"b\"\r\n", false},
 		"a key name with a line end":    {sub + "one\r\ntwo]\r\n", false},
 		"a key name with a return":      {sub + "one\rtwo]\r\n", false},
-		"text without an end":           {"\"List\"=\"one", false},
+		"a line of no value":            {"one\r\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if usable := restoreAndRevertKey(t, registryTestHeader+registryTestKey+test.present+"\r\n"); usable != test.usable {
@@ -428,6 +440,11 @@ func restoreAndRevertKey(t *testing.T, present string) bool {
 	t.Helper()
 	fake := newFakeRegistry(t)
 	fake.exports[fakeKey(registryTestTarget)] = present
+	return restoreAndRevertKeyIn(t, fake, present)
+}
+
+func restoreAndRevertKeyIn(t *testing.T, fake *fakeRegistry, present string) bool {
+	t.Helper()
 	backups := t.TempDir()
 	result := importTestSource(t, registryTestHeader+registryTestKey+"\"New\"=\"value\"\r\n", RestoreOptions{BackupDir: backups})
 	if result.Status == "failed" {
@@ -599,9 +616,12 @@ func TestARestoreComparesEveryCharacterWithItsCopy(t *testing.T) {
 	fake := newFakeRegistry(t)
 	export := func(line string) string { return registryTestExport(`Software\Vendor\App`, "a\n; "+line+"\nb") }
 	fake.exports[fakeKey(registryTestTarget)] = export("note")
+	exports := 0
 	fake.refuse = func(step, _ string) error {
 		if step == "export" {
-			fake.exports[fakeKey(registryTestTarget)] = export("text")
+			if exports++; exports == 2 {
+				fake.exports[fakeKey(registryTestTarget)] = export("text")
+			}
 		}
 		return nil
 	}

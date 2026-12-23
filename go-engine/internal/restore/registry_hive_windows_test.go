@@ -375,8 +375,7 @@ func TestWindowsRevertsNoKeyWhoseCopyLacksAKey(t *testing.T) {
 	}
 }
 
-// An app can write bytes that do not fit the type of a value. A restore keeps such a value or changes
-// nothing, and a revert gives back each byte.
+// An app can write bytes that do not fit the type of a value. A revert gives back each byte.
 func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
 	wide := func(units ...uint16) (data []byte) {
 		for _, unit := range units {
@@ -434,12 +433,13 @@ func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
 			}
 			result := restoreKey(t, `HKCU\`+key, key, "after", false)
 			if result.Status != "restored" {
-				t.Logf("the restore is refused: %s", result.Error)
+				t.Errorf("the restore is refused: %s", result.Error)
 				holds("after the refusal")
 				return
 			}
 			if results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir()); err != nil || len(results) != 1 || results[0].Action != "reverted" {
-				t.Fatalf("revert = %+v, %v", results, err)
+				copied, _ := os.ReadFile(result.BackupPath)
+				t.Fatalf("revert = %+v, %v, the copy is %q", results, err, copied)
 			}
 			holds("after the revert")
 		})

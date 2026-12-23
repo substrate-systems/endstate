@@ -4,6 +4,7 @@
 package registryfile
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"slices"
@@ -23,77 +24,132 @@ func (e *LackError) Error() string {
 	return fmt.Sprintf("the copy lacks the key %q", e.Key)
 }
 
-// CheckWhole fails unless export, the copy of key that reg.exe made, has each key and value that Windows
-// lists. listed has the names of the values of each key, by the path of that key below key: nothing for
-// key itself, and else a backslash and the rest. reg.exe leaves out what it cannot write and says that it
-// succeeded. This looks for names only, so it also judges a copy that Endstate cannot read.
-func CheckWhole(export []byte, key string, listed map[string][]string) error {
+// Value is a value of a key as Windows holds it.
+type Value struct {
+	Name string
+	Kind uint32 // the REG_* type
+	Data []byte
+}
+
+// WholeCopy gives export, the copy of key that reg.exe made, with each byte that Windows holds. It fails
+// unless export has each key and value in listed: the values of each key, by the path of that key below
+// key, which is nothing for key itself, and else a backslash and the rest. reg.exe leaves out what it
+// cannot write and says that it succeeded. It also ends a text at its first zero and gives one to a text
+// that has none, so the data of such a value comes from listed. A copy that Endstate cannot read passes
+// too, when it has each name.
+func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, error) {
 	text, _, err := decode(export)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	lines := strings.NewReplacer("\n", "\r\n") // reg.exe writes each line feed as a return and a line feed
-	_, first, _ := strings.Cut(text, "\r\n[")
+	before, first, _ := strings.Cut(text, "\r\n[")
 	root, _, found := strings.Cut(first, "]\r\n")
 	if !found || !SameKey(root, lines.Replace(key)) {
-		return fmt.Errorf("the copy does not begin with the key %s", key)
+		return nil, fmt.Errorf("the copy does not begin with the key %s", key)
 	}
-	copied := writtenNames(first)
+	before, text = before+"\r\n", text[len(before)+len("\r\n"):]
+	copied := writtenData(text)
+	exact := map[span]string{} // what stands in the place of data that is not what Windows holds
 	for _, below := range slices.Sorted(maps.Keys(listed)) {
 		values, ok := copied[root+lines.Replace(below)]
 		if !ok {
-			return &LackError{Key: key + below}
+			return nil, &LackError{Key: key + below}
 		}
 		seen := map[string]bool{}
-		for _, name := range listed[below] {
+		for _, value := range listed[below] {
 			// The list cuts a name off at a zero character, so one of two such values can be missing.
-			if seen[name] {
-				return fmt.Errorf("Windows lists the value %q of the key %q twice", name, key+below)
+			if seen[value.Name] {
+				return nil, fmt.Errorf("Windows lists the value %q of the key %q twice", value.Name, key+below)
 			}
-			seen[name] = true
+			seen[value.Name] = true
 			written := "@"
-			if name != "" {
-				written = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "\r\n").Replace(name) + `"`
+			if value.Name != "" {
+				written = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "\r\n").Replace(value.Name) + `"`
 			}
-			if !values[written] {
-				return &LackError{Key: key + below, Value: &name}
+			data, ok := values[written]
+			if !ok {
+				return nil, &LackError{Key: key + below, Value: &value.Name}
+			}
+			if !value.isWritten(text[data.from:data.to]) {
+				exact[data] = strings.TrimSuffix(strings.TrimPrefix(writtenValue(entry{kind: value.Kind, data: value.Data}), "@="), "\r\n")
 			}
 		}
 	}
-	return nil
+	if len(exact) == 0 {
+		return export, nil
+	}
+	var whole strings.Builder
+	whole.WriteString(before)
+	at := 0
+	for _, data := range slices.SortedFunc(maps.Keys(exact), func(a, b span) int { return a.from - b.from }) {
+		whole.WriteString(text[at:data.from] + exact[data])
+		at = data.to
+	}
+	whole.WriteString(text[at:])
+	return encodeFile(whole.String()), nil
 }
 
-// writtenNames gives the names of the values in each key of an export, as the export writes them. text
-// begins with the path of the first key. This reads the text once and goes over the data of each
-// value, so a line of a text is never a name.
-func writtenNames(text string) map[string]map[string]bool {
-	names := map[string]map[string]bool{}
-	var values map[string]bool // of the key that at is in
-	for at, line := 0, "["+text; ; {
-		rest := line[at:]
+// isWritten reports whether text, the data of a value in an export, is what Windows holds.
+func (value Value) isWritten(text string) bool {
+	p, read := parser{text: text, document: document{header: registryHeader + "\r\n"}}, entry{}
+	err := p.readData(&read)
+	return err == nil && p.at == len(text) && read.kind == value.Kind && bytes.Equal(read.data, value.Data)
+}
+
+type span struct{ from, to int }
+
+// writtenData gives the place of the data of each value in text, by its key and its name as the export
+// writes them. text begins with the line of the first key. This reads the text once and goes over the
+// data of each value, so a line of a text is never a name.
+func writtenData(text string) map[string]map[string]span {
+	places := map[string]map[string]span{}
+	var values map[string]span // of the key that at is in
+	for at := 0; ; {
+		rest := text[at:]
+		name := quotedLength(rest)
+		if strings.HasPrefix(rest, "@") {
+			name = len("@")
+		}
 		switch {
 		case strings.HasPrefix(rest, "["):
-			if name, _, closed := strings.Cut(rest[1:], "]\r\n"); closed {
-				if values = names[name]; values == nil {
-					values = map[string]bool{}
-					names[name] = values
+			if key, _, closed := strings.Cut(rest[1:], "]\r\n"); closed {
+				if values = places[key]; values == nil {
+					values = map[string]span{}
+					places[key] = values
 				}
-				at += len("[") + len(name)
+				at += len("[") + len(key)
 			}
-		case strings.HasPrefix(rest, "@="):
-			values["@"] = true
-			at += len("@=") + quotedLength(rest[len("@="):])
-		default:
-			if length := quotedLength(rest); strings.HasPrefix(rest[length:], "=") && length > 0 {
-				values[rest[:length]] = true
-				at += length + len("=") + quotedLength(rest[length+len("="):])
-			}
+		case name > 0 && strings.HasPrefix(rest[name:], "="):
+			from := at + name + len("=")
+			to := from + dataLength(text[from:])
+			values[rest[:name]] = span{from, to}
+			at = to
 		}
-		next := strings.Index(line[at:], "\r\n")
+		next := strings.Index(text[at:], "\r\n")
 		if next < 0 {
-			return names
+			return places
 		}
 		at += next + len("\r\n")
+	}
+}
+
+// dataLength gives the length of the data that text begins with: a text in quotes, or a line with the
+// ones after it for which it has a backslash at its end.
+func dataLength(text string) int {
+	if length := quotedLength(text); length > 0 {
+		return length
+	}
+	for at := 0; ; {
+		next := strings.Index(text[at:], "\r\n")
+		if next < 0 {
+			return len(text)
+		}
+		at += next
+		if !strings.HasSuffix(text[:at], `\`) {
+			return at
+		}
+		at += len("\r\n")
 	}
 }
 
