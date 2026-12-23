@@ -220,12 +220,20 @@ A journal can name a registry key that a `registry-import` entry may not replace
 
 ### Requirement: A Key Beside The Target Is Removed Or Named
 
-When a registry key is undone or `kept`, `revert` SHALL delete the keys that it or a stopped `revert` put beside it. A key that Windows does not delete SHALL be named in the result, and the undo SHALL go on. When the copy is lost, a key beside the target that is the whole earlier key SHALL stay and SHALL be named.
+When a registry key is undone, or is `kept` because its copy is lost, `revert` SHALL delete the keys that it or a stopped `revert` put beside it. It SHALL first read each key and save what no other place has. A key that it cannot read, save or delete SHALL stay and SHALL be named in the result, and the undo SHALL go on. When the copy is lost, a key beside the target that is the whole earlier key SHALL stay and SHALL be named.
 
 #### Scenario: Windows does not delete the replaced key
 - **WHEN** the earlier key is back, and Windows refuses to delete the replaced key beside it
 - **THEN** the entry is reverted, and the result names the key that is left
 - **AND** the next `revert` undoes the restore before it
+
+#### Scenario: Windows does not let the replaced key be read
+- **WHEN** the earlier key is back, and Windows refuses to export the replaced key beside it
+- **THEN** the entry is reverted, and the replaced key stays and is named in the result
+
+#### Scenario: The copy was edited after the revert stopped
+- **WHEN** a `revert` was stopped after it made the earlier key beside the target, a person edits the copy, and `revert` runs
+- **THEN** the target has the edited content, and the backup folder of the `revert` has the content that the key beside it had
 
 #### Scenario: The copy is lost, and the stopped revert had made the earlier key
 - **WHEN** a `revert` was stopped after it made the whole earlier key beside the target, the copy is missing, and `revert` runs
@@ -233,12 +241,17 @@ When a registry key is undone or `kept`, `revert` SHALL delete the keys that it 
 
 ### Requirement: A Registry Step That Windows Refuses Names The Way On
 
-When Windows refuses to export, import or rename a key, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. The next `revert` SHALL first finish an exchange that still holds the key under another name.
+When Windows refuses to export, import or rename a key that the exchange still needs, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. The next `revert` SHALL first finish an exchange that still holds the key under another name.
 
 #### Scenario: Windows does not let the key be renamed
 - **WHEN** Windows refuses to rename the key of a `registry-import`, and `revert` runs
 - **THEN** the key is unchanged, and the message names it and its copy
 - **AND** after the person moved the copy to another place, `revert` reports the key as `kept` and undoes the rest
+
+#### Scenario: The earlier key beside the target cannot be read
+- **WHEN** a `revert` was stopped while the replaced key had another name, and Windows refuses to export the earlier key beside the target
+- **THEN** the replaced key has its own name again, and the message names the copy and the two ways to go on
+- **AND** after the person moved the copy to another place, `revert` reports the key as `kept` and names the key beside it
 
 ### Requirement: A Preview Names A Lost Copy
 

@@ -158,11 +158,15 @@ name stands for in Windows, or which of the keys is the last one with some conte
 says only what is known without that: where the copy was put, and which of the keys in the
 record are there. It does not say that a key can be deleted, or that content is lost or back.
 
-The target needs no key beside it. When Windows does not delete one, the result names it, and
-the undo goes on. One key beside the target can be worth something: when the copy is lost, the
-whole earlier key that a stopped `revert` made is the last one. It stays, and the result
-names it. While a replaced key that cannot be deleted is in the way of an exchange that is
-still needed, `revert` fails and names it.
+The target needs no key beside it, but what such a key has can be the last of its kind: an app
+can write to it, and the copy can be edited or go away after a stop. So one function deletes
+these keys. It reads the key first, and saves what it has, unless that is the earlier key that
+is back or the replaced key that was just saved. A key that it cannot read, save or delete
+stays, the result names it, and the undo goes on. When the copy is lost, the whole earlier key
+that a stopped `revert` made stays too, and the result names it. While a replaced key that
+cannot be read, saved or deleted is in the way of an exchange that is still needed, `revert`
+fails and names it. When the target is away and the stage cannot be read, the replaced key gets
+its name back before `revert` fails, so the target is never missing for good.
 
 A registry value is copied with its stored type and bytes. The journal can only put back
 the types that `registry-set` writes, but a copy must hold every type.

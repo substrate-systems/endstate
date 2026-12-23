@@ -334,7 +334,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 		}
 	}
 	if found && prepared.HeldPath != "" {
-		if err := finishLegacyRegistryExchange(entry, prepared, workRoot, boundary); err != nil {
+		if err := finishLegacyRegistryExchange(prepared, workRoot, boundary); err != nil {
 			return RevertResult{}, unusableCopy(entry, err)
 		}
 	}

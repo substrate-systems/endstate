@@ -140,9 +140,10 @@ more than 215 characters, because `revert` gives two longer names beside the key
 changes during the copy. A preview decides in the same way, with a temporary copy that it removes.
 
 `revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
-and names the key, the copy and the two ways to go on. Once the earlier key is back, a key beside
-it that Windows does not delete stops nothing: the entry is undone, and the result names that key,
-which the person can delete. When the copy is lost and a stopped `revert` left the whole earlier
+and names the key, the copy and the two ways to go on. `revert` deletes a key beside the target
+only after it read the key, and after it saved what no other place has. Once the earlier key is
+back, a key beside it that `revert` cannot read, save or delete stops nothing: the entry is undone,
+and the result names that key. When the copy is lost and a stopped `revert` left the whole earlier
 key beside the target, that key stays, and the result names it.
 
 A journal of an earlier engine can have a target that a restore refuses now. `revert` then changes
