@@ -21,9 +21,9 @@ import (
 
 var (
 	registryImportSupported    = runtime.GOOS == "windows"
-	registryImportQueryNative  = queryRegistryImportTarget
-	registryImportExportNative = func(key, path string) error {
-		return exec.Command("reg", "export", key, path, "/y").Run()
+	registryImportQueryNative  = durableRegistryKeyExists
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		return exec.Command("reg", "export", place.Key(), path, "/y").Run()
 	}
 	registryImportApplyNative = func(path string) error {
 		return exec.Command("reg", "import", path).Run()
@@ -59,7 +59,7 @@ func ValidateRegistryImportScope(source, target string) error {
 
 // readRegistryImport reads source once and gives the file to import in its place.
 func readRegistryImport(source, target string) ([]byte, error) {
-	if err := ValidateRegistryTarget(target); err != nil {
+	if _, err := registryfile.ImportPlace(target); err != nil {
 		return nil, err
 	}
 	data, _, err := safepath.ReadRegularFile(source)
@@ -74,7 +74,7 @@ func readRegistryImport(source, target string) ([]byte, error) {
 // declared target. It does not modify the source or registry. A preview does not
 // read a source on a network share.
 func ValidateRegistryImportActionScope(action RestoreAction, opts RestoreOptions) error {
-	if err := ValidateRegistryTarget(action.Target); err != nil {
+	if _, err := registryfile.ImportPlace(action.Target); err != nil {
 		return err
 	}
 	if previewLeavesAlone(action.Source, opts) {
@@ -113,7 +113,8 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 	defer projectValidationRestoreResult(result, entry, opts)
 
 	// Validate target key (cross-platform — no OS dependency).
-	if err := ValidateRegistryTarget(entry.Target); err != nil {
+	place, err := registryfile.ImportPlace(entry.Target)
+	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()
 		return result, nil
@@ -147,7 +148,7 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 	}
 
 	// Probe whether the target key exists (used for TargetExistedBefore and backup).
-	keyExists, queryErr := registryImportQueryNative(entry.Target)
+	keyExists, queryErr := registryImportQueryNative(place)
 	if queryErr != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("registry query failed: %v", queryErr)
@@ -155,49 +156,24 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 	}
 	result.TargetExistedBefore = keyExists
 
-	// Dry-run: report what would happen before anything writes, so a preview
-	// leaves no backup export behind.
+	// Keep the existing registry key, so that revert can put it back.
+	if keyExists {
+		backupPath, err := copyRegistryKey(entry, place, opts)
+		if err != nil {
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("backup: %v", err)
+			return result, nil
+		}
+		if !opts.DryRun {
+			result.BackupPath = backupPath
+			result.BackupCreated = true
+		}
+	}
+
+	// Dry-run: report what would happen before anything writes.
 	if opts.DryRun {
 		result.Status = "restored"
 		return result, nil
-	}
-
-	// Keep the existing registry key, so that revert can put it back.
-	if keyExists {
-		backupDir := restoreBackupDirectory(opts)
-		if mkErr := (legacyValidationBoundary{}).mkdirAllDurable("registry-import-backup-directory-mkdir", backupDir, 0755); mkErr != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: cannot create backup directory: %v", mkErr)
-			return result, nil
-		}
-		backupPath, cleanup, reserveErr := reserveRegistryImportBackup(legacyValidationBoundary{}, backupDir, normalizeRegistryImportKey(entry.Target))
-		if reserveErr != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: reserve destination: %v", reserveErr)
-			return result, nil
-		}
-		if exportErr := registryImportExportNative(entry.Target, backupPath); exportErr != nil {
-			cleanup()
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: reg export failed: %v", exportErr)
-			return result, nil
-		}
-		if syncErr := syncWrittenCopy(backupPath, backupDir); syncErr != nil {
-			cleanup()
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: sync reg export: %v", syncErr)
-			return result, nil
-		}
-		// A copy that revert would refuse is no copy.
-		copied := JournalEntry{TargetPath: entry.Target, BackupCreated: true, BackupPath: backupPath}
-		if _, _, copyErr := legacyRegistryKeyCopy(copied, legacyValidationBoundary{}); copyErr != nil {
-			cleanup()
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: revert could not put the key back: %v", copyErr)
-			return result, nil
-		}
-		result.BackupPath = backupPath
-		result.BackupCreated = true
 	}
 	importPath, removeImport, err := writeRegistryImportFile(imported, opts)
 	if err != nil {
@@ -221,6 +197,59 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 
 	result.Status = "restored"
 	return result, nil
+}
+
+// copyRegistryKey exports the key at place and gives the path of the copy. It fails unless the steps of
+// a revert lead from this copy to the state that the key has now. A preview does the same with a copy
+// in a temporary folder, which it removes.
+func copyRegistryKey(entry RestoreAction, place registryfile.Place, opts RestoreOptions) (_ string, returnErr error) {
+	backupDir := restoreBackupDirectory(opts)
+	if opts.DryRun {
+		temporary, err := os.MkdirTemp("", "endstate-preview-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(temporary)
+		backupDir = temporary
+	}
+	if err := (legacyValidationBoundary{}).mkdirAllDurable("registry-import-backup-directory-mkdir", backupDir, 0755); err != nil {
+		return "", fmt.Errorf("cannot create backup directory: %w", err)
+	}
+	backupPath, cleanup, err := reserveRegistryImportBackup(legacyValidationBoundary{}, backupDir, normalizeRegistryImportKey(entry.Target))
+	if err != nil {
+		return "", fmt.Errorf("reserve destination: %w", err)
+	}
+	defer func() {
+		if returnErr != nil {
+			cleanup()
+		}
+	}()
+	if err := registryImportExportNative(place, backupPath); err != nil {
+		return "", fmt.Errorf("reg export failed: %w", err)
+	}
+	if err := syncWrittenCopy(backupPath, backupDir); err != nil {
+		return "", fmt.Errorf("sync reg export: %w", err)
+	}
+	if err := proveRegistryKeyCopy(entry.Target, backupPath, filepath.Dir(backupPath), legacyValidationBoundary{}); err != nil {
+		return "", err
+	}
+	return backupPath, nil
+}
+
+// proveRegistryKeyCopy asks the functions of the revert what they would do with a copy that this
+// restore made, before it writes the key.
+func proveRegistryKeyCopy(target, backup, workRoot string, boundary legacyValidationBoundary) error {
+	copied := JournalEntry{
+		TargetPath: target, TargetExistedBefore: true, BackupCreated: true, BackupPath: backup, RestoreType: "registry-import",
+	}
+	now, afterRevert, err := durableLegacyRegistryStates(copied, workRoot, boundary)
+	if err == nil && now != afterRevert {
+		err = errors.New("its copy differs from it")
+	}
+	if err != nil {
+		return fmt.Errorf("revert could not put the key back: %w", err)
+	}
+	return nil
 }
 
 // writeRegistryImportFile writes the file to import into the folder for the copies of this run, where
@@ -256,6 +285,12 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 		return result, nil
 	}
 	mappedKey, err := context.MapHKCU(semanticKey)
+	if err != nil {
+		result.Status = "failed"
+		result.Error = err.Error()
+		return result, nil
+	}
+	mappedPlace, err := registryfile.ImportPlace(mappedKey)
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()
@@ -299,7 +334,7 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 		return result, nil
 	}
 
-	keyExists, err := registryImportQueryNative(mappedKey)
+	keyExists, err := registryImportQueryNative(mappedPlace)
 	if err != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("registry query failed: %v", err)
@@ -326,7 +361,7 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 			result.Error = fmt.Sprintf("validate registry state: validate disposable export: %v", err)
 			return result, nil
 		}
-		if err := registryImportExportNative(mappedKey, exportPath); err != nil {
+		if err := registryImportExportNative(mappedPlace, exportPath); err != nil {
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("validate registry state: reg export failed: %v", err)
 			return result, nil
@@ -386,11 +421,14 @@ func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction,
 			result.Error = fmt.Sprintf("backup: sync semantic export: %v", err)
 			return result, nil
 		}
-		copied := JournalEntry{TargetPath: semanticKey, BackupCreated: true, BackupPath: backupPath}
-		if _, _, err := legacyRegistryKeyCopy(copied, legacyValidationBoundary{}); err != nil {
+		identity, err := filepath.Rel(backupDir, backupPath)
+		if err == nil {
+			err = proveRegistryKeyCopy(semanticKey, identity, filepath.Dir(backupPath), boundary)
+		}
+		if err != nil {
 			cleanup()
 			result.Status = "failed"
-			result.Error = fmt.Sprintf("backup: revert could not put the key back: %v", err)
+			result.Error = fmt.Sprintf("backup: %v", err)
 			return result, nil
 		}
 		result.BackupPath = backupPath

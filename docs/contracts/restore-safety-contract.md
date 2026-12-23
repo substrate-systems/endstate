@@ -125,9 +125,21 @@ The engine takes:
 - text in quotes with any character in it. A quote and a backslash in it have a backslash before
   them.
 
-The restore keeps the export of the key that it replaces, and reads it as `revert` will before it
-writes. An entry whose copy `revert` would refuse fails, and nothing is written. This happens when
-a key or a value has a line break or a similar character in its name.
+The target names one key below `HKEY_CURRENT_USER`, directly below it too. A slash separates two
+names as a backslash does, backslashes at the end do not count, and the hive is `HKCU` or
+`HKEY_CURRENT_USER` in any case. A target fails when one of its names is empty or has a blank at an
+end, and so does `HKCU\Software\Classes` itself, which Windows keeps as a hive of its own.
+
+The restore keeps the export of the key that it replaces. Before it writes, it takes the steps of
+`revert` with that copy, up to the state that the copy gives back, which must be the state that the
+key has now. If a step fails, the entry fails, and nothing is written. This happens when a key or a
+value has a line break or a similar character in its name, when the last name of the target has
+more than 215 characters, because `revert` gives two longer names beside the key, and when the key
+changes during the copy. A preview decides in the same way, with a temporary copy that it removes.
+
+`revert` exchanges the key by two renames beside it. When it finds a journal of an earlier engine
+with a target that a restore refuses now, it reports the entry as `kept` and names the copy. When
+Windows refuses a step, `revert` fails and names the key, the copy and the two ways to go on.
 
 ### Restore Result Per Entry
 

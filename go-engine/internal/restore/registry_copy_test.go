@@ -27,11 +27,14 @@ const (
 )
 
 // fakeRegistry has the keys of a user as reg.exe exports them, each under the root of the export. It
-// takes the place of reg.exe and of the registry, so that these tests run on each system.
+// takes the place of reg.exe and of the registry, so that these tests run on each system. It has the
+// limits of Windows: a slash and a blank are characters of a name, no name has more than 255
+// characters, and a rename changes the last name of a key only, to one that no other key has.
 type fakeRegistry struct {
-	exports  map[string]string // the text of the export of each key, by the lower-case name
-	imported []string          // the text of each file that was imported
-	paths    []string          // where each of these files was
+	exports  map[string]string            // the text of the export of each key, by the lower-case name
+	imported []string                     // the text of each file that was imported
+	paths    []string                     // where each of these files was
+	refuse   func(step, key string) error // what Windows does not let the engine do now
 }
 
 func newFakeRegistry(t *testing.T) *fakeRegistry {
@@ -39,44 +42,77 @@ func newFakeRegistry(t *testing.T) *fakeRegistry {
 	fake := &fakeRegistry{exports: map[string]string{}}
 	supported := registryImportSupported
 	query, export, apply := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
-	exists, durableExport, remove := durableRegistryKeyExistsNative, durableRegistryExportNative, durableRegistryDeleteNative
-	rename, durableImport := durableRegistryRenameNative, durableRegistryImportFile
+	remove, rename := durableRegistryDeleteNative, durableRegistryRenameNative
 	t.Cleanup(func() {
 		registryImportSupported = supported
 		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = query, export, apply
-		durableRegistryKeyExistsNative, durableRegistryExportNative, durableRegistryDeleteNative = exists, durableExport, remove
-		durableRegistryRenameNative, durableRegistryImportFile = rename, durableImport
+		durableRegistryDeleteNative, durableRegistryRenameNative = remove, rename
 	})
 	registryImportSupported = true
-	registryImportQueryNative, durableRegistryKeyExistsNative = fake.exists, fake.exists
-	registryImportExportNative, durableRegistryExportNative = fake.export, fake.export
-	registryImportApplyNative, durableRegistryImportFile = fake.importFile, fake.importFile
-	durableRegistryDeleteNative = func(key string) error { delete(fake.exports, fakeKey(key)); return nil }
-	durableRegistryRenameNative = func(from, to string) error {
-		fake.exports[fakeKey(to)] = strings.ReplaceAll(fake.exports[fakeKey(from)], fakeSection(from), fakeSection(to))
-		delete(fake.exports, fakeKey(from))
-		return nil
-	}
+	registryImportQueryNative, registryImportExportNative, registryImportApplyNative = fake.exists, fake.export, fake.importFile
+	durableRegistryDeleteNative, durableRegistryRenameNative = fake.remove, fake.rename
 	return fake
 }
 
+// fakeKey gives the one name that Windows has for key: the hive has two, and no name has a case.
 func fakeKey(key string) string {
-	return strings.ToLower(strings.Replace(key, "HKEY_CURRENT_USER", "HKCU", 1))
+	hive, path, _ := strings.Cut(strings.ToLower(key), `\`)
+	if hive == "hkey_current_user" {
+		hive = "hkcu"
+	}
+	return hive + `\` + path
 }
 
-func fakeSection(key string) string { return "[HKEY_CURRENT_USER" + strings.TrimPrefix(key, "HKCU") }
-
-func (fake *fakeRegistry) exists(key string) (bool, error) {
-	_, ok := fake.exports[fakeKey(key)]
-	return ok, nil
+func (fake *fakeRegistry) step(step, key string) error {
+	for _, name := range strings.Split(fakeKey(key), `\`) {
+		if name == "" || len(utf16.Encode([]rune(name))) > 255 {
+			return fmt.Errorf("%s: there can be no key %s", step, key)
+		}
+	}
+	if fake.refuse == nil {
+		return nil
+	}
+	return fake.refuse(step, fakeKey(key))
 }
 
-func (fake *fakeRegistry) export(key, path string) error {
-	text, ok := fake.exports[fakeKey(key)]
-	if !ok {
-		return errors.New("there is no such key")
+func (fake *fakeRegistry) exists(place registryfile.Place) (bool, error) {
+	_, ok := fake.exports[fakeKey(place.Key())]
+	return ok, fake.step("query", place.Key())
+}
+
+func (fake *fakeRegistry) export(place registryfile.Place, path string) error {
+	text, ok := fake.exports[fakeKey(place.Key())]
+	if err := fake.step("export", place.Key()); err != nil || !ok {
+		return errors.Join(err, fmt.Errorf("export %s: found %v", place.Key(), ok))
 	}
 	return os.WriteFile(path, registryTestFile(text), 0o600)
+}
+
+func (fake *fakeRegistry) remove(place registryfile.Place) error {
+	_, ok := fake.exports[fakeKey(place.Key())]
+	if err := fake.step("delete", place.Key()); err != nil || !ok {
+		return errors.Join(err, fmt.Errorf("delete %s: found %v", place.Key(), ok))
+	}
+	delete(fake.exports, fakeKey(place.Key()))
+	return nil
+}
+
+func (fake *fakeRegistry) rename(from, to registryfile.Place) error {
+	if err := errors.Join(fake.step("rename", from.Key()), fake.step("rename", to.Key())); err != nil {
+		return err
+	}
+	if !strings.EqualFold(from.Parent, to.Parent) {
+		return fmt.Errorf("%s and %s have two parents", from.Key(), to.Key())
+	}
+	source, destination := fakeKey(from.Key()), fakeKey(to.Key())
+	text, ok := fake.exports[source]
+	if _, taken := fake.exports[destination]; !ok || taken {
+		return fmt.Errorf("rename %s to %s: found %v, taken %v", from.Key(), to.Key(), ok, taken)
+	}
+	section := func(key string) string { return "[HKEY_CURRENT_USER" + strings.TrimPrefix(key, "HKCU") }
+	fake.exports[destination] = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(section(from.Key()))).ReplaceAllLiteralString(text, section(to.Key()))
+	delete(fake.exports, source)
+	return nil
 }
 
 // importFile takes only what the engine writes: UTF-16LE with text as bytes.
@@ -91,6 +127,9 @@ func (fake *fakeRegistry) importFile(path string) error {
 		return errors.New("the file has no key")
 	}
 	key := text[first+1 : first+strings.Index(text[first:], "]\r\n")]
+	if err := fake.step("import", key); err != nil {
+		return err
+	}
 	fake.exports[fakeKey(key)] = text
 	fake.imported, fake.paths = append(fake.imported, text), append(fake.paths, path)
 	return nil
@@ -144,7 +183,7 @@ func TestARegistryImportImportsWhatWasRead(t *testing.T) {
 	if err := os.WriteFile(source, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	registryImportQueryNative = func(string) (bool, error) {
+	registryImportQueryNative = func(registryfile.Place) (bool, error) {
 		return false, os.WriteFile(source, []byte(registryTestHeader+registryTestKey+"\"Later\"=\"d\"\r\n"), 0o600)
 	}
 	backups := filepath.Join(t.TempDir(), "backups", "run")

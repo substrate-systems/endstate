@@ -201,7 +201,7 @@ func prepareDurableLegacyRevertEntries(journal *Journal, workRoot string, bounda
 				Target: entry.TargetPath, Before: before, Desired: desired, DesiredSource: entry.BackupPath,
 			}
 			for _, suffix := range RevertScratchSuffixes(workRoot, index, entryDigest) {
-				expected.StagePath, expected.HeldPath, err = durableLegacyRegistryScratchTargets(entry, suffix, boundary)
+				expected.StagePath, expected.HeldPath, err = durableLegacyRegistryScratchTargets(entry, suffix)
 				if err != nil {
 					return err
 				}
@@ -328,13 +328,20 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err != nil {
 		return RevertResult{}, err
 	}
+	if found && prepared.HeldPath != "" {
+		if err := finishLegacyRegistryExchange(entry, prepared, workRoot, boundary); err != nil {
+			return RevertResult{}, unusableCopy(entry, err)
+		}
+	}
 	_, desired, err := durableLegacyRegistryStates(entry, workRoot, boundary)
 	var lost lostCopyError
 	if errors.As(err, &lost) {
 		if !found || prepared.StagePath == "" {
 			return lostRevertResult(entry, lost), nil
 		}
-		// A stopped revert can have imported the whole earlier key beside the target.
+		if !legacyRegistryKeyIsBack(entry, prepared, workRoot, boundary) {
+			return keepLegacyRegistryKey(entry, prepared, lost, boundary), nil
+		}
 		desired = prepared.Desired
 	} else if err != nil {
 		return RevertResult{}, err
@@ -354,7 +361,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 			return lostRevertResult(entry, lost), nil
 		}
 		if err != nil {
-			return RevertResult{}, err
+			return RevertResult{}, unusableCopy(entry, err)
 		}
 	} else if err := replaceDurableLegacyRegistryState(entry, prepared, workRoot, boundary); err != nil {
 		return RevertResult{}, err
@@ -362,7 +369,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err := durableRevertCheckpoint("after_target_replaced", index); err != nil {
 		return RevertResult{}, err
 	}
-	// Without the copy of the restore, only a key can come this far, and its swap has compared it.
+	// Without the copy of the restore, only a key can come this far, and it was compared above.
 	current, _, err := durableLegacyRegistryStates(entry, workRoot, boundary)
 	if errors.As(err, &lost) {
 		current = prepared.Desired
@@ -471,7 +478,7 @@ func damagedCopy(entry JournalEntry, cause error) error {
 	return lostCopyError("the copy of it at " + entry.BackupPath + " cannot be used: " + cause.Error())
 }
 
-// UnusableCopyError stops a revert at a copy that is there and that Endstate cannot read or import
+// UnusableCopyError stops a revert at a copy that is there and that Endstate cannot read or put back
 // now, because the person can correct that.
 type UnusableCopyError struct {
 	Target, Copy string
@@ -479,15 +486,16 @@ type UnusableCopyError struct {
 }
 
 func (e *UnusableCopyError) Error() string {
-	return fmt.Sprintf("Endstate cannot use the copy of the earlier content of %s, which is in %s: %v", e.Target, e.Copy, e.Err)
+	return fmt.Sprintf("Endstate cannot put back the earlier content of %s, whose copy is in %s: %v", e.Target, e.Copy, e.Err)
 }
 
 func (e *UnusableCopyError) Unwrap() error { return e.Err }
 
-// unusableCopy names the target and the copy of an entry in err, unless the copy is lost.
+// unusableCopy names the target and the copy of an entry in err, unless there is no copy.
 func unusableCopy(entry JournalEntry, err error) error {
 	var lost lostCopyError
-	if err == nil || errors.As(err, &lost) {
+	var named *UnusableCopyError
+	if err == nil || entry.BackupPath == "" || errors.As(err, &lost) || errors.As(err, &named) {
 		return err
 	}
 	return &UnusableCopyError{Target: entry.TargetPath, Copy: entry.BackupPath, Err: err}

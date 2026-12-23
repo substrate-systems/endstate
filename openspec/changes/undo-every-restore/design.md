@@ -108,7 +108,8 @@ link or socket is gone, the next `revert` replaces the target, after a copy. A r
 prevents this would need a rule for its end, and the copy already keeps what is replaced.
 
 **A target whose earlier content is lost** is `kept` too, without `backupUsed`. Its copy is
-missing, the copy of a registry value or key cannot be parsed, or the engine that replaced
+missing, the copy of a registry value or key cannot be parsed, the target of a
+`registry-import` is no key that Windows lets `revert` put back, or the engine that replaced
 the target made none. The reason names the place of the copy. No later try can bring that
 content back, so an error would only block the older runs. This concerns the content before
 one entry: an older entry of the same target still brings its own content back. A
@@ -144,6 +145,13 @@ result names it, and the `revert` finishes.
 
 This holds for a restore without a config set. A target that became a link, or that holds a
 socket, is `kept`, as the section before says. "Config Sets" has the rule for a config set.
+
+A registry key is exchanged by two renames beside it, so a stop never leaves a part of it.
+Windows renames a key inside one parent, and the hive itself can be that parent, so
+`HKCU\Environment` needs no rule of its own. A new restore refuses a key whose exchange
+cannot work, before it writes. A record of 2.37.0 keeps its names, also for such a key: the
+next `revert` finishes the exchange when it still holds the key, or removes the scratch key
+and reports the entry as `kept`.
 
 A registry value is copied with its stored type and bytes. The journal can only put back
 the types that `registry-set` writes, but a copy must hold every type.

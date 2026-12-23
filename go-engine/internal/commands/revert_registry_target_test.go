@@ -1,0 +1,75 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+)
+
+// TestAJournalOf2370NamesAKeyThatNoRevertPutsBack has a journal with registry targets that an engine up
+// to 2.37.0 wrote and that a restore refuses now. The revert names each key and its copy, undoes the
+// rest of the run, and leaves the way free to the run before it.
+func TestAJournalOf2370NamesAKeyThatNoRevertPutsBack(t *testing.T) {
+	f := newTwoTargetFixture(t)
+	f.restore(f.manifest)
+	file, folder := filepath.Join(f.home, "later.txt"), t.TempDir()
+	journal := restore.Journal{RunID: "restore-old", Timestamp: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
+	copies := map[string]string{}
+	for index, target := range []string{
+		`HKCU\Software\App `, `HKCU\Software \App`, `HKCU\Software\\App`, `HKCU\Software\Classes`,
+		`HKCU\Software\` + strings.Repeat("n", 216),
+	} {
+		copied := filepath.Join(folder, string(rune('a'+index))+".reg")
+		if err := os.WriteFile(copied, []byte("Windows Registry Editor Version 5.00\r\n\r\n["+target+"]\r\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		copies[target] = copied
+		journal.Entries = append(journal.Entries, restore.JournalEntry{
+			TargetPath: target, TargetExistedBefore: true, BackupCreated: true, BackupPath: copied,
+			Action: "restored", RestoreType: "registry-import",
+		})
+	}
+	writeStopFiles(t, f.home, map[string]string{"later.txt": "after"})
+	journal.Entries = append(journal.Entries, restore.JournalEntry{TargetPath: file, Action: "restored", RestoreType: "copy"})
+	data, err := restore.EncodeJournal(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.root, "logs", "restore-journal-restore-old.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	planned, done := revertItems(t, RevertFlags{DryRun: true}), revertItems(t, RevertFlags{})
+	for _, items := range []map[string]RevertItem{planned, done} {
+		for target, copied := range copies {
+			if item := items[target]; item.Status != "kept" || !strings.Contains(item.Reason, "cannot be brought back") || !strings.Contains(item.Reason, copied) {
+				t.Errorf("%s = %+v, want kept with its copy %s", target, item, copied)
+			}
+		}
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("the file of the same run stayed: %v", err)
+	}
+	f.revertAgrees()
+	f.homeIs("after the revert of the run before it", f.before)
+}
+
+func revertItems(t *testing.T, flags RevertFlags) map[string]RevertItem {
+	t.Helper()
+	raw, err := RunRevert(flags)
+	if err != nil {
+		t.Fatalf("revert %+v = %+v", flags, err)
+	}
+	items := map[string]RevertItem{}
+	for _, item := range raw.(*RevertData).Results {
+		items[item.TargetPath] = item
+	}
+	return items
+}

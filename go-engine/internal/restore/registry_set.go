@@ -149,18 +149,34 @@ func legacyRegistryValueCopy(entry JournalEntry, boundary legacyValidationBounda
 // putBackRegistryCopy gives the file that puts the exported copy of a key back.
 var putBackRegistryCopy = registryfile.PutBackFile
 
-// legacyRegistryKeyCopy reads the exported copy of a key. exists is false when the restore created
-// the key. A restore reads its copy here before it writes, and the revert and its preview read it
-// here too, so none of them takes a copy that another refuses.
-func legacyRegistryKeyCopy(entry JournalEntry, boundary legacyValidationBoundary) (data []byte, exists bool, _ error) {
+// legacyRegistryKeyCopy gives the place of the key and its exported copy. exists is false when the
+// restore created the key. A restore asks here before it writes, and the revert and its preview ask
+// here too, so none of them takes a target or a copy that another refuses.
+func legacyRegistryKeyCopy(entry JournalEntry, boundary legacyValidationBoundary) (place registryfile.Place, data []byte, exists bool, _ error) {
+	if err := ValidateRegistryTarget(entry.TargetPath); err != nil {
+		return place, nil, false, err // no restore writes such a journal
+	}
 	data, exists, err := readLegacyRevertCopy(entry, boundary)
-	if err != nil || !exists {
-		return nil, false, err
+	if err != nil {
+		return place, nil, false, err
 	}
-	if _, err := putBackRegistryCopy(data, entry.TargetPath, entry.TargetPath); err != nil {
-		return nil, false, damagedCopy(entry, err)
+	place, err = registryfile.ImportPlace(entry.TargetPath)
+	if err == nil && exists {
+		_, _, err = place.Scratch(strings.Repeat("0", 16))
 	}
-	return data, true, nil
+	if err != nil && exists {
+		return place, nil, false, lostCopyError(err.Error() + ". The copy of it is at " + entry.BackupPath)
+	}
+	if err != nil {
+		return place, nil, false, lostCopyError(err.Error())
+	}
+	if !exists {
+		return place, nil, false, nil
+	}
+	if _, err := putBackRegistryCopy(data, place.Key(), place.Key()); err != nil {
+		return place, nil, false, damagedCopy(entry, err)
+	}
+	return place, data, true, nil
 }
 
 // readLegacyRevertCopy reads the file that holds the earlier state of a registry target. exists is

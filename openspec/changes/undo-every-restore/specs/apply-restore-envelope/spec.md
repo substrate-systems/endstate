@@ -201,6 +201,28 @@ A copy that is there and cannot be read SHALL fail the `revert`, and the message
 - **THEN** no target changes, and the message names the file, its copy and the two ways to go on
 - **AND** after the person moved the copy to another place, `revert` reports that file as `kept` and undoes the rest
 
+### Requirement: A Registry Key That No Revert Can Put Back Is Kept
+
+A journal of an earlier engine can name a registry key that a `registry-import` entry may no longer replace, because `revert` could not put it back. `revert` SHALL report that entry as `kept`, SHALL name its copy, SHALL remove the scratch key that a stopped `revert` left for it, SHALL undo the other entries and SHALL close the run.
+
+#### Scenario: Target with a blank at the end
+- **WHEN** a journal of engine 2.37.0 has a target that ends with a blank and a file, and `revert` runs
+- **THEN** the key is unchanged and reported as `kept` with the place of its copy, and the file has its earlier content
+- **AND** the next `revert` undoes the restore before it
+
+#### Scenario: A stopped revert of a key directly below the hive
+- **WHEN** engine 2.37.0 left a `revert` of `HKCU\Environment` half-done, and `revert` runs
+- **THEN** the key is the earlier one, and no scratch key is left
+
+### Requirement: A Registry Step That Windows Refuses Names The Way On
+
+When Windows refuses to export, import or rename a key, `revert` SHALL fail, and the message SHALL name the key, its copy and the way to go on. The next `revert` SHALL first finish an exchange that still holds the key under another name.
+
+#### Scenario: Windows does not let the key be renamed
+- **WHEN** Windows refuses to rename the key of a `registry-import`, and `revert` runs
+- **THEN** the key is unchanged, and the message names it and its copy
+- **AND** after the person moved the copy to another place, `revert` reports the key as `kept` and undoes the rest
+
 ### Requirement: A Preview Names A Lost Copy
 
 A preview of a `revert` SHALL report a lost copy as the live `revert` does, and SHALL fail with the same message for a copy that is there and cannot be read. It has one exception: after a stopped `revert`, it can report `kept` for an entry that the live `revert` finishes with the earlier content that the stopped one put beside the target.

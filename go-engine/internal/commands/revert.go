@@ -549,8 +549,8 @@ func legacyRevertFailure(err error) *envelope.Error {
 		return failure
 	}
 	return failure.WithDetail(map[string]string{"target": unusable.Target, "reason": unusable.Err.Error()}).
-		WithRemediation("Make sure that Endstate can read " + unusable.Copy + ", then revert again. If that is not possible, " +
-			"move it to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
+		WithRemediation("Make sure that Endstate can read " + unusable.Copy + " and change " + unusable.Target + ", then revert again. If that is " +
+			"not possible, move the copy to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
 }
 
 // generationRevertFailure reports a failed generation-aware revert or preview.

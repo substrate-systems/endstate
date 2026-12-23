@@ -16,14 +16,12 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
-func durableRegistryKeyExists(target string) (bool, error) {
-	hive, subkey, err := splitHKCUKey(target)
-	if err != nil {
-		return false, err
-	}
-	key, err := registry.OpenKey(hive, subkey, registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
+func durableRegistryKeyExists(place registryfile.Place) (bool, error) {
+	key, err := registry.OpenKey(registry.CURRENT_USER, strings.TrimPrefix(place.Key(), `HKCU\`), registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
 	if err == registry.ErrNotExist {
 		return false, nil
 	}
@@ -36,31 +34,26 @@ func durableRegistryKeyExists(target string) (bool, error) {
 
 var regRenameKeyProc = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegRenameKey")
 
-func renameDurableRegistryKeyNative(source, destination string) error {
-	_, sourceSubkey, err := splitHKCUKey(source)
-	if err != nil {
-		return err
-	}
-	_, destinationSubkey, err := splitHKCUKey(destination)
-	if err != nil {
-		return err
-	}
-	sourceSeparator := strings.LastIndex(sourceSubkey, `\`)
-	destinationSeparator := strings.LastIndex(destinationSubkey, `\`)
-	if sourceSeparator < 0 || destinationSeparator < 0 ||
-		!strings.EqualFold(sourceSubkey[:sourceSeparator], destinationSubkey[:destinationSeparator]) {
+// renameDurableRegistryKeyNative changes the last name of a key. RegRenameKey takes the handle of the
+// parent, which for a key directly under the hive is HKEY_CURRENT_USER itself.
+func renameDurableRegistryKeyNative(source, destination registryfile.Place) error {
+	if !strings.EqualFold(source.Parent, destination.Parent) {
 		return fmt.Errorf("registry scratch rename must remain beneath one parent key")
 	}
-	parent, err := registry.OpenKey(registry.CURRENT_USER, sourceSubkey[:sourceSeparator], registry.ALL_ACCESS)
+	parent := registry.CURRENT_USER
+	if source.Parent != "" {
+		opened, err := registry.OpenKey(registry.CURRENT_USER, source.Parent, registry.ALL_ACCESS)
+		if err != nil {
+			return err
+		}
+		defer opened.Close()
+		parent = opened
+	}
+	from, err := windows.UTF16PtrFromString(source.Name)
 	if err != nil {
 		return err
 	}
-	defer parent.Close()
-	from, err := windows.UTF16PtrFromString(sourceSubkey[sourceSeparator+1:])
-	if err != nil {
-		return err
-	}
-	to, err := windows.UTF16PtrFromString(destinationSubkey[destinationSeparator+1:])
+	to, err := windows.UTF16PtrFromString(destination.Name)
 	if err != nil {
 		return err
 	}
@@ -68,7 +61,7 @@ func renameDurableRegistryKeyNative(source, destination string) error {
 		uintptr(parent), uintptr(unsafe.Pointer(from)), uintptr(unsafe.Pointer(to)),
 	)
 	if result != 0 {
-		return fmt.Errorf("rename registry key %s to %s: %w", source, destination, syscall.Errno(result))
+		return syscall.Errno(result)
 	}
 	return nil
 }

@@ -64,8 +64,14 @@ Without a filter a restore writes the same as before, also for older saves.
   - A key with `/` in its name is refused when the target names that key, because a slash in a
     target separates two names.
   - A key that differs from the target only in a blank at the end of a name is refused.
-- A `registry-import` entry fails when the key that it replaces has a name with a line break or a
-  similar character, because `revert` could not put that key back.
+- A `registry-import` entry fails before it writes, in a preview too, when `revert` could not put
+  back the key that it replaces:
+  - A name in the key has a line break or a similar character.
+  - The last name of the target has more than 215 characters. An entry that creates such a key
+    goes on, because `revert` only deletes that key.
+  - The key changes while the restore copies it.
+- A `registry-import` entry fails when a name in its target is empty or has a blank at an end, or
+  when the target is `HKCU\Software\Classes` itself.
 - An archive in which two entries are its manifest, or its metadata, is refused by every command.
   `rebuild` used to take the last of them, and the other commands one with the plain name. The
   other commands now also load an archive whose only manifest is named `/manifest.jsonc`, as

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"unicode/utf16"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 func TestReserveRegistryImportBackupUsesUniqueImmutableActionDirectories(t *testing.T) {
@@ -103,10 +105,10 @@ func TestRestoreRegistryImportBackupReservationsDoNotCollide(t *testing.T) {
 		return registryTestFile(fmt.Sprintf(registryTestHeader+"[HKEY_CURRENT_USER\\Software\\Vendor\\Example]\r\n\"Number\"=\"%d\"\r\n\r\n", number))
 	}
 	exports := 0
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_ string, path string) error {
-		exports++
-		return os.WriteFile(path, registryBackup(exports), 0o600)
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error {
+		exports++ // a restore exports the key twice: for the copy, and to compare it
+		return os.WriteFile(path, registryBackup((exports+1)/2), 0o600)
 	}
 	registryImportApplyNative = func(string) error { return nil }
 	t.Cleanup(func() {
@@ -141,8 +143,8 @@ func TestRestoreRegistryImportCleansReservedBackupOnExportFailure(t *testing.T) 
 		t.Fatal(err)
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_ string, path string) error {
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error {
 		if err := os.WriteFile(path, []byte("partial"), 0o600); err != nil {
 			return err
 		}
@@ -178,8 +180,8 @@ func TestRestoreRegistryImportFailsClosedOnOrdinaryQueryError(t *testing.T) {
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
 	exported, imported := false, false
-	registryImportQueryNative = func(string) (bool, error) { return false, fmt.Errorf("registry access denied") }
-	registryImportExportNative = func(string, string) error { exported = true; return nil }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return false, fmt.Errorf("registry access denied") }
+	registryImportExportNative = func(registryfile.Place, string) error { exported = true; return nil }
 	registryImportApplyNative = func(string) error { imported = true; return nil }
 	t.Cleanup(func() {
 		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = originalQuery, originalExport, originalImport
@@ -202,13 +204,15 @@ func TestRestoreRegistryImportOrdinaryColonTargetBacksUpAndImports(t *testing.T)
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
 	exported, imported := false, false
-	registryImportQueryNative = func(key string) (bool, error) {
+	registryImportQueryNative = func(place registryfile.Place) (bool, error) {
+		key := place.Key()
 		if key != target {
 			t.Fatalf("query target = %q, want %q", key, target)
 		}
 		return true, nil
 	}
-	registryImportExportNative = func(key, path string) error {
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		key := place.Key()
 		if key != target {
 			t.Fatalf("export target = %q, want %q", key, target)
 		}
@@ -492,8 +496,10 @@ func TestRestoreRegistryImport_DryRunWritesNoBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_ string, path string) error { return os.WriteFile(path, []byte("prior"), 0o600) }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error {
+		return os.WriteFile(path, registryTestFile(registryTestExport(`Software\Vendor\Preview`, "prior")), 0o600)
+	}
 	registryImportApplyNative = func(string) error { t.Fatal("dry-run imported the registry file"); return nil }
 	t.Cleanup(func() {
 		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = originalQuery, originalExport, originalImport

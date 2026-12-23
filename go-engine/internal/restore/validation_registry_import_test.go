@@ -39,11 +39,13 @@ func TestValidationRegistryImportRewritesNestedInputAndBackupAtNativeBoundary(t 
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
 	var queryKey string
 	var imported []byte
-	registryImportQueryNative = func(key string) (bool, error) {
+	registryImportQueryNative = func(place registryfile.Place) (bool, error) {
+		key := place.Key()
 		queryKey = key
 		return true, nil
 	}
-	registryImportExportNative = func(key, path string) error {
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		key := place.Key()
 		if !strings.EqualFold(key, mappedKey) {
 			return fmt.Errorf("unexpected export key")
 		}
@@ -117,11 +119,13 @@ func TestValidationRegistryImportSkipsExactMappedStateWithoutBackupOrImport(t *t
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
 	queried, exported, imported := "", "", false
-	registryImportQueryNative = func(key string) (bool, error) {
+	registryImportQueryNative = func(place registryfile.Place) (bool, error) {
+		key := place.Key()
 		queried = key
 		return true, nil
 	}
-	registryImportExportNative = func(key, path string) error {
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		key := place.Key()
 		exported = key
 		return os.WriteFile(path, mappedCurrent, 0o600)
 	}
@@ -173,8 +177,8 @@ func TestValidationRegistryImportRestoresByteOrderingMismatch(t *testing.T) {
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
 	imported := false
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_ string, path string) error { return os.WriteFile(path, mappedCurrent, 0o600) }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error { return os.WriteFile(path, mappedCurrent, 0o600) }
 	registryImportApplyNative = func(string) error { imported = true; return nil }
 	t.Cleanup(func() {
 		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = originalQuery, originalExport, originalImport
@@ -211,8 +215,8 @@ func TestValidationRegistryImportDryRunWritesNoBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalQuery, originalExport, originalImport := registryImportQueryNative, registryImportExportNative, registryImportApplyNative
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_ string, path string) error { return os.WriteFile(path, mappedCurrent, 0o600) }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error { return os.WriteFile(path, mappedCurrent, 0o600) }
 	registryImportApplyNative = func(string) error { t.Fatal("dry-run imported the registry file"); return nil }
 	t.Cleanup(func() {
 		registryImportQueryNative, registryImportExportNative, registryImportApplyNative = originalQuery, originalExport, originalImport
@@ -238,26 +242,28 @@ func TestValidationRegistryImportStateInspectionFailuresDoNotImport(t *testing.T
 	}{
 		{
 			name: "query", setup: func(t *testing.T, _ string) {
-				registryImportQueryNative = func(string) (bool, error) { return false, errors.New("registry access denied") }
-				registryImportExportNative = func(string, string) error { t.Fatal("query failure exported registry"); return nil }
+				registryImportQueryNative = func(registryfile.Place) (bool, error) { return false, errors.New("registry access denied") }
+				registryImportExportNative = func(registryfile.Place, string) error { t.Fatal("query failure exported registry"); return nil }
 			},
 		},
 		{
 			name: "export", setup: func(t *testing.T, _ string) {
-				registryImportQueryNative = func(string) (bool, error) { return true, nil }
-				registryImportExportNative = func(string, string) error { return errors.New("registry export denied") }
+				registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+				registryImportExportNative = func(registryfile.Place, string) error { return errors.New("registry export denied") }
 			},
 		},
 		{
 			name: "rewrite", setup: func(t *testing.T, _ string) {
-				registryImportQueryNative = func(string) (bool, error) { return true, nil }
-				registryImportExportNative = func(_ string, path string) error { return os.WriteFile(path, []byte("not a registry export"), 0o600) }
+				registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+				registryImportExportNative = func(_ registryfile.Place, path string) error {
+					return os.WriteFile(path, []byte("not a registry export"), 0o600)
+				}
 			},
 		},
 		{
 			name: "read", setup: func(t *testing.T, _ string) {
-				registryImportQueryNative = func(string) (bool, error) { return true, nil }
-				registryImportExportNative = func(_ string, path string) error {
+				registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+				registryImportExportNative = func(_ registryfile.Place, path string) error {
 					return os.WriteFile(path, validationRegistryDocument(`HKCU\Software\Vendor\Failure`, "current"), 0o600)
 				}
 				originalRead := legacyRestoreReadFileNative
@@ -308,7 +314,7 @@ func TestValidationRegistryImportAllowsOutsideBackupWhenUnused(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalQuery, originalImport := registryImportQueryNative, registryImportApplyNative
-	registryImportQueryNative = func(string) (bool, error) { return false, nil }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return false, nil }
 	registryImportApplyNative = func(string) error { panic("dry-run import callback reached") }
 	t.Cleanup(func() { registryImportQueryNative, registryImportApplyNative = originalQuery, originalImport })
 
@@ -349,24 +355,28 @@ func TestValidationDurableRegistryImportCrashRecoveryKeepsScratchSemantic(t *tes
 	}
 	registryState := map[string][]byte{strings.ToLower(mappedKey): physicalCurrent}
 
-	originalExists, originalExport := durableRegistryKeyExistsNative, durableRegistryExportNative
-	originalDelete, originalRename, originalImport := durableRegistryDeleteNative, durableRegistryRenameNative, durableRegistryImportFile
-	durableRegistryKeyExistsNative = func(key string) (bool, error) {
+	originalExists, originalExport := registryImportQueryNative, registryImportExportNative
+	originalDelete, originalRename, originalImport := durableRegistryDeleteNative, durableRegistryRenameNative, registryImportApplyNative
+	registryImportQueryNative = func(place registryfile.Place) (bool, error) {
+		key := place.Key()
 		_, ok := registryState[strings.ToLower(key)]
 		return ok, nil
 	}
-	durableRegistryExportNative = func(key, path string) error {
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		key := place.Key()
 		data, ok := registryState[strings.ToLower(key)]
 		if !ok {
 			return fmt.Errorf("missing registry key")
 		}
 		return os.WriteFile(path, data, 0o600)
 	}
-	durableRegistryDeleteNative = func(key string) error {
+	durableRegistryDeleteNative = func(place registryfile.Place) error {
+		key := place.Key()
 		delete(registryState, strings.ToLower(key))
 		return nil
 	}
-	durableRegistryRenameNative = func(source, destination string) error {
+	durableRegistryRenameNative = func(from, to registryfile.Place) error {
+		source, destination := from.Key(), to.Key()
 		data, ok := registryState[strings.ToLower(source)]
 		if !ok {
 			return fmt.Errorf("missing rename source")
@@ -379,7 +389,7 @@ func TestValidationDurableRegistryImportCrashRecoveryKeepsScratchSemantic(t *tes
 		delete(registryState, strings.ToLower(source))
 		return nil
 	}
-	durableRegistryImportFile = func(path string) error {
+	registryImportApplyNative = func(path string) error {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
@@ -392,8 +402,8 @@ func TestValidationDurableRegistryImportCrashRecoveryKeepsScratchSemantic(t *tes
 		return nil
 	}
 	t.Cleanup(func() {
-		durableRegistryKeyExistsNative, durableRegistryExportNative = originalExists, originalExport
-		durableRegistryDeleteNative, durableRegistryRenameNative, durableRegistryImportFile = originalDelete, originalRename, originalImport
+		registryImportQueryNative, registryImportExportNative = originalExists, originalExport
+		durableRegistryDeleteNative, durableRegistryRenameNative, registryImportApplyNative = originalDelete, originalRename, originalImport
 	})
 
 	backupDir := filepath.Join(context.Root(), "state", "backups", "legacy-durable-regimport")
@@ -465,17 +475,17 @@ func TestValidationDurableRegistryImportCrashRecoveryKeepsScratchSemantic(t *tes
 func TestValidationDurableRegistryRejectsHKLMBeforeNativeCallbacks(t *testing.T) {
 	newFakeRegistry(t)
 	context, _ := activeLegacyRestoreValidationContext(t, "legacy-durable-regreject")
-	originalExists, originalExport := durableRegistryKeyExistsNative, durableRegistryExportNative
-	originalDelete, originalRename, originalImport := durableRegistryDeleteNative, durableRegistryRenameNative, durableRegistryImportFile
+	originalExists, originalExport := registryImportQueryNative, registryImportExportNative
+	originalDelete, originalRename, originalImport := durableRegistryDeleteNative, durableRegistryRenameNative, registryImportApplyNative
 	panicNative := func() { panic("durable native registry callback reached") }
-	durableRegistryKeyExistsNative = func(string) (bool, error) { panicNative(); return false, nil }
-	durableRegistryExportNative = func(string, string) error { panicNative(); return nil }
-	durableRegistryDeleteNative = func(string) error { panicNative(); return nil }
-	durableRegistryRenameNative = func(string, string) error { panicNative(); return nil }
-	durableRegistryImportFile = func(string) error { panicNative(); return nil }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { panicNative(); return false, nil }
+	registryImportExportNative = func(registryfile.Place, string) error { panicNative(); return nil }
+	durableRegistryDeleteNative = func(registryfile.Place) error { panicNative(); return nil }
+	durableRegistryRenameNative = func(registryfile.Place, registryfile.Place) error { panicNative(); return nil }
+	registryImportApplyNative = func(string) error { panicNative(); return nil }
 	t.Cleanup(func() {
-		durableRegistryKeyExistsNative, durableRegistryExportNative = originalExists, originalExport
-		durableRegistryDeleteNative, durableRegistryRenameNative, durableRegistryImportFile = originalDelete, originalRename, originalImport
+		registryImportQueryNative, registryImportExportNative = originalExists, originalExport
+		durableRegistryDeleteNative, durableRegistryRenameNative, registryImportApplyNative = originalDelete, originalRename, originalImport
 	})
 	workRoot := filepath.Join(context.Root(), "state", "legacy-revert", "durable-regreject")
 	if err := os.MkdirAll(workRoot, 0o755); err != nil {

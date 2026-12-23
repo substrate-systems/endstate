@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 type entryRecorderFunc func(JournalEntry) error
@@ -42,8 +44,8 @@ func TestTheRegistryWaitsForItsRecord(t *testing.T) {
 		steps = append(steps, "write")
 		return nil
 	}
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_, path string) error {
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error {
 		return os.WriteFile(path, registryTestFile(registryTestHeader+"[HKEY_CURRENT_USER\\Software\\Vendor\\Example]\r\n\"Setting\"=\"before\"\r\n\r\n"), 0o600)
 	}
 	registryImportApplyNative = func(string) error {

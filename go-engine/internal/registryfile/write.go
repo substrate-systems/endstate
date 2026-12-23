@@ -185,23 +185,24 @@ func moved(key, from, to string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	names, err := userKeyNames(to)
-	return currentUser + `\` + strings.Join(names, `\`) + below, err
+	place, err := ImportPlace(to)
+	return currentUser + strings.TrimPrefix(place.Key(), "HKCU") + below, err
 }
 
 // belowKey gives the part of key below root: nothing for root itself, and else a backslash and the
 // rest. The names in key count as they are written, as reg.exe takes them: a slash is a character of
 // a name.
 func belowKey(key, root string) (string, error) {
-	rootNames, err := userKeyNames(root)
+	place, err := ImportPlace(root)
 	if err != nil {
 		return "", err
 	}
+	rootNames := strings.Split(place.Key(), `\`)[1:]
 	hive, path, _ := strings.Cut(strings.TrimSuffix(key, `\`), `\`)
 	if !strings.EqualFold(hive, "HKCU") && !strings.EqualFold(hive, currentUser) {
 		return "", fmt.Errorf("registry-import only supports HKCU keys: %s", key)
 	}
-	outside := fmt.Errorf("registry key %q is outside declared target %q", key, `HKCU\`+strings.Join(rootNames, `\`))
+	outside := fmt.Errorf("registry key %q is outside declared target %q", key, place.Key())
 	if strings.Contains(root, "/") {
 		outside = fmt.Errorf("%w: a slash in a target separates two names", outside)
 	}
@@ -218,15 +219,4 @@ func belowKey(key, root string) (string, error) {
 		return "", outside
 	}
 	return strings.TrimPrefix(`\`+strings.Join(names, `\`), `\`+strings.Join(names[:len(rootNames)], `\`)), nil
-}
-
-// userKeyNames gives the names in the path of a key of the current user that a module or a journal
-// names.
-func userKeyNames(key string) ([]string, error) {
-	hive, path, _ := SplitKey(key)
-	path = strings.Trim(path, `\`)
-	if hive != "HKCU" || path == "" {
-		return nil, fmt.Errorf("registry-import only supports HKCU keys: %s", key)
-	}
-	return strings.Split(path, `\`), nil
 }

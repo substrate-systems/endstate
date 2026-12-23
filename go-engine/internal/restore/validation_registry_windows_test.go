@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 func TestValidationRegistrySetMapsOnlyAtNativeBoundaryAndKeepsBackupSemantic(t *testing.T) {
@@ -77,8 +79,8 @@ func TestValidationRegistryRejectsUnsafeIdentityBeforeNativeCallbacks(t *testing
 		return false, "", "", false, nil
 	}
 	registrySetWriteNative = func(string, string, string, string) error { panicNative(); return nil }
-	registryImportQueryNative = func(string) (bool, error) { panicNative(); return false, nil }
-	registryImportExportNative = func(string, string) error { panicNative(); return nil }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { panicNative(); return false, nil }
+	registryImportExportNative = func(registryfile.Place, string) error { panicNative(); return nil }
 	registryImportApplyNative = func(string) error { panicNative(); return nil }
 	t.Cleanup(func() {
 		registrySetReadNative, registrySetWriteNative = originalRead, originalWrite
@@ -231,7 +233,8 @@ func TestDescribeValidationRegistryImportQueriesMappedTargetAndKeepsSemanticDesc
 	originalQuery := registryImportQueryNative
 	defer func() { registryImportQueryNative = originalQuery }()
 	var queried []string
-	registryImportQueryNative = func(key string) (bool, error) {
+	registryImportQueryNative = func(place registryfile.Place) (bool, error) {
+		key := place.Key()
 		queried = append(queried, key)
 		return len(queried) == 1, nil
 	}
@@ -254,7 +257,7 @@ func TestDescribeValidationRegistryImportQueriesMappedTargetAndKeepsSemanticDesc
 		t.Fatalf("queried = %q, want mapped key %q twice", queried, mappedKey)
 	}
 
-	registryImportQueryNative = func(string) (bool, error) {
+	registryImportQueryNative = func(registryfile.Place) (bool, error) {
 		t.Fatal("invalid registry target reached native query")
 		return false, nil
 	}

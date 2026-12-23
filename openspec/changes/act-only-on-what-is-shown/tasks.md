@@ -43,6 +43,7 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.9 On a Mac, the route and the setup of Nix stay as they were
 - [x] 5.10 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
 - [x] 5.11 The result and an event of `restore`, `apply` and `rebuild` name an entry whose registry file is refused, and the line
+- [x] 5.12 A restore takes the steps of a revert before it writes a registry key; keys directly below the hive are put back
 
 ## 6. Release
 

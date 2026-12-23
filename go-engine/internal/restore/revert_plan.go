@@ -69,7 +69,7 @@ func plannedRevertAction(entry JournalEntry, boundary legacyValidationBoundary) 
 		}
 		return legacyRevertAction(backup.Existed), nil
 	}
-	_, exists, err := legacyRegistryKeyCopy(entry, boundary)
+	_, _, exists, err := legacyRegistryKeyCopy(entry, boundary)
 	if err != nil {
 		return "", err
 	}

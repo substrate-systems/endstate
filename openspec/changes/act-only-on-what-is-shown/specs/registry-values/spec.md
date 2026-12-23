@@ -37,7 +37,7 @@ The engine SHALL import a registry file only when it can be read in one way. The
 
 ### Requirement: A restore needs a copy of the key that revert accepts
 
-After a restore copied the key that it replaces, and before it writes, it SHALL read that copy with the same step as `revert` and its preview, and SHALL fail when that step fails.
+After a restore copied the key that it replaces, and before it writes, it SHALL take the same steps as `revert` up to the state that the copy gives back. It SHALL fail when a step fails, or when that state is not the present one. A preview SHALL decide in the same way, with a temporary copy that it removes.
 
 #### Scenario: Text with a section in the present key
 
@@ -48,3 +48,23 @@ After a restore copied the key that it replaces, and before it writes, it SHALL 
 
 - **WHEN** a value of the present key has a line break in its name
 - **THEN** the entry fails, and nothing is written
+
+#### Scenario: Name too long for the names of a revert
+
+- **WHEN** the present key has a name of 216 characters, and `revert` needs 40 more for the names that it gives beside the key
+- **THEN** the restore and its preview fail, and nothing is written
+
+### Requirement: The target of a registry file names one key
+
+A `registry-import` entry SHALL name a key below `HKEY_CURRENT_USER`. A slash separates two names as a backslash does, backslashes at the end do not count, and the hive has its long or short name in any case. The entry and its preview SHALL fail before anything is written when a name in the target is empty or has a blank at an end, or when the target is `HKCU\Software\Classes` itself, which `revert` could not put back.
+
+#### Scenario: Key directly below the hive
+
+- **WHEN** an entry replaces the key `HKCU\Environment`, and `revert` runs
+- **THEN** the key is the earlier one, and no other key stays beside it
+
+#### Scenario: Blank at the end of a name
+
+- **WHEN** the target of an entry ends with a blank
+- **THEN** the restore and its preview fail with an error that names the target
+- **AND** nothing is written

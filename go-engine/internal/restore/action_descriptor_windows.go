@@ -8,6 +8,7 @@ package restore
 import (
 	"golang.org/x/sys/windows/registry"
 
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -42,6 +43,10 @@ func describeValidationRegistryImportTargetExists(context *validationmode.Contex
 	if err != nil {
 		return false
 	}
-	exists, err := registryImportQueryNative(mappedKey)
+	place, err := registryfile.ImportPlace(mappedKey)
+	if err != nil {
+		return false
+	}
+	exists, err := registryImportQueryNative(place)
 	return err == nil && exists
 }
