@@ -207,6 +207,10 @@ func TestImportFileTakesOnlyKeysInTheTarget(t *testing.T) {
 			t.Errorf("destination %q: want an error", target)
 		}
 	}
+	_, err := ImportFile([]byte(testHeader+"[HKEY_CURRENT_USER\\Software\\a/b]\r\n"), `HKCU\Software\a/b`, testTarget)
+	if want := `is outside declared target "HKCU\\Software\\a\\b": a slash in a target separates two names`; err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("a name with a slash: %v, want %s", err, want)
+	}
 }
 
 func TestPutBackFileMovesACopyWithoutChangingItsValues(t *testing.T) {

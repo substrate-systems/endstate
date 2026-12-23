@@ -20,7 +20,7 @@ import (
 const BundleManifestEntry = "manifest.jsonc"
 
 // ErrBundleEntries is the error of a bundle whose entries give more than one manifest or
-// more than one metadata file.
+// more than one metadata file, or have a name that Windows cannot give to a file.
 var ErrBundleEntries = fmt.Errorf("%w", ErrValidation)
 
 // maxBundleManifestBytes caps what will be read out of an archive entry. A
@@ -176,7 +176,11 @@ func readBundleEntry(archive *zip.Reader, bundlePath, entryName string) ([]byte,
 	for _, file := range archive.File {
 		// Only the ROOT entry matches — a nested configs/.../manifest.jsonc must
 		// never be mistaken for it.
-		if BundleEntryPath(file.Name) != entryName {
+		name, err := BundleEntryPath(file.Name)
+		if err != nil {
+			return nil, err
+		}
+		if name != entryName {
 			continue
 		}
 		if found != nil {

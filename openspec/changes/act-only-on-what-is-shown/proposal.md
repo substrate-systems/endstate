@@ -61,12 +61,17 @@ Without a filter a restore writes the same as before, also for older saves.
   - A key with a blank before its hive, with an empty name in its path, or with `/` in place of
     `\` is refused.
   - A key or a value with a line break or a similar character in its name is refused.
+  - A key with `/` in its name is refused when the target names that key, because a slash in a
+    target separates two names.
+  - A key that differs from the target only in a blank at the end of a name is refused.
 - A `registry-import` entry fails when the key that it replaces has a name with a line break or a
   similar character, because `revert` could not put that key back.
 - An archive in which two entries are its manifest, or its metadata, is refused by every command.
   `rebuild` used to take the last of them, and the other commands one with the plain name. The
   other commands now also load an archive whose only manifest is named `/manifest.jsonc`, as
   `rebuild` did.
+- On Windows an archive with a name of only dots and spaces, such as `...`, is refused, because
+  Windows gives no file that name.
 - Output for people shows a replacement character for each control character. JSON is the same
   as before.
 - An entry without `backup: true` now fails when the content that it replaces cannot be

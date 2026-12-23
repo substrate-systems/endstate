@@ -401,7 +401,11 @@ func extractZipToDir(zipPath, destDir string) error {
 	defer r.Close()
 
 	for _, f := range r.File {
-		destPath := filepath.Join(destDir, manifest.BundleEntryPath(f.Name))
+		name, err := manifest.BundleEntryPath(f.Name)
+		if err != nil {
+			return err
+		}
+		destPath := filepath.Join(destDir, name)
 
 		// Security: prevent zip slip by ensuring the resolved path stays
 		// within destDir.

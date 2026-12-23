@@ -515,9 +515,9 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 		if errors.Is(err, manifest.ErrBundleEntries) {
 			return nil, envelope.NewError(
 				envelope.ErrManifestValidationError,
-				"The setup file holds two entries for its manifest or for its metadata.",
+				"The setup file holds two entries for its manifest or for its metadata, or a name of only dots and spaces.",
 			).WithDetail(map[string]string{"path": path, "error": err.Error()}).
-				WithRemediation("Create the setup file again, so that it holds one of each.")
+				WithRemediation("Create the setup file again, so that it holds one of each and no such name.")
 		}
 		if errors.Is(err, manifest.ErrValidation) {
 			return nil, envelope.NewError(

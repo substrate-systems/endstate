@@ -201,17 +201,21 @@ func belowKey(key, root string) (string, error) {
 	if !strings.EqualFold(hive, "HKCU") && !strings.EqualFold(hive, currentUser) {
 		return "", fmt.Errorf("registry-import only supports HKCU keys: %s", key)
 	}
+	outside := fmt.Errorf("registry key %q is outside declared target %q", key, `HKCU\`+strings.Join(rootNames, `\`))
+	if strings.Contains(root, "/") {
+		outside = fmt.Errorf("%w: a slash in a target separates two names", outside)
+	}
 	names := strings.Split(path, `\`)
 	for index, name := range names {
 		if name == "" {
 			return "", fmt.Errorf("registry key %q has an empty name in its path", key)
 		}
 		if index < len(rootNames) && !(utf8.ValidString(name) && sameName(name, rootNames[index])) {
-			return "", fmt.Errorf("registry key %q is outside declared target %q", key, root)
+			return "", outside
 		}
 	}
 	if len(names) < len(rootNames) {
-		return "", fmt.Errorf("registry key %q is outside declared target %q", key, root)
+		return "", outside
 	}
 	return strings.TrimPrefix(`\`+strings.Join(names, `\`), `\`+strings.Join(names[:len(rootNames)], `\`)), nil
 }

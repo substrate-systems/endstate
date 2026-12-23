@@ -180,6 +180,11 @@ The commands that read an archive and the extraction SHALL give an entry the sam
 - **WHEN** two entries of an archive are its `manifest.jsonc` or its `metadata.json`
 - **THEN** every command refuses the archive, says that it holds two entries for one file, and changes nothing
 
+#### Scenario: Archive with a name of only dots and spaces on Windows
+
+- **WHEN** an entry of an archive has such a name, other than `.` and `..`
+- **THEN** every command refuses the archive on Windows, and changes nothing
+
 ### Requirement: A row names a module that the catalogue confirms
 
 A row of `restoreEntries` SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`. A config set with only a `claimedModule` SHALL NOT be restored, and `_manifest` SHALL NOT select it.

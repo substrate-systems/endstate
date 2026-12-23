@@ -76,13 +76,17 @@ func TestExtractBundleHoldsWhatAReaderGets(t *testing.T) {
 		_ = os.RemoveAll(filepath.Dir(extracted))
 	}
 
-	for _, entries := range [][][2]string{
+	refused := [][][2]string{
 		{{"manifest.jsonc", one}, {"/manifest.jsonc", two}},
 		{{"/manifest.jsonc", two}, {"manifest.jsonc", one}},
 		{{"manifest.jsonc", one}, {"manifest.jsonc", one}},
 		{{"manifest.jsonc", one}, {"metadata.json", linux}, {"//metadata.json", windows}},
 		{{"manifest.jsonc", one}, {`.\metadata.json`, linux}, {"/metadata.json", windows}},
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		refused = append(refused, [][2]string{{"manifest.jsonc", one}, {"configs/.. /a", "a"}}, [][2]string{{"... /a", "a"}, {"manifest.jsonc", one}})
+	}
+	for _, entries := range refused {
 		path := writeArchive(t, entries...)
 		if _, err := manifest.LoadManifestOrBundle(path); !errors.Is(err, manifest.ErrBundleEntries) {
 			t.Errorf("%v: the reader gives %v, want ErrBundleEntries", entries, err)

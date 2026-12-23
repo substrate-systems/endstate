@@ -32,6 +32,17 @@ func TestBundleEntryPath(t *testing.T) {
 	}
 }
 
+func TestHasNamelessPart(t *testing.T) {
+	for name, want := range map[string]bool{
+		".. /manifest.jsonc": true, "configs/.../b": true, "configs/ /b": true, "configs/. .": true, "configs/ ..": true,
+		".": false, "../a": false, "configs/.b/..c": false, "manifest.jsonc": false,
+	} {
+		if got := hasNamelessPart(bundleEntryPath("windows", name)); got != want {
+			t.Errorf("%q: %t, want %t", name, got, want)
+		}
+	}
+}
+
 // Outside Linux a name can stand for a file with another name. Such a path counts as a
 // folder, unless the bundle holds exactly that file.
 func TestBundleFolders(t *testing.T) {

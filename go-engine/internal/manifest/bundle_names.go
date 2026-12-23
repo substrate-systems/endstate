@@ -4,6 +4,7 @@
 package manifest
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -20,8 +21,20 @@ const bundleMetadataEntry = "metadata.json"
 // BundleEntryPath gives the path that an entry of a bundle has below the folder of an
 // extraction. The extraction and the readers of the archive both use it, so they get the
 // same manifest and the same metadata.
-func BundleEntryPath(name string) string {
-	return filepath.FromSlash(bundleEntryPath(runtime.GOOS, name))
+func BundleEntryPath(name string) (string, error) {
+	entry := bundleEntryPath(runtime.GOOS, name)
+	if runtime.GOOS == "windows" && hasNamelessPart(entry) {
+		return "", fmt.Errorf("%w: a name in the entry %q has only dots and spaces", ErrBundleEntries, name)
+	}
+	return filepath.FromSlash(entry), nil
+}
+
+// hasNamelessPart reports a name of only dots and spaces, other than the two that every path can
+// have. Windows drops them, so such a name can stand for the folder above it.
+func hasNamelessPart(slashed string) bool {
+	return slices.ContainsFunc(strings.Split(slashed, "/"), func(name string) bool {
+		return name != "." && name != ".." && strings.Trim(name, ". ") == ""
+	})
 }
 
 func bundleEntryPath(goos, name string) string {
