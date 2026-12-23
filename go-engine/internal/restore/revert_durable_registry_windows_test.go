@@ -207,9 +207,9 @@ func TestAnImportRevertWithoutTheCopyOfTheRestore(t *testing.T) {
 
 func TestRunRevertDurableRegistryImportFailureLeavesTargetUntouched(t *testing.T) {
 	subkey, _, _, journal := setupDurableRegistryImport(t)
-	originalImport := durableRegistryImportFile
-	durableRegistryImportFile = func(string) error { return errors.New("simulated staging import failure") }
-	t.Cleanup(func() { durableRegistryImportFile = originalImport })
+	originalImport := registryImportApplyNative
+	registryImportApplyNative = func(string) error { return errors.New("simulated staging import failure") }
+	t.Cleanup(func() { registryImportApplyNative = originalImport })
 	workRoot := t.TempDir()
 	if _, err := RunRevertDurable(journal, "", workRoot); err == nil || !strings.Contains(err.Error(), "simulated") {
 		t.Fatalf("staging import error = %v", err)
@@ -225,7 +225,7 @@ func TestRunRevertDurableRegistryImportFailureLeavesTargetUntouched(t *testing.T
 		t.Fatalf("failed staging import changed target: existing=%q/%v introduced=%q/%v", value, valueErr, introduced, introducedErr)
 	}
 
-	durableRegistryImportFile = originalImport
+	registryImportApplyNative = originalImport
 	if _, err := RunRevertDurable(journal, "", workRoot); err != nil {
 		t.Fatalf("retry after staging import failure = %v", err)
 	}
@@ -352,7 +352,7 @@ func registryKeyCopies(t *testing.T, backup *RevertBackup) string {
 	t.Helper()
 	var text strings.Builder
 	for _, content := range revertBackupContents(t, backup) {
-		decoded, err := decodeRegistryImport([]byte(content))
+		decoded, err := registryExportText([]byte(content))
 		if err != nil {
 			t.Fatal(err)
 		}

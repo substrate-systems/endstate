@@ -31,12 +31,17 @@ A journal cannot use the copy of an earlier registry value of a type that `regis
 - **AND** no later `revert` deletes or replaces it
 
 ### Requirement: A Stopped Revert Of A Finished Set Is Finished By The Next One
-Before `revert` changes the first target of a finished config set, the engine SHALL sync a mark that names the set. When a later `revert` finds the mark, it SHALL copy each target that it does not recognise, SHALL replace it with the earlier state, and SHALL name the folder of the copies in `backupLocation`. A target that became a link, or a folder that holds a link or an object that the engine cannot copy, SHALL still refuse the `revert`, also with the mark. Without the mark, an edited target SHALL still refuse it too, also when an older engine left the `revert` half-done. The message of a refusal SHALL name the place of the copy that holds the earlier state. A target that cannot be read SHALL NOT be replaced.
+
+Before `revert` changes the first target of a finished config set, the engine SHALL sync a mark that names the set. When a later `revert` finds the mark, it SHALL copy each target that it does not recognise, SHALL replace it with the earlier state, and SHALL name the folder of the copies in `backupLocation`. A target that cannot be read SHALL NOT be replaced.
 
 #### Scenario: Stopped halfway through a folder
 - **WHEN** a `revert` of a finished set is killed after it removed or returned some files of a folder, and `revert` runs again
 - **THEN** the folder holds its earlier content and the set is reverted
 - **AND** `backupLocation` names the folder with a copy of what the stop left
+
+### Requirement: Revert Refuses A Set That It Cannot Tell Apart
+
+A target of a config set that became a link, or a folder that holds a link or an object that the engine cannot copy, SHALL refuse the `revert`, also with the mark of a stopped `revert`. Without the mark, an edited target SHALL refuse it too, also when an older engine left the `revert` half-done. The message of a refusal SHALL name the place of the copy that holds the earlier state.
 
 #### Scenario: Link after the stop
 - **WHEN** a `revert` of a finished set was stopped, a file of the set became a link, and `revert` runs again

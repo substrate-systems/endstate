@@ -43,6 +43,7 @@ type ItemEvent struct {
 	BaseEvent
 	ID             string `json:"id"`
 	Driver         string `json:"driver"`
+	OtherSource    string `json:"otherSource,omitempty"` // packages only; see packagesource.Other
 	Name           string `json:"name,omitempty"`
 	Status         string `json:"status"`
 	Reason         string `json:"reason"`

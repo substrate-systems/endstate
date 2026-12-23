@@ -92,7 +92,7 @@ func TestARevertKeepsARegistryTargetWhoseCopyIsDamaged(t *testing.T) {
 			}
 			for name, results := range map[string][]RevertResult{"preview": planned, "revert": reverted} {
 				if len(results) != 2 || results[0].Action != "kept" || results[0].BackupUsed != "" || results[1].Action != "reverted" ||
-					!strings.Contains(results[0].Reason, "the copy of it at "+copied+" is damaged: ") {
+					!strings.Contains(results[0].Reason, "the copy of it at "+copied+" cannot be used: ") {
 					t.Errorf("%s = %+v", name, results)
 				}
 			}

@@ -32,7 +32,12 @@ type PlanResult struct {
 	Manifest PlanManifestRef      `json:"manifest"`
 	Plan     planner.PlanSummary  `json:"plan"`
 	Actions  []planner.PlanAction `json:"actions"`
-	Warnings []CommandWarning     `json:"warnings,omitempty"`
+	// RestoreEntries lists what a restore of this manifest can write.
+	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
+	// NetworkPaths lists the paths on a network share that a verify of this manifest
+	// checks and a plan does not.
+	NetworkPaths []string         `json:"networkPaths,omitempty"`
+	Warnings     []CommandWarning `json:"warnings,omitempty"`
 }
 
 // PlanManifestRef identifies the manifest used for the plan.
@@ -58,10 +63,24 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	defer func() { describePackages(result, mf.Apps) }()
 	if mf.DroppedConfig {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
+	defer func() {
+		if p, ok := result.(*PlanResult); ok && p != nil {
+			p.NetworkPaths = verifySharePaths(mf.Verify)
+			appendCommandWarnings(p, verifyShareWarning(p.NetworkPaths))
+		}
+	}()
 	var catalog map[string]*modules.Module
+	defer func() {
+		if p, ok := result.(*PlanResult); ok && p != nil && len(mf.Restore)+len(mf.ConfigCaptures) > 0 {
+			p.RestoreEntries = restoreEntryRows(mf, flags.Manifest, hostCatalog(catalog, resolveRepoRootFn()))
+		} else if ok && p != nil { // the homeManager configuration needs no catalogue
+			p.RestoreEntries = restoreEntryRows(mf, flags.Manifest, nil)
+		}
+	}()
 	defer func() { // after the preferences below are in the result
 		p, ok := result.(*PlanResult)
 		if !ok {
@@ -137,8 +156,11 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		reason := ""
 		if action.CurrentStatus == driver.StatusSkipped {
 			reason = driver.ReasonFiltered
+			if action.Reason != "" {
+				reason = action.Reason
+			}
 		}
-		emitter.EmitItem(action.Ref, action.Driver, action.CurrentStatus, reason, action.PlannedAction, action.DisplayName)
+		emitter.EmitPackage(action.Ref, action.Driver, action.CurrentStatus, reason, action.PlannedAction, action.DisplayName)
 	}
 
 	// --- 4. Summary event ---

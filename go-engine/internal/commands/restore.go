@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -41,6 +40,8 @@ type RestoreData struct {
 	JournalPath string                  `json:"journalPath,omitempty"`
 	DryRun      bool                    `json:"dryRun"`
 	Warnings    []CommandWarning        `json:"warnings,omitempty"`
+	// RestoreEntries lists what a restore of this manifest can write.
+	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	*ConfigResultFields
 }
 
@@ -70,11 +71,15 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		RepoRoot:       repoRoot,
 		RestoreFilter:  flags.RestoreFilter,
 		RestoreTargets: flags.RestoreTargets,
+		Export:         flags.Export,
 	})
 	if configInputErr != nil {
 		return nil, configInputErr
 	}
 	configRuntime.notes = notes
+	if flags.EnableRestore {
+		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore)...)
+	}
 
 	if !configRuntime.inputs.hasConfigPayloads && len(mf.Restore) == 0 {
 		return &RestoreData{
@@ -141,6 +146,19 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 			return nil, validationErr
 		}
 	}
+	// This command activates no homeManager configuration, so the list has none.
+	// The list is made before the restore changes what is at a target.
+	listed := *mf
+	listed.HomeManager = nil
+	catalog := configRuntime.catalog.ModuleCatalog()
+	if len(catalog) == 0 {
+		catalog = hostCatalog(nil, repoRoot)
+	}
+	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export),
+		newRestoreSelection(configRuntime.inputs, false))
+	for i := range restoreRows {
+		restoreRows[i].OtherTarget = "" // only a run that installs the app moves its files
+	}
 	execution, executeErr := session.Execute(context.Background(), options)
 	var configFields *ConfigResultFields
 	if configRuntime.inputs.hasConfigPayloads {
@@ -148,6 +166,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	}
 
 	data := &RestoreData{
+		RestoreEntries:     restoreRows,
 		Results:            execution.Results,
 		JournalPath:        execution.JournalPath,
 		DryRun:             flags.DryRun,
@@ -181,18 +200,8 @@ func restoreConfigRestoreExecutionOptions(
 }
 
 // convertToActions converts manifest RestoreEntry items to
-// restore.RestoreAction items, applying the optional filter.
-func convertToActions(entries []manifest.RestoreEntry, filter string) []restore.RestoreAction {
-	var filterList []string
-	if filter != "" {
-		for _, f := range strings.Split(filter, ",") {
-			trimmed := strings.TrimSpace(f)
-			if trimmed != "" {
-				filterList = append(filterList, trimmed)
-			}
-		}
-	}
-
+// restore.RestoreAction items.
+func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 	var actions []restore.RestoreAction
 	usedIDs := make(map[string]struct{}, len(entries))
 	for _, e := range entries {
@@ -226,20 +235,6 @@ func convertToActions(entries []manifest.RestoreEntry, filter string) []restore.
 			ValueName:  e.ValueName,
 			ValueType:  e.ValueType,
 			Data:       e.Data,
-		}
-		// Apply filter: if filter is set, skip entries that don't match.
-		// Inline entries (no FromModule) always pass the filter.
-		if len(filterList) > 0 && action.FromModule != "" {
-			matched := false
-			for _, f := range filterList {
-				if f == action.FromModule || "apps."+f == action.FromModule {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				continue
-			}
 		}
 		baseID := action.ID
 		for suffix := 2; ; suffix++ {

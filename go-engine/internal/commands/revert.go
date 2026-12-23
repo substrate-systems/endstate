@@ -142,7 +142,10 @@ func keptSettingWarning(target string) CommandWarning {
 // keptTargetNote says that this change is undone as far as it can be, and where the earlier content
 // of a kept target is.
 func keptTargetNote(result restore.RevertResult) string {
-	note := "The undo of this change ends here. The undo of an older change of the same target can still replace it, after a copy."
+	note := "The undo of this change ends here."
+	if !result.Refused {
+		note += " The undo of an older change of the same target can still replace it, after a copy."
+	}
 	if result.BackupUsed != "" {
 		note += " Its earlier content is in " + result.BackupUsed + "."
 	}
@@ -153,12 +156,16 @@ func emitKeptSetting(emitter *events.Emitter, target string) {
 	emitter.EmitItem(target, "restore", "skipped", "setting_conflict", capitalized(keptSettingReason), "")
 }
 
-// movedAsideNote names what stays beside a target because Endstate cannot copy it.
-func movedAsideNote(paths []string) string {
-	if len(paths) == 0 {
-		return ""
+// movedAsideNote names what stays beside a target because Endstate cannot copy or delete it.
+func movedAsideNote(paths []string) (note string) {
+	for _, path := range paths {
+		what := "what Endstate moved aside stays in "
+		if strings.HasSuffix(path, "-stage") {
+			what = "a copy that an undo put beside the target stays in "
+		}
+		note += "; " + what + path + ", because Endstate cannot copy or delete all of it"
 	}
-	return "; what Endstate moved aside stays in " + strings.Join(paths, ", ") + ", because it cannot copy all of it"
+	return note
 }
 
 // keptFolderNote says which folder the restore created that the revert leaves
@@ -544,13 +551,21 @@ func runDurableLegacyRevert(
 // legacyRevertFailure reports a failed revert of a journal, or a failed preview of one.
 func legacyRevertFailure(err error) *envelope.Error {
 	failure := envelope.NewError(envelope.ErrRestoreFailed, err.Error())
+	var away *restore.HeldKeyError
+	if errors.As(err, &away) {
+		step := "Rename the registry key " + away.Held.Key() + " to " + away.Target.Name + ", then revert again."
+		if away.MadeAgain {
+			step = "Revert again."
+		}
+		return failure.WithDetail(map[string]string{"target": away.Target.Key(), "reason": away.Err.Error()}).WithRemediation(step)
+	}
 	var unusable *restore.UnusableCopyError
 	if !errors.As(err, &unusable) {
 		return failure
 	}
 	return failure.WithDetail(map[string]string{"target": unusable.Target, "reason": unusable.Err.Error()}).
-		WithRemediation("Make sure that Endstate can read " + unusable.Copy + ", then revert again. If that is not possible, " +
-			"move it to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
+		WithRemediation("Make sure that Endstate can read " + unusable.Copy + " and change " + unusable.Target + ", then revert again. If that is " +
+			"not possible, move the copy to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
 }
 
 // generationRevertFailure reports a failed generation-aware revert or preview.

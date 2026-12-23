@@ -14,6 +14,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 // newNamedDriverFn is the command-layer seam for authoritative explicit
@@ -234,26 +235,9 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 		if !route.isManual {
 			continue
 		}
-		expanded, exists, verifyPathErr := checkVerifyPathWithValidation(route.app.Manual.VerifyPath, currentValidationMode)
-		if verifyPathErr != nil {
-			if currentValidationMode != nil {
-				_ = validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
-			}
-			return nil, nil, verifyPathErr
-		}
-		action := planner.PlanAction{
-			Type:        "app",
-			ID:          route.app.ID,
-			Driver:      "manual",
-			DisplayName: resolveItemDisplayName("", route.app, route.app.ID),
-		}
-		if exists {
-			action.CurrentStatus = "present"
-			action.PlannedAction = "skip"
-		} else {
-			action.CurrentStatus = "missing"
-			action.PlannedAction = "install"
-			action.Message = "Not found at " + expanded
+		action, manualErr := manualPlanAction(route.app)
+		if manualErr != nil {
+			return nil, nil, manualErr
 		}
 		actionsByIndex[route.index] = action
 	}
@@ -276,6 +260,29 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 	}
 	plan.Summary.Total = len(plan.Actions)
 	return plan, warnings, nil
+}
+
+// manualPlanAction is the row of plan for a manual app.
+func manualPlanAction(app manifest.App) (planner.PlanAction, error) {
+	action := planner.PlanAction{Type: "app", ID: app.ID, Driver: "manual", DisplayName: resolveItemDisplayName("", app, app.ID)}
+	if path, onShare := manualPathOnShare(app.Manual.VerifyPath); onShare {
+		action.CurrentStatus, action.PlannedAction = driver.StatusSkipped, "skip"
+		action.Reason, action.Message = restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path)
+		return action, nil
+	}
+	expanded, exists, err := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
+	if err != nil {
+		if currentValidationMode != nil {
+			_ = validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
+		}
+		return planner.PlanAction{}, err
+	}
+	if exists {
+		action.CurrentStatus, action.PlannedAction = "present", "skip"
+	} else {
+		action.CurrentStatus, action.PlannedAction, action.Message = "missing", "install", "Not found at "+expanded
+	}
+	return action, nil
 }
 
 // packageDriverReadOnlyOverrides probes optional selected package managers for

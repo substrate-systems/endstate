@@ -203,7 +203,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 			// recursive root, so compare with the built leaves before composing.
 			var err error
 			if explicitClaims, err = home.builtLeafClaims(); err != nil {
-				home.forceBlock = planner.ReasonTargetDetectionFailed
+				home.forceBlock.reason = planner.ReasonTargetDetectionFailed
 				mark(planner.ReasonTargetDetectionFailed, planner.StatusFailed)
 				return home.flatTargets
 			}
@@ -234,7 +234,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	}
 	if collision {
 		if composes {
-			home.forceBlock = planner.ReasonTargetCollision
+			home.forceBlock.reason = planner.ReasonTargetCollision
 		}
 		mark(planner.ReasonTargetCollision, planner.StatusFailed)
 		return home.flatTargets
@@ -248,7 +248,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	ref, err := nix.GenerateHomeFlakeWithPlacements(state.StateDir(), settings, filepath.Dir(flags.Manifest), files, configPath, secrets, typedValues)
 	if err != nil {
 		if errors.Is(err, nix.ErrHomeFileCollision) {
-			home.forceBlock = planner.ReasonTargetCollision
+			home.forceBlock.reason = planner.ReasonTargetCollision
 			mark(planner.ReasonTargetCollision, planner.StatusFailed)
 		} else {
 			mark(planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)
@@ -290,12 +290,20 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		// The built leaves replace the evaluated targets, which omit recursive declarations.
 		leaves, err := home.builtLeaves(prepared.Resolution)
 		if err != nil {
-			home.forceBlock = planner.ReasonTargetDetectionFailed
+			home.forceBlock.reason = planner.ReasonTargetDetectionFailed
 			mark(planner.ReasonTargetDetectionFailed, planner.StatusFailed)
 			return home.flatTargets
 		}
 		if len(leaves.missingTargets(targets)) > 0 {
 			mark(planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)
+			return home.flatTargets
+		}
+	}
+	if mf.HomeManager == nil && len(parseConfigRestoreFilter(flags.RestoreFilter)) > 0 {
+		if home.forceBlock = home.keepActiveFiles(r, prepared, flags); home.forceBlock.reason != "" {
+			for _, index := range indices {
+				home.forceBlock.mark(&plan.Sets[index])
+			}
 			return home.flatTargets
 		}
 	}
@@ -388,7 +396,7 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 			emitGenerationConfigResolution(emitter, *set)
 		}
 	}
-	if !session.runtime.inputs.hasConfigPayloads {
+	if !session.runtime.inputs.hasConfigPayloads && !session.runtime.itemFailed {
 		return nil, envErr
 	}
 	return NewConfigResultFields(execution.Plan.Sets, execution.RestoreItems), envErr

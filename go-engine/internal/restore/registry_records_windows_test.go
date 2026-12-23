@@ -10,15 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
-
-type entryRecorderFunc func(JournalEntry) error
-
-func (entryRecorderFunc) ID() string { return "run" }
-
-func (f entryRecorderFunc) Begin(entry JournalEntry) (int, func(), error) {
-	return 1, func() {}, f(entry)
-}
 
 // TestTheRegistryWaitsForItsRecord catches a registry write before the record of the earlier
 // value, or without one: a restore that stops there could not be undone.
@@ -42,8 +36,10 @@ func TestTheRegistryWaitsForItsRecord(t *testing.T) {
 		steps = append(steps, "write")
 		return nil
 	}
-	registryImportQueryNative = func(string) (bool, error) { return true, nil }
-	registryImportExportNative = func(_, path string) error { return os.WriteFile(path, []byte("before"), 0o600) }
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+	registryImportExportNative = func(_ registryfile.Place, path string) error {
+		return os.WriteFile(path, registryTestFile(registryTestHeader+"[HKEY_CURRENT_USER\\Software\\Vendor\\Example]\r\n\"Setting\"=\"before\"\r\n\r\n"), 0o600)
+	}
 	registryImportApplyNative = func(string) error {
 		steps = append(steps, "write")
 		return nil

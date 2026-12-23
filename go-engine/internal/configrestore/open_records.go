@@ -736,7 +736,8 @@ func (g *Guard) keepDamagedRecords(run *openRun) error {
 }
 
 // removeOwnedTemporaries removes the temporary files that the stopped run left beside its
-// unfinished targets, and inside a target that is a folder. Files of any other name stay.
+// unfinished targets, inside a target that is a folder, and in the folder for its copies. Files of any
+// other name stay.
 func (g *Guard) removeOwnedTemporaries(ctx context.Context, run *openRun) {
 	if g.boundary != nil {
 		return // The storage of a validation run is disposable, and its names carry no ID.
@@ -749,6 +750,9 @@ func (g *Guard) removeOwnedTemporaries(ctx context.Context, run *openRun) {
 		}
 		removeTemporaries(ctx, target, prefix)
 	}
+	copies := filepath.Join(filepath.Dir(filepath.Dir(g.storeRoot)), "backups", run.runID)
+	removeTemporaries(ctx, filepath.Join(copies, prefix), prefix)
+	_ = os.Remove(copies) // it stays when it has copies
 }
 
 // removeTransactionTemporaries removes the ones that a stopped command left for a config set, so that

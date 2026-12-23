@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ErrValidation distinguishes a syntactically valid manifest that violates
@@ -195,6 +197,13 @@ func exactValidationCaptureApp(actual, expected App) bool {
 		actual.DisplayName == expected.DisplayName && actual.Manual == nil && len(actual.Refs) == 1
 }
 
+// onAnotherShare reports whether include names a network share that basePath
+// does not lie on.
+func onAnotherShare(basePath, include string) bool {
+	share := safepath.NetworkShare(include)
+	return share != "" && share != safepath.NetworkShare(basePath)
+}
+
 // resolveIncludes iterates over manifest.Includes, loads each included file
 // (detecting cycles via visited), and merges the included Apps into m.Apps.
 // The includes slice on m is cleared after processing, matching the PS engine.
@@ -210,6 +219,9 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 		}
 
 		inclPath = filepath.Clean(inclPath)
+		if onAnotherShare(basePath, inc) || onAnotherShare(basePath, inclPath) {
+			return fmt.Errorf("%w: include %q is on a network share; keep a copy next to the manifest", ErrValidation, inc)
+		}
 
 		included, err := loadManifestInternal(inclPath, visited, parentVersion, false, nil, false)
 		if err != nil {

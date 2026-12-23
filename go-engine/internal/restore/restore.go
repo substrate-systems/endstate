@@ -14,6 +14,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -51,7 +52,8 @@ type RestoreResult struct {
 	ID                  string   `json:"id"`
 	Source              string   `json:"source"`
 	Target              string   `json:"target"`
-	Status              string   `json:"status"` // restored, skipped_up_to_date, skipped_missing_source, failed
+	Status              string   `json:"status"`           // restored, skipped_up_to_date, skipped_missing_source, failed
+	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked or empty
 	BackupPath          string   `json:"backupPath,omitempty"`
 	BackupCreated       bool     `json:"backupCreated"`
 	TargetExistedBefore bool     `json:"targetExistedBefore"`
@@ -103,6 +105,33 @@ type ActionDescriptor struct {
 	RestoreType   string
 	TargetExisted bool
 	Label         string
+	// TargetUnchecked says that a preview did not look at the target, because
+	// it is on a network share.
+	TargetUnchecked bool
+}
+
+// ReasonNetworkPathNotChecked says that a plan or a preview did not look at a
+// path, because it is on a network share.
+const ReasonNetworkPathNotChecked = "network_path_not_checked"
+
+// previewLeavesAlone reports whether path is on a network share and opts belong
+// to a preview, which contacts no server. The relative source of a setup that
+// lies on a share is not such a path.
+func previewLeavesAlone(path string, opts RestoreOptions) bool {
+	return opts.DryRun && opts.ValidationContext == nil && safepath.NetworkShare(expandPath(path)) != ""
+}
+
+// DescribeTarget returns the target that a restore of action writes. It expands
+// the path as RunRestore does and looks nothing up.
+func DescribeTarget(action RestoreAction) string {
+	switch action.Type {
+	case "registry-set":
+		return registrySetTarget(action)
+	case "registry-import":
+		return action.Target
+	default:
+		return resolveTarget(action.Target)
+	}
 }
 
 // DescribeAction performs the same path resolution used by RunRestore so a
@@ -134,21 +163,22 @@ func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor 
 		}
 		return descriptor
 	}
+	descriptor.Target = DescribeTarget(action)
 	switch restoreType {
 	case "registry-set":
-		descriptor.Target = registrySetTarget(action)
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
 	case "registry-import":
 		descriptor.Source = resolveSource(action.Source, opts)
-		descriptor.Target = action.Target
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
-	case "delete-glob":
-		descriptor.Target = resolveTarget(action.Target)
+	case "delete-glob": // has no source
 	default:
 		descriptor.Source = resolveSource(action.Source, opts)
-		descriptor.Target = resolveTarget(action.Target)
+	}
+	if previewLeavesAlone(action.Target, opts) {
+		descriptor.TargetUnchecked = true
+		return descriptor
 	}
 	_, err := os.Stat(descriptor.Target)
 	descriptor.TargetExisted = err == nil
@@ -289,6 +319,20 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 			result.Untouched = leftUntouched(entry, result, opts)
 			emitRestoreItemEvent(emitter, entry, result)
 			results = append(results, result)
+		}
+
+		if previewLeavesAlone(entry.Source, opts) || previewLeavesAlone(entry.Target, opts) {
+			look := DescribeAction(entry, opts)
+			r := RestoreResult{
+				ID: id, Source: look.Source, Target: look.Target, Status: "restored",
+				Reason: ReasonNetworkPathNotChecked, TargetExistedBefore: look.TargetExisted,
+				Warnings: append(CheckSensitivePath(look.Source), CheckSensitivePath(look.Target)...),
+			}
+			if strategyType != "copy" {
+				r.RestoreType = strategyType
+			}
+			record(r)
+			continue
 		}
 
 		// delete-glob: no source path, may produce multiple results.
@@ -557,7 +601,7 @@ func emitRestoreItemEvent(emitter *events.Emitter, entry RestoreAction, result R
 	switch result.Status {
 	case "restored":
 		itemStatus = "installed"
-		reason = ""
+		reason = result.Reason
 	case "skipped_up_to_date":
 		itemStatus = "skipped"
 		reason = "already_installed"

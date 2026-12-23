@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -24,9 +25,9 @@ func TestAvailabilitySeparatesApprovedRequestsFromDefaultPolicy(t *testing.T) {
 	b := &Backend{Pin: inputs.Nixpkgs.FlakeRef, Run: func(args ...string) ([]byte, []byte, int, error) {
 		calls++
 		expr := args[len(args)-1]
-		if slices.Contains(args, "--impure") {
-			if strings.Contains(expr, `\"ref\":\"fixture`) {
-				t.Fatal("approved package entered impure evaluation")
+		if slices.Contains(args, "--apply") {
+			if expr != inputs.Nixpkgs.FlakeRef+"#." || strings.Contains(strings.Join(args, " "), `\"ref\":\"fixture`) {
+				t.Fatalf("approved package entered the ordinary evaluation: %q", args)
 			}
 			return []byte(`{"ordinaryFixture":"unfree"}`), nil, 0, nil
 		}
@@ -41,8 +42,47 @@ func TestAvailabilitySeparatesApprovedRequestsFromDefaultPolicy(t *testing.T) {
 		{ID: "dependency", Ref: "fixtureWithDependency", AllowUnfree: true},
 		{ID: "explicit", Ref: "https://example.test/flake#fixture", AllowUnfree: true},
 	})
-	if err != nil || calls != 2 || len(got) != 3 || got["ordinaryFixture"] != "unfree" || got["fixtureWithDependency"] != "eval_failed" || got["https://example.test/flake#fixture"] != "unfree_scope" {
+	want := map[string]string{"ordinaryFixture": "unfree", "fixtureWithDependency": "eval_failed", "https://example.test/flake#fixture": "unfree_scope"}
+	if err != nil || calls != 2 || !reflect.DeepEqual(reasonsOf(got), want) {
 		t.Fatalf("Unavailable = %v, %v; eval calls = %d", got, err, calls)
+	}
+}
+
+// Approved packages keep their own policy when they are checked one by one, and
+// an unreadable release input is named without its hash.
+func TestAvailabilityOfApprovedPackagesWhenTheSharedCheckFails(t *testing.T) {
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, readable := range []bool{true, false} {
+		b := &Backend{Pin: inputs.Nixpkgs.FlakeRef, Run: func(args ...string) ([]byte, []byte, int, error) {
+			last := args[len(args)-1]
+			switch {
+			case args[0] == "store":
+				return nil, nil, 0, nil
+			case !strings.Contains(last, "narHash="):
+				t.Fatalf("the check left the release scope: %q", args)
+			case args[0] == "flake" && readable:
+				return []byte("{}"), nil, 0, nil
+			case args[0] == "eval" && readable && !strings.Contains(last, "stuckFixture"):
+				return []byte(`{"fixture":null}`), nil, 0, nil
+			}
+			return nil, []byte("error: no answer"), 1, nil
+		}}
+		got, err := b.Unavailable([]realizer.Installable{
+			{ID: "approved", Ref: "fixture", AllowUnfree: true}, {ID: "stuck", Ref: "stuckFixture", AllowUnfree: true},
+		})
+		want := map[string]string{"stuckFixture": "eval_failed"}
+		if !readable {
+			want = map[string]string{"fixture": "source_unreadable", "stuckFixture": "source_unreadable"}
+		}
+		if err != nil || !reflect.DeepEqual(reasonsOf(got), want) {
+			t.Errorf("Unavailable with readable %t = %+v, %v; want %v", readable, got, err, want)
+		}
+		if !readable && got["fixture"].Source != inputs.Nixpkgs.FlakeRef {
+			t.Errorf("source = %q, want %q", got["fixture"].Source, inputs.Nixpkgs.FlakeRef)
+		}
 	}
 }
 

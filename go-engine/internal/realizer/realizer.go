@@ -265,10 +265,22 @@ type Pruner interface {
 // from the switch and reports them failed, so one bad attribute does not sink
 // the whole set.
 type AvailabilityChecker interface {
-	// Unavailable checks toAdd in one evaluation and returns Installable.Ref ->
-	// reason for each installable that cannot be realized. An error means the
-	// check itself failed; the caller then realizes the whole set unfiltered.
-	Unavailable(toAdd []Installable) (map[string]string, error)
+	// Unavailable checks toAdd and answers by Installable.Ref for each installable
+	// that cannot be realized. An error means the backend itself does not work; the
+	// caller then realizes the whole set unfiltered.
+	Unavailable(toAdd []Installable) (map[string]Unavailability, error)
+}
+
+// ReasonSourceUnreadable marks an installable whose package source the backend
+// cannot read. It says nothing about the package.
+const ReasonSourceUnreadable = "source_unreadable"
+
+// Unavailability is why a backend cannot realize an installable. Source and Cause
+// belong to ReasonSourceUnreadable: the package source, and what the backend said.
+type Unavailability struct {
+	Reason string
+	Source string
+	Cause  string
 }
 
 // HomeActivator is an OPTIONAL realizer capability: activating a declared

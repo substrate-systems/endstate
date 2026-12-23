@@ -15,6 +15,9 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 func TestBeginLiveCreatesVersionedTransactionRootWithImmutableDescriptor(t *testing.T) {
@@ -743,5 +746,50 @@ func prepareStoredDelete(t *testing.T, prior string) storedDeleteFixture {
 	}
 	return storedDeleteFixture{
 		stateDir: stateDir, root: root, target: target, guard: guard, prepared: prepared, intent: intent,
+	}
+}
+
+// A restore that stopped while Windows imported a file left that file in the folder for its copies. The
+// next command removes it, and nothing else there.
+func TestTheNextCommandRemovesTheFileThatAStoppedRestoreImported(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "state")
+	stopped := func(runID string, others ...string) (folder string) {
+		guard, err := BeginLive(context.Background(), stateDir, runID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorder, err := guard.RecordEntries(RestoreJournal{LogsDir: filepath.Join(stateDir, "logs")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := recorder.Begin(restore.JournalEntry{TargetPath: `HKCU\Software\App`, Action: "restored", RestoreType: "registry-import"}); err != nil {
+			t.Fatal(err)
+		}
+		folder = filepath.Join(stateDir, "backups", runID)
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range append(others, safepath.OwnedTemporaryPrefix(recorder.ID())+"1.reg") {
+			if err := os.WriteFile(filepath.Join(folder, name), []byte("text"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := guard.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return folder
+	}
+	empty := stopped("no-copy")
+	kept := stopped("with-copies", "copy.reg", safepath.OwnedTemporaryPrefix("another-run")+"1.reg")
+	next, err := BeginLive(context.Background(), stateDir, "next", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if _, err := os.Stat(empty); !os.IsNotExist(err) {
+		t.Errorf("the folder without a copy stayed: %v", err)
+	}
+	if left, err := os.ReadDir(kept); err != nil || len(left) != 2 {
+		t.Errorf("the folder with a copy holds %v, %v, want the two other files", left, err)
 	}
 }

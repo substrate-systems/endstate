@@ -999,14 +999,17 @@ func configRestoreResultsForSet(
 // interrupted restore that still owns one of its targets: writing there would lose the
 // state that recovery has to put back. With setting_conflict, kept names a desktop value
 // that this command's own recovery left, because something changed it after the restore.
+// With home_files_would_be_removed, cause and remedy name the files that stay.
 type configRestoreBlock struct {
-	reason planner.ResolutionReason
-	held   *configrestore.PendingRevert
-	kept   string
+	reason        planner.ResolutionReason
+	held          *configrestore.PendingRevert
+	kept          string
+	cause, remedy string
+	fault         string // with staging_validation_failed: the entry that failed its check, and why
 }
 
-// leaves says what of an earlier restore this block leaves alone, and what the person does
-// next. cause is "" for a block of another kind.
+// leaves says what this block leaves alone, and what the person does next. cause is ""
+// for a block of another kind.
 func (b configRestoreBlock) leaves() (cause, remediation string) {
 	switch {
 	case b.held != nil:
@@ -1014,7 +1017,7 @@ func (b configRestoreBlock) leaves() (cause, remediation string) {
 	case b.kept != "":
 		return b.kept + " " + keptSettingReason + ".", keptSettingStep
 	}
-	return "", ""
+	return b.cause, b.remedy
 }
 
 // mark records the block on the config set of its owner.
@@ -1023,6 +1026,8 @@ func (b configRestoreBlock) mark(set *planner.PlanSet) {
 	if cause, remediation := b.leaves(); cause != "" {
 		outcome.Status = planner.StatusSkipped
 		outcome.Refusal, set.ExecutionRemediation = cause, remediation
+	} else if b.fault != "" {
+		outcome.Refusal = b.fault
 	}
 	applyConfigRestoreSetOutcome(set, outcome)
 }
@@ -1030,10 +1035,13 @@ func (b configRestoreBlock) mark(set *planner.PlanSet) {
 // text is the block for an owner that has no config set to carry it.
 func (b configRestoreBlock) text() string {
 	cause, remediation := b.leaves()
-	if cause == "" {
-		return b.reason.String()
+	switch {
+	case cause != "":
+		return b.reason.String() + ": " + cause + " " + remediation
+	case b.fault != "":
+		return b.reason.String() + ": " + b.fault
 	}
-	return b.reason.String() + ": " + cause + " " + remediation
+	return b.reason.String()
 }
 
 // homeManagerBlock is empty unless the selected Home Manager activation must not run.
@@ -1106,10 +1114,13 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		}
 		laneClaims := []ownedConfigRestoreClaim{}
 		valid := true
-		for _, action := range convertToActions(lane.restoreEntries, "") {
+		for _, action := range convertToActions(lane.restoreEntries) {
 			claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 			if err != nil {
-				state.legacyCaptures[lane.captureID] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
+				state.legacyCaptures[lane.captureID] = configRestoreBlock{
+					reason: planner.ReasonStagingValidationFailed,
+					fault:  sanitizeConfigRestoreDetectionDetail(cmp.Or(action.Target, action.Key) + ": " + err.Error()),
+				}
 				valid = false
 				break
 			}
@@ -1121,11 +1132,11 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			claims = append(claims, laneClaims...)
 		}
 	}
-	ordinary := convertToActions(inputs.ordinaryRestores, "")
+	ordinary := convertToActions(inputs.ordinaryRestores)
 	for index, action := range ordinary {
 		claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 		if err != nil {
-			state.ordinaryActions[index] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
+			state.ordinaryActions[index] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed, fault: err.Error()}
 			continue
 		}
 		if claim != "" {
@@ -1424,9 +1435,12 @@ func concreteLegacyRestoreClaim(action restore.RestoreAction, options restore.Re
 				return "", err
 			}
 		}
-		concrete, err := restore.ConcreteFilesystemTarget(descriptor.Target)
-		if err != nil {
-			return "", err
+		concrete := descriptor.Target
+		if !descriptor.TargetUnchecked {
+			var err error
+			if concrete, err = restore.ConcreteFilesystemTarget(concrete); err != nil {
+				return "", err
+			}
 		}
 		claim := filepath.ToSlash(concrete)
 		return "file\x00" + strings.TrimSuffix(claim, "/"), nil
@@ -1525,7 +1539,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 			ModuleID: lane.moduleID, CaptureID: lane.captureID, ConfigSetID: lane.configSetID,
 		}
 		results := []restore.RestoreResult{}
-		for _, action := range convertToActions(lane.restoreEntries, "") {
+		for _, action := range convertToActions(lane.restoreEntries) {
 			descriptor := restore.DescribeAction(action, restoreOptions)
 			emitRestoreActionStarts(options.Emitter, []restore.RestoreAction{action}, restoreOptions, lineage)
 			actionResults, err := restore.RunRestore([]restore.RestoreAction{action}, restoreOptions, nil)
@@ -1546,7 +1560,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 	}
 	ordinary := []restore.RestoreResult{}
 	if len(inputs.ordinaryRestores) > 0 {
-		for actionIndex, action := range convertToActions(inputs.ordinaryRestores, "") {
+		for actionIndex, action := range convertToActions(inputs.ordinaryRestores) {
 			descriptor := restore.DescribeAction(action, restoreOptions)
 			emitRestoreActionStarts(options.Emitter, []restore.RestoreAction{action}, restoreOptions, configRestoreEventLineage{})
 			if block, blocked := collisions.ordinaryActions[actionIndex]; blocked {
@@ -1662,6 +1676,10 @@ func emitConfigRestoreItems(emitter *events.Emitter, results []restore.RestoreRe
 		}
 		status := events.RestoreItemRestored
 		var reason *string
+		if result.Reason != "" {
+			value := result.Reason
+			reason = &value
+		}
 		switch result.Status {
 		case "skipped_up_to_date":
 			status = events.RestoreItemSkippedUpToDate
@@ -1714,6 +1732,7 @@ func configRestoreEventResultForAction(
 			eventResult.TargetGeneration = result.TargetGeneration
 			eventResult.Status = result.Status
 			eventResult.Error = result.Error
+			eventResult.Reason = result.Reason
 			eventResult.BackupPath = result.BackupPath
 			eventResult.BackupCreated = result.BackupCreated
 		}
@@ -1722,6 +1741,7 @@ func configRestoreEventResultForAction(
 		if restoreEventStatusRank(result.Status) > restoreEventStatusRank(eventResult.Status) {
 			eventResult.Status = result.Status
 			eventResult.Error = result.Error
+			eventResult.Reason = result.Reason
 		}
 		if eventResult.BackupPath != result.BackupPath {
 			eventResult.BackupPath = ""

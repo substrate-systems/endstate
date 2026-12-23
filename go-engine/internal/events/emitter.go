@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
@@ -165,13 +166,23 @@ func (e *Emitter) EmitProgress(phase, stage string) {
 // when no reason is available — here we use empty string). name is the
 // optional human-readable display name; when empty it is omitted from JSON.
 func (e *Emitter) EmitItem(id, driver, status, reason, message, name string) {
-	e.EmitItemWithReboot(id, driver, status, reason, message, name, false)
+	e.emitItem(id, driver, "", status, reason, message, name, false)
 }
 
-// EmitItemWithReboot emits an item progress event and carries the successful
-// package-manager reboot fact when one was reported. False is omitted from the
-// wire shape for backwards compatibility.
-func (e *Emitter) EmitItemWithReboot(id, driver, status, reason, message, name string, rebootRequired bool) {
+// EmitPackage is EmitItem for a package that its reference identifies. The event
+// names a source that is not the standard collection of the driver.
+func (e *Emitter) EmitPackage(ref, driver, status, reason, message, name string) {
+	e.EmitItemWithReboot(ref, driver, status, reason, message, name, false)
+}
+
+// EmitItemWithReboot is EmitPackage that carries the successful package-manager
+// reboot fact when one was reported. False is omitted from the wire shape for
+// backwards compatibility.
+func (e *Emitter) EmitItemWithReboot(ref, driver, status, reason, message, name string, rebootRequired bool) {
+	e.emitItem(ref, driver, packagesource.Other(driver, ref), status, reason, message, name, rebootRequired)
+}
+
+func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, name string, rebootRequired bool) {
 	if !e.enabled {
 		return
 	}
@@ -186,6 +197,7 @@ func (e *Emitter) EmitItemWithReboot(id, driver, status, reason, message, name s
 		BaseEvent:      e.base("item"),
 		ID:             id,
 		Driver:         driver,
+		OtherSource:    otherSource,
 		Name:           name,
 		Status:         status,
 		Reason:         reason,

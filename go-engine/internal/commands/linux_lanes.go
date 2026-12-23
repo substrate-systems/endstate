@@ -340,11 +340,17 @@ func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []Appl
 		}
 		for j := range lanes[i].restoreEntries {
 			target := &lanes[i].restoreEntries[j].Target
-			if personal, ok := portable.PersonalPath(home, strings.TrimPrefix(*target, "~/")); ok {
+			if personal, ok := personalTarget(home, *target); ok {
 				*target = personal
 			}
 		}
 	}
+}
+
+// personalTarget gives the place outside of a Flatpak for a whole file whose
+// target lies in the Flatpak's configuration directory. It looks nothing up.
+func personalTarget(home, target string) (string, bool) {
+	return portable.PersonalPath(home, strings.TrimPrefix(target, "~/"))
 }
 
 // installers finds the module that installs an app on Linux.

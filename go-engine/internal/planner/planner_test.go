@@ -631,7 +631,7 @@ func TestComputePlan_DualDriver(t *testing.T) {
 		},
 	}
 
-	plan, err := ComputePlan(mf, drv)
+	plan, err := ComputePlanForHost(mf, drv, "windows")
 	if err != nil {
 		t.Fatalf("ComputePlan failed: %v", err)
 	}

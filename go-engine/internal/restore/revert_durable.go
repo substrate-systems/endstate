@@ -30,6 +30,17 @@ var durableRevertCheckpoint = func(string, int) error { return nil }
 type durableLegacyRevertState struct {
 	Kind   string `json:"kind"`
 	Digest string `json:"digest"`
+	exact  string // the digest of all of a registry key, only for a state that was read in this run
+}
+
+// same says whether two states have the same content. Digest leaves some lines out of a registry key,
+// also lines of a text, and cannot change, because it is in the records of stopped reverts. So it
+// decides about a key only when one of the two states comes from such a record.
+func (state durableLegacyRevertState) same(other durableLegacyRevertState) bool {
+	if state.exact != "" && other.exact != "" {
+		return state.exact == other.exact
+	}
+	return state.Kind == other.Kind && state.Digest == other.Digest
 }
 
 type durableLegacyRevertPrepared struct {
@@ -142,12 +153,13 @@ func durableLegacyEntryDone(entry JournalEntry, index int, workRoot string, boun
 		return "", false
 	}
 	var current durableLegacyRevertState
+	desired := prepared.Desired
 	if durableLegacyRegistryEntry(entry) {
-		current, _, err = durableLegacyRegistryStates(entry, workRoot, boundary)
+		current, desired, err = durableLegacyRegistryStates(entry, workRoot, boundary)
 	} else {
 		current, err = scanDurableLegacyFilesystemState(prepared.Target, boundary)
 	}
-	return legacyRevertAction(prepared.Desired.Kind != "absent"), err == nil && current == prepared.Desired
+	return legacyRevertAction(prepared.Desired.Kind != "absent"), err == nil && current.same(desired)
 }
 
 // prepareDurableLegacyRevertEntries durably records the complete undo plan
@@ -201,7 +213,7 @@ func prepareDurableLegacyRevertEntries(journal *Journal, workRoot string, bounda
 				Target: entry.TargetPath, Before: before, Desired: desired, DesiredSource: entry.BackupPath,
 			}
 			for _, suffix := range RevertScratchSuffixes(workRoot, index, entryDigest) {
-				expected.StagePath, expected.HeldPath, err = durableLegacyRegistryScratchTargets(entry, suffix, boundary)
+				expected.StagePath, expected.HeldPath, err = durableLegacyRegistryScratchTargets(entry, suffix)
 				if err != nil {
 					return err
 				}
@@ -280,13 +292,13 @@ func RevertScratchSuffixes(workRoot string, index int, entryDigest string) [2]st
 // back what the copy holds now, and a refusal would come again on every later revert.
 func renewDurableLegacyPrepared(path string, prepared, expected durableLegacyRevertPrepared) error {
 	expected.Before = prepared.Before
-	if prepared == expected {
-		return nil
-	}
 	bound := prepared
 	bound.Desired = expected.Desired
 	if bound != expected {
 		return fmt.Errorf("the record of a stopped revert is about another target or copy")
+	}
+	if prepared.Desired.same(expected.Desired) {
+		return nil
 	}
 	return writeDurableJSON(path, expected, os.Rename)
 }
@@ -328,13 +340,25 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err != nil {
 		return RevertResult{}, err
 	}
+	if entry.RestoreType == "registry-import" {
+		if _, err := legacyRegistryKeyPlace(entry); err != nil {
+			return keepRefusedRegistryKey(entry, prepared, boundary), nil
+		}
+	}
+	if found && prepared.HeldPath != "" {
+		if err := finishLegacyRegistryExchange(prepared, workRoot, boundary); err != nil {
+			return RevertResult{}, unusableCopy(entry, err)
+		}
+	}
 	_, desired, err := durableLegacyRegistryStates(entry, workRoot, boundary)
 	var lost lostCopyError
 	if errors.As(err, &lost) {
 		if !found || prepared.StagePath == "" {
 			return lostRevertResult(entry, lost), nil
 		}
-		// A stopped revert can have imported the whole earlier key beside the target.
+		if !legacyRegistryKeyIsBack(prepared, workRoot, boundary) {
+			return keepLegacyRegistryKey(entry, prepared, lost, workRoot, boundary), nil
+		}
 		desired = prepared.Desired
 	} else if err != nil {
 		return RevertResult{}, err
@@ -343,18 +367,20 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 		return RevertResult{}, fmt.Errorf("legacy registry revert entry %d was not durably prepared", index)
 	}
 	if prepared.Version != durableLegacyRevertVersion || prepared.EntryIndex != index ||
-		prepared.EntryDigest != entryDigest || prepared.Target != entry.TargetPath || prepared.Desired != desired ||
+		prepared.EntryDigest != entryDigest || prepared.Target != entry.TargetPath || !prepared.Desired.same(desired) ||
 		prepared.DesiredSource != entry.BackupPath {
 		return RevertResult{}, fmt.Errorf("legacy registry revert prepared record differs from journal entry %d", index)
 	}
+	prepared.Desired = desired // as it was read now, so that every byte of it counts
 
+	var left []string
 	if entry.RestoreType == "registry-import" && entry.BackupCreated && entry.BackupPath != "" {
-		err := applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary)
+		left, err = applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary)
 		if errors.As(err, &lost) {
 			return lostRevertResult(entry, lost), nil
 		}
 		if err != nil {
-			return RevertResult{}, err
+			return RevertResult{}, unusableCopy(entry, err)
 		}
 	} else if err := replaceDurableLegacyRegistryState(entry, prepared, workRoot, boundary); err != nil {
 		return RevertResult{}, err
@@ -362,14 +388,14 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err := durableRevertCheckpoint("after_target_replaced", index); err != nil {
 		return RevertResult{}, err
 	}
-	// Without the copy of the restore, only a key can come this far, and its swap has compared it.
+	// Without the copy of the restore, only a key can come this far, and it was compared above.
 	current, _, err := durableLegacyRegistryStates(entry, workRoot, boundary)
 	if errors.As(err, &lost) {
 		current = prepared.Desired
 	} else if err != nil {
 		return RevertResult{}, err
 	}
-	if current != prepared.Desired {
+	if !current.same(prepared.Desired) {
 		return RevertResult{}, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
 	}
 	action := legacyRevertAction(desired.Kind != "absent")
@@ -379,7 +405,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err := writeImmutableDurableJSON(completedPath, completed); err != nil {
 		return RevertResult{}, err
 	}
-	return RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath}, nil
+	return RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath, MovedAside: left}, nil
 }
 
 func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot string, boundary legacyValidationBoundary) (RevertResult, error) {
@@ -465,12 +491,13 @@ func lostRevertResult(entry JournalEntry, lost lostCopyError) RevertResult {
 	return RevertResult{Target: entry.TargetPath, Action: "kept", Reason: "its content before this change cannot be brought back, because " + lost.Error()}
 }
 
-// damagedCopy is for a copy that is there, but whose bytes are no such copy.
+// damagedCopy is for a copy that is there, but that no revert can put back, because its bytes are no
+// such copy or its names have line breaks.
 func damagedCopy(entry JournalEntry, cause error) error {
-	return lostCopyError("the copy of it at " + entry.BackupPath + " is damaged: " + cause.Error())
+	return lostCopyError("the copy of it at " + entry.BackupPath + " cannot be used: " + cause.Error())
 }
 
-// UnusableCopyError stops a revert at a copy that is there and that Endstate cannot read or import
+// UnusableCopyError stops a revert at a copy that is there and that Endstate cannot read or put back
 // now, because the person can correct that.
 type UnusableCopyError struct {
 	Target, Copy string
@@ -478,15 +505,18 @@ type UnusableCopyError struct {
 }
 
 func (e *UnusableCopyError) Error() string {
-	return fmt.Sprintf("Endstate cannot use the copy of the earlier content of %s, which is in %s: %v", e.Target, e.Copy, e.Err)
+	return fmt.Sprintf("Endstate cannot put back the earlier content of %s, whose copy is in %s: %v", e.Target, e.Copy, e.Err)
 }
 
 func (e *UnusableCopyError) Unwrap() error { return e.Err }
 
-// unusableCopy names the target and the copy of an entry in err, unless the copy is lost.
+// unusableCopy names the target and the copy of an entry in err, unless there is no copy or the copy has
+// no part in it.
 func unusableCopy(entry JournalEntry, err error) error {
 	var lost lostCopyError
-	if err == nil || errors.As(err, &lost) {
+	var named *UnusableCopyError
+	var away *HeldKeyError
+	if err == nil || entry.BackupPath == "" || errors.As(err, &lost) || errors.As(err, &named) || errors.As(err, &away) {
 		return err
 	}
 	return &UnusableCopyError{Target: entry.TargetPath, Copy: entry.BackupPath, Err: err}

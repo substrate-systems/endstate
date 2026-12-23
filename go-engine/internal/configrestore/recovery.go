@@ -505,8 +505,11 @@ func parseLegacyRegistryImportStageName(name string) (int, bool) {
 	return index, err == nil
 }
 
+// legacyRevertRegistryImportScratch gives the names that a record can have for the keys beside target.
+// It takes each target that an engine up to 2.37.0 took, also one that a restore refuses now, so that
+// its record does not stop every later command.
 func legacyRevertRegistryImportScratch(target, suffix string) (string, string, error) {
-	normalized := strings.ReplaceAll(target, "/", "\\")
+	normalized := strings.TrimRight(strings.ReplaceAll(target, "/", "\\"), "\\")
 	firstSeparator := strings.Index(normalized, "\\")
 	if firstSeparator < 0 {
 		return "", "", fmt.Errorf("legacy registry-import target has no subkey")

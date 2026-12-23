@@ -199,6 +199,8 @@ endstate profile inspect ./extracted-profile/manifest.jsonc --json
 
 When multiple installed app versions are valid configuration targets, `apply`, `restore`, and `rebuild` accept repeatable `--restore-target <captureId>=<targetInstanceId>` mappings. `--restore-filter` still selects modules first; Endstate never silently chooses the newest side-by-side version.
 
+A restore filter limits everything that a restore writes. Restore entries that belong to no module, and the `homeManager` configuration of the manifest, run only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. An entry belongs to the module that it names when that module has the same target in Endstate's own catalogue; an older save can name a module that writes to another place now, so its entry needs `_manifest` as well. The result warns about entries that were left out for this reason. Without the flag every entry runs; a filter that names nothing is an error. The filter does not limit what Endstate does about an earlier restore that was interrupted: it undoes the settings that it can undo by itself, and names the files that wait for `endstate revert`. `--restore-filter` and `--only` also take their value after an equals sign, as in `--restore-filter=apps.git`. With a filter, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
+
 ### Import from UniGetUI
 
 Already tracking your apps in [UniGetUI](https://github.com/marticliment/UniGetUI)? Export a bundle (or grab a local backup `.ubundle`) and turn it into an Endstate manifest:
@@ -224,10 +226,10 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `native` | Preview a DNF5 or APT transaction or undo its recorded additions. Changes require approval of the preview digest. APT needs the distribution's `python3-apt` package. |
 | `catalog-plan` | Resolve one tracked catalog bundle into read-only module actions (no package installation or manifest composition) |
 | `plan` | Generate execution plan from manifest without applying |
-| `apply` | Execute the plan (with optional `-DryRun`) |
+| `apply` | Execute the plan (with optional `--dry-run`) |
 | `rebuild` | Rebuild a machine from a bundle/manifest in one step (install + restore + verify; live run needs `--confirm`) |
 | `import` | Import an external package list into a manifest (`--from unigetui`; winget packages in, non-winget reported) |
-| `restore` | Restore configuration files from manifest (requires `-EnableRestore`) |
+| `restore` | Restore configuration files from manifest (requires `--enable-restore`) |
 | `export-config` | Export config files from system to export folder (inverse of restore) |
 | `validate-export` | Validate export integrity before restore |
 | `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything). A desktop setting that you changed after the restore stays as it is. One that cannot be undone now, such as a locked one, stays pending for a later revert; `--skip-pending` goes past it to the restore before. A restore that stopped halfway, or whose write failed, is undone too. A file or folder that became a link stays as it is, and so does, on Windows, a folder in which somebody made a link; the result names the copy of the earlier content. When the copy of a change is missing, or a registry copy is damaged, that change is not undone, and the result says why; the rest is undone, also an older change of the same target. For a restore from a module with config sets, such a link, a change to a restored file, or a missing copy stops the revert instead; the message names the copy or the folder that you need to go on |
@@ -335,6 +337,11 @@ Large manifests can be split into reusable modules:
 - Arrays (`apps`, `restore`, `verify`) are concatenated
 - Scalar fields in the root manifest take precedence
 - Circular includes are detected and rejected with a clear error
+- An include on a network share is refused, unless the manifest lies on that share too
+
+`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share. They report `network_path_not_checked`. With `--no-restore`, or with a restore filter that does not contain `_manifest`, `verify` and `rebuild` report the same for an entry in `verify` whose path is on a network share. `plan` lists these paths in `networkPaths` and in a warning.
+
+`--only` takes every app with exactly the given `id`; apps can share one. An app with `manual` and no package reference for the current system is a manual app there.
 
 ---
 
@@ -346,7 +353,7 @@ Endstate prioritizes safety over speed:
 |---------|----------|
 | **Backup before overwrite** | Existing files are backed up before restoration |
 | **Non-destructive** | No deletions unless explicitly configured |
-| **Dry-run support** | All commands support `-DryRun` to preview changes |
+| **Dry-run support** | `apply`, `rebuild`, `restore`, `revert`, `rollback`, `native` and `export-config` take `--dry-run` to preview changes |
 | **Explicit destructive ops** | Destructive operations require explicit flags |
 | **Atomic operations** | Failed operations roll back where possible |
 | **Checksum verification** | Restored files are verified against expected hashes |

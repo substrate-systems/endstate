@@ -13,9 +13,11 @@ type RevertResult struct {
 	// KeptParent is the folder the restore created that the revert leaves in
 	// place because it now holds files the restore did not write.
 	KeptParent string `json:"keptParent,omitempty"`
-	// MovedAside names what this revert or a stopped one moved out of the way of the target and
-	// cannot copy, so it stays there.
+	// MovedAside names what this revert or a stopped one put beside the target and cannot copy or
+	// delete, so it stays there.
 	MovedAside []string `json:"movedAside,omitempty"`
+	// Refused says that no revert replaces the target, also not the one of an older change.
+	Refused bool `json:"-"`
 	// Unchanged says that the target had its earlier state before this revert, for
 	// example because an earlier try changed it back.
 	Unchanged bool `json:"-"`

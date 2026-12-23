@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
@@ -176,6 +177,70 @@ func (leaves *builtHomeLeaves) missingTargets(targets []string) []string {
 		missing = append(missing, target)
 	}
 	return missing
+}
+
+// keepActiveFiles blocks an activation that would remove files of the active
+// configuration: Home Manager removes the files that the new activation does not hold.
+// A preview compares the evaluated targets. When they are not all known, it does not
+// block, and the warning about the incomplete check stands.
+func (home *preparedHomeManager) keepActiveFiles(r realizer.Realizer, prepared *realizer.HomePreparation, flags ApplyFlags) configRestoreBlock {
+	unknown := func(err error) configRestoreBlock {
+		home.leafError = fmt.Errorf("the files of the active Home Manager configuration could not be listed: %w", err)
+		return configRestoreBlock{reason: planner.ReasonTargetDetectionFailed}
+	}
+	active, err := r.(realizer.HomeObserver).ObserveHome()
+	if err != nil {
+		return unknown(err)
+	}
+	if !active.Present || flags.DryRun && (prepared.FlatTargets == nil || prepared.RecursiveDeclarations) {
+		return configRestoreBlock{}
+	}
+	files, err := readHomeLeaves(active.ActivationOutput)
+	if err != nil {
+		return unknown(err)
+	}
+	held := map[string]bool{}
+	if flags.DryRun {
+		for _, target := range prepared.FlatTargets {
+			if relative, err := nix.HomeRelativeTarget(target); err == nil {
+				held[relative] = true
+			}
+		}
+	} else {
+		built, err := home.builtLeaves(prepared.Resolution)
+		if err != nil {
+			return configRestoreBlock{reason: planner.ReasonTargetDetectionFailed}
+		}
+		for _, file := range built.paths() {
+			held[file] = true
+		}
+	}
+	removed := slices.DeleteFunc(files.paths(), func(file string) bool { return held[file] })
+	if len(removed) == 0 {
+		return configRestoreBlock{}
+	}
+	slices.Sort(removed)
+	named := removed[:min(len(removed), 3)]
+	cause := "Activating only the selected settings would remove files of the active Home Manager configuration: ~/" + strings.Join(named, ", ~/")
+	if more := len(removed) - len(named); more > 0 {
+		cause += fmt.Sprintf(" and %d more", more)
+	}
+	remedy := "Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter."
+	if flags.homeLeftOut {
+		remedy += " If the Home Manager configuration of this setup placed them, add " + manifestEntriesWord + " to the filter."
+	}
+	return configRestoreBlock{reason: planner.ReasonHomeFilesWouldBeRemoved, cause: cause + ".", remedy: remedy}
+}
+
+// paths lists the leaves as slash paths below the home directory.
+func (leaves *builtHomeLeaves) paths() []string {
+	var paths []string
+	for _, dir := range leaves.dirs {
+		for _, name := range dir.Names {
+			paths = append(paths, path.Join(dir.Dir, name))
+		}
+	}
+	return paths
 }
 
 // anyClaimOverlaps reports whether one claim overlaps any claim in the list.

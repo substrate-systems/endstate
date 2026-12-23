@@ -80,10 +80,14 @@ goes on to an older restore.
   names the place of the copy that holds the earlier state. For a change inside a folder,
   it names the folder and not the file. A stopped `revert` of such a set can go on after an
   edit or an added file, but not with a link or a socket.
-- **A config set with a missing copy** is refused as a whole. The message names the folder
-  that holds its records. When the person has no backup of the copy and moves that folder
-  away, Endstate can no longer undo that set. The next `revert` undoes what is left, first
-  the other config sets of the same restore.
+- **A config set with a copy that is missing, has changed or cannot be parsed** is refused as a
+  whole. The message names the folder that holds its records. When the person has no backup of
+  the copy and moves that folder away, Endstate can no longer undo that set. The next `revert`
+  undoes what is left, first the other config sets of the same restore.
+- **A registry key that no restore may replace** is left alone. A journal of an engine up to
+  2.37.0 can name one, such as `HKCU\Software\Classes`. `revert` changes no registry key for
+  that entry, also not what a stopped `revert` of 2.37.0 left beside the target. It reports
+  the entry as `kept` with the place of the copy, and undoes the rest.
 - **`kept` closes the undo of one restore, and leaves no record.** That restore does not try
   the target again, also when the link or the socket is gone by then. When an older restore
   wrote the same target, its undo can still replace it, after a copy. The message names the
@@ -91,9 +95,9 @@ goes on to an older restore.
 - **A copy that changed but is still there** is not recognised, because a journal holds no
   digest of it. The copy can be cut off, edited or emptied, and a folder can have lost some
   of its files. `revert` puts back what the copy holds now, also when an earlier `revert` was
-  stopped before the change, and reports `restored from
-  backup`. Only a registry copy that cannot be parsed counts as lost. A config set compares
-  its copies and is refused.
+  stopped before the change, and reports `restored from backup`. What the stopped `revert` had
+  made of a registry copy before the change is saved first. Only a registry copy that cannot
+  be parsed counts as lost. A config set compares its copies and is refused.
 - **A preview after a stopped `revert`** can report `kept` for a target whose copy is lost,
   where the live `revert` finishes with the earlier content that the stopped one put beside
   the target.
@@ -125,5 +129,6 @@ goes on to an older restore.
 - A `revert` flag that gives up an interrupted restore which can never be undone.
 - A digest of each copy in the restore journal, so that `revert` notices a copy that was
   changed, cut off or emptied.
-- A copy of a registry key that holds a value whose name spans lines is taken for a
-  damaged one. `revert` keeps the key and names the place of the copy.
+- A copy of a registry key that holds a name with a line break cannot be put back. A new
+  restore refuses to replace such a key. For a copy of an older engine, `revert` keeps the
+  key and names the place of the copy.

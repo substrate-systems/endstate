@@ -108,7 +108,8 @@ link or socket is gone, the next `revert` replaces the target, after a copy. A r
 prevents this would need a rule for its end, and the copy already keeps what is replaced.
 
 **A target whose earlier content is lost** is `kept` too, without `backupUsed`. Its copy is
-missing, the copy of a registry value or key cannot be parsed, or the engine that replaced
+missing, the copy of a registry value or key cannot be parsed, the target of a
+`registry-import` is no key that Windows lets `revert` put back, or the engine that replaced
 the target made none. The reason names the place of the copy. No later try can bring that
 content back, so an error would only block the older runs. This concerns the content before
 one entry: an older entry of the same target still brings its own content back. A
@@ -144,6 +145,45 @@ result names it, and the `revert` finishes.
 
 This holds for a restore without a config set. A target that became a link, or that holds a
 socket, is `kept`, as the section before says. "Config Sets" has the rule for a config set.
+
+A registry key is exchanged by two renames beside it, so a stop never leaves a part of it.
+Windows renames a key inside one parent, and the hive itself can be that parent, so
+`HKCU\Environment` needs no rule of its own. A record of 2.37.0 keeps its names, so the next
+`revert` can finish the exchange.
+
+A new restore refuses a key whose exchange cannot work, before it writes. A journal of an
+earlier engine can still name such a key. `revert` then leaves the registry as it is, also
+the keys that a stopped `revert` put beside the target: Endstate cannot tell which key such a
+name stands for in Windows, or which of the keys is the last one with some content. The reason
+says only what is known without that: where the copy was put, and which of the keys in the
+record are there. It does not say that a key can be deleted, or that content is lost or back.
+
+One comparison says whether two keys have the same content: each value must have the same type and
+bytes. The digest in the record of a stopped `revert` leaves out lines of a text that look like a
+comment or are empty, and blanks at the ends of a line. A later release must still read it, so it
+stays as it is, and it decides only when the copy is lost or when a stopped exchange is finished.
+Then the `revert` compares again with the copy, and exchanges the key once more if they differ.
+Without the copy, a whole stage has the lines that the digest leaves out. So the target is back only
+when it equals that stage. If it does not, the entry is `kept`, and the stage stays and is named.
+
+`reg.exe` exports a line feed of a text as a return and a line feed, and each other character as it
+is. The engine reads this pair as the line feed that it stands for. A stage of an earlier release can
+have another line break, or no text, so the `revert` imports it again from the copy.
+
+When Windows refuses to rename the replaced key back, a move of the copy would not help, because
+the next `revert` first finishes the exchange. So that message asks the person to rename the key.
+When an app made the target again meanwhile, its name is taken, so the message says only to revert
+again, and the next `revert` finishes the exchange.
+
+The target needs no key beside it, but what such a key has can be the last of its kind: an app
+can write to it, and the copy can be edited or go away after a stop. So one function deletes
+these keys. It reads the key first, and saves what it has, unless that is the earlier key that
+is back or the replaced key that was just saved. A key that it cannot read, save or delete
+stays, the result names it, and the undo goes on. When the copy is lost, the whole earlier key
+that a stopped `revert` made stays too, and the result names it. While a replaced key that
+cannot be read, saved or deleted is in the way of an exchange that is still needed, `revert`
+fails and names it. When the target is away and the stage cannot be read, the replaced key gets
+its name back before `revert` fails, so the target is never missing for good.
 
 A registry value is copied with its stored type and bytes. The journal can only put back
 the types that `registry-set` writes, but a copy must hold every type.
@@ -220,6 +260,13 @@ Files with the random names of older versions stay: nothing proves whose they ar
   `backup: true` add a copy.
 - **The order of the syncs cannot be seen by killing the process.** Tests record the
   calls and compare their order.
+- **Known limits without the copy.** A `revert` that was stopped just before Windows imports leaves
+  the file for the import in its work folder. When the copy is lost too, that file can be the last
+  one with the earlier content, but the next `revert` does not use it. And when Windows
+  refuses to export the target, the `revert` cannot see that the earlier key is back, and reports
+  the entry as `kept`.
+- **Known limit of a refused query.** When Windows does not even say whether the replaced key is
+  there, each `revert` fails until it does, and a move of the copy does not help.
 - **An older engine** does not see the records of a stopped run. It can undo the run
   once a newer engine has registered the journal. It cannot restore or revert while a
   `revert` of this version is half-done.

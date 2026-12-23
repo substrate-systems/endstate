@@ -123,7 +123,7 @@ func TestFilterSecretsRemovesSecretMaterialKeepsSettings(t *testing.T) {
 	}
 }
 
-// TestFilterSecretsFailsClosedOnUnclassifiableExports catches a tokenizer that
+// TestFilterSecretsFailsClosedOnUnclassifiableExports catches a parser that
 // guesses at input it does not understand. Each export below is either not
 // what reg.exe writes or would change the registry beyond the captured key, so
 // filtering must refuse it rather than pass any bytes through.

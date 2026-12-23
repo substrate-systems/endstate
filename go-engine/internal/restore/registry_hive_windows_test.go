@@ -1,0 +1,248 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build windows
+
+package restore
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows/registry"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+)
+
+// disposableKeyName gives a name that no other key has. After the test, no key with it is left directly
+// under the hive or in Software, also none that a revert put beside it.
+func disposableKeyName(t *testing.T) string {
+	t.Helper()
+	name := fmt.Sprintf("EndstateTest-%d-%d", os.Getpid(), time.Now().UnixNano())
+	t.Cleanup(func() {
+		for _, key := range keysWithName(t, name) {
+			_ = exec.Command("reg", "delete", `HKCU\`+key, "/f").Run()
+		}
+	})
+	return name
+}
+
+func keysWithName(t *testing.T, name string) (found []string) {
+	t.Helper()
+	for _, parent := range []string{"", "Software"} {
+		key, err := registry.OpenKey(registry.CURRENT_USER, parent, registry.ENUMERATE_SUB_KEYS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		children, err := key.ReadSubKeyNames(-1)
+		_ = key.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, child := range children {
+			if strings.Contains(child, name) {
+				found = append(found, strings.TrimPrefix(parent+`\`+child, `\`))
+			}
+		}
+	}
+	return found
+}
+
+func nativeKeyDigest(t *testing.T, key string) durableLegacyRevertState {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "key.reg")
+	if output, err := exec.Command("reg", "export", `HKCU\`+key, path, "/y").CombinedOutput(); err != nil {
+		t.Fatalf("export %s: %v: %s", key, err, output)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digestDurableRegistryExport(data)
+}
+
+// Windows itself restores a disposable key, puts it back and compares it: directly under the hive, where
+// a rename has the hive as its parent, in other spellings, and with the longest name that fits.
+func TestWindowsPutsAKeyBackWhereverItLies(t *testing.T) {
+	for name, place := range map[string]func(string) (target, key string){
+		"directly under the hive":   func(name string) (string, string) { return `HKCU\` + name, name },
+		"the other name, backslash": func(name string) (string, string) { return `HKEY_CURRENT_USER\` + name + `\`, name },
+		"a slash":                   func(name string) (string, string) { return `HKCU\Software/` + name, `Software\` + name },
+		"215 characters": func(name string) (string, string) {
+			name += strings.Repeat("n", 215-len(name))
+			return `HKCU\Software\` + name, `Software\` + name
+		},
+	} {
+		for _, existed := range []bool{true, false} {
+			for _, stops := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s, earlier key: %v, a revert stops: %v", name, existed, stops), func(t *testing.T) {
+					target, key := place(disposableKeyName(t))
+					var before durableLegacyRevertState
+					if existed {
+						path := filepath.Join(t.TempDir(), "before.reg")
+						if err := os.WriteFile(path, registryTestFile(registryTestExport(key, "before")), 0o600); err != nil {
+							t.Fatal(err)
+						}
+						if output, err := exec.Command("reg", "import", path).CombinedOutput(); err != nil {
+							t.Fatalf("import: %v: %s", err, output)
+						}
+						before = nativeKeyDigest(t, key)
+					}
+					var journals []*Journal
+					for _, value := range []string{"one", "two"} {
+						preview := restoreKey(t, target, key, value, true)
+						result := restoreKey(t, target, key, value, false)
+						if preview.Status != "restored" || result.Status != "restored" {
+							t.Fatalf("preview = %+v, restore = %+v", preview, result)
+						}
+						journals = append(journals, &Journal{Entries: []JournalEntry{NewJournalEntry(*result)}})
+					}
+					for index := len(journals) - 1; index >= 0; index-- {
+						workRoot := t.TempDir()
+						if stops {
+							checkpoint := durableRevertCheckpoint
+							durableRevertCheckpoint = func(string, int) error { return errors.New("simulated stop") }
+							_, err := RunRevertDurable(journals[index], "", workRoot)
+							durableRevertCheckpoint = checkpoint
+							if err == nil {
+								t.Fatal("the revert did not stop")
+							}
+						}
+						want := "reverted"
+						if index == 0 && !existed {
+							want = "deleted"
+						}
+						results, err := RunRevertDurable(journals[index], "", workRoot)
+						if err != nil || len(results) != 1 || results[0].Action != want {
+							t.Fatalf("revert %d = %+v, %v, want %s", index, results, err, want)
+						}
+					}
+					left := keysWithName(t, filepath.Base(key))
+					if existed && (len(left) != 1 || nativeKeyDigest(t, key) != before) || !existed && len(left) != 0 {
+						t.Errorf("the registry has %q, or the key differs from the earlier one", left)
+					}
+				})
+			}
+		}
+	}
+}
+
+// reg.exe writes a line feed of a text as a return and a line feed, and each other character as it is.
+// So the copy has each character of the text. A key in which only one line of a text differs is not the
+// earlier one, and the revert puts each character back.
+func TestWindowsPutsBackEveryCharacterOfAText(t *testing.T) {
+	for _, texts := range [][2]string{
+		{"[a]\r\n; one\r\n\r\n  b  \r\nc", "[a]\r\n; two\r\n\r\n  b  \r\nc"},
+		{"[a]\r\n; one\r\n\r\n  b  \r\nc", "[a]\r\n; one\r\nb\r\nc"},
+		{"[a]\n; one\n\n  b  \nc\n", "[a]\n\n  b  \nc\n"},
+		{"[a]\r; one\rb \r", "[a]\r; one\rb"},
+	} {
+		t.Run(fmt.Sprintf("%q", texts), func(t *testing.T) {
+			key := `Software\` + disposableKeyName(t)
+			opened := func() registry.Key {
+				t.Helper()
+				made, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.ALL_ACCESS)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return made
+			}
+			write := func(text string) {
+				t.Helper()
+				made := opened()
+				defer made.Close()
+				if err := made.SetStringValue("Text", text); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(texts[0])
+			result := restoreKey(t, `HKCU\`+key, key, "after", false)
+			if result.Status != "restored" {
+				t.Fatalf("restore = %+v", result)
+			}
+			if output, err := exec.Command("reg", "delete", `HKCU\`+key, "/f").CombinedOutput(); err != nil {
+				t.Fatalf("delete: %v: %s", err, output)
+			}
+			write(texts[1])
+			results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir())
+			if err != nil || len(results) != 1 || results[0].Action != "reverted" || results[0].Unchanged || len(results[0].MovedAside) != 0 {
+				t.Fatalf("revert = %+v, %v", results, err)
+			}
+			made := opened()
+			defer made.Close()
+			if got, _, err := made.GetStringValue("Text"); err != nil || got != texts[0] {
+				t.Errorf("the text is %q, %v, want %q", got, err, texts[0])
+			}
+		})
+	}
+}
+
+// A target that a restore refuses is refused before Windows has any part of it.
+func TestWindowsHasNothingOfARefusedTarget(t *testing.T) {
+	name := disposableKeyName(t)
+	for _, target := range []string{
+		`HKCU:\Software\` + name, `HKCU:/Software/` + name, `HKCU/Software/` + name, `HKCU/Software\` + name,
+		`HKEY_CURRENT_USER/Software/` + name, `HKEY_CURRENT_USER:\Software\` + name, `HKCU/` + name, `HKCU:\` + name,
+	} {
+		_, key, _ := registryfile.SplitKey(target)
+		for _, preview := range []bool{true, false} {
+			if result := restoreKey(t, target, key, "after", preview); result.Status != "failed" {
+				t.Errorf("%s, preview %v: %+v", target, preview, result)
+			}
+		}
+		if found := keysWithName(t, name); len(found) != 0 {
+			t.Fatalf("%s: Windows has %q", target, found)
+		}
+	}
+	for _, target := range []string{`HKCU\Software`, `HKCU\Software\Classes`} {
+		if result := restoreKey(t, target, strings.TrimPrefix(target, `HKCU\`), "after", true); result.Status != "failed" {
+			t.Errorf("%s: %+v", target, result)
+		}
+	}
+}
+
+// A registry-set keeps its own reading of a target. Whatever it writes directly under the hive or in
+// another spelling, a revert puts back.
+func TestWindowsPutsAValueBackInEachSpelling(t *testing.T) {
+	name := disposableKeyName(t)
+	for _, spelled := range []string{
+		`HKCU\` + name, `hkey_current_user\` + name, `HKCU\` + name + `\`, `HKCU\Software/` + name, `HKCU\Software\` + name,
+	} {
+		for _, prior := range []string{"", "before"} {
+			options := RestoreOptions{BackupDir: t.TempDir()}
+			entry := RestoreAction{Type: "registry-set", Key: spelled, ValueName: "Mode", ValueType: "REG_SZ", Data: "before"}
+			if prior != "" {
+				if result, err := RestoreRegistrySet(entry, options); err != nil || result.Status != "restored" && !strings.HasSuffix(spelled, `\`) {
+					t.Fatalf("%s: first value = %+v, %v", spelled, result, err)
+				}
+			}
+			entry.Data = "after"
+			result, err := RestoreRegistrySet(entry, options)
+			if strings.HasSuffix(spelled, `\`) && err == nil && result.Status == "failed" {
+				continue // Windows does not take it
+			}
+			if err != nil || result.Status != "restored" {
+				t.Fatalf("%s: restore = %+v, %v", spelled, result, err)
+			}
+			journal := &Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}
+			if results, err := RunRevertDurable(journal, "", t.TempDir()); err != nil || len(results) != 1 {
+				t.Fatalf("%s: revert = %+v, %v", spelled, results, err)
+			}
+			existed, _, data, _, err := registrySetReadNative(spelled, "Mode")
+			if err != nil || existed != (prior != "") || data != prior {
+				t.Errorf("%s: value = %q, found %v, %v, want %q", spelled, data, existed, err, prior)
+			}
+			if prior != "" {
+				if err := registrySetDeleteNative(spelled, "Mode"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}

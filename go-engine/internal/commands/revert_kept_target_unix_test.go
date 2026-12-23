@@ -203,7 +203,7 @@ func TestRevertNamesACopyThatCannotBeRead(t *testing.T) {
 	want := f.tree()
 	for _, flags := range []RevertFlags{{DryRun: true}, {}} {
 		_, err := RunRevert(flags)
-		if err == nil || !strings.Contains(err.Message, target) || !strings.Contains(err.Message, copied) || !strings.Contains(err.Remediation, "move it to another place") {
+		if err == nil || !strings.Contains(err.Message, target) || !strings.Contains(err.Message, copied) || !strings.Contains(err.Remediation, "move the copy to another place") {
 			t.Errorf("revert %+v = %+v, want %s and %s named", flags, err, target, copied)
 		}
 		f.homeIs("after the refusal", want)

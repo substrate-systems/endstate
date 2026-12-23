@@ -974,6 +974,7 @@ func TestRunApply_DryRun_ManualApp(t *testing.T) {
 // TestRunApply_DualDriver_WingetPrecedence verifies that an app with both
 // refs.windows and manual uses the winget driver.
 func TestRunApply_DualDriver_WingetPrecedence(t *testing.T) {
+	placeOnHostOS(t, "windows")
 	md := &mockDriver{installed: map[string]bool{"Vendor.DualApp": true}}
 
 	var result *ApplyResult

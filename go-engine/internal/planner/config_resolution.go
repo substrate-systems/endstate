@@ -74,6 +74,7 @@ const (
 	ReasonJournalCompletionFailed           ResolutionReason = "journal_completion_failed"
 	ReasonSettingsStrategyUnavailable       ResolutionReason = "settings_strategy_unavailable"
 	ReasonHomeManagerImportRequired         ResolutionReason = "home_manager_import_required"
+	ReasonHomeFilesWouldBeRemoved           ResolutionReason = "home_files_would_be_removed"
 	ReasonDesktopChangeRefused              ResolutionReason = "desktop_change_refused"
 	ReasonSettingConflict                   ResolutionReason = "setting_conflict"
 	ReasonAlreadyUpToDate                   ResolutionReason = "already_up_to_date"

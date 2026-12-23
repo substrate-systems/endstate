@@ -146,10 +146,10 @@ Each entry in the `apps` array must have:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `id` | string | Yes | Stable cross-platform app identifier |
+| `id` | string | Yes | Stable cross-platform app identifier. Apps can share one. `--only` needs an id without a comma and without spaces around it |
 | `driver` | string | No | Package driver selector: `winget`, `chocolatey`, or `brew` (case-insensitive) |
 | `source` | string | No | For WinGet apps only: `winget` or `msstore` (case-insensitive; normalized lowercase) |
-| `refs` | object | No | Platform-specific package references |
+| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so is `all` for `chocolatey`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
 | `refs.windows` | string | No | Windows package ID interpreted by the selected Windows driver |
 
 **Note:** For backward compatibility, app entries with missing `id` are accepted but flagged as warnings.
@@ -213,6 +213,7 @@ Test-ProfileManifest -Path <path>
 | `MISSING_APPS` | No `apps` field present |
 | `INVALID_APPS_TYPE` | `apps` is not an array |
 | `INVALID_APP_ENTRY` | App entry missing required `id` field (warning) |
+| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:`, or is `all` for the driver `chocolatey`, which reads it as every package |
 
 ---
 
