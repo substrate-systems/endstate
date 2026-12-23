@@ -21,6 +21,8 @@ func partitionRealizerLanes(apps []manifest.App) (brewApps, unsupportedApps, rea
 	for _, app := range apps {
 		requested := strings.ToLower(strings.TrimSpace(app.Driver))
 		switch {
+		case isManualHere(app): // the realizer runners check manual apps
+			realizerApps = append(realizerApps, app)
 		case requested == "brew":
 			brewApps = append(brewApps, app)
 		case requested != "":

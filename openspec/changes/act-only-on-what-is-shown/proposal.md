@@ -17,6 +17,10 @@ name everything that the setup can change, and a filter has to limit all of it.
 - The Nix package check evaluates purely.
 - A manifest cannot include a file from a network share that it does not lie on.
 - `--restore-filter=<value>` and `--only=<value>` are accepted. They used to be ignored.
+- `plan` lists the network paths that it does not check in `networkPaths`, and reads what a
+  source is from the archive when the setup is one.
+- An id in `--only` selects exactly the apps that have it. Apps can share an id, and each keeps
+  its own version and source in its row.
 - `capabilities` gives the word in `features.restoreFilter`.
 
 Without a filter a restore writes the same as before, also for older saves.
@@ -27,9 +31,22 @@ Without a filter a restore writes the same as before, also for older saves.
   no longer has their target in the catalogue. Add `_manifest` to the filter to keep them.
 - A filter that names nothing is an error. It used to select everything.
 - A manifest that includes a file from another network share no longer loads.
-- `verify` and `rebuild` with a filter without `_manifest` no longer check the manifest's own
+- `verify` and `rebuild` with `--no-restore`, or with a filter without `_manifest`, no longer check the manifest's own
   `verify` entries on a network share. They report them as not checked.
-- A package reference that starts with `-` fails the load.
+- A package reference that starts with `-` fails the load. So does the reference `all` for the
+  driver `chocolatey`.
+- `--only` fails when an app of the manifest has an empty id, or one with a comma or outer
+  whitespace. Without `--only` that manifest still loads.
+- An app with `manual` and no package reference for this system is manual in every command. On
+  Windows a reference for another system used to go to the package manager. `plan` lists
+  manual apps on Linux and macOS too.
+- An app without a reference for Windows, with references for several other systems, gets the
+  first by the name of the system. It used to be any of them.
+- A `registry-import` file that two programs can read differently fails before anything is
+  written, in an older save too. A file that Windows exported can be one, when a text value in
+  it has a carriage return alone, a NUL, an end-of-file character or a byte order mark.
+- Output for people shows a replacement character for each control character. JSON is the same
+  as before.
 - An entry without `backup: true` now fails when the content that it replaces cannot be
   copied. Its row in the result now has `backupCreated` and `backupPath`. Both come from the
   change `undo-every-restore`.
@@ -43,14 +60,19 @@ Without a filter a restore writes the same as before, also for older saves.
 ### Modified Capabilities
 
 - `restore-filter`: the filter limits every write; results list every write.
-- `multi-driver-package-management`: rows name another package source.
+- `multi-driver-package-management`: rows name another package source; the Chocolatey word for
+  every package is no reference.
+- `platform-backend-selection`: one reference for one app on one system; manual apps.
+- `capture-app-subset`: what an id in `--only` selects in a manifest.
+- `registry-values`: a `registry-import` file has one reading.
+- `cli-source-of-truth`: output for people has no control characters.
 - `nix-package-backend`: the package check is pure.
 - `nix-home-manager-config`: the filter governs the configuration stage.
 
 ## Impact
 
 - `go-engine/internal/commands`, `planner`, `realizer/nix`, `releaseinputs`, `modules`,
-  `manifest`, and `cmd/endstate`.
+  `manifest`, `registryfile`, `restore`, `terminal`, and `cmd/endstate`.
 - Contracts cli-json, event, gui-integration and restore-safety; `readme.md`.
 - endstate-gui reads the new fields. All are additive; the schema stays 1.0.
 - `2026-03-10-restore-filter-cli-wiring` is archived. It was built long ago, and still modified

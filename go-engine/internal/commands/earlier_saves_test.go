@@ -734,3 +734,38 @@ func TestEarlierSavesWithHomeManagerApplyAsBefore(t *testing.T) {
 		}
 	}
 }
+
+// The module of this save writes another file today. Without a filter the save restores
+// as before. A filter that names the module leaves the entry out, and the answer says so.
+func TestEarlierSaveWhoseModuleChangedItsTarget(t *testing.T) {
+	for shape, module := range map[string]string{"names its module": `, "fromModule": "apps.demo"`, "names none": ""} {
+		for filter, written := range map[string]bool{"": true, "apps.demo": false, "apps.demo,_manifest": true} {
+			t.Run(shape+"/"+filter, func(t *testing.T) {
+				folder, config := earlierSaveFolders(t)
+				writeTree(t, folder, map[string]string{"configs/demo/a": "saved\n", "manifest.jsonc": `{
+  "version": 1, "name": "earlier", "apps": [],
+  "restore": [{ "type": "copy", "source": "./configs/demo/a", "target": "$ENDSTATE_TEST_CONFIG/demo/earlier"` + module + ` }]
+}`})
+				writeTree(t, config, map[string]string{"demo/earlier": "own\n", "demo/a": "own\n"})
+				raw, err := RunRestore(RestoreFlags{Manifest: filepath.Join(folder, "manifest.jsonc"), EnableRestore: true, RestoreFilter: filter})
+				if err != nil {
+					t.Fatalf("restore: %+v", err)
+				}
+				want := map[string]string{"demo/earlier": "own\n", "demo/a": "own\n"}
+				if written {
+					want["demo/earlier"] = "saved\n"
+				}
+				if got := readTree(t, config); !reflect.DeepEqual(got, want) {
+					t.Errorf("files = %q, want %q", got, want)
+				}
+				data := raw.(*RestoreData)
+				if rows := data.RestoreEntries; len(rows) != 1 || rows[0].Module != "" || rows[0].ClaimedModule != "apps.demo" || *rows[0].Selected != written {
+					t.Errorf("rows = %+v, want one that the filter selects: %t", rows, written)
+				}
+				if warned := len(data.Warnings) > 0; warned == written {
+					t.Errorf("warnings = %+v, want one: %t", data.Warnings, !written)
+				}
+			})
+		}
+	}
+}

@@ -39,6 +39,7 @@ func TestRunPlan_ListsTheHomeManagerConfiguration(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // Home Manager does not read it
 	configuration := func(source string) RestoreEntryRow {
 		return RestoreEntryRow{Type: "home-manager", Source: source}
 	}
@@ -48,8 +49,9 @@ func TestRunPlan_ListsTheHomeManagerConfiguration(t *testing.T) {
 	}{
 		"flake":  {`{ "flake": "github:example/home#demo" }`, []RestoreEntryRow{configuration("github:example/home#demo")}},
 		"config": {`{ "config": "./home.nix" }`, []RestoreEntryRow{configuration("./home.nix")}},
-		"settings": {`{ "settings": { "files": { "~/.demorc": "./demorc", ".config/demo/a": "./a" } } }`, []RestoreEntryRow{
+		"settings": {`{ "settings": { "files": { "~/.demorc": "./demorc", ".config/demo/a": "./a", "${xdg.config}/demo/x": "./x" } } }`, []RestoreEntryRow{
 			configuration(""),
+			{Type: "home-manager-file", Target: filepath.Join(home, ".config", "demo", "x"), Source: "./x"},
 			{Type: "home-manager-file", Target: filepath.Join(home, ".config", "demo", "a"), Source: "./a"},
 			{Type: "home-manager-file", Target: filepath.Join(home, ".demorc"), Source: "./demorc"},
 		}},

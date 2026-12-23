@@ -238,7 +238,8 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 - What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
 - `_manifest` is one switch for all entries that belong to no module, together with the `homeManager` configuration, so the GUI offers one choice for all of them.
-- The filter does not limit packages; `--only` leaves packages out.
+- The filter does not limit packages; `--only` leaves packages out. Apps can share an `id`, and `--only` then takes all of them, so the GUI offers one choice for all rows with one `id`.
+- `networkPaths` of `plan` lists the paths on a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore` or with a filter without `_manifest`. The GUI shows them before that run.
 - A restore of the person's own save runs without a filter, because a filter can leave out settings of an older save whose module has changed its targets since.
 - A GUI that shows a setup from someone else MUST call `plan` first. It may start a preview (`apply --dry-run` or `rebuild --dry-run`) only with the filter that the person chose, because a preview with restore on can fetch and evaluate a Home Manager configuration.
 

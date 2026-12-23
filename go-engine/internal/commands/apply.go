@@ -222,8 +222,9 @@ func filterAppsByOnly(apps []manifest.App, allowSet []string) (filtered []manife
 
 // validateOnly checks the --only flag value against the (fully-synthesized)
 // manifest app set and returns the filtered []manifest.App plus a validation
-// error if any IDs are unknown, the selection is empty, or --only is combined
-// with --prune. Returns (nil, nil) when --only was not provided (empty string),
+// error if any IDs are unknown, the selection is empty, --only is combined with
+// --prune, or an app has an id that --only cannot name. An id selects every app
+// with exactly that id and no other. Returns (nil, nil) when --only was not provided (empty string),
 // indicating the feature is disabled.
 //
 // IMPORTANT: mf.Apps must already include synthesized apps from
@@ -253,6 +254,15 @@ func validateOnly(flags ApplyFlags, mf *manifest.Manifest) ([]manifest.App, *env
 			envelope.ErrManifestValidationError,
 			"--only requires at least one app id; the provided value is empty after normalisation").
 			WithRemediation("Provide one or more comma-separated app ids, e.g. --only git,vscode.")
+	}
+
+	for i, app := range mf.Apps {
+		if app.ID == "" || strings.TrimSpace(app.ID) != app.ID || strings.Contains(app.ID, ",") {
+			return nil, envelope.NewError(
+				envelope.ErrManifestValidationError,
+				fmt.Sprintf("--only cannot name app entry %d of the manifest, whose id is %q", i+1, app.ID)).
+				WithRemediation("Give each app of the manifest an id without a comma and without spaces around it, or run without --only.")
+		}
 	}
 
 	filtered, unknown := filterAppsByOnly(mf.Apps, ids)

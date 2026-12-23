@@ -30,7 +30,18 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [ ] 4.5 Client contract: `plan` before a preview of someone else's setup, one choice for `_manifest`, no filter for the person's own save
 - [ ] 4.6 Proposal, design and specs without the package lookup in `plan`, with every change on purpose
 
-## 5. Release
+## 5. Corrections after the second review
 
-- [ ] 5.1 With `undo-every-restore`: an entry without a module and with `backup: false` is undone
-- [ ] 5.2 `features.restoreFilter`, as the last commit
+- [ ] 5.1 `--only` selects exactly the rows of an id; rows with one id keep their own version and source
+- [ ] 5.2 A `registry-import` file has one reading, in the restore, the preview and the staging of a revert
+- [ ] 5.3 One package reference for an app on one system; manual apps in every lane
+- [ ] 5.4 `folder` and the check of a source from the entries of an archive
+- [ ] 5.5 `--no-restore` leaves network paths unchecked; `networkPaths` in `plan`
+- [ ] 5.6 The target of a Home Manager file, and no `otherTarget` in `restore`
+- [ ] 5.7 No control characters in output for people; `all` is no Chocolatey reference
+- [ ] 5.8 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
+
+## 6. Release
+
+- [ ] 6.1 With `undo-every-restore`: an entry without a module and with `backup: false` is undone
+- [ ] 6.2 `features.restoreFilter`, as the last commit

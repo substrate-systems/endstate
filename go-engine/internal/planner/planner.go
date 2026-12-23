@@ -248,7 +248,7 @@ func expandVerifyPath(p string) string {
 }
 
 // resolveRef returns the package ref for an app on host OS goos via the
-// shared manifest.ResolveRef resolver (prefers refs[goos], else first non-empty).
+// shared manifest.ResolveRef resolver.
 func resolveRef(app manifest.App, goos string) string {
 	return manifest.ResolveRef(app, goos)
 }

@@ -35,10 +35,12 @@ a source is a folder. A row has:
 - `type`: the entry type, `config-set` or `home-manager`;
 - `target`, expanded as the restore expands it, and `source` as written;
 - `otherTarget`, the place that the entry writes instead when a Flatpak app of its module is
-  installed as another package (`~/.config/…` for `~/.var/app/<id>/config/…`);
+  installed as another package (`~/.config/…` for `~/.var/app/<id>/config/…`); `restore` never
+  writes there, so its rows have none;
 - `folder` when the source is a folder inside the setup, because everything in it is written
   below the target. This is one look at each source, which follows no link out of the setup and
-  leaves out a setup on a network share;
+  leaves out a setup on a network share. `plan` on an archive reads it from the names of the
+  entries, because an extraction gives exactly those files and creates no link;
 - `pattern` for `delete-glob`; `key`, `valueName`, `valueType` and `data` for `registry-set`;
 - `module`, or `claimedModule` when the setup names one that the catalogue does not confirm;
 - `selected`, on commands that take a filter.
@@ -46,12 +48,19 @@ a source is a folder. A row has:
 `module` confirms the place that is written, never the content. The type `home-manager` says
 that an activation runs a program that the configuration builds and replaces the active
 configuration. Its `source` is the flake or the file. The files that `settings` declares get
-rows of their own.
+rows of their own, with the target that Home Manager itself uses: it does not read the
+`XDG_*` variables of the shell.
 
 App `settings` are not rows of this list. `settings[]` is the second list of what a restore
 writes; preferences that the filter leaves out are absent from it.
 
-Package rows always hold `ref` and `version`, because `displayName` is text of the setup.
+Package rows always hold `ref` and `version`, because `displayName` is text of the setup. Apps
+can share an id, because existing setups have that. Their rows keep the order of the apps, so
+each row takes the version of the next app that fits its id, reference and driver.
+
+One app has one reference on one system. A manual app has no reference of another system: it
+would be installed under a name that only the other system knows. For other apps on Windows
+the fallback stays for older saves, in the order of the system names.
 
 ### 2. Standard package sources
 
@@ -132,7 +141,7 @@ since; their registry values without a module name need `_manifest` as well. Wit
 catalogue no name counts.
 
 `verify` follows the same filter. It still checks the manifest's own `verify` entries, except
-those on a network share (section 7). `--only` does not limit entries without `fromModule`.
+those on a network share (section 8). `--only` does not limit entries without `fromModule`.
 
 ### 6. Home Manager
 
@@ -149,18 +158,27 @@ with the filter that the person chose: a preview with restore on can fetch and e
 configuration. The word is one switch for `homeManager` and all entries without a module, so a
 client offers one choice for them. A person's own save runs without a filter.
 
-### 7. Network shares
+### 7. Registry files
+
+`registry-import` checks the declared key with the engine's parser, and `reg.exe` imports. Both
+must see the same lines, so `registryfile.CheckLines` refuses every character that ends or
+hides a line for one of them alone. The export of a live key by `reg.exe` writes a text value
+as it is, with a carriage return alone if the value has one. Such a copy must stay usable, or
+a restore could not be undone. So for a copy of a revert `CheckExport` refuses only a key
+section behind an ambiguous line end.
+
+### 8. Network shares
 
 On Windows, opening `\\server\share` contacts the server. An include from a share fails
 validation, unless the including manifest lies on that share. `plan` and a preview do not
 look up other manifest paths on a share; they answer `network_path_not_checked`.
 
 A path on a share in the manifest's own `verify` entries belongs to no module. So a filter
-without `_manifest` leaves it unchecked, with that same reason, and `plan` names it in a
-warning. The share of the manifest itself is no exception. `manual.verifyPath` belongs to an
+without `_manifest` leaves it unchecked, with that same reason, and so does `--no-restore`.
+`plan` names it in a warning and in `networkPaths`. The share of the manifest itself is no exception. `manual.verifyPath` belongs to an
 app: `--only` limits it, and `apply` and `verify` look at it as before.
 
-### 8. Support
+### 9. Support
 
 `"restoreFilter": { "manifestEntries": "_manifest" }` in `features` stands for this whole
 change. It ships last, after `undo-every-restore`. A client that does not find it asks for

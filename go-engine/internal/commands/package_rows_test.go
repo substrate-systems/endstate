@@ -11,6 +11,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -113,6 +114,69 @@ func TestRequestedVersionNeverHidesTheInstalledOne(t *testing.T) {
 		}
 		if got := result.Actions[1].Version; got != "1.0" {
 			t.Errorf("%s: version = %q, want the known 1.0", status, got)
+		}
+	}
+}
+
+// An app with manual steps and no package for this system is manual in every command,
+// whatever driver and package it names for another system.
+func TestManualAppWithoutAPackageHereStaysManual(t *testing.T) {
+	for goos, app := range map[string]string{
+		"darwin":  `"driver": "winget", "refs": {"windows": "Example.Demo", "linux": "demo"}`,
+		"windows": `"driver": "brew", "refs": {"darwin": "cask:demo", "linux": "demo"}`,
+	} {
+		t.Run(goos, func(t *testing.T) {
+			placeOnHostOS(t, goos)
+			path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [
+  {"id": "demo", `+app+`, "manual": {"verifyPath": "/nonexistent/demo", "instructions": "x"}}
+]}`)
+			check := func() {
+				plan := planForPath(t, path).Actions
+				if len(plan) != 1 || plan[0].Driver != "manual" || plan[0].Ref != "" || plan[0].PlannedAction != "install" {
+					t.Errorf("plan = %+v, want one manual row", plan)
+				}
+				raw, envErr := RunApply(ApplyFlags{Manifest: path, DryRun: true})
+				if envErr != nil {
+					t.Fatalf("RunApply: %+v", envErr)
+				}
+				if got := raw.(*ApplyResult).Actions; len(got) != 1 || got[0].Driver != "manual" || got[0].Ref != nil {
+					t.Errorf("preview = %+v, want one manual row", got)
+				}
+				raw, envErr = RunVerify(VerifyFlags{Manifest: path})
+				if envErr != nil {
+					t.Fatalf("RunVerify: %+v", envErr)
+				}
+				if got := raw.(*VerifyResult).Results; len(got) != 1 || got[0].Driver != "manual" || got[0].Ref != "" {
+					t.Errorf("verify = %+v, want one manual row", got)
+				}
+			}
+			if goos == "windows" {
+				withMockDriver(&mockDriver{}, check)
+			} else {
+				withRealizerAndBrew(&fakeRealizer{}, nil, check)
+			}
+		})
+	}
+}
+
+// Entries can share an id and a reference. Each row then has its own version.
+func TestRowsWithOneIDKeepTheirOwnVersion(t *testing.T) {
+	refs := map[string]string{"linux": "demo", "windows": "demo"}
+	apps := []manifest.App{
+		{ID: "demo", Version: "3", Driver: "chocolatey", Refs: refs},
+		{ID: "demo", Version: "1", Refs: refs},
+		{ID: "demo", Version: "2", Refs: refs},
+		{ID: "demo", Version: "4", Refs: map[string]string{"windows": "example/demo"}},
+	}
+	rows := []planner.PlanAction{
+		{ID: "demo", Ref: "demo", Driver: "winget"}, {ID: "demo", Ref: "demo", Driver: "winget"},
+		{ID: "demo", Ref: "demo", Driver: "chocolatey"}, {ID: "demo", Ref: "example/demo", Driver: "winget"},
+	}
+	result := &PlanResult{Actions: rows}
+	describePackages(result, apps)
+	for i, want := range []string{"1", "2", "3", "4"} {
+		if got := result.Actions[i].Version; got != want {
+			t.Errorf("row %d: version = %q, want %q", i, got, want)
 		}
 	}
 }

@@ -156,6 +156,9 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	}
 	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export),
 		newRestoreSelection(configRuntime.inputs, false))
+	for i := range restoreRows {
+		restoreRows[i].OtherTarget = "" // only a run that installs the app moves its files
+	}
 	execution, executeErr := session.Execute(context.Background(), options)
 	var configFields *ConfigResultFields
 	if configRuntime.inputs.hasConfigPayloads {

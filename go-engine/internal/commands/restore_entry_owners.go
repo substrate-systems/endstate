@@ -20,6 +20,7 @@ import (
 type restoreEntryOwners struct {
 	catalog map[string]*modules.Module
 	folders restore.RestoreOptions // the folders that a restore reads a source from
+	archive func(path string) bool // whether path is a folder, for a setup in an archive
 	targets map[string][]restore.WriteTarget
 }
 
@@ -30,6 +31,25 @@ func newRestoreEntryOwners(catalog map[string]*modules.Module, manifestPath, exp
 		owners.folders.ExportRoot, _ = filepath.Abs(export)
 	}
 	return owners
+}
+
+// inArchive makes the owners read what a source is from the entries of the archive, and
+// nothing beside it. An extraction creates no links, so a relative source stays inside.
+func (o *restoreEntryOwners) inArchive(path string) {
+	o.folders = restore.RestoreOptions{}
+	isFolder, err := manifest.BundleHasFolder(path)
+	if err != nil {
+		isFolder = func(string) bool { return false }
+	}
+	o.archive = isFolder
+}
+
+func (o *restoreEntryOwners) sourceIsFolder(action restore.RestoreAction) bool {
+	if o.archive == nil {
+		return restore.SourceIsFolder(action, o.folders)
+	}
+	source, ok := restore.LocalSource(action)
+	return ok && o.archive(source)
 }
 
 // entryOwners gives the owners that the filter asked, or those of catalog without a filter.

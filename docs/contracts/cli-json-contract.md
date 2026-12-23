@@ -162,7 +162,7 @@ The defined warning codes are:
 - `source_inventory_dependencies` (`plan`, `apply`, `verify`): `sourceInventory` packages that the capture filed under a library, font or debug section (see `sourceInventorySections`). Other programs pull these in, so the engine does not install them by name. The message ends with the package list. It is advisory: it does not make the outcome `partial`.
 - `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The reserved word `_manifest` is no such entry. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the catalog cannot be loaded or is empty.
 - `restore_entries_not_selected` (`apply`, `restore`, `rebuild`, with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. The message gives their number and the modules that they name, and says that `_manifest` selects them. See *Which restore entries a filter selects*.
-- `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` is on a network share. The message names each of these paths. See *Paths on a network share*.
+- `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` is on a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
@@ -559,11 +559,13 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 ## Command: `plan`
 
-Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`).
+Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`). Apps can share an `id`: each has its own row, with its own version and source. `data.networkPaths` lists the paths of the warning `network_path_not_checked`, and is absent when there are none.
+
+`plan` describes what `apply` and `rebuild` can do. `restore --dry-run` describes what `restore` does, which can be less: it writes no app preferences and activates no `homeManager` configuration. `--restore-filter` limits `apply`, `rebuild` and `restore` by the same rule.
 
 Two lists together hold what `apply --enable-restore` can write on this system. `data.restoreEntries` has a row for each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. `data.settings[]` is the second list: the app preferences of the manifest (see *Cross-OS Bundles*). They have no row in `restoreEntries`. Each list is absent when it has nothing.
 
-`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration.
+`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) `plan` answers both from the entries of the archive: a source is a folder when the archive has an entry below it. It looks up nothing beside the archive.
 
 `apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
 
@@ -588,29 +590,29 @@ Two lists together hold what `apply --enable-restore` can write on this system. 
 | Field | Meaning |
 |---|---|
 | `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` declare is `home-manager-file`. An activation of a `home-manager` row runs a program that the configuration builds and replaces the active configuration. |
-| `target` | The target, expanded as the restore expands it. On a row with `folder`, everything in the source is written below it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. |
-| `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. |
+| `target` | The target, expanded as the restore expands it. On a row with `folder`, everything in the source is written below it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. On `home-manager-file` it is the place where Home Manager writes the file, which the `XDG_*` variables of the shell do not change. |
+| `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. Absent in the result of `restore`, which always writes `target`. |
 | `source` | The source as the manifest gives it: a file, the payload folder of a config set, or the flake or file of a `homeManager` configuration. |
 | `folder` | `true` when the source is a folder inside the setup. Absent otherwise. The engine does not look at a source outside the setup, one that a link leads out of the setup, or one on a network share, so `folder` is absent on such a row too, whatever the source is. A restore still follows a link in the source. |
 | `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
 | `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
 | `captureId`, `configSetId` | `config-set` only: the identity of the set, as in `configResolutions[]`. |
 | `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*: the module confirms the place that is written, never the content. A `registry-import` entry writes the values that its source file holds. The row does not list them. |
-| `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. |
+| `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. A `config-set` row with a `claimedModule` is not restored, because this engine has no definition for it, and `_manifest` does not select it. |
 | `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
 
 ### Paths on a network share
 
 `plan`, `apply --dry-run` and a restore preview do not look up a manifest path on a network share, because a lookup contacts the server. They answer with the reason `network_path_not_checked`:
 
-- A manual app whose `manual.verifyPath` is on a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. On Linux and macOS, `plan` has no row for a manual app. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
+- A manual app whose `manual.verifyPath` is on a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
 - A restore entry whose `source` or `target` is on a share has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look.
 
 The relative sources of a setup that lies on a share itself are read as before.
 
-A `verify` entry whose `path` or `command` is on a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked`. With a `--restore-filter` that does not contain `_manifest`, `verify` and `rebuild` do not look at the path: the item has the status `skipped` and the reason `network_path_not_checked`. Without a filter, or with `_manifest`, they check it. An entry on the share that the manifest itself lies on is no exception.
+A `verify` entry whose `path` or `command` is on a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`. With `--no-restore`, or with a `--restore-filter` that does not contain `_manifest`, `verify` and `rebuild` do not look at the path: the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
 
-A run without `--dry-run` and `verify` use every other path, a `manual.verifyPath` included. The reason and the warning are additive in schema `1.0`.
+A run without `--dry-run` and `verify` use every other path, a `manual.verifyPath` included. The reason, the warning and `networkPaths` are additive in schema `1.0`.
 
 ### Which restore entries a filter selects
 
@@ -628,6 +630,8 @@ A filter that names nothing, because its value is missing, empty or has only sep
 The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries without `fromModule`, also when the folder of their `source` names a module.
 
 Without a filter the engine does not ask which module owns an entry: every entry runs.
+
+A filter does not limit the recovery of an earlier restore that was interrupted. The command undoes that restore first, whatever it wrote, and then applies the filter. The result reports it (see *Interrupted restore* under `revert`).
 
 ---
 
@@ -786,7 +790,9 @@ carries no settings.
 
 ### Driver Selection and Bootstrap
 
-Package items returned by plan, apply, and verify include the resolved lowercase `driver`. On Windows, an omitted app driver resolves to `winget`; an explicit `chocolatey` app uses its `refs.windows` value only with Chocolatey. The globally known manifest driver names are `winget`, `chocolatey`, and `brew` (recognized case-insensitively). A known driver unsupported on the host is a visible skipped item. A globally unknown driver fails manifest validation. An explicit driver is authoritative: unavailability or failure never falls back to another package manager.
+Package items returned by plan, apply, and verify include the resolved lowercase `driver`. On Windows, an omitted app driver resolves to `winget`; an explicit `chocolatey` app uses its `refs.windows` value only with Chocolatey. The globally known manifest driver names are `winget`, `chocolatey`, and `brew` (recognized case-insensitively). A known driver unsupported on the host is a visible skipped item. A globally unknown driver fails manifest validation. With `chocolatey`, the reference `all` fails with `INVALID_PACKAGE_REF`, because Chocolatey reads it as every package. An explicit driver is authoritative: unavailability or failure never falls back to another package manager.
+
+An app has one reference on one system, the same in `plan`, a preview, `apply` and `verify`: the one in `refs` for that system. Without one, an app with `manual` is manual on that system, and no package manager gets it. Any other app is skipped on Linux and macOS. On Windows it uses the first reference that is not empty, in the alphabetical order of the systems in `refs`.
 
 `apply` reuses the existing backend-bootstrap flags for required optional drivers:
 
@@ -1117,16 +1123,16 @@ The engine automatically maps only one viable target or one unique exact-version
 
 ### App-Subset Selection (`--only`)
 
-`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. The exception is a restore entry without `fromModule`: `--only` does not limit it, and `--restore-filter` does (see *Which restore entries a filter selects*). Omitting `--only` leaves behaviour unchanged.
+`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. An id selects every app with exactly that `id`, and no other app. Apps can share an `id`, for example one program from two package managers, so a client offers one choice for all of them. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. The exception is a restore entry without `fromModule`: `--only` does not limit it, and `--restore-filter` does (see *Which restore entries a filter selects*). Omitting `--only` leaves behaviour unchanged.
 
 | Flag | Behavior |
 |------|----------|
-| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. The form `--only=<ids>` is accepted too. |
+| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. So is a manifest with an app that `--only` cannot name, because its `id` is empty, has spaces around it or has a comma; without `--only` that manifest still loads. The form `--only=<ids>` is accepted too. |
 | `--dry-run` | Can be combined with `--only` to preview the subset plan without executing. This is the GUI's per-app selection preview path. |
 
 `--only` cannot be combined with `--prune` — prune converges to the exact manifest set, and pruning against a deliberate subset would classify every unselected app as drift. The combination is rejected with `MANIFEST_VALIDATION_ERROR`.
 
-`rebuild --only <ids>` accepts the same app-id list and propagates it to the underlying apply, so installs, config restore, and verification are scoped alike. This lets a recipient take part of a shared capture bundle.
+`rebuild --only <ids>` accepts the same app-id list and propagates it to the underlying apply, so installs, config restore, and verification are scoped alike. `verify --only <ids>` follows the same rule. This lets a recipient take part of a shared capture bundle.
 
 ### Advertised Restorable Modules (`restoreModulesAvailable`)
 
@@ -1378,7 +1384,7 @@ Verify includes setting results with `type: "setting"`. Apply needs `--enable-re
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
 A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies`, `setting_conflict` and `interrupted_restore_undone` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
-`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path is on a network share: a filter without `_manifest` leaves it unchecked (see *Paths on a network share* under `plan`).
+`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path is on a network share: `--no-restore`, or a filter without `_manifest`, leaves it unchecked (see *Paths on a network share* under `plan`).
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
@@ -1643,7 +1649,7 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 | `--from <path>` | Required. A local capture bundle (`.endstate`, or the legacy `.zip`; matched case-insensitively) or a `.jsonc` manifest. A value containing a URL scheme (`://`) is rejected with `NOT_SUPPORTED`; a missing path returns `MANIFEST_NOT_FOUND`; an empty value returns `MANIFEST_VALIDATION_ERROR`; a bundle without `manifest.jsonc` returns `MANIFEST_PARSE_ERROR`. |
 | `--confirm` | Required for a live run (restore on, not `--dry-run`). Without it a live rebuild refuses with `CONFIRMATION_REQUIRED` **before any mutation** (before extraction, planning, install, or restore). |
 | `--dry-run` | Preview only: previews the plan without installing, restoring, or verifying. Needs no `--confirm`. The result carries no `verify` data. |
-| `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. The result reports `restore: "disabled"`. |
+| `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. Verification leaves out the entries of `verify` whose path is on a network share. The result reports `restore: "disabled"`. |
 | `--bootstrap-backends` | Propagated unchanged to the underlying apply stage; authorizes bootstrap and verification of selected missing optional backends. |
 | `--no-bootstrap` | Propagated unchanged to the underlying apply stage; unavailable backend lanes are visibly skipped. |
 | `--events jsonl` | Stream events to stderr. `rebuild` composes the apply stream (including config-resolution/config-migration events when applicable) and verify stream unchanged; it defines no rebuild-only event type. |

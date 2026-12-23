@@ -80,11 +80,8 @@ func SourceStaysInside(action RestoreAction, opts RestoreOptions) bool {
 // that a restore writes everything in it below the target. It is false for a source that it
 // does not look at: one outside the setup, also through a link, or one on a network share.
 func SourceIsFolder(action RestoreAction, opts RestoreOptions) bool {
-	if action.Type == "delete-glob" || action.Type == "registry-set" {
-		return false // they read no source
-	}
-	source := filepath.Clean(expandPath(action.Source)) // without a source: the setup itself
-	if !filepath.IsLocal(source) {
+	source, ok := LocalSource(action)
+	if !ok {
 		return false
 	}
 	for _, dir := range []string{opts.ExportRoot, opts.ManifestDir} { // the order of resolveSource
@@ -96,6 +93,17 @@ func SourceIsFolder(action RestoreAction, opts RestoreOptions) bool {
 		}
 	}
 	return false
+}
+
+// LocalSource gives the path that action reads, relative to the setup. It reports false for
+// an action that reads no source or one outside the setup. Without a source an action reads
+// the setup itself.
+func LocalSource(action RestoreAction) (string, bool) {
+	if action.Type == "delete-glob" || action.Type == "registry-set" {
+		return "", false
+	}
+	source := filepath.Clean(expandPath(action.Source))
+	return source, filepath.IsLocal(source)
 }
 
 // statInside follows no link that leaves dir.

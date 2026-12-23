@@ -313,8 +313,16 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	// Entries can share an ID or a reference, so only the two together name a row.
 	appByRow := make(map[[2]string]manifest.App, len(mf.Apps))
 	name := func(ins realizer.Installable) string { return realizerItemName(appByRow[[2]string{ins.ID, ins.Ref}]) }
+	var manual []planner.PlanAction
 	for _, app := range mf.Apps {
 		ref := app.Refs[hostOSFn()]
+		if isManualHere(app) {
+			action, err := manualPlanAction(app)
+			if err != nil {
+				return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
+			}
+			manual = append(manual, action)
+		}
 		if ref == "" {
 			continue
 		}
@@ -361,6 +369,20 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		toInstall++
 	}
 
+	manualSkipped := 0
+	for _, action := range manual {
+		switch action.CurrentStatus {
+		case "present":
+			present++
+		case driver.StatusSkipped:
+			manualSkipped++
+		default:
+			toInstall++
+		}
+		actions = append(actions, action)
+		emitter.EmitItem(action.ID, action.Driver, action.CurrentStatus, action.Reason, action.PlannedAction, action.DisplayName)
+	}
+
 	// Brew plan lane — interleaved into THIS plan phase, folded into the single
 	// plan summary. A present brew app is a no-op (none); a missing one is an
 	// install. A nil drv (non-darwin host) reports each brew app as a missing
@@ -381,7 +403,7 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name(item), Reason: "backend_unavailable", Message: message})
 		emitter.EmitPackage(item.Ref, driverName, "skipped", "backend_unavailable", message, name(item))
 	}
-	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
+	skipped := manualSkipped + brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
 
 	total := present + toInstall + skipped
 	emitter.EmitPlanSummary(total, present, toInstall, skipped, 0)

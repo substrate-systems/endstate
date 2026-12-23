@@ -199,7 +199,7 @@ endstate profile inspect ./extracted-profile/manifest.jsonc --json
 
 When multiple installed app versions are valid configuration targets, `apply`, `restore`, and `rebuild` accept repeatable `--restore-target <captureId>=<targetInstanceId>` mappings. `--restore-filter` still selects modules first; Endstate never silently chooses the newest side-by-side version.
 
-A restore filter limits everything that a restore writes. Restore entries that belong to no module, and the `homeManager` configuration of the manifest, run only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. An entry belongs to the module that it names when that module has the same target in Endstate's own catalogue; an older save can name a module that writes to another place now, so its entry needs `_manifest` as well. The result warns about entries that were left out for this reason. Without the flag every entry runs; a filter that names nothing is an error. `--restore-filter` and `--only` also take their value after an equals sign, as in `--restore-filter=apps.git`. With a filter, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
+A restore filter limits everything that a restore writes. Restore entries that belong to no module, and the `homeManager` configuration of the manifest, run only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. An entry belongs to the module that it names when that module has the same target in Endstate's own catalogue; an older save can name a module that writes to another place now, so its entry needs `_manifest` as well. The result warns about entries that were left out for this reason. Without the flag every entry runs; a filter that names nothing is an error. An earlier restore that was interrupted is undone first, whatever the filter says. `--restore-filter` and `--only` also take their value after an equals sign, as in `--restore-filter=apps.git`. With a filter, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
 
 ### Import from UniGetUI
 
@@ -339,7 +339,9 @@ Large manifests can be split into reusable modules:
 - Circular includes are detected and rejected with a clear error
 - An include on a network share is refused, unless the manifest lies on that share too
 
-`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share. They report `network_path_not_checked`. With a restore filter that does not contain `_manifest`, `verify` and `rebuild` report the same for an entry in `verify` whose path is on a network share. `plan` names these paths in a warning.
+`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share. They report `network_path_not_checked`. With `--no-restore`, or with a restore filter that does not contain `_manifest`, `verify` and `rebuild` report the same for an entry in `verify` whose path is on a network share. `plan` lists these paths in `networkPaths` and in a warning.
+
+`--only` takes every app with exactly the given `id`; apps can share one. An app with `manual` and no package reference for the current system is a manual app there.
 
 ---
 

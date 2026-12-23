@@ -4,8 +4,11 @@
 package commands
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -489,6 +492,52 @@ func TestRunApply_Only_RestoreScopeFollowsSubset(t *testing.T) {
 	}
 	if result.RestoreModulesAvailable[0].ID != "apps.git" {
 		t.Errorf("restoreModulesAvailable[0].ID = %q, want apps.git", result.RestoreModulesAvailable[0].ID)
+	}
+}
+
+// An id selects every row with exactly that id and no other row. An id that --only
+// cannot name stops a run with --only, and only such a run.
+func TestOnly_AnIDSelectsExactlyItsRows(t *testing.T) {
+	for name, tc := range map[string]struct{ id, only string }{
+		"outer space":    {"git ", "git"},
+		"no-break space": {"\u00a0git", "git"},
+		"comma":          {"a,b", "a"},
+		"empty":          {"", "a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [
+  {"id": "git", "refs": {"windows": "Example.Git"}},
+  {"id": "a", "refs": {"windows": "Example.A"}},
+  {"id": "b", "refs": {"windows": "Example.B"}},
+  {"id": `+strconv.Quote(tc.id)+`, "refs": {"windows": "Example.Other"}}
+]}`)
+			withMockDriver(&mockDriver{}, func() {
+				for command, run := range map[string]func(only string) *envelope.Error{
+					"apply": func(only string) *envelope.Error {
+						_, err := RunApply(ApplyFlags{Manifest: path, DryRun: true, Only: only})
+						return err
+					},
+					"verify": func(only string) *envelope.Error {
+						_, err := RunVerify(VerifyFlags{Manifest: path, Only: only})
+						return err
+					},
+				} {
+					err := run(tc.only)
+					if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, fmt.Sprintf("entry 4 of the manifest, whose id is %q", tc.id)) {
+						t.Errorf("%s --only %s: error = %+v, want one that names the entry", command, tc.only, err)
+					}
+					if err := run(""); err != nil {
+						t.Errorf("%s without --only: %+v", command, err)
+					}
+				}
+			})
+		})
+	}
+
+	mf := &manifest.Manifest{Apps: []manifest.App{{ID: "git", Version: "1"}, {ID: "git-lfs"}, {ID: "git", Version: "2"}}}
+	got, err := validateOnly(ApplyFlags{Only: "git"}, mf)
+	if err != nil || len(got) != 2 || got[0].Version != "1" || got[1].Version != "2" {
+		t.Errorf("--only git selects %+v (%+v), want both entries with that id", got, err)
 	}
 }
 

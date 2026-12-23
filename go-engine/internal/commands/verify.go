@@ -80,8 +80,8 @@ type VerifyFlags struct {
 	// leaves out the checks of paths on a network share.
 	RestoreFilter  string
 	restoreTargets []string
-	// NoRestore reports portable settings as not checked, for a setup that left
-	// restore off.
+	// NoRestore reports portable settings and paths on a network share as not
+	// checked, for a setup that left restore off.
 	NoRestore bool
 }
 
@@ -531,9 +531,15 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 }
 
 // resolveAppRef returns the package ref for an app on the host platform via the
-// shared manifest.ResolveRef resolver (prefers refs[GOOS], else first non-empty).
+// shared manifest.ResolveRef resolver.
 func resolveAppRef(app manifest.App) string {
 	return manifest.ResolveRef(app, hostOSFn())
+}
+
+// isManualHere reports a manual app without a package for this system. No package lane
+// takes it, whatever driver it names for another system.
+func isManualHere(app manifest.App) bool {
+	return app.Manual != nil && app.Refs[hostOSFn()] == ""
 }
 
 // buildRunID constructs the run identifier that a command uses for its

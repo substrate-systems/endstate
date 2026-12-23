@@ -11,6 +11,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -116,6 +118,37 @@ func ReadBundleManifest(bundlePath string) ([]byte, error) {
 	defer func() { _ = archive.Close() }()
 
 	return readBundleEntry(&archive.Reader, bundlePath, BundleManifestEntry)
+}
+
+// BundleHasFolder returns a check whether a path relative to the bundle is a folder in it.
+// The check compares the paths that an extraction gives, and extracts nothing.
+func BundleHasFolder(bundlePath string) (func(path string) bool, error) {
+	archive, err := zip.OpenReader(bundlePath)
+	if err != nil {
+		return nil, fmt.Errorf("manifest: cannot read bundle %q: %w", bundlePath, err)
+	}
+	defer func() { _ = archive.Close() }()
+
+	key := func(path string) string {
+		if runtime.GOOS != "linux" {
+			path = strings.ToLower(path) // the extracted files are found in any case
+		}
+		return filepath.Clean(path)
+	}
+	names := make([]string, 0, len(archive.File))
+	for _, file := range archive.File {
+		name := key(file.Name)
+		if file.FileInfo().IsDir() {
+			name += string(filepath.Separator)
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return func(path string) bool {
+		below := key(path) + string(filepath.Separator)
+		at, _ := slices.BinarySearch(names, below)
+		return key(path) == "." || at < len(names) && strings.HasPrefix(names[at], below)
+	}, nil
 }
 
 func readBundleEntry(archive *zip.Reader, bundlePath, entryName string) ([]byte, error) {

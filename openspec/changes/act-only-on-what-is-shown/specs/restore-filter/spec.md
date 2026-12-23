@@ -9,7 +9,7 @@
 
 ### Requirement: A restore filter limits everything that a restore writes
 
-The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs.
+The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs. A filter SHALL NOT limit the recovery of an earlier interrupted restore, which runs first and which the result reports.
 
 #### Scenario: Filter restricts restore to listed modules
 
@@ -39,6 +39,12 @@ The apply, restore, rebuild and verify commands SHALL support a `--restore-filte
 
 - **WHEN** `--restore-filter` is given without a value, or with only separators
 - **THEN** the command fails with `MANIFEST_VALIDATION_ERROR` and changes nothing
+
+#### Scenario: Interrupted restore and another filter
+
+- **WHEN** a restore with one filter was interrupted, and the next restore has another filter or none
+- **THEN** the interrupted restore is undone first, with every target that it wrote
+- **AND** then the new filter alone decides what is written
 
 #### Scenario: Value after an equals sign
 
@@ -102,7 +108,7 @@ With a filter, a restore entry SHALL count for the module that it names only whe
 
 ### Requirement: Results list everything that a restore can write
 
-The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL build the list without evaluating a package or a configuration. App preferences SHALL have no row there: `settings[]` is the second list of what a restore writes, and preferences that the filter leaves out are absent from it.
+The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL describe what `apply` and `rebuild` can write, and `restore --dry-run` what `restore` writes. `plan` SHALL build the list without evaluating a package or a configuration. App preferences SHALL have no row there: `settings[]` is the second list of what a restore writes, and preferences that the filter leaves out are absent from it.
 
 #### Scenario: Manifest with only inline entries
 
@@ -119,6 +125,7 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 
 - **WHEN** `plan`, `apply` or `rebuild` runs on a manifest with `homeManager`
 - **THEN** `restoreEntries` has a row with the type `home-manager` for the configuration, and one for each file that its `settings` declare
+- **AND** the target of such a file is the place where Home Manager writes it, whatever `XDG_CONFIG_HOME` the shell has
 
 #### Scenario: Restore command and Home Manager
 
@@ -127,7 +134,7 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 
 ### Requirement: A row says what a restore entry does
 
-A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL have `folder: true` when the source is a folder inside the setup. The engine SHALL NOT look at a source outside the setup or on a network share for this. A row SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`.
+A row of `restoreEntries` SHALL have the type of the entry, its expanded target, its source, the pattern of `delete-glob`, and the key, value name, value type and data of `registry-set`. It SHALL have `folder: true` when the source is a folder inside the setup. The engine SHALL NOT look at a source outside the setup or on a network share for this. For a setup in an archive, `plan` SHALL answer from the entries of the archive and SHALL look up nothing beside it. A row SHALL carry `module` when the catalogue confirms the module, else the given name as `claimedModule`. A config set with only a `claimedModule` SHALL NOT be restored, and `_manifest` SHALL NOT select it.
 
 #### Scenario: Registry value
 
@@ -140,10 +147,17 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 - **THEN** its row has `folder: true`
 - **AND** the row of a file, of a source outside the setup and of a source that is not there has no `folder`
 
+#### Scenario: Source that is a folder in an archive
+
+- **WHEN** `plan` runs on a `.endstate` or `.zip` file that has entries below the source of an entry or of a config set
+- **THEN** its row has `folder: true`
+- **AND** a folder of the same name beside the archive makes no difference
+
 #### Scenario: App that can be a Flatpak or another package
 
 - **WHEN** an entry of a Flatpak module writes below `~/.var/app/<id>/config/` on Linux
 - **THEN** its row also has the place in `otherTarget` that the entry writes when the app is installed as another package
+- **AND** a row of `restore` has no `otherTarget`, because `restore` does not write there
 
 #### Scenario: Entry whose module has another target
 
@@ -152,7 +166,7 @@ A row of `restoreEntries` SHALL have the type of the entry, its expanded target,
 
 ### Requirement: Manifest paths on a network share
 
-A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share. An entry of `verify` whose path or command is on a network share belongs to no module: with a filter that lacks `_manifest`, `verify` and `rebuild` SHALL NOT look it up, and SHALL report its item as skipped with the reason `network_path_not_checked`. `plan` SHALL name every such path in a warning.
+A manifest SHALL NOT include a file from a network share unless the including manifest lies on that share. `plan` and a preview SHALL NOT look up another manifest path on a network share. An entry of `verify` whose path or command is on a network share belongs to no module: with `--no-restore`, or with a filter that lacks `_manifest`, `verify` and `rebuild` SHALL NOT look it up, and SHALL report its item as skipped with the reason `network_path_not_checked`. `plan` SHALL name every such path in a warning and in the list `networkPaths`.
 
 #### Scenario: Include from a share
 
@@ -180,15 +194,20 @@ A manifest SHALL NOT include a file from a network share unless the including ma
 - **THEN** the path is not opened, and the item is `skipped` with the reason `network_path_not_checked`
 - **AND** the entries of `verify` with other paths are checked
 
+#### Scenario: Verify entry without a restore
+
+- **WHEN** `verify` or `rebuild` runs with `--no-restore`, with or without a filter
+- **THEN** the entry on the network share is `skipped` with the reason `network_path_not_checked`
+
 #### Scenario: Verify entry without a filter or with the reserved word
 
-- **WHEN** `verify` or `rebuild` runs without a filter, or with one that contains `_manifest`
+- **WHEN** `verify` or `rebuild` runs without `--no-restore`, and without a filter or with one that contains `_manifest`
 - **THEN** the entry on the network share is checked
 
 #### Scenario: Verify entry in a plan
 
 - **WHEN** a manifest has entries of `verify` with a path or a command on a network share
-- **THEN** `plan` opens none of them, and one warning `network_path_not_checked` names each path
+- **THEN** `plan` opens none of them, and one warning `network_path_not_checked` and `networkPaths` name each path
 
 ### Requirement: Capabilities give the reserved word
 

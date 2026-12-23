@@ -60,7 +60,6 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	}
 
 	actions := make([]ApplyAction, 0, len(entries))
-	idx := map[string]int{}
 	presentCount, skippedRealizer, uncheckedCount := 0, 0, 0
 	for _, e := range entries {
 		if e.isManual {
@@ -75,7 +74,6 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 			case driver.StatusSkipped:
 				uncheckedCount++
 			}
-			idx[e.app.ID] = len(actions)
 			actions = append(actions, a)
 			continue
 		}
@@ -84,7 +82,6 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		a := ApplyAction{ID: e.app.ID, Ref: stringPtr(e.ref), Driver: "nix", Name: e.name,
 			Status: "skipped", Reason: "backend_unavailable", Message: msg}
 		emitter.EmitPackage(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
-		idx[e.app.ID] = len(actions)
 		actions = append(actions, a)
 		skippedRealizer++
 	}
@@ -128,16 +125,16 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	successCount, skippedCount, failedCount := 0, 0, 0
 
 	// Manual apps: present → success; otherwise skipped (manual_required).
-	for _, e := range entries {
+	for i, e := range entries { // actions has one row for each entry, in this order
 		if !e.isManual {
 			continue
 		}
-		if actions[idx[e.app.ID]].Status == "present" {
+		if actions[i].Status == "present" {
 			successCount++
 		} else {
-			actions[idx[e.app.ID]].Status = "skipped"
-			actions[idx[e.app.ID]].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[idx[e.app.ID]].Message, e.name)
+			actions[i].Status = "skipped"
+			actions[i].Reason = "manual_required"
+			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[i].Message, e.name)
 			skippedCount++
 		}
 	}

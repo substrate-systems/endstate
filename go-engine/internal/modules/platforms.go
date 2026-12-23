@@ -188,6 +188,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			if p.Install.RequiresUnfree && (canonical != "" || goos == PlatformWindows) {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "requiresUnfree needs a Nix target")
 			}
+			if canonical == "chocolatey" && manifest.RefIsEveryChocolateyPackage(p.Install.Ref) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref %q names every package in Chocolatey", goos, p.Install.Ref)
+			}
 			p.Install.Driver = canonical
 			// Nix capture records bare attribute names and apply expands them
 			// against the pin; a flake reference here would never match a capture.

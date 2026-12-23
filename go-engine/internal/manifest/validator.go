@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -303,7 +304,19 @@ func validateChocolateyApp(app App) []ValidationError {
 			Message: fmt.Sprintf(`app %q: driver:"chocolatey" requires a "windows" ref`, app.ID),
 		}}
 	}
+	if app.Driver == "chocolatey" && RefIsEveryChocolateyPackage(app.Refs["windows"]) {
+		return []ValidationError{{
+			Code:    "INVALID_PACKAGE_REF",
+			Message: fmt.Sprintf(`app %q: package reference %q: Chocolatey reads "all" as every package, not as one`, app.ID, app.Refs["windows"]),
+		}}
+	}
 	return nil
+}
+
+// RefIsEveryChocolateyPackage reports a reference that Chocolatey does not read as a
+// package: the word "all", also in a list that semicolons separate.
+func RefIsEveryChocolateyPackage(ref string) bool {
+	return slices.ContainsFunc(strings.Split(ref, ";"), func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), "all") })
 }
 
 // validateBrewApp enforces the brew driver routing rules (host-independent, so a

@@ -110,7 +110,11 @@ func (s *restoreSelection) homeManager() *bool {
 func restoreEntryRows(mf *manifest.Manifest, manifestPath string, catalog map[string]*modules.Module) []RestoreEntryRow {
 	host := *mf
 	projectHostConfig(&host, catalog)
-	return hostRestoreRows(&host, newRestoreEntryOwners(catalog, manifestPath, ""), nil)
+	owners := newRestoreEntryOwners(catalog, manifestPath, "")
+	if manifest.IsBundlePath(manifestPath) {
+		owners.inArchive(manifestPath)
+	}
+	return hostRestoreRows(&host, owners, nil)
 }
 
 // hostRestoreRows returns a row for each restore entry that the manifest has for this
@@ -161,7 +165,7 @@ func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selectio
 	rows = append(rows, homeManagerRows(mf.HomeManager, home, selection.homeManager())...)
 	for i, row := range rows {
 		if row.Type != rowHomeManager || row.Source != "" { // its settings have no source
-			rows[i].Folder = restore.SourceIsFolder(restore.RestoreAction{Type: row.Type, Source: row.Source}, owners.folders)
+			rows[i].Folder = owners.sourceIsFolder(restore.RestoreAction{Type: row.Type, Source: row.Source})
 		}
 	}
 	return rows
@@ -193,7 +197,9 @@ func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected
 		expanded := filepath.Join(home, strings.TrimPrefix(target, "~/"))
 		if strings.HasPrefix(target, "${") {
 			expanded = target // the activation refuses one that does not resolve
-			if resolved, err := config.ResolveHostEnginePath(target); err == nil {
+			// The generated configuration keeps the default XDG folders of Home
+			// Manager, whatever the environment of this process says.
+			if resolved, err := config.ResolveEnginePath(target, config.PathEnvironment{GOOS: "linux", Home: home}); err == nil {
 				expanded = resolved
 			}
 		}

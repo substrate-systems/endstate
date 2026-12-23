@@ -34,7 +34,10 @@ type PlanResult struct {
 	Actions  []planner.PlanAction `json:"actions"`
 	// RestoreEntries lists what a restore of this manifest can write.
 	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
-	Warnings       []CommandWarning  `json:"warnings,omitempty"`
+	// NetworkPaths lists the paths on a network share that a verify of this manifest
+	// checks and a plan does not.
+	NetworkPaths []string         `json:"networkPaths,omitempty"`
+	Warnings     []CommandWarning `json:"warnings,omitempty"`
 }
 
 // PlanManifestRef identifies the manifest used for the plan.
@@ -64,7 +67,12 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if mf.DroppedConfig {
 		defer func() { appendCommandWarnings(result, projectHostConfig(mf, nil)) }()
 	}
-	defer func() { appendCommandWarnings(result, verifyShareWarning(mf.Verify)) }()
+	defer func() {
+		if p, ok := result.(*PlanResult); ok && p != nil {
+			p.NetworkPaths = verifySharePaths(mf.Verify)
+			appendCommandWarnings(p, verifyShareWarning(p.NetworkPaths))
+		}
+	}()
 	var catalog map[string]*modules.Module
 	defer func() {
 		if p, ok := result.(*PlanResult); ok && p != nil && len(mf.Restore)+len(mf.ConfigCaptures) > 0 {

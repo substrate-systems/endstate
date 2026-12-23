@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -214,13 +215,39 @@ func TestRunVerify_AFilterLeavesChecksOnANetworkShareOut(t *testing.T) {
 	}
 }
 
+// A run without a restore leaves the checks of paths on a network share out as well.
+func TestRunVerify_NoRestoreLeavesChecksOnANetworkShareOut(t *testing.T) {
+	text, _ := checksOnShare(t)
+	manifestPath := writeTempManifest(t, text)
+	withMockDriver(&mockDriver{}, func() {
+		raw, envErr := RunVerify(VerifyFlags{Manifest: manifestPath, NoRestore: true})
+		if envErr != nil {
+			t.Fatalf("verify: %+v", envErr)
+		}
+		if got := raw.(*VerifyResult).Summary; got.Skipped != 2 || got.Pass+got.Fail != 0 {
+			t.Errorf("verify: summary = %+v, want two skipped checks", got)
+		}
+		raw, envErr = RunRebuild(RebuildFlags{From: manifestPath, NoRestore: true})
+		if envErr != nil {
+			t.Fatalf("rebuild: %+v", envErr)
+		}
+		if got := raw.(*RebuildResult).Verify.Summary; got.Skipped != 2 || got.Pass+got.Fail != 0 {
+			t.Errorf("rebuild: summary = %+v, want two skipped checks", got)
+		}
+	})
+}
+
 // A plan checks nothing of the verify part, and names each of its paths that a verify
 // looks for on a network share.
 func TestRunPlan_NamesTheChecksOnANetworkShare(t *testing.T) {
 	text, paths := checksOnShare(t)
 	withMockDriver(&mockDriver{}, func() {
 		var got []CommandWarning
-		for _, warning := range planForRows(t, text).Warnings {
+		plan := planForRows(t, text)
+		if !slices.Equal(plan.NetworkPaths, paths) {
+			t.Errorf("networkPaths = %q, want %q", plan.NetworkPaths, paths)
+		}
+		for _, warning := range plan.Warnings {
 			if warning.Code == restore.ReasonNetworkPathNotChecked {
 				got = append(got, warning)
 			}

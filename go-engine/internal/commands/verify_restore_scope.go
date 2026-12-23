@@ -55,31 +55,35 @@ func verifySharePath(entry manifest.VerifyEntry) string {
 	return ""
 }
 
-// verifyShareWarning names the paths on a network share that the verify entries of a
-// manifest check. A plan does not check them.
-func verifyShareWarning(entries []manifest.VerifyEntry) []CommandWarning {
+// verifySharePaths lists the paths on a network share that the verify entries of a manifest
+// check. A plan does not check them.
+func verifySharePaths(entries []manifest.VerifyEntry) []string {
 	var paths []string
 	for _, entry := range entries {
 		if path := verifySharePath(entry); path != "" && !slices.Contains(paths, path) {
 			paths = append(paths, path)
 		}
 	}
+	return paths
+}
+
+func verifyShareWarning(paths []string) []CommandWarning {
 	if len(paths) == 0 {
 		return nil
 	}
 	return []CommandWarning{{
 		Code: restore.ReasonNetworkPathNotChecked,
-		Message: fmt.Sprintf("Verify checks paths on a network share: %s. With a restore filter, it checks them only when the filter contains %s.",
+		Message: fmt.Sprintf("Verify checks paths on a network share: %s. It does not check them with --no-restore, or with a restore filter that does not contain %s.",
 			strings.Join(paths, ", "), manifestEntriesWord),
 	}}
 }
 
 // scopeVerifies splits manifest verify entries into those to evaluate and visible skipped
-// results. A path on a network share belongs to no module, so a restore filter without
-// the reserved word leaves it unchecked.
+// results. A path on a network share belongs to no module, so a run without a restore, or
+// with a restore filter without the reserved word, leaves it unchecked.
 func scopeVerifies(entries []manifest.VerifyEntry, flags VerifyFlags) ([]manifest.VerifyEntry, []VerifyItem) {
 	var skipped []VerifyItem
-	if leavesOutManifestEntries(flags.RestoreFilter) {
+	if flags.NoRestore || leavesOutManifestEntries(flags.RestoreFilter) {
 		local := make([]manifest.VerifyEntry, 0, len(entries))
 		for _, entry := range entries {
 			path := verifySharePath(entry)

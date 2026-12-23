@@ -37,3 +37,22 @@ Package rows of plan, preview and apply SHALL hold the final reference and the r
 
 - **WHEN** a package reference starts with `-`
 - **THEN** manifest validation refuses it
+
+#### Scenario: Two apps with one id
+
+- **WHEN** two apps have the same id and different versions or sources
+- **THEN** each row has the version and the source of its own app
+
+### Requirement: A Chocolatey reference names a package
+
+A reference for the driver `chocolatey` SHALL name a package. The word `all`, in any letter case and also as one part of a list with semicolons, means every package to Chocolatey, so manifest validation SHALL refuse it with `INVALID_PACKAGE_REF`, and the catalogue SHALL refuse a module that installs it.
+
+#### Scenario: The word for every package
+
+- **WHEN** an app has `driver: "chocolatey"` and the reference `all`
+- **THEN** manifest validation refuses it
+
+#### Scenario: The same word with another driver
+
+- **WHEN** an app of another driver has the reference `all`
+- **THEN** the manifest loads

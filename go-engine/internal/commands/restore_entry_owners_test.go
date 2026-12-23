@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -149,7 +150,8 @@ func TestAFilterSelectsEachEntryOfALegacyLane(t *testing.T) {
 	}
 }
 
-// A real restore writes the files of the entries that the filter selects, and no other.
+// A real restore writes the files of the entries that the filter selects, and no other. A
+// revert undoes exactly those.
 func TestRestoreWritesOnlyWhatTheFilterNames(t *testing.T) {
 	original := loadPlacementCatalogFn
 	t.Cleanup(func() { loadPlacementCatalogFn = original })
@@ -196,6 +198,12 @@ func TestRestoreWritesOnlyWhatTheFilterNames(t *testing.T) {
 			})
 			if err != nil || !slices.Equal(got, want) {
 				t.Errorf("wrote %v, want %v (%v)", got, want, err)
+			}
+			if _, envErr := RunRevert(RevertFlags{}); envErr != nil {
+				t.Fatalf("RunRevert: %+v", envErr)
+			}
+			if got := readTree(t, config); len(got) != 0 {
+				t.Errorf("after the revert: %v, want nothing", got)
 			}
 		})
 	}
@@ -290,6 +298,60 @@ func TestARestoreSaysWhichEntriesNeedTheReservedWord(t *testing.T) {
 				}
 				check("restore", restored.(*RestoreData).Warnings)
 			})
+		})
+	}
+}
+
+// Each target is undone, whatever the filters of the run that stopped and of the run that
+// finished it were.
+func TestAStoppedRestoreIsFinishedWithAnotherFilter(t *testing.T) {
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return ownerCatalog(), nil }
+	before := map[string]string{"demo/a": "a before", "own": "own before"}
+	payload := map[string]string{"configs/demo/a": "a after", "own": "own after"}
+	for name, filters := range map[string][2]string{
+		"a filter, then none": {"apps.demo", ""},
+		"none, then a filter": {"", "apps.demo"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newStopFixture(t, before, payload,
+				manifest.RestoreEntry{Type: "copy", Source: "own", Target: "own"},
+				manifest.RestoreEntry{Type: "copy", Source: "./configs/demo/a", Target: "demo/a", FromModule: "apps.demo"})
+			t.Setenv("ENDSTATE_TEST_CONFIG", f.home)
+			restoreWith := func(t *testing.T, filter string) *RestoreData {
+				t.Helper()
+				raw, err := RunRestore(RestoreFlags{Manifest: f.manifest, EnableRestore: true, RestoreFilter: filter})
+				if err != nil {
+					t.Fatalf("restore with filter %q: %+v", filter, err)
+				}
+				return raw.(*RestoreData)
+			}
+			open := 0
+			for _, s := range f.observe(func() { restoreWith(t, filters[0]) }) {
+				if !s.open {
+					continue
+				}
+				open++
+				t.Run(s.name, func(t *testing.T) {
+					f := *f
+					f.t = t
+					f.at(s)
+					f.says("the second restore", s, restoreWith(t, filters[1]).Warnings)
+					want := maps.Clone(f.before)
+					want["demo/a"], want["own"] = "a after", "own after"
+					if filters[1] != "" {
+						want["own"] = s.home["own"] // the second run does not write it
+					}
+					f.homeIs("after the second restore", want)
+					f.revertAll()
+					f.homeIs("after the reverts", f.earlierUndone(f.before))
+					f.nothingLeft()
+				})
+			}
+			if open == 0 {
+				t.Error("no stop leaves an open record")
+			}
 		})
 	}
 }

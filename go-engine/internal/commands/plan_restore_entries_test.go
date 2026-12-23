@@ -5,9 +5,12 @@ package commands
 
 import (
 	"encoding/json"
+	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,6 +181,34 @@ func TestRunPlan_RowNamesBothPlacesOfAFlatpakApp(t *testing.T) {
 	}
 }
 
+// A restore on its own installs nothing and moves no file, so its row has one place.
+func TestRunRestore_RowNamesOnlyThePlaceThatItWrites(t *testing.T) {
+	placeOnHostOS(t, "linux")
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "ENDSTATE_ROOT"} {
+		t.Setenv(name, home)
+	}
+	const target = "~/.var/app/org.example.Demo/config/demo/a.json"
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{"apps.demo": {ID: "apps.demo", Platforms: map[string]modules.PlatformVariant{"linux": {
+			Install: &modules.PlatformInstall{Driver: "flatpak", Ref: "org.example.Demo"},
+			Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/demo/a.json", Target: target}},
+		}}}}, nil
+	}
+	path := writeTempManifest(t, `{ "version": 1, "name": "demo", "apps": [],
+  "restore": [{ "type": "copy", "source": "./configs/demo/a.json", "target": "`+target+`", "fromModule": "apps.demo", "optional": true }] }`)
+	raw, envErr := RunRestore(RestoreFlags{Manifest: path, EnableRestore: true, DryRun: true})
+	if envErr != nil {
+		t.Fatalf("RunRestore: %+v", envErr)
+	}
+	want := filepath.Join(home, filepath.FromSlash(strings.TrimPrefix(target, "~/")))
+	if rows := raw.(*RestoreData).RestoreEntries; len(rows) != 1 || rows[0].Target != want || rows[0].OtherTarget != "" {
+		t.Errorf("rows = %+v, want one that writes only %s", rows, want)
+	}
+}
+
 func TestRunPlan_NoRowsWithoutRestoreEntries(t *testing.T) {
 	withMockDriver(&mockDriver{}, func() {
 		encoded, err := json.Marshal(planForRows(t, `{ "version": 1, "name": "demo", "apps": [] }`))
@@ -185,4 +216,53 @@ func TestRunPlan_NoRowsWithoutRestoreEntries(t *testing.T) {
 			t.Errorf("plan = %s, %v", encoded, err)
 		}
 	})
+}
+
+// For a setup in an archive the entries of the archive say what is a folder. What lies
+// beside the archive says nothing.
+func TestRestoreEntryRows_FoldersOfAnArchive(t *testing.T) {
+	folder := t.TempDir()
+	writeTree(t, folder, map[string]string{
+		"manifest.jsonc": "{}", "own/themes/deep/a.json": "{}", "own/single": "x", "own/single.d/b": "x", "configs/demo/a.json": "{}",
+	})
+	archive := zipFolder(t, folder)
+	beside := filepath.Dir(archive)
+	writeTree(t, beside, map[string]string{"own/single/c": "x", "own/beside/c": "x"})
+	if err := os.Symlink(t.TempDir(), filepath.Join(beside, "configs")); err != nil {
+		t.Logf("no link beside the archive: %v", err)
+	}
+	t.Setenv("ENDSTATE_TEST_CONFIG", t.TempDir())
+	catalog := map[string]*modules.Module{"apps.demo": {
+		ID: "apps.demo", Restore: []modules.RestoreDef{{Type: "copy", Target: "$ENDSTATE_TEST_CONFIG/demo"}},
+	}}
+
+	mf := &manifest.Manifest{Version: 2, ConfigCaptures: []manifest.ConfigCapture{{CaptureID: "demo", ModuleID: "apps.demo", PayloadRoot: "configs/demo"}}}
+	want := map[string]bool{
+		"./own/themes": true, "own/themes/deep/": true, "./own/single": false, "./own/beside": false, "./own/missing": false,
+		"../own/themes": false, "./configs/demo": true, "configs/demo": true,
+	}
+	for _, source := range slices.Sorted(maps.Keys(want)) {
+		if source != "configs/demo" { // the config set
+			mf.Restore = append(mf.Restore, manifest.RestoreEntry{Type: "copy", Source: source, Target: "$ENDSTATE_TEST_CONFIG/demo", FromModule: "apps.demo"})
+		}
+	}
+	owners := newRestoreEntryOwners(catalog, archive, "")
+	owners.inArchive(archive)
+	rows := hostRestoreRows(mf, owners, nil)
+	if len(rows) != len(want) {
+		t.Fatalf("rows = %+v", rows)
+	}
+	for _, row := range rows {
+		if row.Folder != want[row.Source] {
+			t.Errorf("%s: folder = %t, want %t", row.Source, row.Folder, want[row.Source])
+		}
+		if inside := row.Source != "../own/themes"; (row.Module != "") != inside {
+			t.Errorf("%s: module = %q, want one: %t", row.Source, row.Module, inside)
+		}
+	}
+	for _, row := range restoreEntryRows(&manifest.Manifest{Restore: []manifest.RestoreEntry{{Source: "./own/themes", Target: "x"}}}, archive, nil) {
+		if !row.Folder {
+			t.Errorf("plan does not read the archive: %+v", row)
+		}
+	}
 }

@@ -19,6 +19,10 @@ func TestValidateManifestApps_CrossOSFields(t *testing.T) {
 		{"such a ref after a space", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": " -demo"}}}}, "INVALID_PACKAGE_REF"},
 		{"such a cask", Manifest{Apps: []App{{ID: "demo", Driver: "brew", Refs: map[string]string{"darwin": "Cask: -demo"}}}}, "INVALID_PACKAGE_REF"},
 		{"such a ref of another system", Manifest{Apps: []App{{ID: "demo", Refs: map[string]string{"linux": "demo", "darwin": "-demo"}}}}, "INVALID_PACKAGE_REF"},
+		{"every Chocolatey package", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": " All"}}}}, "INVALID_PACKAGE_REF"},
+		{"every Chocolatey package in a list", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": "git;all"}}}}, "INVALID_PACKAGE_REF"},
+		{"a Chocolatey package with such a part", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": "all-demo"}}}}, ""},
+		{"the word in another lane", Manifest{Apps: []App{{ID: "demo", Refs: map[string]string{"windows": "all", "linux": "all"}}}}, ""},
 		{"sourceInventory with an unknown manager", Manifest{SourceInventory: map[string][]string{"unknown": {"vim"}}}, "UNSUPPORTED_PACKAGE_MANAGER"},
 	}
 	for _, tc := range cases {
