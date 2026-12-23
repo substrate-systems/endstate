@@ -17,7 +17,7 @@ func TestRunBootstrap_WindowsInstallsBinaryAndShim(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", localAppData)
 
 	installDir := filepath.Join(localAppData, "Endstate", "bin")
-	// Put installDir on PATH so the hermetic test never invokes `setx`.
+	// Put installDir on PATH so the hermetic test never writes the real user PATH.
 	t.Setenv("PATH", installDir)
 
 	data, ierr := RunBootstrap(BootstrapFlags{})
