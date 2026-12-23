@@ -154,3 +154,146 @@ func TestFirstVersionWithTheSettingsFilesIsAVersion(t *testing.T) {
 		}
 	}
 }
+
+// A libreoffice-xcu target names a listed group of preferences in the person's
+// profile. Macro security, trusted places, authors and passwords have no
+// spelling that validation accepts.
+func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
+	const windows = "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"
+	const linux = ".config/libreoffice/4/user/registrymodifications.xcu"
+	const flatpak = ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu"
+	const office, saving = "/org.openoffice.Office.", "/org.openoffice.Office.Common/Save/Document"
+	low, high := int64(0), int64(9)
+	yesNo := PortableSettingDef{Type: "boolean"}
+	number := PortableSettingDef{Type: "integer", Minimum: &low, Maximum: &high}
+	word := func(values ...string) PortableSettingDef { return PortableSettingDef{Type: "choice", Values: values} }
+	check := func(def PortableSettingDef, os string, target SettingTarget, closed bool) error {
+		target.Format = "libreoffice-xcu"
+		def.Targets = map[string]SettingTarget{os: target}
+		m := &Module{PortableSettings: map[string]PortableSettingDef{"x": def}, PortableSettingsRequireAppClosed: closed}
+		m.Matches.Exe = []string{"soffice.bin"}
+		m.Platforms = map[string]PlatformVariant{"linux": {Matches: MatchCriteria{Exe: []string{"soffice.bin"}}}}
+		return m.validatePortableSettings()
+	}
+	for name, tc := range map[string]struct {
+		def    PortableSettingDef
+		os     string
+		target SettingTarget
+		open   bool // the module does not ask for a closed app
+		ok     bool
+	}{
+		"windows":            {yesNo, "windows", SettingTarget{File: windows, Section: saving, Key: "CreateBackup"}, false, true},
+		"linux":              {number, "linux", SettingTarget{File: linux, Section: office + "Calc/Input", Key: "MoveSelectionDirection"}, false, true},
+		"flatpak":            {yesNo, "linux", SettingTarget{File: flatpak, Section: office + "Common/Misc", Key: "ShowTipOfTheDay"}, false, true},
+		"macOS":              {yesNo, "darwin", SettingTarget{File: linux, Section: saving, Key: "CreateBackup"}, false, false},
+		"app may run":        {yesNo, "linux", SettingTarget{File: linux, Section: saving, Key: "CreateBackup"}, true, false},
+		"another file":       {yesNo, "linux", SettingTarget{File: ".config/other/registrymodifications.xcu", Section: saving, Key: "CreateBackup"}, false, false},
+		"another profile":    {yesNo, "linux", SettingTarget{File: "Documents/libreoffice/4/user/registrymodifications.xcu", Section: saving, Key: "CreateBackup"}, false, false},
+		"windows on linux":   {yesNo, "linux", SettingTarget{File: windows, Section: saving, Key: "CreateBackup"}, false, false},
+		"registry key":       {yesNo, "windows", SettingTarget{File: windows, RegistryKey: `HKCU\Software\x`, Section: saving, Key: "CreateBackup"}, false, false},
+		"handler":            {yesNo, "windows", SettingTarget{File: windows, Handler: "x", Section: saving, Key: "CreateBackup"}, false, false},
+		"no group":           {yesNo, "linux", SettingTarget{File: linux, Key: "CreateBackup"}, false, false},
+		"a group not listed": {yesNo, "linux", SettingTarget{File: linux, Section: office + "Common/Load", Key: "UserDefinedSettings"}, false, false},
+		"a group below":      {yesNo, "linux", SettingTarget{File: linux, Section: saving + "/More", Key: "CreateBackup"}, false, false},
+		"a path in the name": {yesNo, "linux", SettingTarget{File: linux, Section: office + "Common/Misc", Key: "../Security/Scripting/MacroSecurityLevel"}, false, false},
+		"a spelled member":   {yesNo, "linux", SettingTarget{File: linux, Section: office + "Common/Save/T['Document']", Key: "CreateBackup"}, false, false},
+		"a word":             {word("auto", "colibre"), "linux", SettingTarget{File: linux, Section: office + "Common/Misc", Key: "SymbolStyle"}, false, false},
+		"another type":       {PortableSettingDef{Type: "direct-playback"}, "linux", SettingTarget{File: linux, Section: saving, Key: "CreateBackup"}, false, false},
+	} {
+		if err := check(tc.def, tc.os, tc.target, !tc.open); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// Every property below Security and Passwords in Common.xcs of LibreOffice
+	// 24.2, and those elsewhere that switch macros or name a trusted or secret
+	// thing. A made-up name shows that a later version's stay out too.
+	forbidden := map[string][]string{
+		"Common/Passwords":                                         {"UseStorage", "StorageVersion", "HasMaster", "MasterInitializationVector", "Master", "AuthenticateUsingSystemCredentials", "TrySystemCredentialsFirst"},
+		"Common/Security":                                          {"LoadExoticFileFormats", "EnableExpertConfiguration", "MacroSecurityLevel"},
+		"Common/Security/OpenPGP":                                  {"MinimalKeyExport"},
+		"Common/Security/Scripting":                                {"SecureURL", "WarnSaveOrSendDoc", "WarnSignDoc", "CertDir", "ManualCertDir", "CertMgrPath", "TSAURLs", "WarnPrintDoc", "WarnCreatePDF", "RemovePersonalInfoOnSaving", "KeepRedlineInfoOnSaving", "KeepDocUserInfoOnSaving", "KeepNoteAuthorDateInfoOnSaving", "KeepDocVersionInfoOnSaving", "RecommendPasswordProtection", "PasswordPolicy", "PasswordPolicyErrorMessage", "HyperlinksWithCtrlClick", "BlockUntrustedRefererLinks", "MacroSecurityLevel", "DisableMacrosExecution", "DisableActiveContent", "CheckDocumentEvents", "AllowedDocumentEventURLs", "TrustedAuthors", "AddedInALaterVersion"},
+		"Common/Security/Scripting/WindowsSecurityZone":            {"ZoneLocal", "ZoneIntranet", "ZoneTrusted", "ZoneInternet", "ZoneUntrusted"},
+		"Common/Security/Scripting/TrustedAuthors/a0":              {"SubjectName", "SerialNumber", "RawData"},
+		"Common/Misc":                                              {"MacroRecorderMode", "PluginsEnabled", "PreloadJVM", "FilePickerLastService", "CmisServersUrls"},
+		"Common/VBA":                                               {"x"},
+		"Common/Save/Document":                                     {"UseUserData"},
+		"Common/Help":                                              {"HelpRootURL"},
+		"Common/BasicIDE":                                          {"x"},
+		"Common/ExternalMailer":                                    {"Program"},
+		"Common/Misc/MacroSecurityLevel":                           {"x"},
+		"Calc/Input":                                               {"TrustedPlace", "macrosAllowed", "PASSWORD"},
+		"Calc/Filter/Import/VBA":                                   {"Load", "Executable"},
+		"Java/VirtualMachine":                                      {"Security"},
+		"Scripting/ScriptDisplaySettings":                          {"x"},
+		"Common/Passwords/../Save/Document":                        {"CreateBackup"},
+		"Common/security/scripting":                                {"macrosecuritylevel"},
+		"DocumentPassword":                                         {"x"},
+		"Common/Security/Scripting/Save/Document":                  {"CreateBackup"},
+		"Common/Save/Document/org.openoffice.Office.Common/Misc":   {"x"},
+		"Common/Save/Document\x00/org.openoffice.Common/Passwords": {"UseStorage"},
+	}
+	for group, names := range forbidden {
+		for _, name := range names {
+			for os, file := range map[string]string{"windows": windows, "linux": linux} {
+				for _, def := range []PortableSettingDef{yesNo, number, word("a")} {
+					err := check(def, os, SettingTarget{File: file, Section: office + group, Key: name}, true)
+					if err == nil || !strings.Contains(err.Error(), "x has an invalid") {
+						t.Errorf("%s/%s as %s on %s: %v", group, name, def.Type, os, err)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A key can stand before the first section, and a KConfig target names only what
+// KConfig writes without an escape.
+func TestINITargetsMayLeaveOutTheSection(t *testing.T) {
+	for name, tc := range map[string]struct {
+		format, section, key string
+		values               []string
+		ok                   bool
+	}{
+		"ini without a section":      {"ini", "", "wrap", nil, true},
+		"kconfig without a section":  {"kconfig", "", "KisDlg/wrap", nil, true},
+		"kconfig with a section":     {"kconfig", "Main Window", "wrap", nil, true},
+		"a blank section":            {"ini", " ", "wrap", nil, false},
+		"no key":                     {"ini", "", "", nil, false},
+		"a marker in the key":        {"kconfig", "", "wrap[$i]", nil, false},
+		"a nested section":           {"kconfig", "a][b", "wrap", nil, false},
+		"KConfig's name for no name": {"kconfig", "<default>", "wrap", nil, false},
+		"an escape in the key":       {"kconfig", "", `a\sb`, nil, false},
+		"kconfig words":              {"kconfig", "", "wrap", []string{"on", "off"}, true},
+		"kconfig words with a space": {"kconfig", "", "wrap", []string{"Krita dark"}, false},
+	} {
+		def := PortableSettingDef{Type: "boolean", Targets: map[string]SettingTarget{"linux": {File: "apprc", Format: tc.format, Section: tc.section, Key: tc.key}}}
+		if tc.values != nil {
+			def.Type, def.Values = "choice", tc.values
+		}
+		m := &Module{PortableSettings: map[string]PortableSettingDef{"wrap": def}}
+		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A KConfig target names a file below the home directory and no registry key.
+func TestKConfigTargetNamesAFileAndNoRegistryKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file, registryKey string
+		ok                bool
+	}{
+		"a file below the home":  {"apprc", "", true},
+		"no file":                {"", "", false},
+		"a file outside of it":   {"../apprc", "", false},
+		"a full path":            {"/etc/apprc", "", false},
+		"a registry key as well": {"apprc", `HKCU\Software\App`, false},
+	} {
+		target := SettingTarget{Format: FormatKConfig, File: tc.file, RegistryKey: tc.registryKey, Key: "wrap"}
+		m := &Module{PortableSettings: map[string]PortableSettingDef{"wrap": {Type: "boolean", Targets: map[string]SettingTarget{"linux": target}}}}
+		if err := m.validatePortableSettings(); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

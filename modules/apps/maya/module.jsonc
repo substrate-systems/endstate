@@ -8,6 +8,8 @@
   // bare year, e.g. "2026", "2025"; older releases used a "-x64" suffix, e.g. "2024-x64").
   // Endstate does not support glob/wildcard source paths, so the recent versions are enumerated
   // explicitly below. Each entry is optional, so only the versions actually present are captured.
+  //
+  // The files are named one by one, because plug-ins and scripts write into the same folder.
 
   "id": "apps.maya",
   "displayName": "Autodesk Maya",
@@ -26,99 +28,470 @@
   },
 
   "verify": [
-    // Maya may not have launched yet; presence of any version's userPrefs.mel confirms it has.
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userPrefs.mel" },
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userPrefs.mel" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\maya" }
   ],
 
   "restore": [
-    // ---- Maya 2026 ----
     {
+      // ---- Maya 2026 ----
       "type": "copy",
-      "source": "./payload/apps/maya/2026",
-      "target": "%USERPROFILE%\\Documents\\maya\\2026",
+      "source": "./payload/apps/maya/2026-windowPrefs.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\windowPrefs.mel",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\*.bak",
-        "**\\cache\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\mayaLog*",
-        "**\\incrementalSave\\**",
-        "**\\autosave\\**"
-      ]
+      "optional": true
     },
-    // ---- Maya 2025 ----
     {
       "type": "copy",
-      "source": "./payload/apps/maya/2025",
-      "target": "%USERPROFILE%\\Documents\\maya\\2025",
+      "source": "./payload/apps/maya/2026-userHotkeys.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userHotkeys.mel",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\*.bak",
-        "**\\cache\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\mayaLog*",
-        "**\\incrementalSave\\**",
-        "**\\autosave\\**"
-      ]
+      "optional": true
     },
-    // ---- Maya 2024 ----
     {
       "type": "copy",
-      "source": "./payload/apps/maya/2024",
-      "target": "%USERPROFILE%\\Documents\\maya\\2024",
+      "source": "./payload/apps/maya/2026-userNamedCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userNamedCommands.mel",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\*.bak",
-        "**\\cache\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\mayaLog*",
-        "**\\incrementalSave\\**",
-        "**\\autosave\\**"
-      ]
+      "optional": true
     },
-    // ---- Maya 2023 ----
     {
       "type": "copy",
-      "source": "./payload/apps/maya/2023",
-      "target": "%USERPROFILE%\\Documents\\maya\\2023",
+      "source": "./payload/apps/maya/2026-userRunTimeCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userRunTimeCommands.mel",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\*.bak",
-        "**\\cache\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\mayaLog*",
-        "**\\incrementalSave\\**",
-        "**\\autosave\\**"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-userColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-userRGBColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userRGBColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-shelves",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\shelves",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-icons",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-markingMenus",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\markingMenus",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-workspaces",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\workspaces",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-presets",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-scripts",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2026-Maya.env",
+      "target": "%USERPROFILE%\\Documents\\maya\\2026\\Maya.env",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Maya 2025 ----
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-windowPrefs.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\windowPrefs.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-userHotkeys.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userHotkeys.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-userNamedCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userNamedCommands.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-userRunTimeCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userRunTimeCommands.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-userColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-userRGBColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userRGBColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-shelves",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\shelves",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-icons",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-markingMenus",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\markingMenus",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-workspaces",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\workspaces",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-presets",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-scripts",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2025-Maya.env",
+      "target": "%USERPROFILE%\\Documents\\maya\\2025\\Maya.env",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Maya 2024 ----
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-windowPrefs.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\windowPrefs.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-userHotkeys.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userHotkeys.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-userNamedCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userNamedCommands.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-userRunTimeCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userRunTimeCommands.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-userColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-userRGBColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userRGBColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-shelves",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\shelves",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-icons",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-markingMenus",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\markingMenus",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-workspaces",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\workspaces",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-presets",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-scripts",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2024-Maya.env",
+      "target": "%USERPROFILE%\\Documents\\maya\\2024\\Maya.env",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Maya 2023 ----
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-windowPrefs.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\windowPrefs.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-userHotkeys.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userHotkeys.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-userNamedCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userNamedCommands.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-userRunTimeCommands.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userRunTimeCommands.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-userColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-userRGBColors.mel",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userRGBColors.mel",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-shelves",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\shelves",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-icons",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-markingMenus",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\markingMenus",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-workspaces",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\workspaces",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-presets",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-scripts",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/maya/2023-Maya.env",
+      "target": "%USERPROFILE%\\Documents\\maya\\2023\\Maya.env",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Capture each installed version's application directory. This holds prefs/ (userPrefs.mel,
-      // windowPrefs.mel, userHotkeys.mel, userNamedCommands.mel, userColors.mel/userRGBColors.mel,
-      // and the shelves/, icons/, markingMenus/ subdirectories), scripts/ and presets/.
-      { "source": "%USERPROFILE%\\Documents\\maya\\2026", "dest": "apps/maya/2026", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\maya\\2025", "dest": "apps/maya/2025", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\maya\\2024", "dest": "apps/maya/2024", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\maya\\2023", "dest": "apps/maya/2023", "optional": true }
+      // ---- Maya 2026 ----
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\windowPrefs.mel", "dest": "apps/maya/2026-windowPrefs.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userHotkeys.mel", "dest": "apps/maya/2026-userHotkeys.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userNamedCommands.mel", "dest": "apps/maya/2026-userNamedCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userRunTimeCommands.mel", "dest": "apps/maya/2026-userRunTimeCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userColors.mel", "dest": "apps/maya/2026-userColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\userRGBColors.mel", "dest": "apps/maya/2026-userRGBColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\hotkeys", "dest": "apps/maya/2026-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\shelves", "dest": "apps/maya/2026-shelves", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\icons", "dest": "apps/maya/2026-icons", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\markingMenus", "dest": "apps/maya/2026-markingMenus", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\prefs\\workspaces", "dest": "apps/maya/2026-workspaces", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\presets", "dest": "apps/maya/2026-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\scripts", "dest": "apps/maya/2026-scripts", "optional": true, "includeGlobs": ["*.mel", "*.py", "*.ui", "*.qss", "*.png", "*.svg", "*.xpm", "*.bmp"] },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2026\\Maya.env", "dest": "apps/maya/2026-Maya.env", "optional": true },
+      // ---- Maya 2025 ----
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\windowPrefs.mel", "dest": "apps/maya/2025-windowPrefs.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userHotkeys.mel", "dest": "apps/maya/2025-userHotkeys.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userNamedCommands.mel", "dest": "apps/maya/2025-userNamedCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userRunTimeCommands.mel", "dest": "apps/maya/2025-userRunTimeCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userColors.mel", "dest": "apps/maya/2025-userColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\userRGBColors.mel", "dest": "apps/maya/2025-userRGBColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\hotkeys", "dest": "apps/maya/2025-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\shelves", "dest": "apps/maya/2025-shelves", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\icons", "dest": "apps/maya/2025-icons", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\markingMenus", "dest": "apps/maya/2025-markingMenus", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\prefs\\workspaces", "dest": "apps/maya/2025-workspaces", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\presets", "dest": "apps/maya/2025-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\scripts", "dest": "apps/maya/2025-scripts", "optional": true, "includeGlobs": ["*.mel", "*.py", "*.ui", "*.qss", "*.png", "*.svg", "*.xpm", "*.bmp"] },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2025\\Maya.env", "dest": "apps/maya/2025-Maya.env", "optional": true },
+      // ---- Maya 2024 ----
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\windowPrefs.mel", "dest": "apps/maya/2024-windowPrefs.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userHotkeys.mel", "dest": "apps/maya/2024-userHotkeys.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userNamedCommands.mel", "dest": "apps/maya/2024-userNamedCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userRunTimeCommands.mel", "dest": "apps/maya/2024-userRunTimeCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userColors.mel", "dest": "apps/maya/2024-userColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\userRGBColors.mel", "dest": "apps/maya/2024-userRGBColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\hotkeys", "dest": "apps/maya/2024-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\shelves", "dest": "apps/maya/2024-shelves", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\icons", "dest": "apps/maya/2024-icons", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\markingMenus", "dest": "apps/maya/2024-markingMenus", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\prefs\\workspaces", "dest": "apps/maya/2024-workspaces", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\presets", "dest": "apps/maya/2024-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\scripts", "dest": "apps/maya/2024-scripts", "optional": true, "includeGlobs": ["*.mel", "*.py", "*.ui", "*.qss", "*.png", "*.svg", "*.xpm", "*.bmp"] },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2024\\Maya.env", "dest": "apps/maya/2024-Maya.env", "optional": true },
+      // ---- Maya 2023 ----
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\windowPrefs.mel", "dest": "apps/maya/2023-windowPrefs.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userHotkeys.mel", "dest": "apps/maya/2023-userHotkeys.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userNamedCommands.mel", "dest": "apps/maya/2023-userNamedCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userRunTimeCommands.mel", "dest": "apps/maya/2023-userRunTimeCommands.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userColors.mel", "dest": "apps/maya/2023-userColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\userRGBColors.mel", "dest": "apps/maya/2023-userRGBColors.mel", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\hotkeys", "dest": "apps/maya/2023-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\shelves", "dest": "apps/maya/2023-shelves", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\icons", "dest": "apps/maya/2023-icons", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\markingMenus", "dest": "apps/maya/2023-markingMenus", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\prefs\\workspaces", "dest": "apps/maya/2023-workspaces", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\presets", "dest": "apps/maya/2023-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\scripts", "dest": "apps/maya/2023-scripts", "optional": true, "includeGlobs": ["*.mel", "*.py", "*.ui", "*.qss", "*.png", "*.svg", "*.xpm", "*.bmp"] },
+      { "source": "%USERPROFILE%\\Documents\\maya\\2023\\Maya.env", "dest": "apps/maya/2023-Maya.env", "optional": true }
     ],
     "excludeGlobs": [
       // Logs, lock files and editor backups
@@ -132,9 +505,20 @@
       "**\\tmp\\**",
       // Auto-saved and incremental scene files (user scene data, not settings)
       "**\\incrementalSave\\**",
-      "**\\autosave\\**"
+      "**\\autosave\\**",
+      // The options of Maya and of every plug-in and script (optionVar)
+      "**\\userPrefs.mel"
     ]
   },
 
-  "notes": "Captures Autodesk Maya's file-based user preferences from the version-specific application directory %USERPROFILE%\\Documents\\maya\\<version>\\ (prefs/ with userPrefs.mel, windowPrefs.mel, userHotkeys.mel, userNamedCommands.mel, userColors.mel, plus shelves/, icons/, markingMenus/ subdirectories, and the scripts/ and presets/ folders). Recent versions (2026, 2025, 2024, 2023) are enumerated explicitly because Endstate does not glob version directories; only installed versions are captured. Logs, lock files, caches, temp and auto-saved/incremental scene files are excluded; the maya\\projects\\ scene-data folder is intentionally not captured. Maya stores no user preferences in the Windows registry. Confidence: high - preference directory location (MAYA_APP_DIR = %USERPROFILE%\\Documents\\maya\\<version>\\prefs) and the prefs file/subdirectory layout confirmed by official Autodesk documentation and multiple independent community sources."
+  "secrets": {
+    "files": [
+      // Every plug-in and script keeps its options here with optionVar, also logins (sfApiToken of the Sketchfab exporter)
+      "%USERPROFILE%\\Documents\\maya\\**\\userPrefs.mel"
+    ],
+    "warning": "userPrefs.mel holds the options of Maya and of every plug-in and script, and a script can keep a login there. It is not captured or restored, and the data files of the scripts are not either. Set the options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files of Autodesk Maya from the folder of each version, %USERPROFILE%\\Documents\\maya\\<version>, for the versions 2026, 2025, 2024 and 2023: the window layout, the hotkeys, the commands, the colours, the shelves, the icons, the marking menus, the workspaces (prefs), the presets, the scripts and Maya.env. The options (prefs\\userPrefs.mel) are not captured, because every plug-in and script keeps its own options in the same file (optionVar), also a login. Set the options again on a new PC. Other files of the folder do not travel, for example the data files that a script writes. The scene folder (maya\\projects) is not part of this module. Maya keeps no options in the Windows registry. A login that you type into a script, a shelf button or Maya.env is saved as it is. From the folder scripts only scripts (.mel, .py), dialogs and pictures travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high for the folder (Autodesk documentation) and for the option variables (source of the Sketchfab exporter)."
 }

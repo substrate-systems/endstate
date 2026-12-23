@@ -15,7 +15,6 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
-	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 )
 
 const defaultApplications = "Default Applications"
@@ -23,7 +22,7 @@ const defaultApplications = "Default Applications"
 // Windows owns UserChoice. Read just the named ProgId and never write this key.
 func readURLChoice(target modules.SettingTarget) (*document, error) {
 	key := `HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\` + target.Key + `\UserChoice`
-	v, found, _, err := registryvalue.Read(key, "ProgId")
+	v, found, _, err := readRegistry(key, "ProgId")
 	if err != nil {
 		return nil, err
 	}

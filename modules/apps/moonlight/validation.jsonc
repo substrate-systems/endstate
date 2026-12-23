@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.moonlight",
-  "moduleRevision": "4f0ba7b197eb905c21a4ef3e172dc3311e1105bc8350e7db90ff43aee8a904c2",
+  "moduleRevision": "5651643ba33ff15512f6dc80572bf576c697c41605bd56541c9ab02ed92531b4",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "documented-sensitive-one-way",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Capture-only. Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, host list, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. The client identity in the same key (values key, certificate and uniqueid) is not captured: pair with the host again on a new PC. Confidence: medium — registry path confirmed via community sources; exact value layout not individually verified. Authored excluded secret or machine-bound paths: %LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.p12, %LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.pem, %LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.key"
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },

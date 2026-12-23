@@ -1,8 +1,7 @@
 {
   // Config Module: pnpm
-  // Provides verify/capture/restore configuration for the pnpm package manager
-  // Captures the non-credential global config.yaml ONLY; never the rc file or .npmrc
-  // (which hold registry _authToken credentials).
+  // Install-only: each global configuration file of the pnpm package manager can hold the
+  // token of a registry, so nothing is captured or restored.
 
   "id": "apps.pnpm",
   "displayName": "pnpm",
@@ -18,38 +17,25 @@
     { "type": "command-exists", "command": "pnpm" }
   ],
 
-  "restore": [
-    {
-      // Non-credential global settings (store-dir, node-linker, hoisting, etc.)
-      "type": "copy",
-      "source": "./payload/apps/pnpm/config.yaml",
-      "target": "%LOCALAPPDATA%\\pnpm\\config\\config.yaml",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // YAML config holds all NON-credential pnpm settings (per official docs)
-      { "source": "%LOCALAPPDATA%\\pnpm\\config\\config.yaml", "dest": "apps/pnpm/config.yaml", "optional": true }
-    ],
-    "excludeGlobs": [
-      // The global rc file holds registry URLs + _authToken credentials — NEVER capture
-      "**\\pnpm\\config\\rc",
-      // ~/.npmrc fallback also holds _authToken credentials — NEVER capture
-      "**\\.npmrc"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // _auth: pnpm login of 12.1 to 12.15 saved the registry tokens here
+      "%LOCALAPPDATA%\\pnpm\\config\\config.yaml",
+      // Later versions save the registry tokens here
+      "%LOCALAPPDATA%\\pnpm\\config\\auth.ini",
+      // _authToken of a registry
       "%LOCALAPPDATA%\\pnpm\\config\\rc",
       "%USERPROFILE%\\.npmrc"
     ],
-    "warning": "The pnpm global rc file and ~/.npmrc hold registry URLs and _authToken credentials. These MUST NOT be captured or auto-restored. Re-run `pnpm login` / re-add tokens after restore.",
+    "warning": "The global configuration files of pnpm can hold registry tokens: _auth in config.yaml, and _authToken in auth.ini, in rc and in ~/.npmrc. None of them is captured or restored. Set the options again and run `pnpm login` after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures only pnpm's non-credential global config.yaml (store-dir, node-linker, hoist patterns, and other settings) from %LOCALAPPDATA%\\pnpm\\config\\. The INI rc file and ~/.npmrc are explicitly excluded — per official pnpm docs they hold registry auth tokens (_authToken). Re-authenticate with `pnpm login` after restore. Confidence: high - config.yaml vs rc credential split and the %LOCALAPPDATA%\\pnpm\\config location are confirmed by the official pnpm config documentation."
+  "notes": "Install-only. pnpm keeps its global options in %LOCALAPPDATA%\\pnpm\\config\\config.yaml. `pnpm login` of the versions 12.1 to 12.15 saved the token of a registry in the same file (_auth), and later versions save it in auth.ini beside it. The older rc file and ~/.npmrc hold such tokens too. So no file is captured. Set the options again on a new PC and run `pnpm login`. Confidence: high - pnpm documentation (npmrc and config pages)."
 }

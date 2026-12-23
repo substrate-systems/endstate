@@ -1,7 +1,8 @@
 {
   // Config Module: mIRC
   // Provides verify/restore/capture configuration for mIRC (scriptable IRC client)
-  // Curated module - captures settings + scripts, EXCLUDES servers.ini (server/NickServ passwords stored as weakly-encoded, reversible obfuscation) and chat logs
+  // Curated module - captures scripts, aliases and lists, EXCLUDES mirc.ini and servers.ini
+  // (both can hold passwords in a form that anyone can undo) and chat logs
 
   "id": "apps.mirc",
   "displayName": "mIRC",
@@ -17,18 +18,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\mIRC\\mirc.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\mIRC" }
   ],
 
   "restore": [
-    {
-      // Main settings: general preferences, options, window layout
-      "type": "copy",
-      "source": "./payload/apps/mirc/mirc.ini",
-      "target": "%APPDATA%\\mIRC\\mirc.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       // Command aliases
       "type": "copy",
@@ -42,14 +35,6 @@
       "type": "copy",
       "source": "./payload/apps/mirc/popups.ini",
       "target": "%APPDATA%\\mIRC\\popups.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Remote scripts / event handlers
-      "type": "copy",
-      "source": "./payload/apps/mirc/remote.ini",
-      "target": "%APPDATA%\\mIRC\\remote.ini",
       "backup": true,
       "optional": true
     },
@@ -81,13 +66,11 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\mIRC\\mirc.ini", "dest": "apps/mirc/mirc.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\aliases.ini", "dest": "apps/mirc/aliases.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\popups.ini", "dest": "apps/mirc/popups.ini", "optional": true },
-      { "source": "%APPDATA%\\mIRC\\remote.ini", "dest": "apps/mirc/remote.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\urls.ini", "dest": "apps/mirc/urls.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\control.ini", "dest": "apps/mirc/control.ini", "optional": true },
-      { "source": "%APPDATA%\\mIRC\\scripts", "dest": "apps/mirc/scripts", "optional": true }
+      { "source": "%APPDATA%\\mIRC\\scripts", "dest": "apps/mirc/scripts", "optional": true, "includeGlobs": ["*.mrc", "*.als", "*.mts", "*.ico", "*.bmp", "*.png", "*.jpg", "*.wav"] }
     ],
     "excludeGlobs": [
       // servers.ini stores server + NickServ/SASL passwords as a weakly-encoded (reversible) string - sensitive, NEVER capture
@@ -103,11 +86,16 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\mIRC\\servers.ini"
+      "%APPDATA%\\mIRC\\servers.ini",
+      // The password of a server (versions before 7.48) and the one that locks the channel list
+      "%APPDATA%\\mIRC\\mirc.ini",
+      // The variables of every script, also logins: remote.ini in older versions, vars.ini in newer ones
+      "%APPDATA%\\mIRC\\remote.ini",
+      "%APPDATA%\\mIRC\\vars.ini"
     ],
-    "warning": "mIRC stores server and NickServ/SASL passwords in servers.ini using a weak, reversible encoding (not encryption with a user key) - effectively recoverable credentials. This file is excluded from capture and MUST NOT be auto-restored - re-enter server passwords manually after restore.",
+    "warning": "mirc.ini can hold the password of a server and the password that locks the channel list, and servers.ini holds server and NickServ passwords in a form that anyone can undo. remote.ini and vars.ini hold the variables of every script, and a script can keep a password there or in a data file beside itself. None of them is captured or restored. Set the options and enter the passwords again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures mIRC settings (mirc.ini), aliases, popups, remote scripts, URLs, control lists, and the scripts folder from %APPDATA%\\mIRC. Excludes servers.ini (server/NickServ passwords stored as weakly-encoded, reversible strings per mIRC developer), chat logs, and DCC downloads. Confidence: high - default settings path %APPDATA%\\mIRC (AppData mode is mIRC's default unless mirc.ini sits beside mirc.exe for portable mode) confirmed by official mIRC forum sources; servers.ini encoded-password storage confirmed by mIRC developer (Khaled) forum post."
+  "notes": "Captures the aliases, the popups, the addresses (urls.ini), the control lists and the scripts folder of mIRC from %APPDATA%\\mIRC. The options file mirc.ini is not captured, because it can hold the password of a server and the password that locks the channel list. The server list (servers.ini) is not captured, because it holds passwords in a form that anyone can undo. The variables of the scripts (vars.ini, and remote.ini in older versions) are not captured, because a script keeps what it likes there, also a password. Load the scripts and set the options again on a new PC. A login that you type into a script or an alias is saved as it is. Chat logs and downloads are excluded. From the scripts folder only scripts (.mrc, .als, .mts), pictures and sounds travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - the mIRC help file, the forum of the vendor and public scripts."
 }

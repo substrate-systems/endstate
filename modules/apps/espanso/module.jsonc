@@ -44,5 +44,5 @@
     ]
   },
 
-  "notes": "Captures Espanso configuration (default.yml) and match files (text expansion rules). Installed packages excluded - reinstalled via 'espanso package install'. Config at %APPDATA%\\espanso\\."
+  "notes": "Captures Espanso configuration (default.yml) and match files (text expansion rules). Installed packages excluded - reinstalled via 'espanso package install'. Config at %APPDATA%\\espanso\\. A login that you type into a match or an option file is saved as it is."
 }

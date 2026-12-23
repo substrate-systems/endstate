@@ -6,6 +6,7 @@ package planner
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -688,6 +689,16 @@ func TestComputePlan_ManualEnvExpansion(t *testing.T) {
 	}
 	if plan.Actions[0].CurrentStatus != "present" {
 		t.Errorf("expected currentStatus=present after env expansion, got %q", plan.Actions[0].CurrentStatus)
+	}
+}
+
+// A module names its folder with a word that no environment variable has.
+func TestExpandVerifyPath_TakesTheFolderNamesOfModules(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if got, want := ExpandVerifyPath("${home}/.example"), filepath.Join(home, ".example"); got != want {
+		t.Errorf("ExpandVerifyPath = %q, want %q", got, want)
 	}
 }
 

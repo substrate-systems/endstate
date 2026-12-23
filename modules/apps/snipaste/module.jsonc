@@ -1,7 +1,7 @@
 {
   // Config Module: Snipaste
   // Provides verify/restore/capture configuration for Snipaste (screenshot and paste tool)
-  // Capture-only module - no shipped payload; restore is empty until user captures first
+  // Captures and restores config.ini of the Store app and of two usual program folders
 
   "id": "apps.snipaste",
   "displayName": "Snipaste",
@@ -19,24 +19,39 @@
     { "type": "command-exists", "command": "Snipaste.exe" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/snipaste/store-config.ini",
+      "target": "%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/snipaste/local-config.ini",
+      "target": "%LOCALAPPDATA%\\Snipaste\\config.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/snipaste/roaming-config.ini",
+      "target": "%APPDATA%\\Snipaste\\config.ini",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      // Classic (non-Store) install: config.ini lives beside Snipaste.exe in the install folder.
-      // Most users place the portable/classic install under %LOCALAPPDATA% or %APPDATA%.
-      // The Store edition stores config.ini under the app's LocalState directory.
-      // We capture both common paths; both are optional so missing paths are silently skipped.
-      {
-        "source": "%LOCALAPPDATA%\\Snipaste\\config.ini",
-        "dest": "apps/snipaste/config.ini",
-        "optional": true
-      },
-      {
-        "source": "%APPDATA%\\Snipaste\\config.ini",
-        "dest": "apps/snipaste/config.ini",
-        "optional": true
-      }
+      // A capture stores each file by its last name, so each place has its own name.
+      // Store app: the LocalState folder of the package
+      { "source": "%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini", "dest": "apps/snipaste/store-config.ini", "optional": true },
+      // Program in %LOCALAPPDATA%: config.ini is beside Snipaste.exe
+      { "source": "%LOCALAPPDATA%\\Snipaste\\config.ini", "dest": "apps/snipaste/local-config.ini", "optional": true },
+      // Program in %APPDATA%: config.ini is beside Snipaste.exe
+      { "source": "%APPDATA%\\Snipaste\\config.ini", "dest": "apps/snipaste/roaming-config.ini", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -55,5 +70,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Snipaste preferences (hotkeys, screenshot behavior, UI settings) from config.ini. Classic installs place config.ini beside the exe (commonly under %LOCALAPPDATA%\\Snipaste\\ or %APPDATA%\\Snipaste\\); Store edition uses LocalState. Both optional paths are captured. No credentials or sensitive data in scope. Confidence: medium - config.ini location varies by install type (portable vs installed vs Store); user may need to adjust paths for non-standard install locations."
+  "notes": "Captures and restores the Snipaste preferences (config.ini): hotkeys, capture and paste options, output and colours. The Store app keeps the file in the LocalState folder of its package. The other editions keep it beside Snipaste.exe, in the folder that a person chooses: only the folders %LOCALAPPDATA%\\Snipaste and %APPDATA%\\Snipaste are captured, and each file comes back to the same folder. The file holds no login. It can name a folder for automatic saving on the old PC: choose it again. Confidence: medium - public setup scripts name the place of the Store app; the program folder varies."
 }

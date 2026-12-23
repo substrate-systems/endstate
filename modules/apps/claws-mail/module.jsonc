@@ -1,7 +1,8 @@
 {
   // Config Module: Claws Mail
   // Provides verify/restore/capture configuration for Claws Mail (GTK email/news client)
-  // Curated module - captures plaintext config files, excludes mail data and the encrypted password store
+  // Curated module - captures rules, folder options and address books, excludes the
+  // accounts, the options with the master passphrase, the password store and the mail
 
   "id": "apps.claws-mail",
   "displayName": "Claws Mail",
@@ -16,34 +17,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Claws-mail\\clawsrc" }
+    { "type": "file-exists", "path": "%APPDATA%\\Claws-mail" }
   ],
 
   "restore": [
-    {
-      // Main configuration: nearly all options from the settings window
-      "type": "copy",
-      "source": "./payload/apps/claws-mail/clawsrc",
-      "target": "%APPDATA%\\Claws-mail\\clawsrc",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Account settings for POP/IMAP/NNTP/local accounts (no passwords; those live in passwordstorerc)
-      "type": "copy",
-      "source": "./payload/apps/claws-mail/accountrc",
-      "target": "%APPDATA%\\Claws-mail\\accountrc",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Per-folder settings (hide read messages, sort order, etc.)
-      "type": "copy",
-      "source": "./payload/apps/claws-mail/folderlist.xml",
-      "target": "%APPDATA%\\Claws-mail\\folderlist.xml",
-      "backup": true,
-      "optional": true
-    },
     {
       // Additional per-folder item settings
       "type": "copy",
@@ -91,29 +68,17 @@
       "target": "%APPDATA%\\Claws-mail\\menurc",
       "backup": true,
       "optional": true
-    },
-    {
-      // Address book (vCard/XML files; since 3.1.0 kept under addrbook/)
-      "type": "copy",
-      "source": "./payload/apps/claws-mail/addrbook",
-      "target": "%APPDATA%\\Claws-mail\\addrbook",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Claws-mail\\clawsrc", "dest": "apps/claws-mail/clawsrc", "optional": true },
-      { "source": "%APPDATA%\\Claws-mail\\accountrc", "dest": "apps/claws-mail/accountrc", "optional": true },
-      { "source": "%APPDATA%\\Claws-mail\\folderlist.xml", "dest": "apps/claws-mail/folderlist.xml", "optional": true },
       { "source": "%APPDATA%\\Claws-mail\\folderitemrc", "dest": "apps/claws-mail/folderitemrc", "optional": true },
       { "source": "%APPDATA%\\Claws-mail\\matcherrc", "dest": "apps/claws-mail/matcherrc", "optional": true },
       { "source": "%APPDATA%\\Claws-mail\\actionsrc", "dest": "apps/claws-mail/actionsrc", "optional": true },
       { "source": "%APPDATA%\\Claws-mail\\customheaderrc", "dest": "apps/claws-mail/customheaderrc", "optional": true },
       { "source": "%APPDATA%\\Claws-mail\\dispheaderrc", "dest": "apps/claws-mail/dispheaderrc", "optional": true },
-      { "source": "%APPDATA%\\Claws-mail\\menurc", "dest": "apps/claws-mail/menurc", "optional": true },
-      { "source": "%APPDATA%\\Claws-mail\\addrbook", "dest": "apps/claws-mail/addrbook", "optional": true }
+      { "source": "%APPDATA%\\Claws-mail\\menurc", "dest": "apps/claws-mail/menurc", "optional": true }
     ],
     "excludeGlobs": [
       // Encrypted credential store - never capture (see sensitive block)
@@ -134,11 +99,20 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\Claws-mail\\passwordstorerc"
+      "%APPDATA%\\Claws-mail\\passwordstorerc",
+      // oauth2_client_secret, and password in files of older versions
+      "%APPDATA%\\Claws-mail\\accountrc",
+      // master_passphrase: the check value of the master passphrase
+      "%APPDATA%\\Claws-mail\\clawsrc",
+      // The password of a feed (auth_pass) in versions before 3.14; .bak is the copy that Claws Mail writes
+      "%APPDATA%\\Claws-mail\\folderlist.xml",
+      "%APPDATA%\\Claws-mail\\folderlist.xml.bak",
+      // The password of an LDAP address book (bind-pass) in versions before 3.14, in addrbook--index.xml and its copy
+      "%APPDATA%\\Claws-mail\\addrbook"
     ],
-    "warning": "passwordstorerc holds Claws Mail account passwords. They are encrypted with AES-256-CBC, but without a user-set Master Passphrase the key is a hardcoded default, making them trivially recoverable. This file MUST NOT be captured or auto-restored; re-enter account passwords after restore.",
+    "warning": "accountrc can hold the client secret of an account (oauth2_client_secret) and, in older versions, its password. clawsrc holds a value made from the master passphrase. passwordstorerc holds the saved passwords, and without a master passphrase everybody can read them. In versions before 3.14, folderlist.xml can hold the password of a feed, and the folder addrbook the password of an LDAP address book. None of them is captured or restored. Set up the accounts, the feeds and the address books again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Claws Mail plaintext configuration from %APPDATA%\\Claws-mail (clawsrc, accountrc, folderlist.xml, folderitemrc, matcherrc, actionsrc, customheaderrc, dispheaderrc, menurc, address book). The encrypted password store (passwordstorerc), mail data, caches, and logs are excluded; re-enter passwords after restore. Claws Mail stores no settings in the Windows registry. Confidence: high - config directory and file roles confirmed by the official Claws Mail FAQ and project mailing list."
+  "notes": "Captures the folder options, the filter rules, the actions, the header options and the menu shortcuts of Claws Mail from %APPDATA%\\Claws-mail. The accounts (accountrc) are not captured, because the file can hold the client secret of an account (oauth2_client_secret) and the password in older versions. The options (clawsrc) are not captured, because they hold a value made from the master passphrase. The folder list (folderlist.xml) and the address books (addrbook) are not captured, because versions before 3.14 keep the password of a feed and of an LDAP address book there. Export the address books in Claws Mail, and set up the accounts and the options again on a new PC. The password store (passwordstorerc), the mail, the caches and the logs are never captured. A login that you type into an action is saved as it is. Confidence: high - Claws Mail FAQ and source."
 }

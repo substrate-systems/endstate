@@ -83,7 +83,8 @@ func TestRunRestore_ARunUsesNetworkPaths(t *testing.T) {
 	}
 }
 
-// The relative sources of a setup that lies on a share are read as before.
+// The relative sources of a setup that lies on a share are read as before, also through a
+// link to the same share.
 func TestRunRestore_PreviewReadsASetupOnAShare(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a local file has no network name here")
@@ -92,14 +93,16 @@ func TestRunRestore_PreviewReadsASetupOnAShare(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	link(t, asSharePath(filepath.Join(dir, "a.json")), filepath.Join(dir, "linked.json"))
 	results, err := RunRestore([]RestoreAction{
+		{Type: "merge-json", Source: "./linked.json", Target: filepath.Join(home, "a.json")},
 		{Type: "copy", Source: "./a.json", Target: filepath.Join(home, "a.json")},
 		{Type: "copy", Source: "./b.json", Target: filepath.Join(home, "b.json"), Optional: true},
 	}, RestoreOptions{DryRun: true, ManifestDir: asSharePath(dir)}, nil)
-	if err != nil || len(results) != 2 {
-		t.Fatalf("RunRestore = %+v, %v; want two results", results, err)
+	if err != nil || len(results) != 3 {
+		t.Fatalf("RunRestore = %+v, %v; want three results", results, err)
 	}
-	for index, want := range []string{"restored", "skipped_missing_source"} {
+	for index, want := range []string{"restored", "restored", "skipped_missing_source"} {
 		if results[index].Status != want || results[index].Reason != "" {
 			t.Errorf("result %d = %q, reason %q; want %q without a reason", index, results[index].Status, results[index].Reason, want)
 		}

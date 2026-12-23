@@ -184,7 +184,7 @@ Each restore entry emits a result with:
 | `source` | string | Source path in bundle |
 | `target` | string | Target path on system |
 | `status` | string | `restored`, `skipped_up_to_date`, `skipped_missing_source`, or `failed`. `cli-json-contract.md` defines each meaning under "Restore item status meanings". |
-| `reason` | string | Optional, in a dry run only: `network_path_not_checked` when the source or the target is on a network share, where a dry run does not look |
+| `reason` | string | Optional, in a dry run only: `network_path_not_checked` when the source leads to a network share or the target names one, where a dry run does not look |
 | `targetExistedBefore` | boolean | Whether target existed before restore |
 | `backupCreated` | boolean | Whether a backup was created |
 | `backupPath` | string or null | Backup location if created |

@@ -60,31 +60,36 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		cobian-reflector cursor dbgate dbpoweramp glasswire gpu-tweak-iii
-		marmoset-toolbag meshlab mgba minikube modo moonlight mullvad-browser netbeans
-		nomachine ocenaudio okular openscad openshot parsec podman-desktop poetry
-		portmaster proton-vpn qownnotes realvnc-viewer redisinsight rekordbox ripgrep
-		serato-dj snipaste spyder staxrip tigervnc treesize-free vorta vscode vscodium
-		waveform windsurf wireguard xtreme-download-manager yubikey-manager zettlr
+		azure-data-studio cobian-reflector cursor dbgate dbpoweramp glasswire gpu-tweak-iii
+		marmoset-toolbag modo mullvad-browser mysql-workbench ocenaudio parsec poetry qownnotes
+		realvnc-viewer redisinsight ripgrep serato-dj spyder ssms staxrip tigervnc treesize-free vorta
+		vscode vscodium windsurf
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
-		aida64 anki aria2 aws-cli bitwarden bitwarden-cli bizhawk brave bruno btop claude-desktop clementine
-		cloudflared conda deno devin-desktop digikam discord ditto docker-desktop duplicati electronic-id
-		endstate fancontrol ferdium ffmpeg firefox flycast free-download-manager gimp-3 git go
-		google-antigravity google-chrome greenshot helm insomnia internet-download-manager itunes keepass
-		keepassxc kopia ksnip kubectl libre-hardware-monitor macrium-reflect mailbird makemkv malwarebytes
-		mariadb-server maven microsoft-edge motrix mremoteng netbird nodejs nordvpn obs-studio ollama
-		onlyoffice-desktop opencode-desktop openvpn-connect peazip picgo postgresql-18 potplayer python-3-14
-		qbittorrent rambox rancher-desktop rclone remmina remote-desktop-manager resilio-sync rpcs3 rustdesk screenpresso
-		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry sumatra-pdf syncthing
-		tailscale telegram temurin-8-jre terraform tesseract tixati ultimate-vocal-remover virtualbox vlc
-		warp-terminal winbox winscp xnconvert yt-dlp yubikey-manager-cli zoom
+		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
+		claude-desktop clementine cloudflared conda cryptomator deno devin-desktop digikam discord ditto
+		docker-desktop duplicati electronic-id endstate fancontrol ferdium ffmpeg firefox flycast
+		free-download-manager gimp-3 git go google-antigravity google-chrome greenshot helm insomnia
+		internet-download-manager irfanview itunes keepass keepassxc kopia ksnip kubectl kvirc
+		libre-hardware-monitor macrium-reflect mailbird makemkv malwarebytes mariadb-server maven
+		mediamonkey microsoft-edge motrix mremoteng netbird nodejs nomachine nordvpn obs-studio
+		oh-my-posh ollama onlyoffice-desktop opencode-desktop openvpn-connect pdf-xchange-editor peazip
+		picgo pnpm portmaster postgresql-18 potplayer proton-vpn python-3-14 qbittorrent rambox
+		rancher-desktop rclone rekordbox remmina remote-desktop-manager resilio-sync royal-ts rpcs3
+		rustdesk screenpresso sharex shutter-encoder signal slack smartmontools spotify sqlitestudio
+		steam strawberry stream-deck sumatra-pdf syncthing tailscale telegram temurin-8-jre terraform
+		tesseract tixati ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox winscp
+		wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
+		yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
-		"apps.cursor":   "non-restorable-inventory",
-		"apps.vscode":   "non-restorable-inventory",
-		"apps.vscodium": "non-restorable-inventory",
-		"apps.windsurf": "non-restorable-inventory",
+		"apps.azure-data-studio": "restore-would-replace-accounts",
+		"apps.cursor":            "non-restorable-inventory",
+		"apps.mysql-workbench":   "restore-would-replace-accounts",
+		"apps.ssms":              "restore-would-replace-accounts",
+		"apps.vscode":            "non-restorable-inventory",
+		"apps.vscodium":          "non-restorable-inventory",
+		"apps.windsurf":          "non-restorable-inventory",
 	}
 
 	scenarioKinds := map[ScenarioKind]int{}
@@ -116,6 +121,9 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 				}
 				if mixedReason, ok := wantMixedReasons[moduleID]; ok {
 					wantReason = mixedReason
+					if mixedReason == "restore-would-replace-accounts" {
+						wantReviewedOn = "2026-12-22"
+					}
 				}
 				if review.Decision != "approved-one-way" || review.ReasonCode != wantReason ||
 					review.Reviewer != "endstate-maintainers" || review.ReviewedOn != wantReviewedOn ||
@@ -129,10 +137,10 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  250,
-		ScenarioCaptureContract:    44,
+		ScenarioConfigRoundtripV1:  244,
+		ScenarioCaptureContract:    28,
 		ScenarioInstallContract:    len(wantInstallOnly),
-		ScenarioConfigGenerationV2: 5,
+		ScenarioConfigGenerationV2: 6,
 		ScenarioConfigMigrationV2:  1,
 		ScenarioRestoreContract:    0,
 	}
@@ -146,7 +154,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	if totalScenarios != wantTotal {
 		t.Errorf("synthetic scenario count = %d, want %d", totalScenarios, wantTotal)
 	}
-	const manualCount = 55
+	const manualCount = 56
 	wantLiveModes := map[LiveMode]int{
 		LiveCandidate:     len(catalog.Modules) - manualCount,
 		LiveManual:        manualCount,
@@ -180,7 +188,7 @@ func TestProductionCatalogKeepsExplicitVerificationOverrides(t *testing.T) {
 			}
 		}
 	}
-	want := prefixedModuleIDs([]string{"houdini", "maya", "rawtherapee", "rustup-cargo", "ssms"})
+	want := prefixedModuleIDs([]string{"houdini", "maya", "rawtherapee", "rustup-cargo"})
 	assertModuleIDSet(t, "explicit verify: 2 overrides", got, want)
 }
 

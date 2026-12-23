@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -857,5 +858,29 @@ func TestEmitBackupChunk_DisabledEmitterProducesNoOutput(t *testing.T) {
 	})
 	if buf.Len() != 0 {
 		t.Errorf("expected no output from disabled emitter, got %q", buf.String())
+	}
+}
+
+// Parallel uploads report through one emitter, so each event stays one whole line.
+func TestParallelEventsStayWholeLines(t *testing.T) {
+	var out bytes.Buffer
+	emitter := NewEmitterWithWriter("run", true, &out)
+	var all sync.WaitGroup
+	for range 50 {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			emitter.EmitItem("app", "backup", "installed", "", "", "")
+		}()
+	}
+	all.Wait()
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 50 {
+		t.Fatalf("%d lines, want 50", len(lines))
+	}
+	for _, line := range lines {
+		if !json.Valid([]byte(line)) {
+			t.Errorf("not one event: %s", line)
+		}
 	}
 }

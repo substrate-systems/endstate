@@ -71,6 +71,12 @@ The bundle freezes source identity and bytes. The current trusted catalog suppli
 }
 ```
 
+A folder entry can name the files that travel with `includeGlobs`, for example
+`["*.lua", "colors\\*.toml"]`. Every other file of the folder stays behind. Use
+it for each folder in which people keep scripts or plug-ins, because a script
+can write a login into any file beside itself. The field works in the same way
+in `capture.files` of a schema-v1 module.
+
 Generation-relative `source`, `dest`, and validation paths are portable paths. They must be clean, relative, and contained. Host destinations may use the existing environment-variable allowlist or `${instance.*}` placeholders supported by the engine.
 
 ## Platform host coordinates

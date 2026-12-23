@@ -5,6 +5,7 @@ package commands
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ import (
 type restoreEntryOwners struct {
 	catalog map[string]*modules.Module
 	folders restore.RestoreOptions // the folders that a restore reads a source from
-	archive func(path string) bool // whether path is a folder, for a setup in an archive
+	archive func(path string) bool // whether the archive has path as a folder, for a setup in one
 	targets map[string][]restore.WriteTarget
 }
 
@@ -30,23 +31,24 @@ func newRestoreEntryOwners(catalog map[string]*modules.Module, manifestPath, exp
 	if export != "" {
 		owners.folders.ExportRoot, _ = filepath.Abs(export)
 	}
+	if manifest.IsBundlePath(manifestPath) {
+		owners.folders.ManifestDir = "" // what lies beside the archive is no part of the setup
+		var err error
+		if owners.archive, err = manifest.BundleHasFolder(manifestPath); err != nil {
+			owners.archive = func(string) bool { return false }
+		}
+	}
 	return owners
 }
 
-// inArchive makes the owners read what a source is from the entries of the archive, and
-// nothing beside it. An extraction creates no links, so a relative source stays inside.
-func (o *restoreEntryOwners) inArchive(path string) {
-	o.folders = restore.RestoreOptions{}
-	isFolder, err := manifest.BundleHasFolder(path)
-	if err != nil {
-		isFolder = func(string) bool { return false }
-	}
-	o.archive = isFolder
-}
-
+// sourceIsFolder answers for a setup in an archive from its entries, because these are
+// the setup.
 func (o *restoreEntryOwners) sourceIsFolder(action restore.RestoreAction) bool {
 	if o.archive == nil {
 		return restore.SourceIsFolder(action, o.folders)
+	}
+	if restore.SourceIsFolder(action, o.folders) {
+		return true
 	}
 	source, ok := restore.LocalSource(action)
 	return ok && o.archive(source)
@@ -168,4 +170,23 @@ func (s *restoreEntrySelection) leftOutWarnings(entries []manifest.RestoreEntry)
 	}
 	message += " Add " + manifestEntriesWord + " to the filter to restore them as well."
 	return []CommandWarning{{Code: WarningRestoreEntriesNotSelected, Message: message}}
+}
+
+// homeSourceBesideArchive holds the files that the homeManager section reads to the rule
+// for the restore entries of an archive.
+func homeSourceBesideArchive(manifestPath string, declared *manifest.HomeManagerConfig) error {
+	if !manifest.IsBundlePath(manifestPath) {
+		return nil
+	}
+	sources := []string{declared.Config}
+	if declared.Settings != nil {
+		sources = slices.AppendSeq(sources, maps.Values(declared.Settings.Files))
+	}
+	slices.Sort(sources)
+	for _, source := range sources {
+		if err := restore.BehindLinkBesideArchive(restore.RestoreAction{Source: source}, restore.RestoreOptions{ManifestDir: filepath.Dir(manifestPath), Archive: true}); source != "" && err != nil {
+			return err
+		}
+	}
+	return nil
 }

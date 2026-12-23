@@ -108,3 +108,33 @@ func TestRealizerInventoryDoesNotInferAnInputFromOriginalURL(t *testing.T) {
 		t.Fatalf("unknown source was relabelled as a release input: %+v", result)
 	}
 }
+
+// The profile that Endstate writes names its elements p0, p1 and so on. Those
+// names say nothing about the package and must not reach a report.
+func TestRealizerInventoryNamesAndVersionsAppsThatEndstateInstalled(t *testing.T) {
+	const wrapper = "path:/nix/store/11111111111111111111111111111111-metadata"
+	storePaths := []string{"/nix/store/00000000000000000000000000000000-ripgrep-14.1.1"}
+	adapter := RealizerInventoryAdapter{Realizer: inventoryRealizer{set: realizer.Set{Elements: map[string]realizer.Element{
+		"p0": {
+			ID: "search", Name: "p0", AttrPath: "packages.x86_64-linux.p0", URL: wrapper, StorePaths: storePaths,
+			Resolution: &realizer.InputResolution{
+				ExpandedRef: "github:NixOS/nixpkgs/1111111111111111111111111111111111111111#ripgrep",
+				Source:      realizer.InputSource{URL: "github:NixOS/nixpkgs/1111111111111111111111111111111111111111", Strength: "immutable"},
+			},
+		},
+		"p1": {Name: "p1", AttrPath: "packages.x86_64-linux.p1", URL: wrapper, StorePaths: storePaths},
+	}}}}
+	inventory, err := adapter.Inventory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inventory.Resolved) != 1 || len(inventory.Resolved[0].Evidence) != 1 {
+		t.Fatalf("inventory = %+v", inventory)
+	}
+	if evidence := inventory.Resolved[0].Evidence[0]; evidence.Version != "14.1.1" || evidence.DisplayName != "search" {
+		t.Fatalf("evidence = %+v, want search at 14.1.1", evidence)
+	}
+	if len(inventory.Items) != 1 || inventory.Items[0].Ref != "p1" || inventory.Items[0].DisplayName != "ripgrep" || inventory.Items[0].Version != "14.1.1" {
+		t.Fatalf("items = %+v, want p1 shown as ripgrep 14.1.1", inventory.Items)
+	}
+}

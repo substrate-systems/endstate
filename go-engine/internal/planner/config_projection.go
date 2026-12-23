@@ -225,6 +225,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonHomeManagerImportRequired:
 		message = "These captured settings require an import into the declared Home Manager configuration."
 		remediation = "Import the generated module into that configuration, then activate it."
+	case ReasonNotChecked:
+		message = "Endstate did not check these settings, because they are not chosen and the answer is not on this computer."
+		remediation = "Choose these settings to check them."
 	case ReasonAlreadyUpToDate:
 		return "The target already has the desired settings.", nil, true
 	default:

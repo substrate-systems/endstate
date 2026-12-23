@@ -151,7 +151,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"apply": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--choices", "--dry-run", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
 			},
 			"verify": {
 				Supported: true,
@@ -159,11 +159,11 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"capture": {
 				Supported: true,
-				Flags:     []string{"--profile", "--out", "--name", "--sanitize", "--portable", "--discover", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--driver", "--only", "--share"},
+				Flags:     []string{"--profile", "--out", "--name", "--sanitize", "--portable", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--driver", "--only", "--exclude", "--share"},
 			},
 			"plan": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--choices", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--only", "--restore-filter", "--show-left-out", "--target", "--json", "--events"},
 			},
 			"native": {
 				Supported: runtime.GOOS == "linux",

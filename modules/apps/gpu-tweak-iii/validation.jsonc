@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.gpu-tweak-iii",
-  "moduleRevision": "37249777225f75abed2274afbe97de533a9fb5dce94698c82cbe8102efef1c7e",
+  "moduleRevision": "750187170f083011e9dca76fd704cdca2047215d9b664ce6ed4dab6960085211",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures ASUS GPU Tweak III OC profiles, fan-curve presets, and UI settings from %PROGRAMDATA%\\ASUS\\GPUTweakIII. No winget ID — distributed via ASUS Armoury Crate or standalone installer. Restore omitted: ProgramData requires elevation. Confidence: medium — path confirmed by community reports; exact filenames vary by version. Authored excluded secret or machine-bound paths: %PROGRAMDATA%\\ASUS\\GPUTweakIII\\account.json, %PROGRAMDATA%\\ASUS\\GPUTweakIII\\token.json, %PROGRAMDATA%\\ASUS\\GPUTweakIII\\credentials.json"
+          "evidence": "Authored module notes: Nothing is captured. No public source lists the files of %PROGRAMDATA%\\ASUS\\GPUTweakIII or says which of them hold an ASUS account, so the secrets list withholds the whole folder. A profile would not help on a new PC: it holds the clock, voltage and fan values of one graphics card and can make another card unstable. Make the profiles again. Confidence: medium - community reports name the folder; ASUS does not document it. Authored secret warning: Nothing of GPU Tweak III is captured. Make the profiles again after a rebuild. Authored excluded secret or machine-bound paths: %PROGRAMDATA%\\ASUS\\GPUTweakIII"
         }
       }
     ]

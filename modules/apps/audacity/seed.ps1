@@ -8,10 +8,10 @@
     for module validation.
 
     Configures:
-    - audacity.cfg (application preferences)
     - Macros/ (sample macro chain)
 
     DOES NOT configure:
+    - audacity.cfg (it can hold a sign-in, so the module does not capture it)
     - Plugin registry (rebuilt on scan)
     - Session/AutoSave data
 
@@ -43,7 +43,6 @@ Write-Host ""
 # PATHS
 # ============================================================================
 $audacityDir = Join-Path $env:APPDATA "audacity"
-$cfgPath = Join-Path $audacityDir "audacity.cfg"
 $macrosDir = Join-Path $audacityDir "Macros"
 
 foreach ($dir in @($audacityDir, $macrosDir)) {
@@ -52,68 +51,6 @@ foreach ($dir in @($audacityDir, $macrosDir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
 }
-
-# ============================================================================
-# AUDACITY.CFG
-# ============================================================================
-Write-Step "Writing audacity.cfg..."
-
-$cfg = @"
-[AudioIO]
-PlaybackDevice=Windows WASAPI: Speakers
-RecordingDevice=Windows WASAPI: Microphone
-RecordChannels=1
-SoundActivatedRecord=0
-
-[SamplingRate]
-DefaultProjectSampleRate=48000
-DefaultProjectSampleFormat=32-bit float
-
-[Quality]
-DefaultSampleRate=48000
-DefaultSampleFormat=32-bit float
-HighQualityDither=Shaped
-LowQualityDither=Rectangle
-
-[GUI]
-Theme=dark
-Language=en
-ShowSplashScreen=0
-ShowExtraMenus=0
-
-[Directories]
-TempDir=C:\Users\placeholder\AppData\Local\Temp\audacity_temp
-
-[FileFormats]
-ExportDownMix=1
-DefaultExportRate=48000
-
-[Tracks]
-DefaultViewMode=Waveform
-TracksFitVerticallyZoomed=0
-
-[Noise]
-WindowSize=2048
-StepsPerWindow=4
-
-[Spectrum]
-FFTSize=2048
-WindowType=Hanning
-MaxFreq=22050
-MinFreq=0
-
-[Effects]
-RealtimeEffects=1
-
-[Recording]
-Latency=100
-SoundActivatedLevel=-26
-
-[Update]
-DefaultUpdatesChecking=0
-"@
-$cfg | Set-Content -Path $cfgPath -Encoding UTF8
-Write-Pass "audacity.cfg written to: $cfgPath"
 
 # ============================================================================
 # SAMPLE MACRO
@@ -137,7 +74,7 @@ Write-Pass "Macro written to: $macroPath"
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($cfgPath, $macroPath)
+$seededFiles = @($macroPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

@@ -28,7 +28,7 @@
         "driver": "packagekit"
       },
       "equivalents": { "apt": ["tailscale"], "dnf": ["tailscale"] },
-      "note": "Where the distribution does not package Tailscale, add Tailscale's own repository first; Endstate does not add it. Endstate never starts the background service: run `sudo systemctl enable --now tailscaled` and `sudo tailscale up` yourself."
+      "note": "Where the distribution does not package Tailscale, add Tailscale's own repository first; Endstate does not add it. On Debian and Ubuntu the package starts its background service. Elsewhere, run `sudo systemctl enable --now tailscaled` yourself. Then run `sudo tailscale up`."
     }
   }
 }

@@ -55,6 +55,24 @@ func TestShippedAppsCarryPreferencesFromWindowsToLinux(t *testing.T) {
 				"BasicWindow/SourceSnapping": `false`, "BasicWindow/StudioModeLabels": `false`,
 				"BasicWindow/SysTrayEnabled": `true`, "BasicWindow/SysTrayWhenStarted": `true`,
 			}, "obs64.exe,obs"},
+		{"apps.vlc", "VideoLAN.VLC", "org.videolan.VLC",
+			// Qt names the file .ini on Windows and .conf on Linux.
+			"AppData/Roaming/vlc/vlc-qt-interface.ini", ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf",
+			"[General]\r\nfiledialog-path=local-only\r\ngeometry=local-only\r\n\r\n[MainWindow]\r\nQtStyle=local-only\r\nShowRemainingTime=true\r\nToolbarPos=true\r\nadv-controls=4\r\nbgSize=local-only\r\npl-dock-status=false\r\nplaylist-visible=true\r\nstatus-bar-visible=true\r\n\r\n[RecentsMRL]\r\nlist=local-only\r\n",
+			map[string]string{
+				"MainWindow/ShowRemainingTime": `true`, "MainWindow/ToolbarPos": `true`, "MainWindow/adv-controls": `4`,
+				"MainWindow/pl-dock-status": `false`, "MainWindow/status-bar-visible": `true`,
+			}, "vlc.exe,vlc"},
+		{"apps.audacity", "Audacity.Audacity", "org.audacityteam.Audacity",
+			"AppData/Roaming/Audacity/Audacity4.ini", ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini",
+			"[AudioIO]\r\nPlaybackDevice=local-only\r\n\r\n[project]\r\nautoSaveEnabled=false\r\nautoSaveInterval=12\r\npaths\\myprojects=local-only\r\n\r\n[projectscene]\r\nclipStyle=1\r\nclippingInWaveformVisible=true\r\npinnedPlayHeadEnabled=true\r\nplaybackOnRulerClickEnabled=true\r\nrmsInWaveformVisible=true\r\nupdateDisplayWhilePlayingEnabled=false\r\nverticalRulersVisible=true\r\n\r\n[ui]\r\napplication\\currentThemeCode=high_contrast_black\r\ntheme\\fontFamily=local-only\r\n",
+			map[string]string{
+				"project/autoSaveEnabled": `false`, "project/autoSaveInterval": `12`,
+				"projectscene/clipStyle": `1`, "projectscene/clippingInWaveformVisible": `true`,
+				"projectscene/pinnedPlayHeadEnabled": `true`, "projectscene/playbackOnRulerClickEnabled": `true`,
+				"projectscene/rmsInWaveformVisible": `true`, "projectscene/updateDisplayWhilePlayingEnabled": `false`,
+				"projectscene/verticalRulersVisible": `true`, "ui/application\\currentThemeCode": `"high_contrast_black"`,
+			}, ""},
 	} {
 		home := t.TempDir()
 		putSettings(t, home, app.windows, app.source)
@@ -336,5 +354,165 @@ func TestKeePassXCOlderFileIsNotHidden(t *testing.T) {
 	putSettings(t, home, "AppData/Roaming/KeePassXC/keepassxc.ini", "[GUI]\nCompactMode=false\n")
 	if r, change := catalog.Inspect(home, "windows", apps, setting); change == nil {
 		t.Fatalf("waits although KeePassXC has its current file: %+v", r)
+	}
+}
+
+// Every preference of the shipped module goes from the file on Windows to the
+// Flatpak's file and to the one of a distribution package, and nothing else goes.
+func TestLibreOfficeCarriesPreferencesFromWindowsToLinux(t *testing.T) {
+	catalog := shippedCatalog(t)
+	m := catalog["apps.libreoffice"]
+	if got := strings.Join(append(append([]string{}, m.ProcessNames("windows")...), m.ProcessNames("linux")...), ","); got != "soffice.exe,soffice.bin,swriter.exe,scalc.exe,soffice.bin,oosplash" {
+		t.Fatalf("must be closed as %q", got)
+	}
+	want := map[string]string{}
+	for _, line := range strings.Fields(`
+		Calc/Input/HighlightSelection=false Calc/Input/MoveSelection=false Calc/Input/MoveSelectionDirection=3 Calc/Input/SwitchToEditMode=true
+		Common/AutoCorrect/CapitalAtStartSentence=false Common/AutoCorrect/ChangeDash=false Common/AutoCorrect/CorrectAccidentalCapsLock=false
+		Common/AutoCorrect/RemoveDoubleSpaces=true Common/AutoCorrect/SetInetAttribute=false Common/AutoCorrect/TwoCapitalsAtStart=false Common/AutoCorrect/UseReplacementTable=false
+		Common/Help/ExtendedTip=true Common/Misc/ShowTipOfTheDay=false
+		Common/Save/Document/CreateBackup=false Common/Save/Document/EditProperty=true Common/Save/Document/WarnAlienFormat=false
+		Impress/Misc/NewDoc/AutoPilot=false Recovery/AutoSave/Enabled=false Recovery/AutoSave/TimeIntervall=60
+		Writer/Content/NonprintingCharacter/MetaCharacters=true Writer/Layout/Window/SmoothScroll=true Writer/Layout/Window/VerticalRuler=true`) {
+		address, value, _ := strings.Cut(line, "=")
+		want[address] = value
+	}
+	items := ""
+	for address, value := range want {
+		cut := strings.LastIndex(address, "/")
+		items += officeItem(address[:cut], address[cut+1:], value)
+	}
+	home := t.TempDir()
+	private := `<item oor:path="/org.openoffice.UserProfile/Data"><prop oor:name="mail" oor:op="fuse"><value>local-only</value></prop></item>` + "\n" +
+		officeItem("Common/Security/Scripting", "MacroSecurityLevel", "0")
+	putSettings(t, home, "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", officeHead+private+items+officeTail)
+	values, notes := catalog.Capture(home, "windows", []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": m.Matches.Winget[0]}}}, nil)
+	if len(notes) != 0 || len(values) != len(want) || len(values) != len(m.PortableSettings) {
+		t.Fatalf("captured %d of %d values, notes %+v", len(values), len(want), notes)
+	}
+	for _, tc := range []struct {
+		app  manifest.App
+		file string
+	}{
+		{manifest.App{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "org.libreoffice.LibreOffice"}}, ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu"},
+		{manifest.App{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "org.libreoffice.LibreOffice"}, Copy: manifest.InstalledCopy{Package: "apt:libreoffice-core"}}, officeFile},
+	} {
+		home := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", "")
+		if tc.app.Copy.Package == "" {
+			putSettings(t, home, tc.file, officeHead+officeTail)
+		}
+		applyAll(t, catalog, home, []manifest.App{tc.app}, values)
+		data, err := os.ReadFile(filepath.Join(home, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := configdoc.ParseXCU(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for address, value := range want {
+			cut := strings.LastIndex(address, "/")
+			if got, found, err := doc.Value("/org.openoffice.Office."+address[:cut], address[cut+1:]); err != nil || !found || got != value {
+				t.Errorf("%s: %s is %q (%v, %v), want %s", tc.file, address, got, found, err, value)
+			}
+		}
+		if n := strings.Count(string(data), "<item "); n != len(want) || strings.Contains(string(data), "local-only") {
+			t.Errorf("%s holds %d items", tc.file, n)
+		}
+	}
+}
+
+// No run has shown that LibreOffice takes a file that Endstate made on Windows or
+// in the Flatpak. There the preferences wait for its first start. For a
+// distribution package apply makes the file.
+func TestLibreOfficeWaitsForItsFirstStart(t *testing.T) {
+	catalog := shippedCatalog(t)
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.libreoffice", ID: "calc.enterDirection", SourceOS: "windows", Value: json.RawMessage("2")}
+	flatpak := map[string]string{"linux": "org.libreoffice.LibreOffice"}
+	for label, tc := range map[string]struct {
+		platform, file string
+		app            manifest.App
+		waits          bool
+	}{
+		"Windows": {"windows", "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu",
+			manifest.App{ID: "app", Installed: true, Refs: map[string]string{"windows": "TheDocumentFoundation.LibreOffice"}}, true},
+		"Flatpak": {"linux", ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu",
+			manifest.App{ID: "app", Installed: true, Driver: "flatpak", Refs: flatpak}, true},
+		// The package catalogue joins this name to the Flatpak. The copy reads the
+		// file of a distribution package, and no run has shown that it takes one over.
+		"Nix package": {"linux", officeFile,
+			manifest.App{ID: "app", Installed: true, Refs: map[string]string{"linux": "libreoffice"}}, true},
+		"distribution package": {"linux", officeFile,
+			manifest.App{ID: "app", Installed: true, Driver: "flatpak", Refs: flatpak, Copy: manifest.InstalledCopy{Package: "apt:libreoffice-core"}}, false},
+	} {
+		t.Run(label, func(t *testing.T) {
+			home, apps := t.TempDir(), []manifest.App{tc.app}
+			t.Setenv("XDG_CONFIG_HOME", "")
+			there := func() bool {
+				_, err := os.Lstat(filepath.Join(home, tc.file))
+				return err == nil
+			}
+			result, change := catalog.Inspect(home, tc.platform, apps, setting)
+			if tc.waits != (change == nil) || tc.waits != (result.Reason == ReasonMigrationPending) || tc.waits != (result.Status == "skipped") {
+				t.Fatalf("without a file: %+v, change %v", result, change != nil)
+			}
+			// There is nothing to read either way, and nobody set LibreOffice up.
+			if values, notes := catalog.Capture(home, tc.platform, apps, nil); len(values) != 0 || len(notes) != 0 {
+				t.Fatalf("captured %+v, notes %+v", values, notes)
+			}
+			if !tc.waits {
+				if err := catalog.Execute(home, tc.platform, *change, false, false); err != nil || !there() {
+					t.Fatalf("made no file: %v", err)
+				}
+				if err := catalog.Execute(home, tc.platform, *change, true, false); err != nil || there() {
+					t.Fatalf("undo left the file: %v", err)
+				}
+			}
+
+			// LibreOffice has started: its file is there.
+			putSettings(t, home, tc.file, officeHead+officeTail)
+			result, change = catalog.Inspect(home, tc.platform, apps, setting)
+			if change == nil || change.Created {
+				t.Fatalf("with a file: %+v", result)
+			}
+			// The file can go between the check and the write.
+			if err := os.Remove(filepath.Join(home, tc.file)); err != nil {
+				t.Fatal(err)
+			}
+			if err := catalog.Execute(home, tc.platform, *change, false, false); !IsConflict(err) || there() {
+				t.Fatalf("made a file that was not agreed: %v", err)
+			}
+			putSettings(t, home, tc.file, officeHead+officeTail)
+			if err := catalog.Execute(home, tc.platform, *change, false, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := catalog.Execute(home, tc.platform, *change, true, false); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := os.ReadFile(filepath.Join(home, tc.file)); err != nil || string(data) != officeHead+officeTail {
+				t.Fatalf("undo left %q (%v)", data, err)
+			}
+		})
+	}
+}
+
+// The bounds of the minutes are those of LibreOffice's own dialog.
+func TestLibreOfficeCarriesMinutesOnlyWithinTheirBounds(t *testing.T) {
+	catalog, home := shippedCatalog(t), t.TempDir()
+	apps := []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": "TheDocumentFoundation.LibreOffice"}}}
+	const file = "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"
+	for minutes, carried := range map[string]bool{"0": false, "1": true, "60": true, "61": false, "90": false} {
+		putSettings(t, home, file, officeHead+officeItem("Recovery/AutoSave", "TimeIntervall", minutes)+officeTail)
+		values, notes := catalog.Capture(home, "windows", apps, nil)
+		if carried && (len(values) != 1 || string(values[0].Value) != minutes || len(notes) != 0) ||
+			!carried && (len(values) != 0 || len(notes) != 1 || notes[0].Reason != ReasonNotCarried) {
+			t.Errorf("%s minutes: captured %+v, notes %+v", minutes, values, notes)
+		}
+		putSettings(t, home, file, officeHead+officeItem("Recovery/AutoSave", "TimeIntervall", "10")+officeTail)
+		result, change := catalog.Inspect(home, "windows", apps, manifest.PortableSetting{AppID: "app", ModuleID: "apps.libreoffice", ID: "autosave.minutes", SourceOS: "linux", Value: json.RawMessage(minutes)})
+		if carried != (change != nil) || carried == (result.Reason == "invalid_setting") {
+			t.Errorf("%s minutes: plan gives %+v", minutes, result)
+		}
 	}
 }

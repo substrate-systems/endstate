@@ -40,26 +40,19 @@
               { "versionRange": ">=5 <8" }
             ],
             "acceptsSourceFingerprints": [
+              "61e9f6f3c25454a210cf6ad4e5d304ab61667f82b20bf92208c0bc47cbd0c84f",
               "abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444"
             ],
             "capture": {
               "files": [
-                // Whole versioned settings folder: preferences/Options, Key Commands (keymaps),
-                // User Devices + Surface Data (control surfaces), Presets, Templates, plug-in path config.
-                { "source": "${instance.root}", "dest": "settings", "optional": true }
-              ],
-              "excludeGlobs": [
-                // Plug-in scan database / blacklist + scanner log: rebuilt automatically on launch.
-                "**\\PluginBlacklist.settings",
-                "**\\PlugInScanner.log",
-                "**\\*.log",
-                // Caches, temp, lock files.
-                "**\\Cache\\**",
-                "**\\*Cache*",
-                "**\\Temp\\**",
-                "**\\*.lock",
-                // Activation/license blob (machine-bound; primary copy lives under ProgramData, never restorable).
-                "**\\user.license"
+                // The files that public sources name: the external devices, the shortcuts and the
+                // descriptions of own controllers. Nothing says what the other files hold
+                {
+                  "source": "${instance.root}",
+                  "dest": "settings",
+                  "optional": true,
+                  "includeGlobs": ["MusicDevices.settings", "*.keyscheme", "User Devices\\**\\*.device", "User Devices\\**\\*.surface.xml", "User Devices\\**\\*.js"]
+                }
               ]
             },
             "restore": [
@@ -68,21 +61,11 @@
                 "source": "settings",
                 "target": "${instance.root}",
                 "backup": true,
-                "optional": true,
-                "exclude": [
-                  "**\\PluginBlacklist.settings",
-                  "**\\PlugInScanner.log",
-                  "**\\*.log",
-                  "**\\Cache\\**",
-                  "**\\*Cache*",
-                  "**\\Temp\\**",
-                  "**\\*.lock",
-                  "**\\user.license"
-                ]
+                "optional": true
               }
             ],
             "validate": [
-              { "type": "file-exists", "path": "settings/Studio One.settings" }
+              { "type": "file-exists", "path": "settings/MusicDevices.settings" }
             ]
           }
         ]
@@ -100,5 +83,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the Studio One user settings tree at %APPDATA%\\PreSonus\\Studio One <ver> (preferences/Options, Key Commands/keymaps, User Devices and Surface Data for control surfaces, Presets, Templates, plug-in path config). Plug-in scan blacklist/log, caches, and the machine-bound license blob are excluded. Folder is version-numbered, so versions 5-7 are each captured. Not on winget (license-gated installer). Confidence: high - settings path confirmed by PreSonus official KB and multiple independent sources (Acustica, Slate Digital, Sound On Sound)."
+  "notes": "Captures named files of Studio One 5 to 7 from %APPDATA%\\PreSonus\\Studio One <version>: the external devices (MusicDevices.settings), the shortcuts (.keyscheme) and the descriptions of your own controllers (User Devices). Studio One writes MusicDevices.settings when it closes, so run it once before a capture. Every other file stays behind, because no public source says what it holds. That includes the general options (Studio One.settings), presets and templates: set them again, or copy the presets and templates yourself. The licence is machine-bound and is not captured: activate Studio One again on a new PC. Studio One is not on winget. Confidence: medium - public scripts for the names of the files, and the documentation of PreSonus for the folder."
 }

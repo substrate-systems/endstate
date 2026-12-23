@@ -161,8 +161,49 @@ func TestFlatpakAdapterFiltersAndCountsRuntimes(t *testing.T) {
 	if inventory.Items[0].Ref != "com.visualstudio.code" || inventory.Items[1].Ref != "org.mozilla.firefox" {
 		t.Fatalf("items not stable: %#v", inventory.Items)
 	}
-	if len(runnerWithSequence.commands) != 2 || !reflect.DeepEqual(runnerWithSequence.commands[0].Args, []string{"list", "--app", "--columns=application,version"}) || !reflect.DeepEqual(runnerWithSequence.commands[1].Args, []string{"list", "--runtime", "--columns=application"}) {
+	if len(runnerWithSequence.commands) != 2 || !reflect.DeepEqual(runnerWithSequence.commands[0].Args, []string{"list", "--app", "--columns=application,version,installation"}) || !reflect.DeepEqual(runnerWithSequence.commands[1].Args, []string{"list", "--runtime", "--columns=application"}) {
 		t.Fatalf("commands = %+v", runnerWithSequence.commands)
+	}
+}
+
+// Flatpak drops an empty last column, so an app without a version can be one field.
+func TestFlatpakApplicationWithoutAVersionKeepsTheOtherApplications(t *testing.T) {
+	for name, output := range map[string]string{
+		"version is the last column":      "org.example.NoVersion\norg.example.One\t3.1\n",
+		"installation is the last column": "org.example.NoVersion\t\tsystem\norg.example.One\t3.1\tuser\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			items, err := parseFlatpakApplications([]byte(output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 2 || items[0].Ref != "org.example.NoVersion" || items[0].Version != "" || items[1].Ref != "org.example.One" || items[1].Version != "3.1" {
+				t.Fatalf("items = %+v", items)
+			}
+		})
+	}
+}
+
+// The save reads the same applications through the Flatpak driver. Both must
+// name the version of the user's copy, whatever order Flatpak prints.
+func TestFlatpakDiscoveryPrefersTheUsersCopy(t *testing.T) {
+	const system, user = "org.example.Both\t1.0\tsystem\n", "org.example.Both\t2.0\tuser\n"
+	for name, test := range map[string]struct{ output, want string }{
+		"system first":            {system + user, "2.0"},
+		"user first":              {user + system, "2.0"},
+		"user without a version":  {system + "org.example.Both\t\tuser\n", ""},
+		"two system-wide copies":  {system + "org.example.Both\t3.0\textra\n", "1.0"},
+		"two copies for the user": {user + "org.example.Both\t3.0\tuser\n", "2.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			items, err := parseFlatpakApplications([]byte(test.output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 1 || items[0].Version != test.want {
+				t.Fatalf("items = %+v, want one at version %q", items, test.want)
+			}
+		})
 	}
 }
 
@@ -173,8 +214,10 @@ func TestNativeAdaptersRejectMalformedRows(t *testing.T) {
 	if _, err := parseArchExplicit([]byte("bad row with spaces\n")); err == nil {
 		t.Fatal("Arch parser accepted malformed output")
 	}
-	if _, err := parseFlatpakApplications([]byte("not-an-app\t1\n")); err == nil {
-		t.Fatal("Flatpak parser accepted malformed output")
+	for _, row := range []string{"not-an-app\t1\n", "not-an-app\n", "\t1.0\tuser\n", "org.example.App\t1.0\tuser\textra\n"} {
+		if _, err := parseFlatpakApplications([]byte(row)); err == nil {
+			t.Fatalf("Flatpak parser accepted malformed output %q", row)
+		}
 	}
 }
 

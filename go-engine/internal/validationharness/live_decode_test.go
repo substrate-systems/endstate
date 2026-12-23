@@ -94,7 +94,7 @@ func TestLiveDecoderAcceptsProductionCommandEncoders(t *testing.T) {
 	}
 
 	verify, err := envelope.Marshal(envelope.NewSuccess("verify", "verify-production", "1.0", "0.1.0", commands.VerifyResult{
-		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured"},
+		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured", Hash: "sha256:fixture"},
 		Summary:  commands.VerifySummary{Total: 1, Pass: 1},
 		Results:  []commands.VerifyItem{{Type: "command-exists", Status: "pass"}},
 	}))
@@ -163,7 +163,7 @@ func TestLiveDecoderAcceptsProductionRebuildEncoder(t *testing.T) {
 		ConfigResultFields: fields,
 	}
 	verify := &commands.VerifyResult{
-		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured"},
+		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured", Hash: "sha256:fixture"},
 		Summary:  commands.VerifySummary{Total: 1, Pass: 1},
 		Results:  []commands.VerifyItem{{Type: "command-exists", Status: "pass"}},
 	}
@@ -222,7 +222,7 @@ func TestLiveDecoderAcceptsProductionConvergedRebuildEncoder(t *testing.T) {
 		ConfigResultFields: fields,
 	}
 	verify := &commands.VerifyResult{
-		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured"},
+		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured", Hash: "sha256:fixture"},
 		Summary:  commands.VerifySummary{Total: 1, Pass: 1},
 		Results:  []commands.VerifyItem{{Type: "command-exists", Status: "pass"}},
 	}
@@ -375,11 +375,11 @@ func liveEvents(command, runID string) []byte {
 }
 
 func liveVerifyData() string {
-	return `{"manifest":{"path":"$ENDSTATE_ROOT/manifests/captured.jsonc","name":"captured"},"summary":{"total":1,"pass":1,"fail":0,"skipped":0},"results":[{"type":"command-exists","status":"pass"}]}`
+	return `{"manifest":{"path":"$ENDSTATE_ROOT/manifests/captured.jsonc","name":"captured","hash":"sha256:fixture"},"summary":{"total":1,"pass":1,"fail":0,"skipped":0},"results":[{"type":"command-exists","status":"pass"}]}`
 }
 
 func liveCaptureData() string {
-	return `{"appsIncluded":[{"source":"winget","id":"Notepad++.Notepad++","manifestId":"notepad++-notepad++"}],"configModules":[{"displayName":"Notepad++","wingetRefs":["Notepad++.Notepad++"],"chocolateyRefs":[],"appId":"notepad-plus-plus","id":"apps.notepad-plus-plus","paths":["apps/notepad-plus-plus/config.xml","apps/notepad-plus-plus/shortcuts.xml"],"filesCaptured":2,"status":"captured"}],"configModuleMap":{"notepad-plus-plus":"apps.notepad-plus-plus"},"packageModuleMap":{"Notepad++.Notepad++":["apps.notepad-plus-plus"]},"outputPath":"$ENDSTATE_ROOT/manifests/captured.zip","outputFormat":"zip","configsIncluded":["notepad-plus-plus"],"configsSkipped":[],"configsCaptureErrors":[],"sanitized":true,"isExample":false,"counts":{"filteredRuntimes":0,"included":1,"totalFound":1,"sensitiveExcludedCount":0,"filteredStoreApps":0,"skipped":0},"captureWarnings":[],"manifest":{"name":"captured","path":"$ENDSTATE_ROOT/manifests/captured.zip"}}`
+	return `{"appsIncluded":[{"source":"winget","id":"Notepad++.Notepad++","manifestId":"notepad++-notepad++"}],"configModules":[{"displayName":"Notepad++","wingetRefs":["Notepad++.Notepad++"],"chocolateyRefs":[],"appId":"notepad-plus-plus","id":"apps.notepad-plus-plus","paths":["apps/notepad-plus-plus/config.xml","apps/notepad-plus-plus/shortcuts.xml"],"filesCaptured":2,"status":"captured","neverShared":false}],"configModuleMap":{"notepad-plus-plus":"apps.notepad-plus-plus"},"packageModuleMap":{"Notepad++.Notepad++":["apps.notepad-plus-plus"]},"outputPath":"$ENDSTATE_ROOT/manifests/captured.zip","outputFormat":"zip","configsIncluded":["notepad-plus-plus"],"configsSkipped":[],"configsCaptureErrors":[],"sanitized":true,"isExample":false,"counts":{"filteredRuntimes":0,"included":1,"totalFound":1,"sensitiveExcludedCount":0,"filteredStoreApps":0,"skipped":0},"captureWarnings":[],"manifest":{"name":"captured","path":"$ENDSTATE_ROOT/manifests/captured.zip"}}`
 }
 
 func productionLiveDecoderDefinition(t *testing.T) LiveDefinition {

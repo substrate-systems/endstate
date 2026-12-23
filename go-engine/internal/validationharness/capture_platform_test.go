@@ -114,6 +114,7 @@ func TestFlatPlatformCaptureContractBindsSourceAndKeepsCaptureOnlyProof(t *testi
 	}
 	module := data["configModules"].([]any)[0].(map[string]any)
 	module["paths"], module["filesCaptured"] = captureContractPayloadPaths(runtime), len(runtime.CapturePlan.Targets)
+	delete(module, "byHand")
 	data["bundleSchemaVersion"], data["manifestVersion"] = "2.0", 2
 	data["configCapture"] = map[string]any{
 		"modules":    []any{map[string]any{"id": mod.ID, "displayName": mod.DisplayName, "entries": len(runtime.CapturePlan.Restores), "files": captureContractDestinations(runtime)}},
@@ -126,6 +127,7 @@ func TestFlatPlatformCaptureContractBindsSourceAndKeepsCaptureOnlyProof(t *testi
 	delete(data, "bundleSchemaVersion")
 	delete(data, "manifestVersion")
 	module["paths"], module["filesCaptured"], module["status"] = []string{}, 0, "skipped"
+	module["reason"] = bundle.CaptureReasonNotFound
 	data["configsIncluded"], data["configsSkipped"], data["captureWarnings"] = []string{}, []string{captureContractModuleName(runtime)}, captureContractOptionalWarnings(runtime)
 	summary := data["configCapture"].(map[string]any)
 	row := summary["configSets"].([]any)[0].(map[string]any)

@@ -162,6 +162,27 @@ func TestARevertNamesATextThatAnOlderCopyHasOnlyInPart(t *testing.T) {
 	s.requireKey(t, "before")
 }
 
+// An engine up to 2.37.0 wrote the key as the target spelled it.
+func TestACutTextIsNamedWhenTheCopySpellsTheKeyInAnotherWay(t *testing.T) {
+	s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+	copied, err := os.ReadFile(s.backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := bytes.ReplaceAll(copied, registryTestFile(`\Software\Vendor\App]`)[2:], registryTestFile(`\SOFTWARE\vendor\APP]`)[2:])
+	if bytes.Equal(other, copied) {
+		t.Fatal("the copy does not name the key")
+	}
+	if err := os.WriteFile(s.backup, other, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := s.fake.exports[fakeKey(registryTestTarget)]
+	s.fake.exports[fakeKey(registryTestTarget)] = strings.Replace(before, `"after"`, "hex(1):"+wideHex("before\x00more\x00"), 1)
+	if results, err := s.revert(); err != nil || len(results) != 1 || len(results[0].CutTexts) != 1 {
+		t.Fatalf("revert = %+v, %v", results, err)
+	}
+}
+
 func wideHex(text string) string {
 	var parts []string
 	for _, unit := range utf16.Encode([]rune(text)) {

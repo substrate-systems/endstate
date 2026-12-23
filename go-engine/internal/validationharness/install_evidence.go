@@ -6,6 +6,7 @@ package validationharness
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -137,15 +138,13 @@ func installVerifierMessage(runtime *scenarioRuntime, present bool) string {
 	}
 }
 
+var manifestHash = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
 func validateInstallManifestRef(raw json.RawMessage, runtime *scenarioRuntime, apply bool) *Failure {
-	want := []string{"path", "name"}
-	if apply {
-		want = append(want, "hash")
-	}
 	var fields map[string]json.RawMessage
 	var value struct{ Path, Name, Hash string }
-	if json.Unmarshal(raw, &fields) != nil || !exactRawFields(fields, want...) || json.Unmarshal(raw, &value) != nil ||
-		strings.ReplaceAll(value.Path, `\`, "/") != "$ENDSTATE_ROOT/manifests/install-v1.jsonc" || value.Name != "Endstate validation "+runtime.InstallPlan.ModuleID || value.Hash != "" {
+	if json.Unmarshal(raw, &fields) != nil || !exactRawFields(fields, "path", "name", "hash") || json.Unmarshal(raw, &value) != nil ||
+		strings.ReplaceAll(value.Path, `\`, "/") != "$ENDSTATE_ROOT/manifests/install-v1.jsonc" || value.Name != "Endstate validation "+runtime.InstallPlan.ModuleID || !manifestHash.MatchString(value.Hash) {
 		return fail(CodeEnvelopeContract, map[bool]string{false: "verify", true: "apply"}[apply], "manifest", "install manifest reference is not exact")
 	}
 	return nil

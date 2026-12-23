@@ -4,15 +4,19 @@
 package commands
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -62,7 +66,7 @@ func (f *fakeScheduleRegistrar) Inspect(context.Context, *schedule.Config) sched
 
 // withFakeRegistrar installs a fake registrar for the duration of the test
 // and restores the original on cleanup.
-func withFakeRegistrar(t *testing.T, reg *fakeScheduleRegistrar) {
+func withFakeRegistrar(t *testing.T, reg schedule.Registrar) {
 	t.Helper()
 	orig := scheduleRegistrarFn
 	originalSupported := scheduleRunSupportedFn
@@ -403,6 +407,156 @@ func TestRunScheduleDisable_WaitsForRunningScheduleLockBeforeMutatingState(t *te
 	after, err := schedule.ReadConfig(cfgPath)
 	if err != nil || after.Enabled || reg.unregisterCalls != 1 {
 		t.Fatalf("task/config agreement after disable = cfg:%+v unregister:%d err:%v", after, reg.unregisterCalls, err)
+	}
+}
+
+// limitedRegistrar refuses work without a time limit, and fails once the limit
+// has passed, as the native schedulers do.
+type limitedRegistrar struct {
+	fakeScheduleRegistrar
+	waiting chan struct{}
+}
+
+func withinLimit(ctx context.Context) error {
+	if _, limited := ctx.Deadline(); !limited {
+		return errors.New("no time limit")
+	}
+	return ctx.Err()
+}
+
+func (r *limitedRegistrar) LockRegistration(ctx context.Context) (func(), error) {
+	close(r.waiting)
+	return func() {}, withinLimit(ctx)
+}
+
+func (r *limitedRegistrar) Enable(ctx context.Context, intent schedule.Intent, cfg *schedule.Config, save func() error) error {
+	if err := withinLimit(ctx); err != nil {
+		return err
+	}
+	return r.fakeScheduleRegistrar.Enable(ctx, intent, cfg, save)
+}
+
+func (r *limitedRegistrar) Disable(ctx context.Context, cfg *schedule.Config, save func() error) error {
+	if err := withinLimit(ctx); err != nil {
+		return err
+	}
+	return r.fakeScheduleRegistrar.Disable(ctx, cfg, save)
+}
+
+// waitingSchedule is an enabled schedule whose run holds run.lock.
+func waitingSchedule(t *testing.T) (manifest, cfgPath string, lock *flock.Flock) {
+	t.Helper()
+	dir := t.TempDir()
+	withStateRoot(t, dir)
+	manifest = filepath.Join(dir, "manifest.jsonc")
+	if err := os.WriteFile(manifest, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(dir, "state")
+	cfgPath = schedule.ConfigPath(stateDir)
+	if err := schedule.WriteConfig(cfgPath, &schedule.Config{SchemaVersion: "1.0", Enabled: true, Manifest: manifest, Interval: "weekly", Time: "10:00", TaskName: schedule.TaskName}); err != nil {
+		t.Fatal(err)
+	}
+	lock = flock.New(filepath.Join(stateDir, "schedule", "run.lock"))
+	if err := lock.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Unlock() })
+	return manifest, cfgPath, lock
+}
+
+func TestRunScheduleRegistration_SucceedsAfterARunLongerThanItsLimit(t *testing.T) {
+	original := scheduleRegistrationLimit
+	scheduleRegistrationLimit = 500 * time.Millisecond
+	t.Cleanup(func() { scheduleRegistrationLimit = original })
+	for _, subcommand := range []string{"enable", "disable"} {
+		t.Run(subcommand, func(t *testing.T) {
+			manifest, cfgPath, lock := waitingSchedule(t)
+			reg := &limitedRegistrar{waiting: make(chan struct{})}
+			withFakeRegistrar(t, reg)
+			done := make(chan *envelope.Error, 1)
+			go func() {
+				_, err := RunSchedule(ScheduleFlags{Subcommand: subcommand, Manifest: manifest})
+				done <- err
+			}()
+			<-reg.waiting
+			time.Sleep(scheduleRegistrationLimit + 200*time.Millisecond)
+			if err := lock.Unlock(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("%s after a long run: %+v", subcommand, err)
+			}
+			cfg, err := schedule.ReadConfig(cfgPath)
+			if err != nil || cfg.Enabled != (subcommand == "enable") || reg.registerCalls+reg.unregisterCalls != 1 {
+				t.Fatalf("config = %+v, %v after %d registrations and %d removals", cfg, err, reg.registerCalls, reg.unregisterCalls)
+			}
+		})
+	}
+}
+
+// TestRunScheduleEnable_StoppedWhileItWaitsChangesNothing stops a real process
+// that waits for a run to end.
+func TestRunScheduleEnable_StoppedWhileItWaitsChangesNothing(t *testing.T) {
+	const childManifest = "ENDSTATE_TEST_WAITING_ENABLE_MANIFEST"
+	if manifest := os.Getenv(childManifest); manifest != "" {
+		reg := &limitedRegistrar{waiting: make(chan struct{})}
+		withFakeRegistrar(t, reg)
+		go func() { <-reg.waiting; fmt.Println("waiting") }()
+		_, err := RunSchedule(ScheduleFlags{Subcommand: "enable", Manifest: manifest})
+		t.Fatalf("enable returned while a run held the lock: %+v", err)
+	}
+
+	manifest, cfgPath, lock := waitingSchedule(t)
+	before, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	cmd.Env = append(os.Environ(), childManifest+"="+manifest)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	output := bufio.NewScanner(stdout)
+	waiting := false
+	for !waiting && output.Scan() {
+		waiting = output.Text() == "waiting"
+	}
+	if !waiting {
+		t.Fatal("the command ended before it waited for the run")
+	}
+	time.Sleep(200 * time.Millisecond)
+	// Windows can only end the process. The CLI has no signal handler, so Ctrl+C
+	// ends it in the same way.
+	stop := func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	if runtime.GOOS == "windows" {
+		stop = cmd.Process.Kill
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("stop the waiting command: %v", err)
+	}
+	for output.Scan() {
+		if strings.Contains(output.Text(), "enable returned") {
+			t.Fatal(output.Text())
+		}
+	}
+	_ = cmd.Wait()
+
+	if after, err := os.ReadFile(cfgPath); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("config after the stop = %s, %v, want %s", after, err, before)
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	reg := &limitedRegistrar{waiting: make(chan struct{})}
+	withFakeRegistrar(t, reg)
+	if _, err := RunSchedule(ScheduleFlags{Subcommand: "enable", Manifest: manifest}); err != nil || reg.registerCalls != 1 {
+		t.Fatalf("enable after the stop: %+v, %d registrations", err, reg.registerCalls)
 	}
 }
 

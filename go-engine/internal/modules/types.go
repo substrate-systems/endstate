@@ -373,10 +373,14 @@ type CaptureDesktopValue struct {
 }
 
 // CaptureFile describes a single file mapping for capture operations.
+// IncludeGlobs names the files that travel from a folder; without it every file
+// of the folder travels that no exclude list names. It does not apply to a
+// Source that is a file.
 type CaptureFile struct {
-	Source   string `json:"source"`
-	Dest     string `json:"dest"`
-	Optional bool   `json:"optional,omitempty"`
+	Source       string   `json:"source"`
+	Dest         string   `json:"dest"`
+	Optional     bool     `json:"optional,omitempty"`
+	IncludeGlobs []string `json:"includeGlobs,omitempty"`
 }
 
 // CaptureRegistryKey describes a single registry key mapping for capture operations.

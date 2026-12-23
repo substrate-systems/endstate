@@ -19,8 +19,10 @@ name everything that the setup can change, and a filter has to limit all of it.
 - `--restore-filter=<value>` and `--only=<value>` are accepted. They used to be ignored.
 - `plan` lists the network paths that it does not check in `networkPaths`, and reads what a
   source is from the archive when the setup is one.
-- An id in `--only` selects exactly the apps that have it. Apps can share an id, and each keeps
-  its own version and source in its row.
+- An id in `--only` selects exactly the rows that have it. Apps can share an id, and each keeps
+  its own version and source in its row. With a filter too, a restore writes only what both select, and
+  `_manifest` counts for both.
+- `plan` takes `--restore-filter` and selects as `apply` does.
 - `capabilities` gives the word in `features.restoreFilter`.
 
 Without a filter a restore writes the same as before, also for older saves.
@@ -31,16 +33,17 @@ Without a filter a restore writes the same as before, also for older saves.
   no longer has their target in the catalogue. Add `_manifest` to the filter to keep them.
 - A filter that names nothing is an error. It used to select everything.
 - A manifest that includes a file from another network share no longer loads.
-- `verify` and `rebuild` with `--no-restore`, or with a filter without `_manifest`, no longer check the manifest's own
-  `verify` entries on a network share. They report them as not checked.
+- `verify` and `rebuild` with `--no-restore` no longer check the manifest's own `verify` entries
+  on a network share. They report them as not checked. With a filter without `_manifest`, or
+  with `--only` alone, they leave out every `verify` entry that belongs to no selected module.
 - A package reference that starts with `-` fails the load. So does the reference `all` for the
   driver `chocolatey`.
 - `--only` fails when an app of the manifest has an empty id, or one with a comma or outer
   whitespace. Without `--only` that manifest still loads.
 - An app with `manual` and no package reference for this system is manual in every command. On
   Windows a reference for another system used to go to the package manager. On macOS an app that
-  names the driver of another system stays a skipped item of that driver. `plan` lists
-  manual apps on Linux and macOS too.
+  names the driver of another system is manual too, but starts no setup of Nix, and `--prune`
+  removes nothing for it. `plan` lists manual apps on Linux and macOS too.
 - An app without a reference for Windows, with references for several other systems, gets the
   first by the name of the system. It used to be any of them.
 - A `registry-import` file is imported as the engine read it, in an older save too: the engine

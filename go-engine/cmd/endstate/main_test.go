@@ -6,11 +6,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -775,7 +777,7 @@ func TestParseArgs_CaptureDriverRequiresValue(t *testing.T) {
 
 // A restore filter that names nothing must not run as a restore without a filter.
 func TestRestoreFilterThatNamesNothingIsRefused(t *testing.T) {
-	for _, command := range []string{"apply", "restore", "rebuild", "verify"} {
+	for _, command := range []string{"plan", "apply", "restore", "rebuild", "verify"} {
 		for name, value := range map[string][]string{
 			"no value": {}, "another flag": {"--json"}, "empty": {""}, "separators": {" , ,"},
 		} {
@@ -795,7 +797,7 @@ func TestRestoreFilterThatNamesNothingIsRefused(t *testing.T) {
 // ignored, because the run would then select everything.
 func TestSelectionFlagsTakeTheirValueAfterAnEqualsSign(t *testing.T) {
 	for _, flag := range []string{"--restore-filter", "--only"} {
-		for _, command := range []string{"apply", "rebuild", "verify"} {
+		for _, command := range []string{"plan", "apply", "rebuild", "verify"} {
 			got := parseArgs([]string{command, flag + "=apps.alpha,_manifest", "--json"})
 			want := parseArgs([]string{command, flag, "apps.alpha,_manifest", "--json"})
 			if !reflect.DeepEqual(got, want) || got.only+got.restoreFilter != "apps.alpha,_manifest" {
@@ -831,6 +833,280 @@ func TestCommandUsage_MultiDriverFlags(t *testing.T) {
 			if !strings.Contains(usage, flag) {
 				t.Errorf("%s usage missing %q: %s", tc.command, flag, usage)
 			}
+		}
+	}
+}
+
+// --discover never did anything, so nothing offers it. A script that still
+// passes it keeps working.
+func TestCaptureNoLongerOffersDiscover(t *testing.T) {
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags := data.(commands.CapabilitiesData).Commands["capture"].Flags; slices.Contains(flags, "--discover") {
+		t.Errorf("capture advertises --discover: %v", flags)
+	}
+	if text := usageText + commandUsage("capture"); strings.Contains(text, "--discover") {
+		t.Error("the usage text names --discover")
+	}
+	if parsed := parseArgs([]string{"capture", "--discover", "--out", "setup.endstate"}); !parsed.discover || parsed.out != "setup.endstate" {
+		t.Errorf("--discover is no longer accepted: %+v", parsed)
+	}
+}
+
+// A preview that runs live is the worst way to misread this flag, so only "false" turns it off.
+func TestDryRunTakesAValueAfterAnEqualsSign(t *testing.T) {
+	for arg, want := range map[string]bool{
+		"--dry-run": true, "--dry-run=true": true, "--dry-run=1": true, "--dry-run=": true, "--dry-run=yes": true,
+		"--dry-run=false": false, "--dry-run=False": false,
+	} {
+		for _, command := range []string{"apply", "restore", "revert", "rebuild"} {
+			if parsed := parseArgs([]string{command, arg, "--json"}); parsed.dryRun != want || !parsed.jsonMode {
+				t.Errorf("%s %s: dry run %v, want %v", command, arg, parsed.dryRun, want)
+			}
+		}
+	}
+}
+
+// Without a flag that it does not know, a command could do more than the person asked for.
+func TestUnknownFlagStopsACommandThatWrites(t *testing.T) {
+	for _, command := range []string{"apply", "capture", "rebuild", "restore", "revert"} {
+		for arg, name := range map[string]string{
+			"--dryrun": "--dryrun", "-DryRun": "-DryRun", "--sanitise": "--sanitise", "--manifest=example-private-name": "--manifest",
+		} {
+			parsed := parseArgs([]string{command, arg, "--json"})
+			_, eerr := dispatch(parsed)
+			if !parsed.jsonMode || eerr == nil || eerr.Code != envelope.ErrManifestValidationError ||
+				!strings.Contains(eerr.Message, `"`+name+`"`) || strings.Contains(eerr.Message, "private") {
+				t.Errorf("%s %s: error = %+v, want a refusal that names %s", command, arg, eerr, name)
+			}
+		}
+	}
+	for _, args := range [][]string{
+		{"restore", "--only", "apps.example"}, {"revert", "--only", "apps.example"}, {"revert", "--restore-filter", "apps.example"},
+		{"apply", "--exclude", "example"}, {"rebuild", "--exclude=example"}, {"restore", "--exclude"},
+	} {
+		flag, _, _ := strings.Cut(args[1], "=")
+		if _, eerr := dispatch(parseArgs(args)); eerr == nil || !strings.Contains(eerr.Message, `has no option "`+flag+`"`) {
+			t.Errorf("%v: error = %+v, want a refusal that names %s", args, eerr, flag)
+		}
+	}
+	if _, eerr := dispatch(parseArgs([]string{"capabilities", "--example-flag", "--json"})); eerr != nil {
+		t.Errorf("capabilities with an unknown flag: %+v, want an answer", eerr)
+	}
+}
+
+// Every flag that the engine lists must be known, or a caller that checks the list is refused.
+func TestListedFlagsOfCommandsThatWriteAreKnown(t *testing.T) {
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := data.(commands.CapabilitiesData).Commands
+	for _, command := range []string{"apply", "capture", "rebuild", "restore", "revert"} {
+		if len(listed[command].Flags) == 0 {
+			t.Errorf("%s lists no flags", command)
+		}
+		for _, flag := range listed[command].Flags {
+			if parsed := parseArgs([]string{command, flag, "jsonl"}); parsed.unknownFlag != "" {
+				t.Errorf("%s lists %s, but the parser does not know it", command, flag)
+			}
+		}
+	}
+}
+
+func TestPlanOffersTarget(t *testing.T) {
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags := data.(commands.CapabilitiesData).Commands["plan"].Flags; !slices.Contains(flags, "--target") {
+		t.Errorf("plan does not advertise --target: %v", flags)
+	}
+	if text := commandUsage("plan"); !strings.Contains(text, "--target <windows|linux|darwin>") || !strings.Contains(text, "--choices <path>") {
+		t.Errorf("the usage text misses an option: %s", text)
+	}
+	if parsed := parseArgs([]string{"plan", "--target", "linux", "--manifest", "setup.endstate"}); parsed.target != "linux" || parsed.manifest != "setup.endstate" {
+		t.Errorf("parsed %+v", parsed)
+	}
+	if parsed := parseArgs([]string{"plan", "--target=linux", "--manifest", "setup.endstate"}); parsed.target != "linux" || parsed.targetMissing || parsed.manifest != "setup.endstate" {
+		t.Errorf("parsed %+v", parsed)
+	}
+	for _, args := range [][]string{{"plan", "--target"}, {"plan", "--target="}, {"plan", "--target=example-os"}, {"plan", "--target", ""}, {"plan", "--target", "--json"}, {"plan", "--target", "example-os"}} {
+		if _, eerr := dispatch(parseArgs(args)); eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, "--target") {
+			t.Errorf("%v: %+v, want MANIFEST_VALIDATION_ERROR", args, eerr)
+		}
+	}
+}
+
+// An empty --only must not mean the whole file, also not beside a filter that selects
+// what the file writes itself. A plan takes the filter only for this computer.
+func TestPlanOffersTheSelectionOfApply(t *testing.T) {
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for flag, usage := range map[string]string{"--only": "[--only <id[,id...]>]", "--restore-filter": "[--restore-filter <expr>]"} {
+		if flags := data.(commands.CapabilitiesData).Commands["plan"].Flags; !slices.Contains(flags, flag) || !strings.Contains(commandUsage("plan"), usage) {
+			t.Errorf("plan does not offer %s: %v", flag, flags)
+		}
+	}
+	manifest := filepath.Join(t.TempDir(), "setup.jsonc")
+	if err := os.WriteFile(manifest, []byte(`{"version":1,"name":"fixture","apps":[{"id":"one"},{"id":"two"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"plan", "apply", "verify"} {
+		for _, args := range [][]string{{"--only"}, {"--only", ""}, {"--only", "--json"}, {"--only", " , "}, {"--only", "three"}} {
+			for _, filter := range [][]string{nil, {"--restore-filter", "_manifest"}} {
+				args := slices.Concat([]string{command, "--dry-run", "--manifest", manifest}, filter, args)
+				if _, eerr := dispatch(parseArgs(args)); eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, "--only") {
+					t.Errorf("%v: %+v, want MANIFEST_VALIDATION_ERROR", args, eerr)
+				}
+			}
+		}
+	}
+	args := []string{"plan", "--manifest", manifest, "--target", "linux", "--restore-filter", "_manifest"}
+	if _, eerr := dispatch(parseArgs(args)); eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, "--restore-filter") {
+		t.Errorf("%v: %+v, want MANIFEST_VALIDATION_ERROR", args, eerr)
+	}
+}
+
+// With --show-left-out an empty list selects nothing. A missing value and an unknown ID
+// stay errors, also there, and so does an empty list of a command without the option.
+func TestPreviewsOfferTheRowsThatTheListsLeaveOut(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const flag = "--show-left-out"
+	for _, command := range []string{"plan", "apply"} {
+		if flags := data.(commands.CapabilitiesData).Commands[command].Flags; !slices.Contains(flags, flag) || !strings.Contains(commandUsage(command), "["+flag+"]") {
+			t.Errorf("%s does not offer %s: %v", command, flag, flags)
+		}
+	}
+	manifest := filepath.Join(t.TempDir(), "setup.jsonc")
+	content := `{"version":1,"name":"fixture","apps":[{"id":"one","manual":{"verifyPath":"none"}},{"id":"two","manual":{"verifyPath":"none"}}]}`
+	if err := os.WriteFile(manifest, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	selected := func(args ...string) string {
+		t.Helper()
+		result, eerr := dispatch(parseArgs(append(args, "--manifest", manifest, flag)))
+		if eerr != nil {
+			t.Fatalf("%v: %+v", args, eerr)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var answer struct {
+			Actions []struct {
+				ID       string `json:"id"`
+				Selected *bool  `json:"selected"`
+			} `json:"actions"`
+		}
+		if err := json.Unmarshal(raw, &answer); err != nil {
+			t.Fatal(err)
+		}
+		var rows []string
+		for _, row := range answer.Actions {
+			if row.Selected == nil {
+				t.Fatalf("%v: row %s does not say whether it is selected", args, row.ID)
+			}
+			rows = append(rows, fmt.Sprintf("%s %t", row.ID, *row.Selected))
+		}
+		return strings.Join(rows, ", ")
+	}
+	for _, command := range []string{"plan", "apply"} {
+		for _, test := range []struct {
+			arg  string
+			want bool
+		}{{flag, true}, {flag + "=true", true}, {flag + "=", true}, {flag + "=false", false}} {
+			result, eerr := dispatch(parseArgs([]string{command, "--dry-run", test.arg, "--manifest", manifest}))
+			raw, err := json.Marshal(result)
+			if eerr != nil || err != nil || strings.Contains(string(raw), `"selected":`) != test.want {
+				t.Errorf("%s %s: %+v, %s; rows say whether they are selected: want %t", command, test.arg, eerr, raw, test.want)
+			}
+		}
+	}
+	for _, command := range [][]string{{"plan"}, {"apply", "--dry-run"}} {
+		for want, lists := range map[string][][]string{
+			"one true, two true":   {{}, {"--restore-filter", "_manifest"}, {"--restore-filter", ""}, {"--restore-filter="}},
+			"one false, two true":  {{"--only", "two"}, {"--only=two", "--restore-filter="}},
+			"one false, two false": {{"--only", ""}, {"--only="}, {"--only", " , "}, {"--only", "two", "--only", ""}, {"--only=", "--restore-filter", " , "}},
+		} {
+			for _, list := range lists {
+				if got := selected(slices.Concat(command, list)...); got != want {
+					t.Errorf("%v %q has rows %s, want %s", command, list, got, want)
+				}
+			}
+		}
+	}
+	for _, args := range [][]string{
+		{"plan", "--only"}, {"plan", "--only", "", "--only"}, {"plan", "--restore-filter"}, {"plan", "--only", "three"}, {"apply", "--dry-run", "--only"}, {"apply", "--dry-run", "--restore-filter"},
+		{"verify", "--only", ""}, {"verify", "--restore-filter="},
+		{"apply"}, {"apply", "--only", ""}, {"apply", "--enable-restore", "--only", "one"},
+	} {
+		if _, eerr := dispatch(parseArgs(append(args, "--manifest", manifest, flag))); eerr == nil || eerr.Code != envelope.ErrManifestValidationError {
+			t.Errorf("%v: %+v, want MANIFEST_VALIDATION_ERROR", args, eerr)
+		}
+	}
+	keepRealRunsOut(t)
+	for _, command := range []string{"capture", "rebuild", "restore", "revert", "verify", "report"} {
+		if _, eerr := dispatch(parseArgs([]string{command, "--dry-run", flag})); eerr == nil || !strings.Contains(eerr.Message, `has no option "`+flag+`"`) {
+			t.Errorf("%s: %+v, want a refusal that names the option", command, eerr)
+		}
+	}
+}
+
+// keepRealRunsOut is for a test that expects dispatch to refuse a command. When the refusal
+// is missing, the test fails and this computer is neither captured nor changed.
+func keepRealRunsOut(t *testing.T) {
+	t.Helper()
+	capture, rebuild := runCaptureFn, runRebuildFn
+	t.Cleanup(func() { runCaptureFn, runRebuildFn = capture, rebuild })
+	runCaptureFn = func(commands.CaptureFlags) (interface{}, *envelope.Error) { return nil, nil }
+	runRebuildFn = func(commands.RebuildFlags) (interface{}, *envelope.Error) { return nil, nil }
+	t.Setenv("ENDSTATE_STATE_ROOT", t.TempDir())
+}
+
+func TestCaptureOffersExclude(t *testing.T) {
+	orig := runCaptureFn
+	defer func() { runCaptureFn = orig }()
+	var captured []commands.CaptureFlags
+	runCaptureFn = func(flags commands.CaptureFlags) (interface{}, *envelope.Error) {
+		captured = append(captured, flags)
+		return struct{}{}, nil
+	}
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags := data.(commands.CapabilitiesData).Commands["capture"].Flags; !slices.Contains(flags, "--exclude") {
+		t.Errorf("capture does not advertise --exclude: %v", flags)
+	}
+	for _, text := range []string{commandUsage("capture"), usageText} {
+		if !strings.Contains(text, "--exclude ") {
+			t.Errorf("the usage text misses --exclude: %s", text)
+		}
+	}
+	// A second --exclude adds to the first. Ignoring one would save what the
+	// person left out.
+	for _, args := range [][]string{
+		{"capture", "--exclude", "example-notes,apps.example-editor", "--update"},
+		{"capture", "--exclude", "example-notes", "--update", "--exclude", "apps.example-editor"},
+		{"capture", "--exclude=example-notes", "--update", "--exclude=apps.example-editor"},
+	} {
+		if _, eerr := dispatch(parseArgs(args)); eerr != nil || len(captured) != 1 || captured[0].Exclude != "example-notes,apps.example-editor" || !captured[0].Update {
+			t.Errorf("%v: %+v, forwarded %+v", args, eerr, captured)
+		}
+		captured = nil
+	}
+	for _, args := range [][]string{{"capture", "--exclude"}, {"capture", "--exclude", ""}, {"capture", "--exclude", " "}, {"capture", "--exclude", "--json"}, {"capture", "--exclude", "example-notes", "--exclude"}, {"capture", "--exclude="}, {"capture", "--exclude= "}} {
+		if _, eerr := dispatch(parseArgs(args)); eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, "--exclude") || len(captured) != 0 {
+			t.Errorf("%v: %+v, want MANIFEST_VALIDATION_ERROR and no capture", args, eerr)
 		}
 	}
 }
@@ -1090,5 +1366,52 @@ func TestTextForPeopleHasNoControlCharacters(t *testing.T) {
 	printData(&out, map[string]string{"name": text})
 	if got := out.String(); strings.ContainsAny(got, "\x1b\u009b") || strings.Count(got, "name") != 4 {
 		t.Errorf("output = %q", got)
+	}
+}
+
+// apply takes the hash of the file that was shown, also after an equals sign. No other
+// command takes it, and none ignores a hash that is not there.
+func TestApplyTakesTheHashOfTheShownFile(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const flag = "--expect-manifest-hash"
+	for name, command := range data.(commands.CapabilitiesData).Commands {
+		if got, want := slices.Contains(command.Flags, flag), name == "apply"; got != want || strings.Contains(commandUsage(name), "["+flag+" <hash>]") != want {
+			t.Errorf("%s offers %s: %t, want %t", name, flag, got, want)
+		}
+	}
+	manifest := filepath.Join(t.TempDir(), "setup.jsonc")
+	if err := os.WriteFile(manifest, []byte(`{"version":1,"name":"fixture","apps":[{"id":"one","manual":{"verifyPath":"none"}}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, eerr := dispatch(parseArgs([]string{"plan", "--manifest", manifest}))
+	if eerr != nil {
+		t.Fatal(eerr)
+	}
+	hash := plan.(*commands.PlanResult).Manifest.Hash
+	for _, test := range []struct {
+		args []string
+		want envelope.ErrorCode
+	}{
+		{[]string{flag, hash}, ""}, {[]string{flag + "=" + hash}, ""},
+		{[]string{flag, "0000000000000000"}, envelope.ErrManifestChanged}, {[]string{flag + "=0000000000000000"}, envelope.ErrManifestChanged},
+		{[]string{flag}, envelope.ErrManifestValidationError}, {[]string{flag, ""}, envelope.ErrManifestValidationError}, {[]string{flag + "="}, envelope.ErrManifestValidationError},
+		{[]string{flag, "--json"}, envelope.ErrManifestValidationError}, {[]string{flag, hash, flag}, envelope.ErrManifestValidationError},
+	} {
+		_, eerr := dispatch(parseArgs(append([]string{"apply", "--dry-run", "--manifest", manifest}, test.args...)))
+		if (eerr == nil) != (test.want == "") || eerr != nil && eerr.Code != test.want {
+			t.Errorf("%q: %+v, want %q", test.args, eerr, test.want)
+		}
+	}
+	keepRealRunsOut(t)
+	for _, command := range []string{"capture", "rebuild", "restore", "revert", "plan", "verify"} {
+		for _, args := range [][]string{{flag, hash}, {flag}, {flag + "=" + hash}} {
+			if _, eerr := dispatch(parseArgs(append([]string{command, "--dry-run"}, args...))); eerr == nil || !strings.Contains(eerr.Message, `has no option "`+flag+`"`) {
+				t.Errorf("%s %q: %+v, want a refusal that names the option", command, args, eerr)
+			}
+		}
 	}
 }

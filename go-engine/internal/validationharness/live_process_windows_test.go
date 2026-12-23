@@ -56,7 +56,7 @@ func TestLiveProcessCancellationSealsPartialOutputReceipt(t *testing.T) {
 		err     error
 	}, 1)
 	go func() {
-		command := "echo ready>" + ready + " & echo partial-output & ping -n 20 127.0.0.1 >nul"
+		command := "echo partial-output & echo ready>" + ready + " & ping -n 20 127.0.0.1 >nul"
 		receipt, err := runLiveProcess(ctx, liveWindowsEngineRequest(t, []string{"/d", "/c", command}, 0))
 		finished <- struct {
 			receipt *liveExecutionReceipt

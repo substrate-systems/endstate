@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.dbpoweramp",
-  "moduleRevision": "ec0b83c3a8bd8ec4e15ff4df88bbb671e52b160cd958863f1471699185cc9b5c",
+  "moduleRevision": "4e23852d0cce49cfe52153cd728c0d27a3df23b94f7fee943213ccff75e5ff20",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures the last output folder of each common encoder of dBpoweramp (value DMCUserFolderStr below HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec), for reference only: nothing is restored. The rest of the settings key can hold account and license data, so it is not captured: set the options, the profiles and the accounts again on a new PC. No winget package ID is known; install dBpoweramp from the Illustrate website. Authored secret warning: The settings key of dBpoweramp can hold the account of a metadata service and license data together with the options. The key is not captured or restored. Set the options, the profiles and the accounts again after a rebuild."
+          "evidence": "Authored module notes: Captures the last output folder of each common encoder of dBpoweramp (value DMCUserFolderStr below HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec), for reference only: nothing is restored. The rest of the settings key can hold account and license data, so it is not captured: set the options, the profiles and the accounts again on a new PC. No winget package ID is known; install dBpoweramp from the Illustrate website. dBpoweramp stores a new folder at each conversion, and the old one can be absent on another PC. Authored secret warning: The settings key of dBpoweramp can hold the account of a metadata service and license data together with the options. The key is not captured or restored. Set the options, the profiles and the accounts again after a rebuild."
         }
       }
     ]

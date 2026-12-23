@@ -1,11 +1,11 @@
 {
-  // Config Module: PowerShell Profile
+  // Config Module: PowerShell
   // Provides verify/restore/capture configuration for PowerShell user profiles
   // Captures both PS7 (pwsh) and PS5 (powershell.exe) profile variants
   // Not a traditional app install — profiles are shell entry points, not an application
 
   "id": "apps.powershell-profile",
-  "displayName": "PowerShell Profile",
+  "displayName": "PowerShell",
   "sensitivity": "low",
 
   "matches": {
@@ -105,7 +105,7 @@
     }
   },
 
-  "notes": "Captures PowerShell user profiles for both PS7 (pwsh, %USERPROFILE%\\Documents\\PowerShell\\) and PS5 (powershell.exe, %USERPROFILE%\\Documents\\WindowsPowerShell\\). Captures both the current-host profile (Microsoft.PowerShell_profile.ps1) and the all-hosts profile (profile.ps1) for each version. All entries are optional — only the files that exist are captured. The Modules/ and Scripts/ subdirectories under the profile folders are not captured (install modules via manifest). Note: profiles may contain hardcoded absolute paths (e.g., dot-sourcing scripts by full path) that will need updating after restore on a new machine.",
+  "notes": "Captures PowerShell user profiles for both PS7 (pwsh, %USERPROFILE%\\Documents\\PowerShell\\) and PS5 (powershell.exe, %USERPROFILE%\\Documents\\WindowsPowerShell\\). Captures both the current-host profile (Microsoft.PowerShell_profile.ps1) and the all-hosts profile (profile.ps1) for each version. All entries are optional — only the files that exist are captured. The Modules/ and Scripts/ subdirectories under the profile folders are not captured (install modules via manifest). Note: profiles may contain hardcoded absolute paths (e.g., dot-sourcing scripts by full path) that will need updating after restore on a new machine. A login that you type into a profile, for example as $env:NAME, is saved as it is.",
 
   "curation": {
     "snapshotRoots": [

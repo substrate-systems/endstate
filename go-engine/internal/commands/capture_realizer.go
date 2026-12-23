@@ -5,6 +5,7 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -172,12 +173,12 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		}
 		ver := el.ObservedVersion
 		if ver == "" {
-			ver = nix.StorePathVersion(el.Name, el.StorePaths)
+			_, ver = nix.ElementPackage(el)
 		}
 		app := capturedApp{
 			ID:               id,
 			Refs:             map[string]string{goos: ref},
-			Name:             name,
+			Name:             id, // the element name of an owned app is p0, p1 and so on
 			Version:          ver,
 			Installed:        true,
 			InstalledVersion: ver,
@@ -190,7 +191,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			app.Refs, app.Driver, app.Backend = map[string]string{goos: ref}, backend, backend
 		}
 		captured = append(captured, app)
-		emitter.EmitItem(ref, backend, "present", "detected", fmt.Sprintf("Detected %s", name), name)
+		emitter.EmitItem(ref, backend, "present", "detected", fmt.Sprintf("Detected %s", id), id)
 	}
 
 	// --- 3b. Brew capture lane (darwin-only) ---
@@ -295,6 +296,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		inventoryRead = warning == nil
 	}
 
+	onComputer := asDetected(captured)
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just
 	// now) and before the --update merge, matching the Windows path: a selection
 	// narrows what this run discovered, it never truncates an existing manifest.
@@ -310,7 +312,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	captured = selectedApps
 
 	// --- 4. If --update and --manifest: merge with existing manifest (host-keyed) ---
-	var priorSettings []manifest.PortableSetting
+	earlier := &manifest.Manifest{}
 	if flags.Update && flags.Manifest != "" {
 		existingMf, loadErr := loadManifest(flags.Manifest)
 		if loadErr != nil {
@@ -319,7 +321,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		if existingMf.CaptureOS != "" && existingMf.CaptureOS != captureGOOSFn() {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "Update a capture on its source system. Use a new capture for this host.")
 		}
-		priorSettings = existingMf.Settings
+		earlier = existingMf
 		// KNOWN PRE-EXISTING LIMITATION (LOW): --update dedups by host ref, not by
 		// app id. An app whose id is unchanged but whose host ref changed is treated
 		// as a new entry (and a renamed app keeps the old entry). This predates the
@@ -371,6 +373,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 				mergedApp.Backend = detected.Backend
 				mergedApp.Source = detected.Source
 				mergedApp.Equivalents = detected.Equivalents
+				mergedApp.detectedID = detected.detectedID
 			}
 			merged = append(merged, mergedApp)
 			usedIDs[strings.ToLower(strings.TrimSpace(app.ID))] = true
@@ -391,6 +394,11 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		captured = merged
 	}
 
+	everything := captured
+	captured, excludeErr := leaveOut(&flags, onComputer, everything, sourceInventory, earlier)
+	if excludeErr != nil {
+		return nil, excludeErr
+	}
 	included := len(captured)
 
 	// --- 5. Sanitize / sort by id ---
@@ -403,7 +411,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 		outputApps = sorted
 	} else {
-		sort.Slice(captured, func(i, j int) bool { return captured[i].ID < captured[j].ID })
+		for _, apps := range [][]capturedApp{everything, captured} {
+			sort.Slice(apps, func(i, j int) bool { return apps[i].ID < apps[j].ID })
+		}
 		outputApps = captured
 	}
 
@@ -432,8 +442,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
-	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
-	sourceWarnings = append(sourceWarnings, capturePortable(flags, captured, &outManifest, priorSettings, copies)...)
+	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || flags.exclusion.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
+	sourceWarnings = append(sourceWarnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	flags.exclusion.settle(&outManifest)
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {
@@ -442,15 +453,19 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			fmt.Sprintf("Failed to marshal manifest: %v", marshalErr),
 		)
 	}
+	mustHold := flags.Exclude != "" && len(captured) == 0 && len(outManifest.Settings) == 0 && homeConfig == nil && !hasInventoryPackages(sourceInventory)
+	if mustHold && (flags.Sanitize || flags.Portable) {
+		return nil, nothingLeft()
+	}
 	manifestPath := outputPath
 	var preparedCapture *captureConfigPreparation
-	if captureGOOSFn() == "linux" && !flags.Sanitize {
+	if (captureGOOSFn() == "linux" || mustHold) && !flags.Sanitize {
 		absoluteOutput, err := filepath.Abs(outputPath)
 		if err != nil {
 			return nil, envelope.NewError(envelope.ErrManifestWriteFailed, "The capture output path could not be resolved.")
 		}
 		request := captureConfigFinalizeRequest{
-			Flags: flags, ManifestPath: absoluteOutput, Apps: buildModuleMatchApps(captured),
+			Flags: flags, ManifestPath: absoluteOutput, Apps: buildModuleMatchApps(everything),
 			Platform: captureGOOSFn(), Selection: appSelection, ValidationContext: currentValidationMode,
 		}
 		preparedCapture, err = prepareCaptureConfig(request)
@@ -485,6 +500,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		if plans != 0 {
 			message += " A desktop setting alone is no setup; name its module with --only to capture it."
 		}
+		if flags.Exclude != "" {
+			return nil, nothingLeft()
+		}
 		if flags.Only != "" && preparedCapture != nil {
 			for _, diagnostic := range preparedCapture.Planning.PreplanningDiagnostics {
 				message += fmt.Sprintf(" %s: %s.", diagnostic.ModuleID, strings.TrimSuffix(diagnostic.Detail, "."))
@@ -503,29 +521,20 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	if flags.Sanitize {
 		emitter.EmitProgress("capture", "packaging")
 	}
-	var writeErr error
 	if preparedCapture != nil {
-		file, err := os.CreateTemp(filepath.Dir(outputPath), ".endstate-capture-*.jsonc")
+		path, err := intermediateManifest(outputPath)
 		if err != nil {
-			return nil, envelope.NewError(envelope.ErrManifestWriteFailed, "The intermediate capture manifest could not be created.")
+			return nil, err
 		}
-		manifestPath = file.Name()
+		manifestPath = path
 		defer os.Remove(manifestPath)
 		if currentValidationMode != nil {
 			if err := preflightActiveValidationSandboxPaths(validationSandboxTarget("capture.intermediate", manifestPath)); err != nil {
-				_ = file.Close()
 				return nil, err
 			}
 		}
-		_, writeErr = file.Write(data)
-		closeErr := file.Close()
-		if writeErr == nil {
-			writeErr = closeErr
-		}
-	} else {
-		writeErr = os.WriteFile(manifestPath, data, 0644)
 	}
-	if writeErr != nil {
+	if writeErr := os.WriteFile(manifestPath, data, 0644); writeErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrManifestWriteFailed,
 			fmt.Sprintf("Failed to write manifest file: %v", writeErr),
@@ -566,15 +575,19 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath, Prepared: preparedCapture,
-		Apps:              buildModuleMatchApps(captured),
+		Apps:              buildModuleMatchApps(everything),
 		Platform:          captureGOOSFn(),
 		Selection:         appSelection,
 		ValidationContext: currentValidationMode,
 		HasInventory:      hasInventoryPackages(sourceInventory),
+		MustHold:          mustHold,
 		OnStage: func(stage bundle.Stage) {
 			emitter.EmitProgress("capture", string(stage))
 		},
 	})
+	if flags.Exclude != "" && errors.Is(finalizeErr, bundle.ErrNothingCaptured) {
+		return nil, nothingLeft()
+	}
 	if finalizeErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrCaptureFailed,
@@ -587,6 +600,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		warnings = append(warnings, captureCatalogUnavailableWarning())
 	}
 	warnings = append(warnings, finalization.Warnings...)
+	warnings = append(warnings, flags.exclusion.warnings(finalization.ConfigModules, outManifest.Settings)...)
 
 	// --- 11. Emit artifact and summary events ---
 	emitter.EmitArtifact("capture", "manifest", finalization.OutputPath)

@@ -1,7 +1,7 @@
 {
   // Config Module: Podman Desktop
-  // Container management GUI (Red Hat) - captures user settings and container engine config
-  // Capture-only: no shipped payload; restore array is empty
+  // Container management GUI (Red Hat) - captures and restores the list
+  // of image registries. The settings file of the app stays out: it can hold logins.
 
   "id": "apps.podman-desktop",
   "displayName": "Podman Desktop",
@@ -14,41 +14,25 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Podman Desktop\\configuration\\default\\0.json" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\.config\\containers" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/podman-desktop/containers/registries.conf",
+      "target": "%USERPROFILE%\\.config\\containers\\registries.conf",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      // Podman Desktop stores its UI/extension settings under %APPDATA%\Podman Desktop\configuration\
-      {
-        "source": "%APPDATA%\\Podman Desktop\\configuration",
-        "dest": "apps/podman-desktop/configuration",
-        "optional": true
-      },
       // containers/registries.conf - per-user OCI registry mirrors and unqualified-search config
       {
         "source": "%USERPROFILE%\\.config\\containers\\registries.conf",
         "dest": "apps/podman-desktop/containers/registries.conf",
-        "optional": true
-      },
-      // containers/storage.conf - per-user storage driver and root overrides
-      {
-        "source": "%USERPROFILE%\\.config\\containers\\storage.conf",
-        "dest": "apps/podman-desktop/containers/storage.conf",
-        "optional": true
-      },
-      // containers/containers.conf - per-user Podman engine settings (cgroups, network, etc.)
-      {
-        "source": "%USERPROFILE%\\.config\\containers\\containers.conf",
-        "dest": "apps/podman-desktop/containers/containers.conf",
-        "optional": true
-      },
-      // containers/policy.json - per-user image signature/trust policy
-      {
-        "source": "%USERPROFILE%\\.config\\containers\\policy.json",
-        "dest": "apps/podman-desktop/containers/policy.json",
         "optional": true
       }
     ],
@@ -82,16 +66,18 @@
 
   "secrets": {
     "files": [
-      // Registry auth credentials written by podman login / buildah login
+      // Settings of the app: a proxy address with a login, password options of extensions
+      "%USERPROFILE%\\.local\\share\\containers\\podman-desktop\\configuration\\settings.json",
+      // Registry logins that podman login and buildah login write
       "%USERPROFILE%\\.config\\containers\\auth.json",
       // Any .pem / .key / .crt files the user may have placed in the containers config dir
       "%USERPROFILE%\\.config\\containers\\*.pem",
       "%USERPROFILE%\\.config\\containers\\*.key",
       "%USERPROFILE%\\.config\\containers\\*.crt"
     ],
-    "warning": "auth.json contains OCI registry credentials (base64-encoded username:password tokens). Private key and certificate files MUST NOT be auto-restored. Review manually and re-authenticate with 'podman login' after provisioning.",
+    "warning": "settings.json of Podman Desktop can hold a proxy address with a login and the passwords that an extension asks for. auth.json holds registry logins. None of this is captured. Set the options again and sign in with 'podman login' after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Podman Desktop UI/extension settings (%APPDATA%\\Podman Desktop\\configuration) and per-user container engine config (%USERPROFILE%\\.config\\containers\\*.conf, policy.json). Registry auth (auth.json) and TLS credentials are blocked from auto-restore. Confidence: medium - directory layout confirmed from upstream source and community reports; exact configuration subdirectory depth may vary across Podman Desktop versions."
+  "notes": "Captures and restores the list of image registries (%USERPROFILE%\\.config\\containers\\registries.conf), which Podman Desktop links into its Podman machine. The settings of the app (%USERPROFILE%\\.local\\share\\containers\\podman-desktop\\configuration\\settings.json) are not captured: a proxy address in it can hold a login, and an extension can keep a password option there. storage.conf, containers.conf and policy.json of the same user folder are not captured either: on Windows the engine runs inside the Podman machine and does not read them. Registry logins (auth.json), keys and certificates are never captured. Confidence: high - Podman Desktop source (directories-legacy.ts, configuration-registry.ts, configuration-impl.ts)."
 }

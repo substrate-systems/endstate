@@ -15,7 +15,15 @@ var flushAgain = func() {}
 
 func TestMain(m *testing.M) {
 	flushAgain = checkpoint.WithoutFlush()
-	os.Exit(m.Run())
+	// A test that names no backup folder must not write into the person's own.
+	state, err := os.MkdirTemp("", "endstate-restore-test-*")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("XDG_STATE_HOME", state)
+	code := m.Run()
+	_ = os.RemoveAll(state)
+	os.Exit(code)
 }
 
 // The other tests of this package do not flush. The system must take the flush of a file and of a folder.

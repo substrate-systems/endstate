@@ -23,10 +23,10 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 
 ## 4. Corrections after the design review
 
-- [x] 4.1 A filter without `_manifest` leaves `verify` entries on a network share unchecked, in `verify` and `rebuild`; `plan` names their paths
+- [x] 4.1 A filter without `_manifest`, or `--only` alone, leaves out the `verify` entries of the setup itself, in `verify` and `rebuild`; `plan` names their paths on a network share
 - [x] 4.2 `folder` on rows of `restoreEntries`; the rows of `homeManager` say what they do by their type alone
 - [x] 4.3 `--restore-filter=<value>` and `--only=<value>`
-- [x] 4.4 Contract: `settings[]` as the second list, what `target` and `module` confirm, and `--only` with entries without `fromModule`
+- [x] 4.4 Contract: `settings[]` as the second list, what `target` and `module` confirm, and what `--only` does with entries that name no module
 - [x] 4.5 Client contract: `plan` before a preview of someone else's setup, one choice for `_manifest`, no filter for the person's own save
 - [x] 4.6 Proposal, design and specs without the package lookup in `plan`, with every change on purpose
 
@@ -44,6 +44,16 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.10 Tests: a stopped restore that ends with another filter, a revert after a filter, an older save whose module changed its target
 - [x] 5.11 The result and an event of `restore`, `apply` and `rebuild` name an entry whose registry file is refused, and the line
 - [x] 5.12 A restore takes the steps of a revert before it writes a registry key; keys directly below the hive are put back
+- [x] 5.13 `plan` takes `--restore-filter`, and `_manifest` brings what a setup writes itself into a run with `--only`
+- [x] 5.14 One answer of `plan` and `apply --dry-run`, compared over the fixtures of the older tests
+- [x] 5.15 A row for each file that `homeManager.secrets` places, without a source
+- [x] 5.16 `sourceLeadsTo` for a source that a link takes out of the setup, junctions included. No look behind a link to a network share
+- [x] 5.17 No rows for `homeManager.secrets` that no configuration would place, and the warning `home_manager_secrets_not_placed`
+- [x] 5.18 An include that leads to a network share is not opened
+- [x] 5.19 One function answers for each path of a setup whether it leads to a network share; sources, includes, metadata, `verifyPath` and `verify` entries ask it
+- [x] 5.20 A preview of a `copy` whose source is a link gives the refusal of the run
+- [x] 5.21 Name the module of an entry in an archive by the archive alone, and read no source behind a link beside it
+- [x] 5.22 Look up no path of an export on a network share in `export-config --dry-run` and `validate-export`
 
 ## 6. Release
 

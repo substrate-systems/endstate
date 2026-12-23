@@ -532,6 +532,26 @@ func homeRelTarget(target string) string {
 	return target
 }
 
+// DeclaredFiles are the files that settings place under files, by its text alone. The
+// files of the programs need an evaluation and are not among them.
+func DeclaredFiles(settings *manifest.HomeManagerSettings) []string {
+	identity, err := homeIdentityFn()
+	if settings == nil || err != nil {
+		return nil
+	}
+	var files []string
+	for target := range settings.Files {
+		path := filepath.Join(identity.HomeDir, filepath.FromSlash(homeRelTarget(target)))
+		if strings.HasPrefix(target, "${") {
+			if path, err = config.ResolveHostEnginePath(target); err != nil {
+				continue
+			}
+		}
+		files = append(files, path)
+	}
+	return files
+}
+
 func homeManagerFilePlacement(target string) (placement, relative string, err error) {
 	if !strings.HasPrefix(target, "${") {
 		return "home.file", homeRelTarget(target), nil

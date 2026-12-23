@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ProfileFlags holds the parsed CLI flags for profile subcommands.
@@ -201,8 +202,10 @@ type metaFile struct {
 // file for a profile. For "work.jsonc" it looks for "work.meta.json". Returns
 // an empty string if the meta file does not exist or lacks a displayName field.
 func readMetaDisplayName(profilePath string) string {
-	ext := filepath.Ext(profilePath)
-	metaPath := strings.TrimSuffix(profilePath, ext) + ".meta.json"
+	metaPath := strings.TrimSuffix(profilePath, filepath.Ext(profilePath)) + ".meta.json"
+	if share, err := safepath.LeadsToShare(filepath.Dir(metaPath), filepath.Base(metaPath)); err != nil || share != "" {
+		return "" // a list does not look on another computer
+	}
 
 	data, err := os.ReadFile(metaPath)
 	if err != nil {

@@ -58,5 +58,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures GlassWire per-user preferences and firewall rules from %LOCALAPPDATA%\\GlassWire only. Traffic history database (glasswire.db) and %PROGRAMDATA% paths (service config, potential license data) are excluded. Confidence: medium - config file locations inferred from GlassWire's known AppData layout; actual filenames may vary by version."
+  "notes": "Captures GlassWire per-user preferences and firewall rules from %LOCALAPPDATA%\\GlassWire only. Traffic history database (glasswire.db) and %PROGRAMDATA% paths (service config, potential license data) are excluded. Confidence: medium - config file locations inferred from GlassWire's known AppData layout; actual filenames may vary by version. Nothing is restored: the user guide of GlassWire moves the settings only as a whole, with %PROGRAMDATA%\\GlassWire and %LOCALAPPDATA%\\GlassWire together, and these two files alone do not bring them back."
 }

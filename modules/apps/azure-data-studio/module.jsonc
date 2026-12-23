@@ -16,17 +16,11 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\azuredatastudio\\User\\settings.json" }
+    // settings.json is not restored, so the check is on the folder
+    { "type": "file-exists", "path": "%APPDATA%\\azuredatastudio\\User" }
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/azure-data-studio/settings.json",
-      "target": "%APPDATA%\\azuredatastudio\\User\\settings.json",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/azure-data-studio/keybindings.json",
@@ -74,5 +68,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Azure Data Studio user configuration (settings.json, keybindings.json, snippets) from %APPDATA%\\azuredatastudio\\User\\. settings.json also includes saved connection profiles (datasource.connections / connectionGroups); connection passwords live in the OS credential store, not in files, so none are captured. Extension state databases (state.vscdb) and Cache/GPUCache/logs directories are excluded. Confidence: high - settings/keybindings/snippets paths confirmed by official Microsoft Learn docs and multiple community sources; layout mirrors VS Code (ADS fork). settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.* and the keys of extensions."
+  "notes": "Captures Azure Data Studio user configuration (settings.json, keybindings.json, snippets) from %APPDATA%\\azuredatastudio\\User\\. settings.json also holds the saved connections (datasource.connections / connectionGroups), and their passwords are in the OS credential store, so no connection password is captured. A restore puts back the shortcuts and the snippets, but not settings.json, because it would replace the connections of the new PC. Copy settings.json from the save yourself, if the new PC has no connections yet. Extension state databases (state.vscdb) and Cache/GPUCache/logs directories are excluded. Confidence: high - settings/keybindings/snippets paths confirmed by official Microsoft Learn docs and multiple community sources; layout mirrors VS Code (ADS fork). settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.* and the keys of extensions."
 }

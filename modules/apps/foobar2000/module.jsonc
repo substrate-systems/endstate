@@ -14,19 +14,10 @@
   },
 
   "verify": [
-    // foobar2000 v1 uses %APPDATA%\foobar2000\, v2 uses %APPDATA%\foobar2000-v2\
-    { "type": "command-exists", "command": "foobar2000" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\foobar2000\\foobar2000.exe" }
   ],
 
   "restore": [
-    // foobar2000 v1 paths
-    {
-      "type": "copy",
-      "source": "./payload/apps/foobar2000/configuration",
-      "target": "%APPDATA%\\foobar2000\\configuration",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/foobar2000/playlists-v1.4",
@@ -46,8 +37,6 @@
 
   "capture": {
     "files": [
-      // foobar2000 v1 paths
-      { "source": "%APPDATA%\\foobar2000\\configuration", "dest": "apps/foobar2000/configuration", "optional": true },
       { "source": "%APPDATA%\\foobar2000\\playlists-v1.4", "dest": "apps/foobar2000/playlists-v1.4", "optional": true },
       // foobar2000 v2 paths
       { "source": "%APPDATA%\\foobar2000-v2\\playlists-v2.0", "dest": "apps/foobar2000/playlists-v2.0", "optional": true }
@@ -61,7 +50,18 @@
     ]
   },
 
-  "notes": "Captures foobar2000 configuration and playlists. Supports both v1 (%APPDATA%\\foobar2000\\) and v2 (%APPDATA%\\foobar2000-v2\\) paths. Note: foobar2000 v2 stores config in config.sqlite (database) which cannot be file-copied while foobar2000 is running — close the application before capture. Index data excluded (rebuilt on library scan).",
+  "secrets": {
+    "files": [
+      // Each component keeps its options in this folder. foo_scrobble keeps the Last.fm
+      // session key (SessionKey) there.
+      "%APPDATA%\\foobar2000\\configuration",
+      "%APPDATA%\\foobar2000-v2\\configuration"
+    ],
+    "warning": "The components of foobar2000 keep their options in the configuration folder, also logins such as a Last.fm session key. The folder is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the playlists of foobar2000 version 1 (%APPDATA%\\foobar2000\\playlists-v1.4) and version 2 (%APPDATA%\\foobar2000-v2\\playlists-v2.0). The configuration folder is not captured, because each component keeps its options there, and one can keep a login, for example the Last.fm session key of foo_scrobble. The options of version 2 are in config.sqlite and are not captured either. Set the options and the layout again on a new PC. Confidence: high for the playlists, medium for the components - source of foo_scrobble.",
 
   "curation": {
     "seed": {

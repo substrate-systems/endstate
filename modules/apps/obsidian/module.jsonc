@@ -19,7 +19,8 @@
   
   "restore": [
     {
-      "type": "copy",
+      // A merge, because the file holds the list of the vaults: the vaults here stay in it
+      "type": "merge-json",
       "source": "./payload/apps/obsidian/obsidian.json",
       "target": "%APPDATA%\\obsidian\\obsidian.json",
       "backup": true,

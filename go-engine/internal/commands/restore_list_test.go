@@ -4,9 +4,11 @@
 package commands
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -40,6 +42,8 @@ func TestRunPlan_ListsTheHomeManagerConfiguration(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // Home Manager does not read it
+	secret := filepath.Join(t.TempDir(), "example-secret")
+	putFile(t, secret, "example-content")
 	configuration := func(source string) RestoreEntryRow {
 		return RestoreEntryRow{Type: "home-manager", Source: source}
 	}
@@ -55,14 +59,33 @@ func TestRunPlan_ListsTheHomeManagerConfiguration(t *testing.T) {
 			{Type: "home-manager-file", Target: filepath.Join(home, ".config", "demo", "a"), Source: "./a"},
 			{Type: "home-manager-file", Target: filepath.Join(home, ".demorc"), Source: "./demorc"},
 		}},
+		// A secret with a variable places no file. The row of another one names only the place.
+		"secrets": {`{ "settings": { "files": { ".demorc": "./demorc" } }, "secrets": [
+			{ "name": "~/.shellrc", "path": "` + filepath.ToSlash(secret) + `" }, { "name": "token", "path": "/example/token", "env": "EXAMPLE_TOKEN_FILE" },
+			{ "name": "/.config/demo/${xdg.config}", "path": "~/private/key" } ] }`, []RestoreEntryRow{
+			configuration(""),
+			{Type: "home-manager-file", Target: filepath.Join(home, ".demorc"), Source: "./demorc"},
+			{Type: "home-manager-file", Target: filepath.Join(home, ".config", "demo", "${xdg.config}")},
+			{Type: "home-manager-file", Target: filepath.Join(home, ".shellrc")},
+		}},
+		"secrets of a home.nix": {`{ "config": "./home.nix", "secrets": [{ "name": ".demorc", "path": "/example/demorc" }] }`, []RestoreEntryRow{
+			configuration("./home.nix"), {Type: "home-manager-file", Target: filepath.Join(home, ".demorc")},
+		}},
+		// Nothing makes a configuration, so nothing comes.
+		"secrets alone": {`{ "secrets": [{ "name": ".demorc", "path": "/example/demorc" }] }`, nil},
+		"nothing":       {`{}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := `{ "version": 1, "name": "demo", "apps": [], "homeManager": ` + test.homeManager + ` }`
 			for goos, want := range map[string][]RestoreEntryRow{"linux": test.want, "darwin": test.want, "windows": nil} {
 				placeOnHostOS(t, goos)
 				withMockDriver(&mockDriver{}, func() {
-					if got := planForRows(t, text).RestoreEntries; !reflect.DeepEqual(got, want) {
-						t.Errorf("%s: rows = %+v\nwant   %+v", goos, got, want)
+					rows := planForRows(t, text).RestoreEntries
+					if !reflect.DeepEqual(rows, want) {
+						t.Errorf("%s: rows = %+v\nwant   %+v", goos, rows, want)
+					}
+					if text, _ := json.Marshal(rows); strings.Contains(string(text), "example-secret") || strings.Contains(string(text), "example-content") || strings.Contains(string(text), "token") {
+						t.Errorf("%s: a row names a secret: %s", goos, text)
 					}
 				})
 			}

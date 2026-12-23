@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 )
 
 // MaxCommandOutputBytes is the absolute ceiling for one adapter command. Each
@@ -59,6 +61,9 @@ func (command Command) Validate() error {
 type CommandRunner interface {
 	Run(context.Context, Command) ([]byte, error)
 }
+
+// nixCommand is the declared Path of an inventory that asks Nix.
+const nixCommand = "nix"
 
 // ExecRunner is the production argv-only runner.
 type ExecRunner struct{}
@@ -117,7 +122,15 @@ func (ExecRunner) Run(ctx context.Context, command Command) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	path, err := exec.LookPath(command.Path)
+	name := command.Path
+	if name == nixCommand {
+		// The engine's own finder also knows the fixed places. A systemd user unit
+		// has no Nix on its PATH.
+		if name = bootstrap.NixBinary(); name == "" {
+			return nil, ErrNotAvailable
+		}
+	}
+	path, err := exec.LookPath(name)
 	if err != nil {
 		return nil, ErrNotAvailable
 	}

@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
@@ -35,6 +37,9 @@ type RestoreEntryRow struct {
 	// package other than the module's Flatpak provides the app.
 	OtherTarget string `json:"otherTarget,omitempty"`
 	Source      string `json:"source,omitempty"`
+	// SourceLeadsTo is the place outside the setup that Source leads to through a link
+	// inside the setup.
+	SourceLeadsTo string `json:"sourceLeadsTo,omitempty"`
 	// Folder says that Source is a folder inside the setup. Everything in it is written
 	// below Target.
 	Folder bool `json:"folder,omitempty"`
@@ -54,28 +59,63 @@ type RestoreEntryRow struct {
 	// ClaimedModule is the module that the setup names, when the catalogue does not
 	// confirm it.
 	ClaimedModule string `json:"claimedModule,omitempty"`
-	// Selected says whether --restore-filter and --only select the row. A command
-	// that takes no filter leaves it out.
+	// Selected says whether --restore-filter and --only both select the row. A plan
+	// says it only with one of these flags.
 	Selected *bool `json:"selected,omitempty"`
 }
 
-// restoreSelection is what the flags of a run select. It is nil for a command that takes
-// no filter.
+// restoreSelection is what the flags of a run select. It comes from the lists and from the
+// file alone, never from what is installed, and it is the one answer for actions,
+// settings, configResolutions and restoreEntries. It is nil for a run without a flag that
+// selects.
 type restoreSelection struct {
-	captures map[string]bool // config sets and lanes, by capture ID
+	filter   map[string]struct{} // the value of --restore-filter
+	captures map[string]bool     // config sets and lanes, by capture ID
 	entries  *restoreEntrySelection
-	home     bool
+	only     *onlySettings               // nil without --only
+	home     *manifest.HomeManagerConfig // what the run keeps of the homeManager configuration
 }
 
-func newRestoreSelection(inputs configRestoreInputs, home bool) *restoreSelection {
-	selection := &restoreSelection{captures: map[string]bool{}, entries: inputs.selection, home: home}
+// newRestoreSelection reads inputs after --restore-filter, whose value is filter, and
+// --only have limited them.
+func newRestoreSelection(inputs configRestoreInputs, filter string, only *onlySettings, home *manifest.HomeManagerConfig) *restoreSelection {
+	selection := &restoreSelection{filter: parseConfigRestoreFilter(filter), captures: map[string]bool{}, entries: inputs.selection, only: only, home: home}
 	for _, source := range inputs.generationSources {
-		selection.captures[source.source.CaptureID] = source.selected
+		selection.captures[source.source.CaptureID] = source.selected && !only.waitsFor(source.source.ModuleID)
 	}
 	for _, lane := range inputs.legacyLanes {
 		selection.captures[lane.captureID] = lane.selected
 	}
 	return selection
+}
+
+// planSelection is the selection of a plan, which prepares no restore, for the value of
+// --restore-filter and for --only. mf has every config set of the file, and home is what
+// the flags keep. It is nil without both flags.
+func planSelection(mf *manifest.Manifest, value string, owners *restoreEntryOwners, only *onlySettings, home *manifest.HomeManagerConfig) *restoreSelection {
+	filter := parseConfigRestoreFilter(value)
+	if len(filter) == 0 && only == nil {
+		return nil
+	}
+	selection := &restoreSelection{filter: filter, captures: map[string]bool{}, only: only, home: home}
+	if len(filter) > 0 {
+		selection.entries = &restoreEntrySelection{filter: filter, owners: owners}
+	}
+	for _, set := range mf.ConfigCaptures {
+		selection.captures[set.CaptureID] = configRestoreFilterIncludes(filter, set.ModuleID) &&
+			(only == nil || only.modules[set.ModuleID] && !only.waitsFor(set.ModuleID))
+	}
+	return selection
+}
+
+// app reports a row of actions[].
+func (s *restoreSelection) app(id string) bool {
+	return s == nil || s.only == nil || !s.only.left[id]
+}
+
+// setting reports a preference. Only a run with its app writes one.
+func (s *restoreSelection) setting(r portable.Result) bool {
+	return s == nil || s.app(r.AppID) && configRestoreFilterIncludes(s.filter, r.ModuleID) && (s.only == nil || s.only.modules[r.ModuleID])
 }
 
 func (s *restoreSelection) capture(id string) *bool {
@@ -92,29 +132,60 @@ func (s *restoreSelection) entry(entry manifest.RestoreEntry, lane string) *bool
 		return nil
 	}
 	laneSelected, inLane := s.captures[lane]
-	selected := (laneSelected || !inLane) && s.entries.selects(entry)
+	selected := (laneSelected || !inLane) && s.entries.selects(entry) && (s.only == nil || s.only.owns(entry))
 	return &selected
 }
 
+// homeManager reports the homeManager configuration, which a run keeps whole or not at all.
 func (s *restoreSelection) homeManager() *bool {
 	if s == nil {
 		return nil
 	}
-	selected := s.home
+	selected := s.home != nil
 	return &selected
 }
 
-// restoreEntryRows returns the rows of a manifest that is not yet projected for this
-// system. It changes nothing, and reads no content of a source or a target. It looks only
-// whether a source inside the setup is a folder.
-func restoreEntryRows(mf *manifest.Manifest, manifestPath string, catalog map[string]*modules.Module) []RestoreEntryRow {
-	host := *mf
-	projectHostConfig(&host, catalog)
-	owners := newRestoreEntryOwners(catalog, manifestPath, "")
-	if manifest.IsBundlePath(manifestPath) {
-		owners.inArchive(manifestPath)
+// checks gives the entries of verify that s selects. An entry belongs to each module of
+// catalog that has this check, because a capture copies the checks of a module without its
+// name. Every other one is part of the setup's own part, and so is a path on a network share.
+// An entry that names its module holds a captured value, and follows what the run restored.
+func (s *restoreSelection) checks(entries []manifest.VerifyEntry, catalog map[string]*modules.Module) (selected []manifest.VerifyEntry) {
+	owners := map[manifest.VerifyEntry][]string{}
+	for id, module := range catalog {
+		checks := slices.Clone(module.Verify)
+		for _, platform := range module.Platforms {
+			checks = append(checks, platform.Verify...)
+		}
+		for _, c := range checks {
+			check := manifest.VerifyEntry{Type: c.Type, Command: c.Command, Path: c.Path, ValueName: c.ValueName, ValueType: c.ValueType}
+			owners[check] = append(owners[check], id)
+		}
 	}
-	return hostRestoreRows(&host, owners, nil)
+	_, named := s.filter[manifestEntriesWord]
+	own := (named || len(s.filter) == 0) && (s.only == nil || s.only.own)
+	for _, entry := range entries {
+		check := entry
+		check.Data = "" // the captured value, where the module has its own
+		ids := owners[check]
+		if verifySharePath(entry) != "" {
+			ids = nil
+		}
+		if entry.FromModule != "" || len(ids) == 0 && own || slices.ContainsFunc(ids, func(id string) bool {
+			return configRestoreFilterIncludes(s.filter, id) && (s.only == nil || s.only.modules[id] && !s.only.waitsFor(id))
+		}) {
+			selected = append(selected, entry)
+		}
+	}
+	return selected
+}
+
+// restoreEntryRows returns the rows of a plan, whose manifest is not yet projected for
+// this system, and what to say about them. It changes nothing, and reads no content of a
+// source or a target. It looks only whether a source inside the setup is a folder.
+func restoreEntryRows(mf *manifest.Manifest, owners *restoreEntryOwners, selection *restoreSelection) ([]RestoreEntryRow, []CommandWarning) {
+	host := *mf
+	projectHostConfig(&host, owners.catalog)
+	return hostRestoreRows(&host, owners, selection), homeSecretsWarning(&host, owners.catalog, hostOSFn(), selection)
 }
 
 // hostRestoreRows returns a row for each restore entry that the manifest has for this
@@ -162,21 +233,57 @@ func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selectio
 		}
 		rows = append(rows, row)
 	}
-	rows = append(rows, homeManagerRows(mf.HomeManager, home, selection.homeManager())...)
+	if activatesHomeSection(mf, catalog, hostOSFn(), nil) {
+		selected := selection.homeManager()
+		if selected != nil && *selected {
+			*selected = activatesHomeSection(mf, catalog, hostOSFn(), selection)
+		}
+		rows = append(rows, homeManagerRows(mf.HomeManager, home, selected)...)
+	}
 	for i, row := range rows {
-		if row.Type != rowHomeManager || row.Source != "" { // its settings have no source
-			rows[i].Folder = owners.sourceIsFolder(restore.RestoreAction{Type: row.Type, Source: row.Source})
+		if row.Source != "" || row.Type != rowHomeManager && row.Type != rowHomeManagerFile { // settings and secrets have no source
+			action := restore.RestoreAction{Type: row.Type, Source: row.Source}
+			rows[i].Folder = owners.sourceIsFolder(action)
+			rows[i].SourceLeadsTo = restore.SourceLeadsTo(action, owners.folders)
 		}
 	}
 	return rows
 }
 
-// homeManagerRows returns a row for the configuration and one for each file that its
-// settings declare. Windows has no Home Manager.
-func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected *bool) []RestoreEntryRow {
-	if declared == nil || hostOSFn() == modules.PlatformWindows {
+// activatesHomeSection reports whether a restore on goos activates a Home Manager
+// configuration that has the homeManager section of mf. A section with nothing but secrets
+// makes none: it needs a config set of selection that Home Manager places. A nil selection
+// has every set.
+func activatesHomeSection(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string, selection *restoreSelection) bool {
+	declared := mf.HomeManager
+	if declared == nil || goos == modules.PlatformWindows { // Windows has no Home Manager
+		return false
+	}
+	if declared.Settings != nil || declared.Config != "" || declared.Flake != "" {
+		return true
+	}
+	return len(declared.Secrets) > 0 && slices.ContainsFunc(mf.ConfigCaptures, func(set manifest.ConfigCapture) bool {
+		module, selected := catalog[set.ModuleID], selection.capture(set.CaptureID)
+		return module != nil && (selected == nil || *selected) &&
+			(module.Realization == modules.RealizationHomeManager || module.Platforms[goos].Realization == modules.RealizationHomeManager)
+	})
+}
+
+// homeSecretsWarning says that the run places none of the secrets that the homeManager
+// section names, because it activates no configuration that has them.
+func homeSecretsWarning(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string, selection *restoreSelection) []CommandWarning {
+	kept := selection.homeManager()
+	if mf.HomeManager == nil || len(mf.HomeManager.Secrets) == 0 || kept != nil && !*kept || goos == modules.PlatformWindows ||
+		activatesHomeSection(mf, catalog, goos, selection) {
 		return nil
 	}
+	return []CommandWarning{{Code: WarningHomeSecretsNotPlaced,
+		Message: "The setup names secrets for Home Manager, but this run has no configuration that would place them, so they do not come."}}
+}
+
+// homeManagerRows returns a row for the configuration and one for each file that its
+// settings or its secrets place.
+func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected *bool) []RestoreEntryRow {
 	source := declared.Flake
 	if source == "" {
 		source = declared.Config
@@ -184,15 +291,11 @@ func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected
 	rows := []RestoreEntryRow{{
 		Type: rowHomeManager, Source: source, Selected: selected,
 	}}
-	if declared.Settings == nil {
-		return rows
+	var files map[string]string
+	if declared.Settings != nil {
+		files = declared.Settings.Files
 	}
-	targets := make([]string, 0, len(declared.Settings.Files))
-	for target := range declared.Settings.Files {
-		targets = append(targets, target)
-	}
-	slices.Sort(targets)
-	for _, target := range targets {
+	for _, target := range slices.Sorted(maps.Keys(files)) {
 		// Home Manager reads any other form as a path below the home folder.
 		expanded := filepath.Join(home, strings.TrimPrefix(target, "~/"))
 		if strings.HasPrefix(target, "${") {
@@ -203,7 +306,17 @@ func homeManagerRows(declared *manifest.HomeManagerConfig, home string, selected
 				expanded = resolved
 			}
 		}
-		rows = append(rows, RestoreEntryRow{Type: rowHomeManagerFile, Target: expanded, Source: declared.Settings.Files[target], Selected: selected})
+		rows = append(rows, RestoreEntryRow{Type: rowHomeManagerFile, Target: expanded, Source: files[target], Selected: selected})
+	}
+	var secrets []string
+	for _, secret := range declared.Secrets {
+		if secret.Env == "" { // with a variable it places no file
+			secrets = append(secrets, filepath.Join(home, strings.TrimPrefix(secret.Name, "~/")))
+		}
+	}
+	slices.Sort(secrets)
+	for _, target := range secrets { // the place alone, not what the secret refers to
+		rows = append(rows, RestoreEntryRow{Type: rowHomeManagerFile, Target: target, Selected: selected})
 	}
 	return rows
 }

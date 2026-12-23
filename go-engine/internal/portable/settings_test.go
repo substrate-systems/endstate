@@ -212,13 +212,13 @@ func TestTransferOmitsHardwareNamesAndKeepsLaterRouteEdits(t *testing.T) {
 	}
 
 	// A section that apply added leaves with its two keys.
-	saved := soundRoot
-	t.Cleanup(func() { soundRoot = saved })
-	soundRoot = t.TempDir()
-	if err := os.MkdirAll(filepath.Join(soundRoot, "card0", "pcm0p"), 0700); err != nil {
+	saved := SoundRoot
+	t.Cleanup(func() { SoundRoot = saved })
+	SoundRoot = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(SoundRoot, "card0", "pcm0p"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(soundRoot, "card0", "id"), []byte("Original\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(SoundRoot, "card0", "id"), []byte("Original\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	const other = "[Other]\nx=1"

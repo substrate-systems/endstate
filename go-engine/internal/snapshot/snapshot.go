@@ -242,7 +242,7 @@ func WingetDetailsSource(source string) (map[string]SnapshotApp, error) {
 	return parseWingetDetails(out), nil
 }
 
-var arpLocalIdentifier = regexp.MustCompile(`ARP\\(?:Machine|User)\\(?:X64|X86|ARM64)\\[^\r\n]+`)
+var arpLocalIdentifier = regexp.MustCompile(`ARP\\(?:Machine|User)\\(?i:X64|X86|ARM64)\\[^\r\n]+`)
 var wingetDetailsOrdinal = regexp.MustCompile(`^\(\d+/\d+\)\s+`)
 
 func parseWingetDetails(output []byte) map[string]SnapshotApp {

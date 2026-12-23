@@ -1,7 +1,7 @@
 {
   // Config Module: JetBrains Rider
   // Provides verify/restore/capture configuration for Rider (JetBrains .NET IDE)
-  // Curated module - captures IDE settings, keymaps, templates, code styles, colors
+  // Captures nothing yet: the notes say why.
   // Note: Config folder is version-specific (Rider<version>, e.g. Rider2026.1)
 
   "id": "apps.rider",
@@ -14,15 +14,78 @@
     "uninstallDisplayName": ["^JetBrains Rider"]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\JetBrains\\Rider*\\options\\ide.general.xml" }
-  ],
+  // No check: a wildcard in the path never holds, and the folder of all JetBrains
+  // programs says nothing about this one.
+  "verify": [],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/rider/options",
-      "target": "%APPDATA%\\JetBrains\\Rider*\\options",
+      "source": "./payload/apps/rider/editor.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\editor.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/editor-font.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\editor-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/console-font.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\console-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/ui.lnf.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\ui.lnf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/laf.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\laf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/colors.scheme.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\colors.scheme.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/code.style.schemes.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\code.style.schemes.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/keymap.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\windows\\keymap.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/customization.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\customization.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/rider/postfixTemplates.xml",
+      "target": "%APPDATA%\\JetBrains\\Rider*\\options\\postfixTemplates.xml",
       "backup": true,
       "optional": true
     },
@@ -58,10 +121,33 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\JetBrains\\Rider*\\options", "dest": "apps/rider/options", "optional": true },
+      // Behaviour of the editor
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\editor.xml", "dest": "apps/rider/editor.xml", "optional": true },
+      // Font of the editor
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\editor-font.xml", "dest": "apps/rider/editor-font.xml", "optional": true },
+      // Font of the console
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\console-font.xml", "dest": "apps/rider/console-font.xml", "optional": true },
+      // Appearance of the windows
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\ui.lnf.xml", "dest": "apps/rider/ui.lnf.xml", "optional": true },
+      // Chosen theme
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\laf.xml", "dest": "apps/rider/laf.xml", "optional": true },
+      // Chosen colour scheme
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\colors.scheme.xml", "dest": "apps/rider/colors.scheme.xml", "optional": true },
+      // Chosen code style
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\code.style.schemes.xml", "dest": "apps/rider/code.style.schemes.xml", "optional": true },
+      // Chosen keymap
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\windows\\keymap.xml", "dest": "apps/rider/keymap.xml", "optional": true },
+      // Menus and toolbars that the person changed
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\customization.xml", "dest": "apps/rider/customization.xml", "optional": true },
+      // Postfix templates
+      { "source": "%APPDATA%\\JetBrains\\Rider*\\options\\postfixTemplates.xml", "dest": "apps/rider/postfixTemplates.xml", "optional": true },
+      // Keymaps of the person
       { "source": "%APPDATA%\\JetBrains\\Rider*\\keymaps", "dest": "apps/rider/keymaps", "optional": true },
+      // Live templates of the person
       { "source": "%APPDATA%\\JetBrains\\Rider*\\templates", "dest": "apps/rider/templates", "optional": true },
+      // Code styles of the person
       { "source": "%APPDATA%\\JetBrains\\Rider*\\codestyles", "dest": "apps/rider/codestyles", "optional": true },
+      // Colour schemes of the person
       { "source": "%APPDATA%\\JetBrains\\Rider*\\colors", "dest": "apps/rider/colors", "optional": true }
     ],
     "excludeGlobs": [
@@ -83,13 +169,17 @@
   "secrets": {
     "files": [
       "%APPDATA%\\JetBrains\\Rider*\\options\\security.xml",
-      "%APPDATA%\\JetBrains\\Rider*\\options\\github.xml"
+      "%APPDATA%\\JetBrains\\Rider*\\options\\github.xml",
+      // The login of the proxy, encrypted with a key that is in the public source
+      "%APPDATA%\\JetBrains\\Rider*\\options\\proxy.settings.pwd",
+      // An MCP server that the AI plugin knows can hold a key in its settings
+      "%APPDATA%\\JetBrains\\Rider*\\options\\llm.mcpServers.xml"
     ],
     "warning": "JetBrains security.xml and github.xml may contain stored credentials and tokens. These MUST NOT be auto-restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures JetBrains Rider settings (options/*.xml), keymaps, live templates, code styles, and color schemes. Config folder is version-specific (%APPDATA%\\JetBrains\\Rider<version>\\, e.g. Rider2026.1); the system/caches directory under %LOCALAPPDATA%\\JetBrains\\Rider<version>\\ is not captured. Workspace/solution-specific files (workspace.xml, tasks.xml, recentProjects.xml, recentSolutions.xml), usage stats, caches, and index are excluded; credential stores (security.xml, github.xml) are excluded from capture and never auto-restored. Confidence: high - config layout confirmed by official JetBrains Rider documentation and consistent with sibling JetBrains modules in this repo.",
+  "notes": "Nothing of JetBrains Rider is captured today. The name of its settings folder ends with the version (%APPDATA%\\JetBrains\\Rider*), and Endstate does not follow a wildcard in a path yet. Move the settings with the export and import of settings in the program. When Endstate can follow the wildcard, the module takes and puts back the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), and the keymaps, live templates, code styles and colour schemes of the person. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). Confidence: high - the file names come from the intellij-community source (@State and @Storage).",
 
   "curation": {
     "snapshotRoots": [

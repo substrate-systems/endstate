@@ -61,9 +61,9 @@
     "files": [
       "%LOCALAPPDATA%\\2BrightSparks\\SyncBackFree"
     ],
-    "warning": "SyncBack profile files may embed FTP/SFTP credentials and cloud OAuth tokens for backup destinations. These are captured because profiles are the core configuration, but review before sharing a bundle and re-authenticate destinations after restore.",
+    "warning": "SyncBackFree keeps the logins of FTP and SFTP servers and the access tokens of cloud services in its profiles. The names of the files are not documented, so the whole folder is withheld: nothing is captured or restored. Export the profiles in SyncBackFree, import them on the new PC, and enter the logins again.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures SyncBackFree profiles (.db/.ini) and global settings from %LOCALAPPDATA%\\2BrightSparks\\SyncBackFree (the Free edition's default, non-relocatable, edition-specific folder; Pro uses ...\\SyncBackPro). Logs, caches, and temp files are excluded. Profiles can contain embedded FTP/SFTP credentials and cloud tokens for backup destinations, so the module is flagged sensitive=high and warn-only on restore. Per official 2BrightSparks docs the Windows registry is not used in current versions. Confidence: high - settings folder path confirmed by official 2BrightSparks support docs (edition-specific final folder name) and corroborated independently; exact internal subfolder/file layout (e.g. a dedicated Logs folder) is not officially documented, so excludeGlobs are best-effort."
+  "notes": "Captures nothing. SyncBackFree keeps its profiles and its options in %LOCALAPPDATA%\\2BrightSparks\\SyncBackFree. A profile can hold the login of an FTP or SFTP server and the access token of a cloud service, and no public source says which files hold them. So the whole folder stays behind. Export the profiles in SyncBackFree and import them on a new PC. Current versions do not use the registry. Confidence: high for the folder - the support pages of 2BrightSparks."
 }

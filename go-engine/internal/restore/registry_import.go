@@ -117,8 +117,8 @@ func ValidateRegistryImportActionScope(action RestoreAction, opts RestoreOptions
 	if _, err := registryfile.ImportPlace(action.Target); err != nil {
 		return err
 	}
-	if previewLeavesAlone(action.Source, opts) {
-		return nil
+	if leaves, err := previewLeavesSource(action.Source, sourceDirs(opts), opts); leaves || err != nil {
+		return err
 	}
 	source, err := resolveRestoreSource(action.Source, opts)
 	if err != nil {

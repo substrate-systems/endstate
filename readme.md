@@ -122,7 +122,25 @@ endstate/
 
 ## Quickstart
 
-### Initial Setup
+### Install on Linux
+
+This installs the command line version of the [latest release](https://github.com/substrate-systems/endstate/releases/latest). No administrator password is needed. On an ARM computer, write `arm64` instead of `amd64`.
+
+```bash
+mkdir endstate-download && cd endstate-download
+curl -fLO https://github.com/substrate-systems/endstate/releases/latest/download/endstate-linux-amd64.tar.gz
+curl -fLO https://github.com/substrate-systems/endstate/releases/latest/download/endstate-linux-amd64.tar.gz.sha256
+
+# Check the download: this must print "OK"
+echo "$(cat endstate-linux-amd64.tar.gz.sha256)  endstate-linux-amd64.tar.gz" | sha256sum -c
+
+tar xzf endstate-linux-amd64.tar.gz
+./endstate bootstrap
+```
+
+`bootstrap` copies Endstate to `~/.local/share/endstate` and links the command as `~/.local/bin/endstate`. If the terminal does not find `endstate`, sign out and in again, or add `~/.local/bin` to your `PATH`. You can delete `endstate-download` afterwards. To update, repeat these steps.
+
+### Build from source
 
 ```bash
 # Clone the repo
@@ -158,6 +176,8 @@ endstate verify --manifest manifests/local/my-machine.jsonc
 endstate doctor
 ```
 
+`endstate capture --json` also says what became of each app's settings. In `configModules[]`, `reason` tells why some or all of them were not saved, and `byHand` lists the saved files that Endstate does not put back for you. The codes are in the [contract](docs/contracts/cli-json-contract.md#why-settings-were-not-saved).
+
 ### Fresh machine (one command)
 
 Handed a profile bundle (`.zip`) or a manifest? `rebuild` does the whole fresh-machine flow — install apps, restore configuration, then verify — in a single step:
@@ -181,8 +201,18 @@ Overwritten files are backed up first and can be undone with `endstate revert`, 
 5. Run `endstate rebuild --from setup.endstate --choices choices.json --dry-run --json` to preview those choices.
 6. Replace `--dry-run` with `--confirm` to install, restore supported preferences and verify the result.
 
+To see this before you leave the source computer, run `endstate plan --manifest setup.endstate --target linux --json` (or `windows` or `darwin`). The answer is for a new computer on which none of the apps is installed. It says which apps install, which preferences arrive, and in `modules` what happens to the saved files. It changes nothing on this computer. See [Plan for Another System](docs/contracts/cli-json-contract.md#plan-for-another-system-plan---target).
+
+To set up only a part, name the rows that you want: `endstate rebuild --from setup.endstate --only example-notes,example-tool --confirm`. The IDs are those that `plan` lists, also for apps that come from the source computer's list of packages. Only these apps install, and only their settings arrive. Desktop settings belong to no app, so name them too when you want them, for example `--only example-notes,desktop.clock`. What the setup writes itself belongs to no app: a restore entry that you wrote by hand, and the whole `homeManager` configuration. With `--only` all of it comes when `--restore-filter` has the word `_manifest`, as in `--only example-notes --restore-filter apps.example-notes,_manifest`, and none of it without the word. A warning lists what stays behind. `plan`, `apply` and `verify` take the same option. See [App-Subset Selection](docs/contracts/cli-json-contract.md#app-subset-selection---only).
+
+To see what your lists leave out as well, add `--show-left-out` to `plan` or `apply --dry-run`. The answer then has every row of the setup, says of each whether it is selected, and gives the rows that are not the status that they would have. An empty list, such as `--only ""`, selects nothing there.
+
+To run exactly the file that you looked at, take `manifest.hash` from the answer of `plan --json` and pass it on: `endstate apply --manifest setup.jsonc --expect-manifest-hash 0123456789abcdef`. When the setup file or a file that it includes is another one by then, the run stops with `MANIFEST_CHANGED` before it changes anything. The hash does not cover the saved settings beside the file. See [the contract](docs/contracts/cli-json-contract.md#hold-a-run-to-the-file-that-was-shown---expect-manifest-hash).
+
+To leave something out of a save, name it: `endstate capture --exclude example-notes,apps.example-editor`. An app ID leaves out the app and the settings that only this app uses. A module ID leaves out only the settings and keeps the app. Everything else is saved as usual, and a warning says when settings stay because another app uses them too. The choice applies to this one save: a scheduled save captures the whole computer. See [Leaving Items Out](docs/contracts/cli-json-contract.md#leaving-items-out-capture---exclude).
+
 Omit `--choices choices.json` for exact matches only. Endstate leaves unsupported settings and source-specific files behind.
-For VS Code, VSCodium, Cursor and Zed, the supported preferences cover indentation, line wrapping, line numbers, font size, format on save and auto save, among others; each editor's module under `modules/apps/` lists them all. Flameshot, KeePassXC and OBS Studio also carry a few preferences from Windows to Linux, such as theme, tray and capture behaviour. While OBS Studio runs, Endstate leaves its preferences unchanged and tells you to close it, because OBS Studio writes its settings back from memory. On Linux the preferences go to the copy of the app that is installed: the Flatpak, or else the distribution's own package. Endstate does not read or change the preferences of a snap, a program in a Nix profile or a vendor's own copy: it installs the Flatpak beside it, puts the preferences there and tells you. To keep only the app that you have, set `"skip": true` for it in the choices. OBS Studio needs version 31 or later for its preferences.
+For VS Code, VSCodium, Cursor and Zed, the supported preferences cover indentation, line wrapping, line numbers, font size, format on save and auto save, among others; each editor's module under `modules/apps/` lists them all. Flameshot, KeePassXC, OBS Studio, VLC, Audacity, LibreOffice and Krita also carry a few preferences from Windows to Linux, such as theme, tray and capture behaviour, how LibreOffice saves and corrects, or the cursor and canvas of Krita. While OBS Studio, VLC, LibreOffice or Krita runs, Endstate leaves its preferences unchanged and tells you to close it, because the app writes its settings back from memory. On Windows, as a Flatpak and as a Nix package, LibreOffice has to make its settings file first: start the copy that Endstate names once, close it and apply again. The same holds for Krita on Windows and as a Flatpak. On Linux the preferences go to the copy of the app that is installed: the Flatpak, or else the distribution's own package. Endstate does not read or change the preferences of a snap, a program in a Nix profile or a vendor's own copy: it installs the Flatpak beside it, puts the preferences there and tells you. To keep only the app that you have, set `"skip": true` for it in the choices. OBS Studio needs version 31 or later for its preferences.
 If a preference requires local hardware, choose a listed device on the destination.
 The rebuild result includes the run ID at `data.apply.stateRunId`. Check the item results for partial or skipped work.
 Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.
@@ -199,7 +229,7 @@ endstate profile inspect ./extracted-profile/manifest.jsonc --json
 
 When multiple installed app versions are valid configuration targets, `apply`, `restore`, and `rebuild` accept repeatable `--restore-target <captureId>=<targetInstanceId>` mappings. `--restore-filter` still selects modules first; Endstate never silently chooses the newest side-by-side version.
 
-A restore filter limits everything that a restore writes. Restore entries that belong to no module, and the `homeManager` configuration of the manifest, run only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. An entry belongs to the module that it names when that module has the same target in Endstate's own catalogue; an older save can name a module that writes to another place now, so its entry needs `_manifest` as well. The result warns about entries that were left out for this reason. Without the flag every entry runs; a filter that names nothing is an error. The filter does not limit what Endstate does about an earlier restore that was interrupted: it undoes the settings that it can undo by itself, and names the files that wait for `endstate revert`. `--restore-filter` and `--only` also take their value after an equals sign, as in `--restore-filter=apps.git`. With a filter, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
+A restore filter limits everything that a restore writes. Restore entries that belong to no module, and the `homeManager` configuration of the manifest, run only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. An entry belongs to the module that it names when that module has the same target in Endstate's own catalogue; an older save can name a module that writes to another place now, so its entry needs `_manifest` as well. With `--only` too, only what both options select is written, and `_manifest` counts for both: `--only` without a filter brings nothing that needs the word. `plan` takes the filter as well and marks what a run with the same options writes. The result warns about entries that were left out for this reason. Without both options every entry runs; a filter that names nothing is an error. The filter does not limit what Endstate does about an earlier restore that was interrupted: it undoes the settings that it can undo by itself, and names the files that wait for `endstate revert`. `--restore-filter` and `--only` also take their value after an equals sign, as in `--restore-filter=apps.git`. With a filter or with `--only`, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
 
 ### Import from UniGetUI
 
@@ -337,11 +367,11 @@ Large manifests can be split into reusable modules:
 - Arrays (`apps`, `restore`, `verify`) are concatenated
 - Scalar fields in the root manifest take precedence
 - Circular includes are detected and rejected with a clear error
-- An include on a network share is refused, unless the manifest lies on that share too
+- An include on a network share is refused, unless the manifest lies on that share too. So is an include that leads to such a share through a link; the engine does not open it
 
-`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share. They report `network_path_not_checked`. With `--no-restore`, or with a restore filter that does not contain `_manifest`, `verify` and `rebuild` report the same for an entry in `verify` whose path is on a network share. `plan` lists these paths in `networkPaths` and in a warning.
+`plan` and a dry run do not look at a `verifyPath`, a restore source or a restore target on a network share, however the manifest writes the place. They report `network_path_not_checked`. With `--no-restore`, `verify` and `rebuild` report the same for an entry in `verify` whose path leads to a network share. With `--only` or a restore filter they check such an entry, and every other one that belongs to no module, only when the filter contains `_manifest`. `plan` lists these paths in `networkPaths` and in a warning. `plan --target` looks at no path of this computer and lists none.
 
-`--only` takes every app with exactly the given `id`; apps can share one. An app with `manual` and no package reference for the current system is a manual app there.
+`--only` takes every app with exactly the given `id`; apps can share one. The run fails when an app of the manifest has an `id` that is empty, or that has a comma or spaces around it. An app with `manual` and no package reference for the current system is a manual app there.
 
 ---
 

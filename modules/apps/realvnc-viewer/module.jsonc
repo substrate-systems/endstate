@@ -2,7 +2,7 @@
   // Config Module: RealVNC Viewer
   // All user preferences live in the Windows registry under HKCU\Software\RealVNC\vncviewer
   // configType: registry (HKCU-only)
-  // Capture-only module — no shipped payload; restore[] is empty until a capture is taken
+  // Capture-only module — no shipped payload; restore is empty; the notes say why
 
   "id": "apps.realvnc-viewer",
   "displayName": "RealVNC Viewer",
@@ -22,12 +22,27 @@
 
   "capture": {
     "files": [],
-    "registryKeys": [
-      {
-        "key": "HKCU\\Software\\RealVNC\\vncviewer",
-        "dest": "apps/realvnc-viewer/vncviewer.reg",
-        "optional": true
-      }
+    "registryValues": [
+      // The options of the viewer. Other values of this key belong to an account or a connection.
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "Encryption", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "AutoSelect", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "ClientCutText", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "Scaling", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "SendKeyEvents", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "SendPointerEvents", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "ServerCutText", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "ShareFiles", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "Monitor", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "PreferredEncoding", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "ProtocolVersion", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "Shared", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "SendMediaKeys", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "KeepAliveInterval", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "KeepAliveResponseTimeout", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "EnableAnalytics", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "HideScreenshots", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "Quality", "optional": true },
+      { "key": "HKCU\\Software\\RealVNC\\vncviewer", "valueName": "UpdateScreenshot", "optional": true }
     ],
     "excludeGlobs": [
       // Cached session thumbnails and any transient lock files
@@ -54,5 +69,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connections, display options, protocol settings). The saved passwords of a connection and of a proxy are left out at every connection key: enter them again on a new PC. A connection holds the name of the host. Confidence: medium - the registry path is confirmed by public RealVNC documentation and community reports."
+  "notes": "Captures the options of RealVNC Viewer by name from HKCU\\Software\\RealVNC\\vncviewer: encryption, quality, scaling, the clipboard, the keyboard, the mouse and the monitor. Other values of this key do not travel, because the key can hold the saved password of a connection and of a proxy. The list of the connections is in another place and is not captured. Set the connections up again on a new PC and enter the passwords there. Nothing is restored: RealVNC does not publish which of these values belong to one PC or to a signed-in account. Confidence: medium - a public script of the vendor for the names of the options, public documentation for the key."
 }

@@ -2,7 +2,7 @@
   // Config Module: TigerVNC
   // VNC viewer/server — all user preferences stored in the Windows registry under HKCU\Software\TigerVNC\vncviewer
   // configType: registry (HKCU-only)
-  // Capture-only module — no shipped payload; restore[] is empty until a capture is taken
+  // Capture-only module — no shipped payload; restore is empty; the notes say why
 
   "id": "apps.tigervnc",
   "displayName": "TigerVNC",
@@ -50,5 +50,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures TigerVNC Viewer preferences from HKCU\\Software\\TigerVNC\\vncviewer (connection defaults, display/encoding options, UI behaviour). The saved VNC password is declared in secrets and filtered out of the capture. HKCU-only capture. Confidence: medium — registry path inferred from TigerVNC source and community reports; no official backup documentation exists."
+  "notes": "Captures TigerVNC Viewer preferences from HKCU\\Software\\TigerVNC\\vncviewer (connection defaults, display/encoding options, UI behaviour). The saved VNC password is declared in secrets and filtered out of the capture. HKCU-only capture. Confidence: medium — registry path inferred from TigerVNC source and community reports; no official backup documentation exists. Nothing is restored yet. The viewer can use these values on another PC, but the round-trip validation does not accept a registry capture beside the string coordinate in secrets.files."
 }

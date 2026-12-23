@@ -1,7 +1,7 @@
 {
   // Config Module: ConEmu
   // Provides verify/restore/capture configuration for ConEmu (Windows terminal host)
-  // Curated module - captures the ConEmu.xml settings file and the HKCU registry fallback
+  // Curated module - captures the options from the registry; ConEmu.xml can hold a password
 
   "id": "apps.conemu",
   "displayName": "ConEmu",
@@ -15,29 +15,10 @@
   },
 
   "verify": [
-    // Settings may live in %APPDATA%\ConEmu.xml OR in the HKCU registry fallback.
-    // file-exists is the cheapest common case; registry fallback covered by capture.
-    { "type": "file-exists", "path": "%APPDATA%\\ConEmu.xml" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\ConEmu\\ConEmu64.exe" }
   ],
 
   "restore": [
-    {
-      // Primary settings file. When ConEmu is installed to a write-protected
-      // location (the winget default, C:\Program Files\...), it stores settings here.
-      "type": "copy",
-      "source": "./payload/apps/conemu/ConEmu.xml",
-      "target": "%APPDATA%\\ConEmu.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Dotted variant (portable-style override that can also appear in %APPDATA%).
-      "type": "copy",
-      "source": "./payload/apps/conemu/.ConEmu.xml",
-      "target": "%APPDATA%\\.ConEmu.xml",
-      "backup": true,
-      "optional": true
-    },
     {
       // Registry fallback: used when no ConEmu.xml exists. Default ".Vanilla" config.
       "type": "registry-import",
@@ -49,20 +30,24 @@
   ],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\ConEmu.xml", "dest": "apps/conemu/ConEmu.xml", "optional": true },
-      { "source": "%APPDATA%\\.ConEmu.xml", "dest": "apps/conemu/.ConEmu.xml", "optional": true }
-    ],
+    "files": [],
     "registryKeys": [
       { "key": "HKCU\\Software\\ConEmu\\.Vanilla", "dest": "apps/conemu/Vanilla.reg", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.lock",
-      "**\\*.bak",
-      "**\\ConEmu.xml.bak*"
     ]
   },
 
-  "notes": "Captures ConEmu's settings (tasks, hotkeys, colors, console fonts). ConEmu stores all settings either in %APPDATA%\\ConEmu.xml (default when installed to a write-protected location, e.g. the winget/Program Files install) or in the HKCU\\Software\\ConEmu\\.Vanilla registry key when no XML file exists; both are captured for portability. Backup/log files are excluded. The XML and registry settings contain no credentials. Confidence: high - storage paths confirmed by official ConEmu docs (conemu.github.io/en/ConEmuXml.html)."
+  "secrets": {
+    "files": [
+      // Update.ProxyPassword: the password of a proxy server
+      "%APPDATA%\\ConEmu.xml",
+      "%APPDATA%\\.ConEmu.xml"
+    ],
+    "registryValues": [
+      { "key": "HKCU\\Software\\ConEmu\\.Vanilla", "valueName": "Update.ProxyPassword" }
+    ],
+    "warning": "ConEmu keeps the password of a proxy server with its options (Update.ProxyPassword). ConEmu.xml is not captured or restored, and the value in the registry stays behind. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the options of ConEmu (tasks, hotkeys, colours, fonts) from the registry key HKCU\\Software\\ConEmu\\.Vanilla, without the password of a proxy server (Update.ProxyPassword). ConEmu keeps its options in %APPDATA%\\ConEmu.xml instead when that file exists. The file is not captured, because it can hold the same password. In that case set the options again on a new PC, or move an export from ConEmu yourself. A login that you type into a task is saved as it is. Confidence: high - ConEmu documentation (ConEmuXml) and source (Options.cpp)."
 }

@@ -1,7 +1,7 @@
 {
   // Config Module: f.lux
   // Provides verify/capture/restore configuration for f.lux (screen color temperature)
-  // All settings stored in the Windows Registry under HKCU\Software\Michael Herf\flux
+  // The settings are in the Windows Registry under HKCU\Software\Michael Herf\flux
 
   "id": "apps.flux",
   "displayName": "f.lux",
@@ -18,23 +18,20 @@
   ],
 
   "restore": [
-    {
-      // Location, color-temperature schedule, day/night targets, display + app prefs
-      "type": "registry-import",
-      "source": "./payload/apps/flux/flux.reg",
-      "target": "HKCU\\Software\\Michael Herf\\flux",
-      "backup": true,
-      "optional": true
-    }
+    { "type": "registry-set", "key": "HKCU\\Software\\Michael Herf\\flux\\Preferences", "valueName": "waketime", "reason": "Wake time" },
+    { "type": "registry-set", "key": "HKCU\\Software\\Michael Herf\\flux\\Preferences", "valueName": "Latitude", "reason": "Location" },
+    { "type": "registry-set", "key": "HKCU\\Software\\Michael Herf\\flux\\Preferences", "valueName": "Longitude", "reason": "Location" }
   ],
 
   "capture": {
     "files": [],
-    "registryKeys": [
-      // The "Preferences" subkey (location, schedule, disabled apps, etc.) sits under this key
-      { "key": "HKCU\\Software\\Michael Herf\\flux", "dest": "apps/flux/flux.reg", "optional": true }
+    "registryValues": [
+      // Only the values that public scripts name. No public source lists the rest of the key
+      { "key": "HKCU\\Software\\Michael Herf\\flux\\Preferences", "valueName": "waketime", "optional": true },
+      { "key": "HKCU\\Software\\Michael Herf\\flux\\Preferences", "valueName": "Latitude", "optional": true },
+      { "key": "HKCU\\Software\\Michael Herf\\flux\\Preferences", "valueName": "Longitude", "optional": true }
     ]
   },
 
-  "notes": "Captures all f.lux settings from HKCU\\Software\\Michael Herf\\flux (and its Preferences subkey): location/latitude-longitude, color-temperature schedule, day/night targets, and display preferences. No file-based config exists for the installed version. Confidence: medium - registry root HKCU\\Software\\Michael Herf\\flux confirmed by f.lux forum and community sources; exact value names not individually verified but the whole key is captured."
+  "notes": "Captures three options of f.lux from HKCU\\Software\\Michael Herf\\flux\\Preferences: the wake time (waketime) and the location (Latitude, Longitude). f.lux works out the change of the colours from them. No other value is captured, because no public source lists them: set the colour temperatures and the disabled programs again on a new PC. The location is a private fact, so think of it before you share a save. Confidence: medium - the forum of f.lux and public scripts for the three values."
 }

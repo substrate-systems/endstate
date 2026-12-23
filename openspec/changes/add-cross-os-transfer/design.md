@@ -220,11 +220,10 @@ Zed's minimap is an object and its gutter line-number switch is nested, so neith
 
 Flameshot, KeePassXC and OBS Studio use the same lane with their INI files. libobs starts its files with a byte order mark on Windows, so the INI lane reads past it and writes it back.
 Their preferences cover appearance, tray behaviour, snapping and the capture overlay. No path, recent file, account, key, network, update or security setting crosses.
-Three apps stay out of this lane:
+Two apps stay out of this lane:
 
 - VLC writes a description after every section name, which the strict INI reader rejects.
 - qBittorrent treats a settings file that exists before its first run as an upgrade and then changes a default.
-- Krita keeps its preferences in the file's headerless first group, which an INI address cannot name.
 
 OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. A process list that cannot be read counts as a running app in both, because a write that the app may undo must not be reported as done. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
 

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -74,10 +73,10 @@ type VerifyFlags struct {
 	// nixUnavailable is set when the pre-step found no working Nix.
 	nixUnavailable bool
 	// Rebuild retains its selected configuration scope for the fresh comparison.
-	selectedModules []*modules.Module
-	// RestoreFilter limits the settings and captured configuration that verify
-	// checks to the modules a run restored. Without the reserved word it also
-	// leaves out the checks of paths on a network share.
+	chosen onlySettings
+	// RestoreFilter limits the settings, the captured configuration and the entries of
+	// verify that are checked to the modules a run restored. Without the reserved word it
+	// also leaves out the setup's own entries.
 	RestoreFilter  string
 	restoreTargets []string
 	// NoRestore reports portable settings and paths on a network share as not
@@ -98,6 +97,7 @@ type VerifyResult struct {
 type VerifyManifestRef struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
+	Hash string `json:"hash"`
 }
 
 // VerifySummary aggregates pass/fail counts across all checked items.
@@ -168,54 +168,44 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	leaveOutHomeManager(mf, flags.RestoreFilter)
 
-	// --- 1b. Synthesize manual apps from configModules (non-fatal) ---
-	repoRoot := config.ResolveRepoRoot()
-	var catalog map[string]*modules.Module
-	var placementCatalog map[string]*modules.Module
-	if flags.Choices != "" || len(mf.Settings) > 0 || needsHostConfigProjection(mf) || needsHostResolution(mf, placementGOOS(), true) {
-		placementCatalog = hostCatalog(nil, repoRoot)
-		catalog = modules.FilterCatalogForPlatform(placementCatalog, captureGOOSFn())
-		modules.SynthesizeAppsFromModules(mf, catalog)
-	} else if repoRoot != "" {
-		loadedCatalog, catalogErr := loadModuleCatalogFn(repoRoot)
-		if catalogErr == nil && len(loadedCatalog) > 0 {
-			catalog = loadedCatalog
-			modules.SynthesizeAppsFromModules(mf, catalog)
-		}
+	// --- 1b. The module catalog and the rows of modules without a package (non-fatal) ---
+	repoRoot := resolveRepoRootFn()
+	placementCatalog := placementCatalogOf(mf, flags.Choices, repoRoot, placementGOOS())
+	wholeCatalog := placementCatalog
+	if wholeCatalog == nil && (flags.Only != "" || flags.RestoreFilter != "") {
+		wholeCatalog = hostCatalog(nil, repoRoot) // the lists name modules, also those of another system
 	}
+	catalog := addModuleRows(mf, wholeCatalog, nil, repoRoot, captureGOOSFn())
 
+	selection := &restoreSelection{filter: parseConfigRestoreFilter(flags.RestoreFilter)}
 	if flags.Only != "" {
-		selected, e := validateOnly(ApplyFlags{Only: flags.Only}, mf)
+		limited, settings, e := limitToOnly(mf, onlyRequest{ids: flags.Only, filter: flags.RestoreFilter, goos: placementGOOS(), ask: true,
+			catalog: placementCatalog, whole: wholeCatalog, choices: flags.Choices, saved: modulesWithFiles(mf),
+			owners: func(catalog map[string]*modules.Module) *restoreEntryOwners {
+				return newRestoreEntryOwners(catalog, flags.Manifest, "")
+			}})
 		if e != nil {
 			return nil, e
 		}
-		mf.Apps = selected
-		mf.SourceInventory = nil
-		mf.SourceInventorySections = nil
-		mf.Settings = selectedSettings(selected, mf.Settings)
+		mf, flags.chosen = limited, settings
+		selection.only = &flags.chosen
 	}
 	// --- 1c. Place apps and config entries on this OS ---
 	var placementWarnings []CommandWarning
 	if needsHostConfigProjection(mf) {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
-	placement, choiceErr := placeOnHost(mf, placementCatalog, true, flags.Choices, false)
+	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, false)
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
-	if flags.Only != "" {
-		flags.selectedModules, _, _ = matchApplyModuleOwnership(catalog, mf.Apps)
+	if selection.only != nil || len(selection.filter) > 0 {
+		mf.Verify = selection.checks(mf.Verify, wholeCatalog)
 	}
 	defer func() {
 		if v, ok := result.(*VerifyResult); ok && v != nil {
 			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
-			fullCatalog := placementCatalog
-			if fullCatalog == nil && flags.RestoreFilter != "" && repoRoot != "" {
-				// This run loaded only the platform-filtered catalog, which cannot tell an unknown name from a dropped one.
-				// Diagnostics are dropped here: the catalog load above already printed them.
-				fullCatalog, _, _ = modules.GetCatalogWithDiagnostics(repoRoot)
-			}
-			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, fullCatalog)...)
+			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, wholeCatalog)...)
 			v.Summary = summarizeVerifyItems(v.Results)
 			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
 		}
@@ -253,7 +243,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	if rz, rerr := newRealizerFn(); rerr == nil {
 		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, nil, placementCatalog)
 		flags.sideLanes = side
-		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
+		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps, hostOSFn())
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
 		unavailable, setupWarnings := readOnlyNixUnavailable(restApps, emitter)
 		flags.nixUnavailable = unavailable
@@ -421,6 +411,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		Manifest: VerifyManifestRef{
 			Path: flags.Manifest,
 			Name: mf.Name,
+			Hash: mf.Hash,
 		},
 		Summary:  summary,
 		Results:  results,
@@ -440,10 +431,10 @@ func annotateVerifyPackageDrivers(raw interface{}, realizerApps, brewApps []mani
 	driverByID := make(map[string]string, len(realizerApps)+len(brewApps))
 	for _, app := range realizerApps {
 		switch {
+		case installedByHand(app, hostOSFn()):
+			driverByID[app.ID] = "manual"
 		case app.Refs[hostOSFn()] != "":
 			driverByID[app.ID] = realizerDriver
-		case app.Manual != nil && app.Manual.VerifyPath != "":
-			driverByID[app.ID] = "manual"
 		}
 	}
 	for _, app := range brewApps {
@@ -466,6 +457,12 @@ func annotateVerifyPackageDrivers(raw interface{}, realizerApps, brewApps []mani
 // returns a structured *envelope.Error when the file is missing or malformed
 // so the caller can surface a stable error code in the JSON envelope.
 func loadManifest(path string) (*manifest.Manifest, *envelope.Error) {
+	return loadManifestFor(path, placementGOOS())
+}
+
+// loadManifestFor is loadManifest for the system host. An empty host keeps what a
+// file from another system can use only on its own.
+func loadManifestFor(path, host string) (*manifest.Manifest, *envelope.Error) {
 	if _, statErr := os.Stat(path); errors.Is(statErr, os.ErrNotExist) {
 		return nil, envelope.NewError(
 			envelope.ErrManifestNotFound,
@@ -477,7 +474,7 @@ func loadManifest(path string) (*manifest.Manifest, *envelope.Error) {
 	// Capture bundles are valid baselines anywhere the shared command loader is
 	// used, while authored manifest files retain their ordinary validation.
 	mf, err := manifest.LoadManifestOrBundle(path)
-	return finishManifestLoad(path, mf, err)
+	return finishManifestLoad(path, host, mf, err)
 }
 
 // loadValidationCommandManifest is reserved for the rebuild/verify validation
@@ -507,10 +504,10 @@ func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envel
 	} else {
 		mf, err = manifest.LoadManifestOrBundle(path)
 	}
-	return finishManifestLoad(path, mf, err)
+	return finishManifestLoad(path, placementGOOS(), mf, err)
 }
 
-func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
+func finishManifestLoad(path, host string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
 	if err != nil {
 		if errors.Is(err, manifest.ErrBundleEntries) {
 			return nil, envelope.NewError(
@@ -533,7 +530,7 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 			WithRemediation("Ensure the manifest is valid JSONC.")
 	}
 
-	projectTransfer(mf, placementGOOS())
+	projectTransfer(mf, host)
 	return mf, nil
 }
 
@@ -541,12 +538,6 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 // shared manifest.ResolveRef resolver.
 func resolveAppRef(app manifest.App) string {
 	return manifest.ResolveRef(app, hostOSFn())
-}
-
-// isManualHere reports a manual app without a package for this system. No package lane
-// takes it, whatever driver it names for another system.
-func isManualHere(app manifest.App) bool {
-	return app.Manual != nil && app.Refs[hostOSFn()] == ""
 }
 
 // buildRunID constructs the run identifier that a command uses for its

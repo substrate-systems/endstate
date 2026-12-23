@@ -1,7 +1,7 @@
 {
   // Config Module: CLion
   // Provides verify/restore/capture configuration for CLion (JetBrains C/C++ IDE)
-  // Curated module - captures IDE settings, keymaps, templates, code styles
+  // Captures nothing yet: the notes say why.
   // Note: Config folder is version-specific (CLion<version>)
 
   "id": "apps.clion",
@@ -14,15 +14,78 @@
     "uninstallDisplayName": ["^CLion"]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\JetBrains\\CLion*\\options\\ide.general.xml" }
-  ],
+  // No check: a wildcard in the path never holds, and the folder of all JetBrains
+  // programs says nothing about this one.
+  "verify": [],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/clion/options",
-      "target": "%APPDATA%\\JetBrains\\CLion*\\options",
+      "source": "./payload/apps/clion/editor.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\editor.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/editor-font.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\editor-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/console-font.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\console-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/ui.lnf.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\ui.lnf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/laf.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\laf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/colors.scheme.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\colors.scheme.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/code.style.schemes.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\code.style.schemes.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/keymap.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\windows\\keymap.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/customization.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\customization.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/clion/postfixTemplates.xml",
+      "target": "%APPDATA%\\JetBrains\\CLion*\\options\\postfixTemplates.xml",
       "backup": true,
       "optional": true
     },
@@ -58,10 +121,33 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\JetBrains\\CLion*\\options", "dest": "apps/clion/options", "optional": true },
+      // Behaviour of the editor
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\editor.xml", "dest": "apps/clion/editor.xml", "optional": true },
+      // Font of the editor
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\editor-font.xml", "dest": "apps/clion/editor-font.xml", "optional": true },
+      // Font of the console
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\console-font.xml", "dest": "apps/clion/console-font.xml", "optional": true },
+      // Appearance of the windows
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\ui.lnf.xml", "dest": "apps/clion/ui.lnf.xml", "optional": true },
+      // Chosen theme
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\laf.xml", "dest": "apps/clion/laf.xml", "optional": true },
+      // Chosen colour scheme
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\colors.scheme.xml", "dest": "apps/clion/colors.scheme.xml", "optional": true },
+      // Chosen code style
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\code.style.schemes.xml", "dest": "apps/clion/code.style.schemes.xml", "optional": true },
+      // Chosen keymap
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\windows\\keymap.xml", "dest": "apps/clion/keymap.xml", "optional": true },
+      // Menus and toolbars that the person changed
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\customization.xml", "dest": "apps/clion/customization.xml", "optional": true },
+      // Postfix templates
+      { "source": "%APPDATA%\\JetBrains\\CLion*\\options\\postfixTemplates.xml", "dest": "apps/clion/postfixTemplates.xml", "optional": true },
+      // Keymaps of the person
       { "source": "%APPDATA%\\JetBrains\\CLion*\\keymaps", "dest": "apps/clion/keymaps", "optional": true },
+      // Live templates of the person
       { "source": "%APPDATA%\\JetBrains\\CLion*\\templates", "dest": "apps/clion/templates", "optional": true },
+      // Code styles of the person
       { "source": "%APPDATA%\\JetBrains\\CLion*\\codestyles", "dest": "apps/clion/codestyles", "optional": true },
+      // Colour schemes of the person
       { "source": "%APPDATA%\\JetBrains\\CLion*\\colors", "dest": "apps/clion/colors", "optional": true }
     ],
     "excludeGlobs": [
@@ -82,13 +168,17 @@
   "secrets": {
     "files": [
       "%APPDATA%\\JetBrains\\CLion*\\options\\security.xml",
-      "%APPDATA%\\JetBrains\\CLion*\\options\\github.xml"
+      "%APPDATA%\\JetBrains\\CLion*\\options\\github.xml",
+      // The login of the proxy, encrypted with a key that is in the public source
+      "%APPDATA%\\JetBrains\\CLion*\\options\\proxy.settings.pwd",
+      // An MCP server that the AI plugin knows can hold a key in its settings
+      "%APPDATA%\\JetBrains\\CLion*\\options\\llm.mcpServers.xml"
     ],
     "warning": "JetBrains security.xml and github.xml may contain stored credentials and tokens. These MUST NOT be auto-restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures CLion settings (options/*.xml), keymaps, live templates, code styles, and color schemes. Config folder is version-specific (%APPDATA%\\JetBrains\\CLion<version>\\). Same JetBrains config structure as IntelliJ IDEA and PyCharm. Workspace-specific files (workspace.xml, tasks.xml), usage stats, caches, and index are excluded; credential stores (security.xml, github.xml) are excluded from capture and never auto-restored. Confidence: high - config layout confirmed by official JetBrains CLion documentation and consistent with sibling JetBrains modules in this repo.",
+  "notes": "Nothing of CLion is captured today. The name of its settings folder ends with the version (%APPDATA%\\JetBrains\\CLion*), and Endstate does not follow a wildcard in a path yet. Move the settings with the export and import of settings in the program. When Endstate can follow the wildcard, the module takes and puts back the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), and the keymaps, live templates, code styles and colour schemes of the person. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). Confidence: high - the file names come from the intellij-community source (@State and @Storage).",
 
   "curation": {
     "snapshotRoots": [

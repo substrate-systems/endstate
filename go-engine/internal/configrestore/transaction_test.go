@@ -259,5 +259,14 @@ func TestAValueWithAndWithoutItsLastZeroHasOneDigest(t *testing.T) {
 		if got := hasRegistryDigest(snapshot(test.read), digestRegistrySnapshot(snapshot(test.recorded))); got != test.want {
 			t.Errorf("%s: %v", name, got)
 		}
+		read := &memoryRegistryMutator{values: map[string]RegistryReadResult{"HKCU\\App\x00Mode": {Exists: true, ValueType: test.kind, Data: test.read}}}
+		action := JournalAction{Kind: ActionRegistrySet, RegistryKey: `HKCU\App`, RegistryValueName: "Mode"}
+		action.Prior.Kind, action.Prior.Digest = StateRegistryValue, digestRegistrySnapshot(snapshot(test.recorded))
+		if class, err := classifyRegistryRollbackState(t.Context(), action, read); (err == nil && class == rollbackStatePrior) != test.want {
+			t.Errorf("%s: before a rollback: %v, %v", name, class, err)
+		}
+		if err := verifyRolledBackActionState(t.Context(), action, read); (err == nil) != test.want {
+			t.Errorf("%s: after a rollback: %v", name, err)
+		}
 	}
 }

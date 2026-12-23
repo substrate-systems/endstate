@@ -65,7 +65,7 @@ Signals transition between engine phases.
 ```
 
 **Fields:**
-- `phase`: `"plan"` | `"apply"` | `"verify"` | `"capture"` | `"restore"`
+- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"`
 
 **Guarantees:**
 - First event in stream is always a phase event
@@ -159,7 +159,7 @@ Tracks progress of individual items (apps, configs, etc.).
 ```
 
 **Fields:**
-- `id` (string, required): Item identifier
+- `id` (string, required): Item identifier. For an app it is the package reference, or the app ID when the app has no package here, for example one that the person installs by hand (`driver` `"manual"`)
 - `driver` (string, required for package items): Resolved stable driver/backend name (e.g., `"winget"`, `"chocolatey"`, `"brew"`, or `"nix"`)
 - During verification, a captured setting set uses `driver:"config"` and its capture ID. A match emits `present`. Drift emits `failed`.
 - `otherSource` (string, optional): Package items only: the source of the package when it is not the standard one of its driver, for example `"github:example/tools"`. See *Package sources* in `cli-json-contract.md`.
@@ -172,9 +172,12 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"present"` - Already on system
   - `"skipped"` - Skipped by filter/policy
   - `"failed"` - Failed
+  - `"would_configure"`, `"configuring"`, `"configured"`, `"action_required"` - Only for the Home Manager configuration of a setup, in the phase `config`: a preview would activate it, the activation runs, it is active, or Endstate did not activate it because the person has a configuration of their own
+- An item with `name` `"home-manager"` is the Home Manager configuration of the setup, not an app. Its `id` is the configuration that Nix activates. The item also comes when the run leaves out the setup's own configuration and activates only selected config sets that Home Manager places. The `home-manager` row of `restoreEntries` then has `selected: false`.
 - `reason` (string | null, required): Optional reason code:
+  - `"external_home_manager"` - The person has a Home Manager configuration of their own, so `apply` leaves the one of the setup out. Emitted with status `action_required`; `message` names the next step
   - `"already_installed"`
-  - `"network_path_not_checked"` - `plan` or `apply --dry-run` did not look for this manual app, because its `verifyPath` is on a network share. Emitted with status `skipped`
+  - `"network_path_not_checked"` - `plan` or `apply --dry-run` did not look for this manual app, because its `verifyPath` leads to a network share. Emitted with status `skipped`
   - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
   - `"revert_pending"` - `revert` leaves this desktop setting as the restore wrote it, because it cannot be undone now. Emitted with status `skipped`; `message` names the cause and the next step
   - `"target_kept"` - `revert` keeps this file, folder or registry target, because it became a link, holds something that Endstate cannot copy, or has no usable copy of its content before this change any more. Emitted with status `skipped`; `message` names the cause, says that the undo of this change ends here, and names the copy of the earlier content when one is left
@@ -212,7 +215,7 @@ Tracks progress of individual items (apps, configs, etc.).
 
 **Guarantees:**
 - Same `id` may appear multiple times (status transitions)
-- Terminal statuses (`installed`, `present`, `skipped`, `failed`) indicate no further transitions within the same phase
+- Terminal statuses (`installed`, `present`, `skipped`, `failed`, `configured`, `action_required`) indicate no further transitions within the same phase
 
 ---
 

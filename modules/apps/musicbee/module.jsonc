@@ -50,7 +50,9 @@
   "secrets": {
     "files": [
       "%APPDATA%\\MusicBee\\MusicBeeSettings.ini",
-      "%APPDATA%\\MusicBee\\Plugins"
+      "%APPDATA%\\MusicBee\\Plugins",
+      // The name of the main settings file in version 3
+      "%APPDATA%\\MusicBee\\MusicBee3Settings.ini"
     ],
     "warning": "The main settings file of MusicBee can hold the network password and the login of a connected service, and a plugin can keep a login or a key in Plugins. None of this is captured or restored. Set the options, add the plugins and sign in again after a rebuild.",
     "restorer": "warn-only"

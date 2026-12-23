@@ -211,9 +211,9 @@ func TestWalkValidationRestoreRoutesRegistryImportTargetThroughRegistryPreflight
 }
 
 func TestPreflightValidationProductionModuleAcceptsReviewedCaptureOnlyProvenance(t *testing.T) {
-	mod := loadValidationProductionModule(t, "mgba")
+	mod := loadValidationProductionModule(t, "parsec")
 	valid := manifestForValidationModule(mod)
-	context, session := validationPreflightSessionFor(t, "mgba")
+	context, session := validationPreflightSessionFor(t, "parsec")
 	if err := preflightValidationProductionModule(validationProductionModulePreflight{
 		Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: valid, PortableRoot: context.Root(),
 	}); err != nil {
@@ -232,7 +232,7 @@ func TestPreflightValidationProductionModuleAcceptsReviewedCaptureOnlyProvenance
 			candidate := *valid
 			candidate.ConfigModules = append([]string(nil), valid.ConfigModules...)
 			test.mutate(&candidate)
-			context, session := validationPreflightSessionFor(t, "mgba")
+			context, session := validationPreflightSessionFor(t, "parsec")
 			err := preflightValidationProductionModule(validationProductionModulePreflight{
 				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: &candidate, PortableRoot: context.Root(),
 			})
@@ -329,6 +329,19 @@ func TestPreflightValidationProductionModuleRejectsFabricatedCaptureOnlyProvenan
 	})
 	if !errors.Is(err, validationmode.ErrUnsafePath) || session.IsolationError() == nil || !strings.Contains(session.IsolationError().Error(), "coordinate=configModules") {
 		t.Fatalf("captureless fabricated provenance error=%v isolation=%v", err, session.IsolationError())
+	}
+}
+
+// No package leads to such a module, so its name is the only provenance that a
+// manifest can carry. A module that has a package stays refused above.
+func TestPreflightValidationProductionModuleAcceptsVerifyOnlyModuleWithoutAPackage(t *testing.T) {
+	mod := loadValidationProductionModule(t, "waveform")
+	mf := manifestForValidationModule(mod)
+	context, session := validationPreflightSessionFor(t, "waveform")
+	if err := preflightValidationProductionModule(validationProductionModulePreflight{
+		Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
+	}); err != nil {
+		t.Fatalf("verify-only preflight: %v; isolation=%v", err, session.IsolationError())
 	}
 }
 
@@ -437,6 +450,51 @@ func TestPreflightValidationProductionModuleValidatesV2CaptureProvenance(t *test
 	}
 	if !bytes.Equal(beforeSnapshot, mod.CanonicalSnapshot()) || beforeRevision != mod.Revision || !validationEqualStrings(beforeFingerprints, validationGenerationFingerprints(mod)) {
 		t.Fatal("preflight mutated module snapshot, revision, or generation fingerprints")
+	}
+}
+
+// A save that was made with a released definition names that definition. The current
+// module has to accept its fingerprint, and the revision must not be the current one.
+func TestPreflightValidationProductionModuleAcceptsAnAcceptedSourceGeneration(t *testing.T) {
+	fingerprint, revision := strings.Repeat("e", 64), strings.Repeat("d", 64)
+	accepting := loadValidationProductionModule(t, "owncloud")
+	accepting.Config.Sets[0].Generations[0].AcceptsSourceFingerprints = []string{fingerprint}
+	accepting = repinValidationModule(t, accepting)
+	save := func(mod *modules.Module, fingerprint, revision string) *manifest.Manifest {
+		mf := validationConfigCaptureManifest(mod)
+		mf.ConfigCaptures[0].SourceGenerationFingerprint = fingerprint
+		mf.ConfigCaptures[0].CaptureModule.ContentHash = revision
+		mf.ConfigCaptures[0].CaptureModule.SnapshotPath = path.Join("provenance", "modules", mod.ID+"-"+revision+".json")
+		return mf
+	}
+	foreignSnapshot := save(accepting, fingerprint, revision)
+	foreignSnapshot.ConfigCaptures[0].CaptureModule.SnapshotPath = validationSnapshotPath(accepting.ID, accepting.Revision)
+	tests := []struct {
+		name, coordinate string
+		mod              *modules.Module
+		manifest         *manifest.Manifest
+	}{
+		{name: "accepted source", mod: accepting, manifest: save(accepting, fingerprint, revision)},
+		{name: "source that is not accepted", coordinate: "sourceGenerationFingerprint", mod: accepting, manifest: save(accepting, strings.Repeat("c", 64), revision)},
+		{name: "accepted source with the current revision", coordinate: "captureModule.contentHash", mod: accepting, manifest: save(accepting, fingerprint, accepting.Revision)},
+		{name: "accepted source without a revision", coordinate: "captureModule.contentHash", mod: accepting, manifest: save(accepting, fingerprint, "")},
+		{name: "current source with a released revision", coordinate: "captureModule.contentHash", mod: accepting, manifest: save(accepting, accepting.Config.Sets[0].Generations[0].Fingerprint, revision)},
+		{name: "accepted source with the current snapshot", coordinate: "captureModule.snapshotPath", mod: accepting, manifest: foreignSnapshot},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, session := validationPreflightSessionFor(t, "owncloud")
+			err := validateValidationConfigCaptures(session, tt.mod, tt.manifest, []validationProductionConfigPlan{validationConfigPlan(tt.mod)}, t.TempDir())
+			if tt.coordinate == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if got := session.IsolationError(); !errors.Is(err, validationmode.ErrUnsafePath) || got == nil || !strings.Contains(got.Error(), "coordinate=configCaptures[0]."+tt.coordinate) {
+				t.Fatalf("error = %v, isolation error = %v, want coordinate %s", err, got, tt.coordinate)
+			}
+		})
 	}
 }
 
@@ -1235,7 +1293,7 @@ func validationConfigCaptureManifest(mod *modules.Module) *manifest.Manifest {
 			SnapshotPath: path.Join("provenance", "modules", mod.ID+"-"+mod.Revision+".json"),
 		},
 		PayloadRoot:     bundle.ConfigPayloadRoot(mod.ID, captureID),
-		PayloadManifest: []manifest.PayloadManifestEntry{{RelativePath: "owncloud.cfg", Size: 1, SHA256: strings.Repeat("a", 64)}},
+		PayloadManifest: []manifest.PayloadManifestEntry{{RelativePath: "local/sync-exclude.lst", Size: 1, SHA256: strings.Repeat("a", 64)}},
 	}}}
 }
 
@@ -1255,7 +1313,7 @@ func validationMixedLegacyManifest(mod *modules.Module) *manifest.Manifest {
 
 func validationConfigPlan(mod *modules.Module) validationProductionConfigPlan {
 	return validationProductionConfigPlan{
-		SetID: "preferences", GenerationID: "g1",
+		SetID: "ignored-files", GenerationID: "g1",
 		Instance: modules.ConfigInstance{
 			ID: "instance-installed", ModuleID: mod.ID, DetectorID: "installed",
 			Version:  modules.NewVersionEvidence("2.4"),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.realvnc-viewer",
-  "moduleRevision": "78f72704f8c51aef9b5d18cede12a636db528b3b2c818bc2525b9495b74d8b92",
+  "moduleRevision": "179abbdb385cdff010247e3decb258c7a003fbf3f08d53cbc08e54ab386c8f74",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures the RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connections, display options, protocol settings). The saved passwords of a connection and of a proxy are left out at every connection key: enter them again on a new PC. A connection holds the name of the host. Confidence: medium - the registry path is confirmed by public RealVNC documentation and community reports. Authored secret warning: RealVNC Viewer stores the saved password of a connection (Password, EncryptedPassword) and the password of a proxy (ProxyPassword) as registry values. Endstate leaves these values out of the capture at every connection key. Enter them again after a rebuild."
+          "evidence": "Authored module notes: Captures the options of RealVNC Viewer by name from HKCU\\Software\\RealVNC\\vncviewer: encryption, quality, scaling, the clipboard, the keyboard, the mouse and the monitor. Other values of this key do not travel, because the key can hold the saved password of a connection and of a proxy. The list of the connections is in another place and is not captured. Set the connections up again on a new PC and enter the passwords there. Nothing is restored: RealVNC does not publish which of these values belong to one PC or to a signed-in account. Confidence: medium - a public script of the vendor for the names of the options, public documentation for the key. Authored secret warning: RealVNC Viewer stores the saved password of a connection (Password, EncryptedPassword) and the password of a proxy (ProxyPassword) as registry values. Endstate leaves these values out of the capture at every connection key. Enter them again after a rebuild. Authored excluded secret or machine-bound paths: HKCU\\Software\\RealVNC\\vncviewer\\Password, HKCU\\Software\\RealVNC\\vncviewer\\EncryptedPassword, HKCU\\Software\\RealVNC\\vncviewer\\Password, HKCU\\Software\\RealVNC\\vncviewer\\EncryptedPassword, HKCU\\Software\\RealVNC\\vncviewer\\ProxyPassword"
         }
       }
     ]

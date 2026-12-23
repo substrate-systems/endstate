@@ -188,6 +188,12 @@ func resolveHomeFlake(flags ApplyFlags, mf *manifest.Manifest) (flake string, ge
 	if !flags.EnableRestore || mf.HomeManager == nil {
 		return "", false, nil
 	}
+	if besideErr := homeSourceBesideArchive(flags.Manifest, mf.HomeManager); besideErr != nil {
+		return "", false, envelope.NewError(
+			envelope.ErrInstallFailed, "Failed to generate the home-manager configuration.").
+			WithDetail(map[string]string{"raw": besideErr.Error()}).
+			WithRemediation("Extract the archive and use the setup in its folder.")
+	}
 	switch {
 	case mf.HomeManager.Settings != nil:
 		ref, gerr := nix.GenerateHomeFlakeFromSettings(state.StateDir(), mf.HomeManager.Settings, filepath.Dir(flags.Manifest), mf.HomeManager.Secrets)
@@ -395,13 +401,13 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		ref := app.Refs[hostOSFn()] // STRICT: no fallback to a non-host (e.g. winget) ref
 		name := realizerItemName(app)
 		switch {
+		case installedByHand(app, hostOSFn()):
+			entries = append(entries, realizerEntry{app: app, isManual: true, name: name})
 		case ref != "":
 			names[ref] = name
 			ins := realizer.Installable{ID: app.ID, Ref: ref, AllowUnfree: app.AllowUnfree}
 			entries = append(entries, realizerEntry{app: app, ins: ins, isNix: true, name: name})
 			desired = append(desired, ins)
-		case app.Manual != nil && app.Manual.VerifyPath != "":
-			entries = append(entries, realizerEntry{app: app, isManual: true, name: name})
 		default:
 			// No host package ref and not a manual app: skip (never pass a
 			// foreign ref to the realizer).
@@ -995,7 +1001,7 @@ func homeManagerBlockError(block configRestoreBlock, diagnostic string) *envelop
 	if block.reason == "" {
 		return nil
 	}
-	message := "Selected settings writers have overlapping targets."
+	message := "Another part of this setup writes the same files as its Home Manager configuration."
 	detail := map[string]string{"reason": block.reason.String()}
 	if cause, remediation := block.leaves(); cause != "" {
 		return envelope.NewError(envelope.ErrRestoreFailed, cause).WithDetail(detail).WithRemediation(remediation)

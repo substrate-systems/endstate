@@ -17,18 +17,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\cherrytree\\config.cfg" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\cherrytree" }
   ],
 
   "restore": [
-    {
-      // Main settings: theme, toolbar, fonts, behavior (also holds window/cursor state)
-      "type": "copy",
-      "source": "./payload/apps/cherrytree/config.cfg",
-      "target": "%LOCALAPPDATA%\\cherrytree\\config.cfg",
-      "backup": true,
-      "optional": true
-    },
     {
       // Print page setup
       "type": "copy",
@@ -68,7 +60,6 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\cherrytree\\config.cfg", "dest": "apps/cherrytree/config.cfg", "optional": true },
       { "source": "%LOCALAPPDATA%\\cherrytree\\print.cfg", "dest": "apps/cherrytree/print.cfg", "optional": true },
       { "source": "%LOCALAPPDATA%\\cherrytree\\lang", "dest": "apps/cherrytree/lang", "optional": true },
       { "source": "%LOCALAPPDATA%\\cherrytree\\styles", "dest": "apps/cherrytree/styles", "optional": true },
@@ -83,5 +74,14 @@
     ]
   },
 
-  "notes": "Captures CherryTree user preferences from %LOCALAPPDATA%\\cherrytree\\: config.cfg (theme, toolbar, fonts, behavior), print.cfg, language selection (file named 'lang'), and the styles/ and language-specs/ directories (user-defined rich-text styles user-style-N.xml and custom gtksourceview color schemes). config.cfg also stores window geometry and recent-document history, which restore harmlessly. The application log (file named 'log') is excluded; CherryTree stores no settings in the Windows Registry. The bare user-style.xml at the config-dir root is only an install-time template (read from the app datadir, never written to the user config dir) and is intentionally not captured. Note documents (.ctb/.ctd/.ctz files) are user data stored separately and are not part of this module. Config dir = Glib::get_user_config_dir()/cherrytree, which on Windows is %LOCALAPPDATA%\\cherrytree. Confidence: high - config dir resolution, filenames, and styles layout confirmed from giuspen source (ct_config.cc, ct_filesystem.cc) and corroborated by GitHub issue #2482 + portablefreeware."
+  "secrets": {
+    "files": [
+      // [proxy] proxy_password: the password of a proxy server
+      "%LOCALAPPDATA%\\cherrytree\\config.cfg"
+    ],
+    "warning": "config.cfg can hold the password of a proxy server in plain text ([proxy] proxy_password). It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the print options (print.cfg), the language (lang), the text styles (styles) and the syntax files (language-specs) of CherryTree from %LOCALAPPDATA%\\cherrytree. The main options file config.cfg is not captured, because it can hold the password of a proxy server ([proxy] proxy_password). Set the theme, the toolbar and the fonts again on a new PC. The log is excluded. Notes documents (.ctb, .ctd, .ctz) are data of the person and are not part of this module. CherryTree keeps nothing in the Windows registry. Confidence: high - CherryTree source (ct_config.cc, ct_filesystem.cc)."
 }

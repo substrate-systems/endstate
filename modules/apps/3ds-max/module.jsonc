@@ -19,51 +19,246 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Autodesk\\3dsMax" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Autodesk" }
   ],
 
   "restore": [
     {
-      // Per-version preferences + UI/plugin config tree
-      // (3dsmax.ini, Plugin.UserSettings.ini, plugin.ini, legacy UI under ENU\en-US\UI\)
+      // ---- 3ds Max 2026 ----
       "type": "copy",
-      "source": "./payload/apps/3ds-max/3dsMax",
-      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax",
+      "source": "./payload/apps/3ds-max/2026-3dsmax.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\3dsmax.ini",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\autoback\\**",
-        "**\\downloads\\**",
-        "**\\temp\\**",
-        "**\\*.log",
-        "**\\*.bak",
-        "**\\*.tmp",
-        "**\\Cache\\**"
-      ]
+      "optional": true
     },
     {
-      // Newer portable, upgrade-safe customizations:
-      // Hotkey sets (.hsx), menu config (.mnx/.mnux), DefaultParameters.ini, viewport presets
       "type": "copy",
-      "source": "./payload/apps/3ds-max/UserSettings",
-      "target": "%USERPROFILE%\\Autodesk",
+      "source": "./payload/apps/3ds-max/2026-Plugin.UserSettings.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\Plugin.UserSettings.ini",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.bak",
-        "**\\*.tmp"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2026-usermacros",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\usermacros",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2026-usericons",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\usericons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2026-scripts",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2026-UI",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\en-US\\UI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2026-User Settings",
+      "target": "%USERPROFILE%\\Autodesk\\3ds Max 2026\\User Settings",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- 3ds Max 2025 ----
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-3dsmax.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\3dsmax.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-Plugin.UserSettings.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\Plugin.UserSettings.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-usermacros",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\usermacros",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-usericons",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\usericons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-scripts",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-UI",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\en-US\\UI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2025-User Settings",
+      "target": "%USERPROFILE%\\Autodesk\\3ds Max 2025\\User Settings",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- 3ds Max 2024 ----
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-3dsmax.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\3dsmax.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-Plugin.UserSettings.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\Plugin.UserSettings.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-usermacros",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\usermacros",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-usericons",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\usericons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-scripts",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-UI",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\en-US\\UI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2024-User Settings",
+      "target": "%USERPROFILE%\\Autodesk\\3ds Max 2024\\User Settings",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- 3ds Max 2023 ----
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-3dsmax.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\3dsmax.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-Plugin.UserSettings.ini",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\Plugin.UserSettings.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-usermacros",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\usermacros",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-usericons",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\usericons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-scripts",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-UI",
+      "target": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\en-US\\UI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/3ds-max/2023-User Settings",
+      "target": "%USERPROFILE%\\Autodesk\\3ds Max 2023\\User Settings",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Per-version ENU folder: 3dsmax.ini, Plugin.UserSettings.ini, plugin.ini,
-      // and legacy UI scheme files (.cuix/.clrx/.musx) under <version> - 64bit\ENU\
-      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax", "dest": "apps/3ds-max/3dsMax", "optional": true },
-      // Newer "User Settings" folders (per-version) under %USERPROFILE%\Autodesk\3ds Max <year>\User Settings\
-      { "source": "%USERPROFILE%\\Autodesk", "dest": "apps/3ds-max/UserSettings", "optional": true }
+      // ---- 3ds Max 2026 ----
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\3dsmax.ini", "dest": "apps/3ds-max/2026-3dsmax.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\Plugin.UserSettings.ini", "dest": "apps/3ds-max/2026-Plugin.UserSettings.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\usermacros", "dest": "apps/3ds-max/2026-usermacros", "optional": true, "includeGlobs": ["*.mcr", "*.ms", "*.mse"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\usericons", "dest": "apps/3ds-max/2026-usericons", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\scripts", "dest": "apps/3ds-max/2026-scripts", "optional": true, "includeGlobs": ["*.ms", "*.mse", "*.mcr", "*.mzp", "*.py", "*.ui", "*.qss", "*.bmp", "*.png", "*.ico", "*.svg"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\en-US\\UI", "dest": "apps/3ds-max/2026-UI", "optional": true },
+      { "source": "%USERPROFILE%\\Autodesk\\3ds Max 2026\\User Settings", "dest": "apps/3ds-max/2026-User Settings", "optional": true },
+      // ---- 3ds Max 2025 ----
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\3dsmax.ini", "dest": "apps/3ds-max/2025-3dsmax.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\Plugin.UserSettings.ini", "dest": "apps/3ds-max/2025-Plugin.UserSettings.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\usermacros", "dest": "apps/3ds-max/2025-usermacros", "optional": true, "includeGlobs": ["*.mcr", "*.ms", "*.mse"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\usericons", "dest": "apps/3ds-max/2025-usericons", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\scripts", "dest": "apps/3ds-max/2025-scripts", "optional": true, "includeGlobs": ["*.ms", "*.mse", "*.mcr", "*.mzp", "*.py", "*.ui", "*.qss", "*.bmp", "*.png", "*.ico", "*.svg"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\en-US\\UI", "dest": "apps/3ds-max/2025-UI", "optional": true },
+      { "source": "%USERPROFILE%\\Autodesk\\3ds Max 2025\\User Settings", "dest": "apps/3ds-max/2025-User Settings", "optional": true },
+      // ---- 3ds Max 2024 ----
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\3dsmax.ini", "dest": "apps/3ds-max/2024-3dsmax.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\Plugin.UserSettings.ini", "dest": "apps/3ds-max/2024-Plugin.UserSettings.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\usermacros", "dest": "apps/3ds-max/2024-usermacros", "optional": true, "includeGlobs": ["*.mcr", "*.ms", "*.mse"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\usericons", "dest": "apps/3ds-max/2024-usericons", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\scripts", "dest": "apps/3ds-max/2024-scripts", "optional": true, "includeGlobs": ["*.ms", "*.mse", "*.mcr", "*.mzp", "*.py", "*.ui", "*.qss", "*.bmp", "*.png", "*.ico", "*.svg"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\en-US\\UI", "dest": "apps/3ds-max/2024-UI", "optional": true },
+      { "source": "%USERPROFILE%\\Autodesk\\3ds Max 2024\\User Settings", "dest": "apps/3ds-max/2024-User Settings", "optional": true },
+      // ---- 3ds Max 2023 ----
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\3dsmax.ini", "dest": "apps/3ds-max/2023-3dsmax.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\Plugin.UserSettings.ini", "dest": "apps/3ds-max/2023-Plugin.UserSettings.ini", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\usermacros", "dest": "apps/3ds-max/2023-usermacros", "optional": true, "includeGlobs": ["*.mcr", "*.ms", "*.mse"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\usericons", "dest": "apps/3ds-max/2023-usericons", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\scripts", "dest": "apps/3ds-max/2023-scripts", "optional": true, "includeGlobs": ["*.ms", "*.mse", "*.mcr", "*.mzp", "*.py", "*.ui", "*.qss", "*.bmp", "*.png", "*.ico", "*.svg"] },
+      { "source": "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\en-US\\UI", "dest": "apps/3ds-max/2023-UI", "optional": true },
+      { "source": "%USERPROFILE%\\Autodesk\\3ds Max 2023\\User Settings", "dest": "apps/3ds-max/2023-User Settings", "optional": true }
     ],
     "excludeGlobs": [
       // Autobackup scene files (large, regenerated by 3ds Max)
@@ -81,5 +276,21 @@
     ]
   },
 
-  "notes": "Captures 3ds Max user preferences and UI customization. The %LOCALAPPDATA%\\Autodesk\\3dsMax tree holds per-version ENU folders (3dsmax.ini, Plugin.UserSettings.ini, plugin.ini, legacy .cuix/.clrx/.musx UI schemes); the %USERPROFILE%\\Autodesk tree holds the newer portable, upgrade-safe \"User Settings\" folder (hotkey sets, menu config, DefaultParameters.ini, viewport presets). Version subfolders are preserved by capturing the parent directories. Autobackup scenes, downloads, temp, caches, and logs are excluded. No credentials are stored here (Autodesk licensing lives in the licensing service, not these folders). Confidence: medium - file locations confirmed by Autodesk docs and multiple sources, but version-specific subfolders mean exact leaf paths vary per installed release."
+  "secrets": {
+    "files": [
+      // The options of plug-ins and scripts
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\plugcfg",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2026 - 64bit\\ENU\\plugcfg_ln",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\plugcfg",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2025 - 64bit\\ENU\\plugcfg_ln",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\plugcfg",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2024 - 64bit\\ENU\\plugcfg_ln",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\plugcfg",
+      "%LOCALAPPDATA%\\Autodesk\\3dsMax\\2023 - 64bit\\ENU\\plugcfg_ln"
+    ],
+    "warning": "A plug-in or a script of 3ds Max keeps its options in plugcfg, plugcfg_ln or beside itself, and it can keep a login there. These files are not captured or restored. Set the options of the plug-ins again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files and folders of 3ds Max for the versions 2023 to 2026. From %LOCALAPPDATA%\\Autodesk\\3dsMax\\<version> - 64bit\\ENU: the options (3dsmax.ini), the plug-in folders (Plugin.UserSettings.ini), the macros, the icons, the scripts and the interface (en-US\\UI). From %USERPROFILE%\\Autodesk\\3ds Max <version>: User Settings, with the shortcuts, the menus and the default values. The options of plug-ins and scripts (plugcfg, plugcfg_ln, and data files beside the scripts) are not captured, because a plug-in keeps what it likes there, also a login. Set those options again on a new PC. Only the English folder (ENU) is covered. Scene backups, downloads and caches are excluded. A login that you type into a script is saved as it is. Not available via winget. From the folders scripts and usermacros only scripts (.ms, .mse, .mcr, .mzp, .py), dialogs and pictures travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - Autodesk documentation for the folders, the source of public scripts for the options."
 }

@@ -1,0 +1,104 @@
+{
+  // Config Module: PreSonus Studio One
+  // Provides verify/restore/capture configuration for the Studio One DAW
+  // Settings live in a version-numbered folder under %APPDATA%\PreSonus\Studio One <ver>
+
+  "moduleSchemaVersion": 2,
+  "id": "apps.studio-one",
+  "displayName": "PreSonus Studio One",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": [],
+    "exe": ["Studio One.exe"],
+    "uninstallDisplayName": ["^(PreSonus )?Studio One"],
+    "pathExists": [
+      "%APPDATA%\\PreSonus\\Studio One 7",
+      "%APPDATA%\\PreSonus\\Studio One 6",
+      "%APPDATA%\\PreSonus\\Studio One 5"
+    ]
+  },
+
+  "config": {
+    "instanceDetectors": [
+      {
+        "id": "versions",
+        "type": "path",
+        "glob": "%APPDATA%\\PreSonus\\Studio One *",
+        "versionPattern": "^Studio One (?P<version>[0-9]+)$"
+      }
+    ],
+    "sets": [
+      {
+        "id": "preferences",
+        "displayName": "Settings",
+        "generations": [
+          {
+            "id": "g1",
+            "order": 1,
+            "matches": [
+              { "versionRange": ">=5 <8" }
+            ],
+            "acceptsSourceFingerprints": [
+              "abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444"
+            ],
+            "capture": {
+              "files": [
+                // Whole versioned settings folder: preferences/Options, Key Commands (keymaps),
+                // User Devices + Surface Data (control surfaces), Presets, Templates, plug-in path config.
+                { "source": "${instance.root}", "dest": "settings", "optional": true }
+              ],
+              "excludeGlobs": [
+                // Plug-in scan database / blacklist + scanner log: rebuilt automatically on launch.
+                "**\\PluginBlacklist.settings",
+                "**\\PlugInScanner.log",
+                "**\\*.log",
+                // Caches, temp, lock files.
+                "**\\Cache\\**",
+                "**\\*Cache*",
+                "**\\Temp\\**",
+                "**\\*.lock",
+                // Activation/license blob (machine-bound; primary copy lives under ProgramData, never restorable).
+                "**\\user.license"
+              ]
+            },
+            "restore": [
+              {
+                "type": "copy",
+                "source": "settings",
+                "target": "${instance.root}",
+                "backup": true,
+                "optional": true,
+                "exclude": [
+                  "**\\PluginBlacklist.settings",
+                  "**\\PlugInScanner.log",
+                  "**\\*.log",
+                  "**\\Cache\\**",
+                  "**\\*Cache*",
+                  "**\\Temp\\**",
+                  "**\\*.lock",
+                  "**\\user.license"
+                ]
+              }
+            ],
+            "validate": [
+              { "type": "file-exists", "path": "settings/Studio One.settings" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  "secrets": {
+    "files": [
+      "%PROGRAMDATA%\\PreSonus\\Studio One 7\\user.license",
+      "%PROGRAMDATA%\\PreSonus\\Studio One 6\\user.license",
+      "%PROGRAMDATA%\\PreSonus\\Studio One 5\\user.license"
+    ],
+    "warning": "Studio One activation is a machine-bound user.license file stored under %PROGRAMDATA% (outside the captured user settings folder). It MUST NOT be restored - re-activate via your My.PreSonus account after restore.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the Studio One user settings tree at %APPDATA%\\PreSonus\\Studio One <ver> (preferences/Options, Key Commands/keymaps, User Devices and Surface Data for control surfaces, Presets, Templates, plug-in path config). Plug-in scan blacklist/log, caches, and the machine-bound license blob are excluded. Folder is version-numbered, so versions 5-7 are each captured. Not on winget (license-gated installer). Confidence: high - settings path confirmed by PreSonus official KB and multiple independent sources (Acustica, Slate Digital, Sound On Sound)."
+}

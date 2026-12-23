@@ -1,7 +1,7 @@
 {
   // Config Module: PhpStorm
   // Provides verify/restore/capture configuration for JetBrains PhpStorm
-  // Curated module - captures IDE settings, keymaps, templates, code styles
+  // Captures nothing yet: the notes say why.
   // Note: Config folder is version-specific (PhpStorm<version>)
 
   "id": "apps.phpstorm",
@@ -14,15 +14,78 @@
     "uninstallDisplayName": ["^PhpStorm"]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\ide.general.xml" }
-  ],
+  // No check: a wildcard in the path never holds, and the folder of all JetBrains
+  // programs says nothing about this one.
+  "verify": [],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/phpstorm/options",
-      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options",
+      "source": "./payload/apps/phpstorm/editor.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\editor.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/editor-font.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\editor-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/console-font.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\console-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/ui.lnf.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\ui.lnf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/laf.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\laf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/colors.scheme.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\colors.scheme.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/code.style.schemes.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\code.style.schemes.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/keymap.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\windows\\keymap.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/customization.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\customization.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/phpstorm/postfixTemplates.xml",
+      "target": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\postfixTemplates.xml",
       "backup": true,
       "optional": true
     },
@@ -58,10 +121,33 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options", "dest": "apps/phpstorm/options", "optional": true },
+      // Behaviour of the editor
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\editor.xml", "dest": "apps/phpstorm/editor.xml", "optional": true },
+      // Font of the editor
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\editor-font.xml", "dest": "apps/phpstorm/editor-font.xml", "optional": true },
+      // Font of the console
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\console-font.xml", "dest": "apps/phpstorm/console-font.xml", "optional": true },
+      // Appearance of the windows
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\ui.lnf.xml", "dest": "apps/phpstorm/ui.lnf.xml", "optional": true },
+      // Chosen theme
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\laf.xml", "dest": "apps/phpstorm/laf.xml", "optional": true },
+      // Chosen colour scheme
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\colors.scheme.xml", "dest": "apps/phpstorm/colors.scheme.xml", "optional": true },
+      // Chosen code style
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\code.style.schemes.xml", "dest": "apps/phpstorm/code.style.schemes.xml", "optional": true },
+      // Chosen keymap
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\windows\\keymap.xml", "dest": "apps/phpstorm/keymap.xml", "optional": true },
+      // Menus and toolbars that the person changed
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\customization.xml", "dest": "apps/phpstorm/customization.xml", "optional": true },
+      // Postfix templates
+      { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\options\\postfixTemplates.xml", "dest": "apps/phpstorm/postfixTemplates.xml", "optional": true },
+      // Keymaps of the person
       { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\keymaps", "dest": "apps/phpstorm/keymaps", "optional": true },
+      // Live templates of the person
       { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\templates", "dest": "apps/phpstorm/templates", "optional": true },
+      // Code styles of the person
       { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\codestyles", "dest": "apps/phpstorm/codestyles", "optional": true },
+      // Colour schemes of the person
       { "source": "%APPDATA%\\JetBrains\\PhpStorm*\\colors", "dest": "apps/phpstorm/colors", "optional": true }
     ],
     "excludeGlobs": [
@@ -82,13 +168,17 @@
   "secrets": {
     "files": [
       "%APPDATA%\\JetBrains\\PhpStorm*\\options\\security.xml",
-      "%APPDATA%\\JetBrains\\PhpStorm*\\options\\github.xml"
+      "%APPDATA%\\JetBrains\\PhpStorm*\\options\\github.xml",
+      // The login of the proxy, encrypted with a key that is in the public source
+      "%APPDATA%\\JetBrains\\PhpStorm*\\options\\proxy.settings.pwd",
+      // An MCP server that the AI plugin knows can hold a key in its settings
+      "%APPDATA%\\JetBrains\\PhpStorm*\\options\\llm.mcpServers.xml"
     ],
     "warning": "JetBrains security.xml and github.xml may contain stored credentials and tokens. These MUST NOT be auto-restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures PhpStorm settings (options/*.xml), keymaps, live templates, code styles, and editor color schemes. Config folder is version-specific (%APPDATA%\\JetBrains\\PhpStorm<version>\\). Workspace-specific files (workspace.xml, tasks.xml), usage stats, caches, index, and logs are excluded; credential-bearing security.xml/github.xml are excluded and never auto-restored. Confidence: high - config directory layout confirmed by official JetBrains PhpStorm directories documentation and matches sibling JetBrains modules.",
+  "notes": "Nothing of PhpStorm is captured today. The name of its settings folder ends with the version (%APPDATA%\\JetBrains\\PhpStorm*), and Endstate does not follow a wildcard in a path yet. Move the settings with the export and import of settings in the program. When Endstate can follow the wildcard, the module takes and puts back the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), and the keymaps, live templates, code styles and colour schemes of the person. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). Confidence: high - the file names come from the intellij-community source (@State and @Storage).",
 
   "curation": {
     "snapshotRoots": [

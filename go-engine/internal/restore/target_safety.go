@@ -257,12 +257,9 @@ func atomicRestoreCopy(owner, source, target string) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
-	info, err := os.Lstat(source)
+	info, err := legacyValidationBoundary{}.regularSource(source)
 	if err != nil {
 		return err
-	}
-	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
-		return fmt.Errorf("restore source %q is not a safe regular file", source)
 	}
 	copyFile := safepath.AtomicCopyFile
 	if owner != "" {

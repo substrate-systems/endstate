@@ -28,7 +28,6 @@
     { "appId": "mpv", "wingetId": "mpv.net" },
     { "appId": "openrgb", "wingetId": "OpenRGB.OpenRGB" },
     { "appId": "foobar2000", "wingetId": "PeterPawlowski.foobar2000" },
-    { "appId": "sharex", "wingetId": "ShareX.ShareX" },
     { "appId": "wireguard", "wingetId": "WireGuard.WireGuard" },
 
     // --- Editors / IDEs ---

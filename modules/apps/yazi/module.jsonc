@@ -69,5 +69,5 @@
     ]
   },
 
-  "notes": "Captures Yazi's hand-edited TOML configs (yazi.toml, keymap.toml, theme.toml) and init.lua from %APPDATA%\\yazi\\config\\. Installed plugins/ and flavors/ are excluded — they are re-fetched with `ya pkg` after restore. Runtime state and DDS data are excluded. No credentials are stored. Confidence: high - %APPDATA%\\yazi\\config\\ location and config filenames confirmed by official Yazi documentation."
+  "notes": "Captures Yazi's hand-edited TOML configs (yazi.toml, keymap.toml, theme.toml) and init.lua from %APPDATA%\\yazi\\config\\. Installed plugins/ and flavors/ are excluded — they are re-fetched with `ya pkg` after restore. Runtime state and DDS data are excluded. A login that you type into init.lua is saved as it is. Confidence: high - %APPDATA%\\yazi\\config\\ location and config filenames confirmed by official Yazi documentation."
 }

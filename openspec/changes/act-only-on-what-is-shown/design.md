@@ -14,7 +14,7 @@ restore" means only with `--enable-restore`. **New** marks what this change adds
 | Config sets (`configCaptures`) | all | on restore | **new** | filter |
 | App and desktop `settings` | all | on restore | yes | filter |
 | `homeManager` | Linux, macOS | on restore | **new** | filter **new** |
-| `verify` | all | only reads, in `verify` and `rebuild` | paths on a network share, in a warning **new** | filter, for paths on a network share **new** |
+| `verify` | all | only reads, in `verify` and `rebuild` | paths on a network share, in a warning **new** | filter and `--only`, with its module or as the own part **new** |
 | `manual.verifyPath` | all | only reads, in `apply` and `verify` | in the row of its app, where `plan` has one | `--only` |
 | `includes` | all | only reads, on load | - | bundles refuse them; network shares **new** |
 | `manual` address and instructions | all | never; text for the app | no | - |
@@ -37,15 +37,20 @@ a source is a folder. A row has:
 - `otherTarget`, the place that the entry writes instead when a Flatpak app of its module is
   installed as another package (`~/.config/…` for `~/.var/app/<id>/config/…`); `restore` never
   writes there, so its rows have none;
+- `sourceLeadsTo`, the place outside the setup that a link inside it leads to. The engine
+  reads the links one by one and stops at one whose text names a network share;
 - `folder` when the source is a folder inside the setup, because everything in it is written
   below the target. This is one look at each source, which follows no link out of the setup and
-  leaves out a setup on a network share. `plan` on an archive reads it from the names of the
+  leaves out a setup on a network share. For an archive it comes from the names of the
   entries, because an extraction gives exactly those files and creates no link. On Windows and
   macOS a file can be found under other names, so a source that only the extracted files settle
   counts as a folder;
 - `pattern` for `delete-glob`; `key`, `valueName`, `valueType` and `data` for `registry-set`;
 - `module`, or `claimedModule` when the setup names one that the catalogue does not confirm;
-- `selected`, on commands that take a filter.
+- `selected`, on `apply`, `restore` and `rebuild`, and in `plan` with `--only` or a filter.
+
+`plan --target` answers for another computer and looks at nothing on this one, so it has neither
+this list nor `networkPaths`.
 
 `module` confirms the place that is written, never the content. The type `home-manager` says
 that an activation runs a program that the configuration builds and replaces the active
@@ -128,7 +133,8 @@ With a filter it counts when the catalogue's module has, on this system, an entr
 
 - the same kind: file write; `delete-glob` with the same pattern; registry key; registry value;
 - the same target, not one inside or above it;
-- a `source` that stays inside the setup, after links in its parent folders are followed.
+- a `source` that stays inside the setup, after its links are followed, the source itself
+  included.
 
 Targets are compared after the restore's own expansion, with
 `restore.FilesystemTargetIdentity`. Tried: `..`, a variable and the full path are the same;
@@ -143,17 +149,34 @@ since; their registry values without a module name need `_manifest` as well. Wit
 catalogue no name counts.
 
 `verify` follows the same filter. It still checks the manifest's own `verify` entries, except
-those on a network share (section 8). `--only` does not limit entries without `fromModule`.
+those on a network share (section 8).
+
+`--only` limits entries too, by the module that the catalogue confirms. A run with both options
+writes only what both select. Everything else is the setup's own part: entries of no confirmed
+module, and all of `homeManager`. No ID stands for it, so a run with `--only` leaves it out and
+says so, unless the filter contains `_manifest`: the word then counts for both. A client that
+shows apps, settings and the setup's own part as three choices can so say exactly what the
+person chose, and "the setup's own files are in this run" has one answer. An entry that only
+claims a module does not follow it, because the claim proves nothing about where it writes. An empty
+`--only` stays an error with the word too: a client that lost its list must not run anything.
+
+`plan` takes the filter, because only then can it say what a run with the same options writes.
+`plan --target` refuses it: the rule above compares targets on the computer that restores.
 
 ### 6. Home Manager
 
 With a filter without `_manifest`, nothing of `homeManager` is prepared, evaluated,
 activated or verified, in a preview too. Selected config sets that Home Manager places still
 run. An activation removes the files of the active configuration that it does not hold. So with
-any filter the engine refuses an activation that holds only config sets when the active
-configuration has files that the new one lacks. It mentions `_manifest` only when the setup has
-a `homeManager` that the filter left out; otherwise the word would not keep the files. Without a
-filter an activation does what it did before.
+any filter, and with `--only`, the engine refuses an activation that holds only config sets when
+the active configuration has files that the new one lacks. It mentions `_manifest` only when the
+setup has a `homeManager` that the options left out; otherwise the word would not keep the files.
+Without both options an activation does what it did before.
+
+`homeManager.secrets` alone activate nothing: their files come with a configuration of
+`homeManager`, or with a config set that Home Manager places. Without either, the rows would
+name files that do not come. So there are none, and a warning says it. Whether the rows are
+there depends on the setup alone, never on the filter, so a client can still compare lists.
 
 A client that shows a setup from someone else calls `plan` first, and starts a preview only
 with the filter that the person chose: a preview with restore on can fetch and evaluate the
@@ -190,11 +213,18 @@ lost: `revert` keeps that key, names the copy, and undoes the rest.
 ### 8. Network shares
 
 On Windows, opening `\\server\share` contacts the server. An include from a share fails
-validation, unless the including manifest lies on that share. `plan` and a preview do not
-look up other manifest paths on a share; they answer `network_path_not_checked`.
+validation, unless the including manifest lies on that share. `plan` and a preview do not look
+up other manifest paths on a share; they answer `network_path_not_checked`. `plan --target`
+looks up no path, so a manual app has its ordinary row there.
 
-A path on a share in the manifest's own `verify` entries belongs to no module. So a filter
-without `_manifest` leaves it unchecked, with that same reason, and so does `--no-restore`.
+One function (`safepath.LeadsToShare`) answers for every path. It takes the path as written,
+gives it the form in which the system opens it, and follows the links by their text. So `..`,
+an absolute path, a stream name and a link are no separate cases for a caller. On Windows it
+takes the text from the data of the link, which is the same for every kind of link. A text that
+is no drive and no relative path counts as another computer.
+
+A path on a share in the manifest's own `verify` entries belongs to no module. So it comes and
+goes with the setup's own part, and `--no-restore` leaves it unchecked with that same reason.
 `plan` names it in a warning and in `networkPaths`. The share of the manifest itself is no exception. `manual.verifyPath` belongs to an
 app: `--only` limits it, and `apply` and `verify` look at it as before.
 
@@ -215,3 +245,17 @@ Every target that an entry replaces or deletes gets a copy, also with `backup: f
   The warning and the release note say so.
 - A manifest that includes a file from a share has to move next to it, or keep a copy.
 - An older engine shows a newer engine's pin as `otherSource`. True, and only text.
+
+## Later
+
+**A hash of the saved files.** `manifest.hash` covers the text of the setup file and its
+includes. A saved file beside it can change between the plan that a person saw and the run,
+and the hash stays the same. `manifest.filesHash` would close that: a SHA-256 over the
+relative path and the content of each file inside the setup that the manifest names. `plan`
+sends it, and `apply` takes the expected value and stops when it differs, as it does for the
+text. It costs one more read of each saved file per command.
+
+Two conditions. The run has to hash the copy that it then restores from, or a file can still
+change in between. And a source outside the setup stays out of the hash: `sourceLeadsTo` and
+the row already say that it is not part of the setup. Not built here, because no client needs
+it yet.

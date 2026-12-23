@@ -1,6 +1,6 @@
 {
   // Config Module: Portmaster
-  // Application firewall by Safing - captures per-app rules and global settings stored as JSON under %PROGRAMDATA%
+  // Application firewall by Safing. Install-only: its settings file and its database hold keys
 
   "id": "apps.portmaster",
   "displayName": "Portmaster",
@@ -13,52 +13,28 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%ProgramFiles%\\Safing\\Portmaster\\portmaster-app.exe" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Portmaster\\portmaster.exe" }
   ],
 
-  // Capture-only: no payload is shipped; restore array is empty.
   "restore": [],
 
   "capture": {
-    "files": [
-      // Global settings
-      {
-        "source": "%PROGRAMDATA%\\Safing\\Portmaster\\config.json",
-        "dest": "apps/portmaster/config.json",
-        "optional": true
-      },
-      // Per-app firewall profiles directory (one JSON file per application profile)
-      {
-        "source": "%PROGRAMDATA%\\Safing\\Portmaster\\profiles",
-        "dest": "apps/portmaster/profiles",
-        "optional": true
-      }
-    ],
-    "excludeGlobs": [
-      // Runtime databases and indexes rebuilt on startup
-      "**\\databases\\**",
-      "**\\updates\\**",
-      "**\\logs\\**",
-      "**\\tmp\\**",
-      // Lock and state files
-      "**\\*.lock",
-      "**\\*.db",
-      "**\\*.cache",
-      // Intel/threat-feed data (large, auto-updated)
-      "**\\intel\\**",
-      "**\\network\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
-    // No credential or token files are known for Portmaster, but any SPN/account
-    // tokens stored by the Safing cloud integration must not be auto-restored.
     "files": [
-      "%PROGRAMDATA%\\Safing\\Portmaster\\account.json"
+      // The keys of the API (core/apiKeys), in plain text
+      "%PROGRAMDATA%\\Portmaster\\config.json",
+      // The database holds the app rules and the sign-in of the account
+      "%PROGRAMDATA%\\Portmaster\\databases",
+      // The folder of version 1
+      "%PROGRAMDATA%\\Safing\\Portmaster\\config.json",
+      "%PROGRAMDATA%\\Safing\\Portmaster\\databases"
     ],
-    "warning": "Any SPN/account tokens stored by the Safing cloud integration (account.json) must not be auto-restored.",
+    "warning": "Portmaster keeps the keys of its API in config.json as plain text, and the sign-in of a Safing account in its database. Neither is captured. Set Portmaster up again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Capture-only. Captures global Portmaster config and per-app firewall profiles from %PROGRAMDATA%\\Safing\\Portmaster\\. Runtime databases, intel feeds, logs, and update artifacts excluded. Account/cloud-token file (account.json) flagged as secret and never auto-restored. Confidence: medium — profile directory layout verified against Portmaster v1 on-disk structure."
+  "notes": "Install-only: nothing of Portmaster is captured. Its settings file (config.json in %PROGRAMDATA%\\Portmaster, or in %PROGRAMDATA%\\Safing\\Portmaster for version 1) holds the keys of its API as plain text. The rules of each app are in its database, and the database also holds the sign-in of a Safing account. So the settings and the app rules do not come back. Portmaster can export settings and app profiles: move these files yourself. Confidence: high - Portmaster source (base/api/config.go, base/config/main.go, service/profile/module.go) and the winget manifest for the program folder."
 }

@@ -78,6 +78,9 @@ const (
 	ReasonDesktopChangeRefused              ResolutionReason = "desktop_change_refused"
 	ReasonSettingConflict                   ResolutionReason = "setting_conflict"
 	ReasonAlreadyUpToDate                   ResolutionReason = "already_up_to_date"
+	// ReasonNotChecked is for settings that the options leave out and that only a look
+	// outside this computer could answer for.
+	ReasonNotChecked ResolutionReason = "not_checked"
 )
 
 func (r ResolutionReason) String() string { return string(r) }
@@ -170,6 +173,15 @@ type ConfigResolution struct {
 	Label                       string            `json:"label"`
 	Message                     string            `json:"message"`
 	Remediation                 *string           `json:"remediation"`
+	// Selected is set when the command also lists what its options leave out.
+	Selected *bool `json:"selected,omitempty"`
+}
+
+// WithReason gives the resolution of settings that are left alone for reason.
+func (r ConfigResolution) WithReason(reason ResolutionReason) ConfigResolution {
+	r.Reason, r.Status = &reason, StatusSkipped
+	r.Message, r.Remediation = resolutionPresentation(r)
+	return r
 }
 
 // MarshalJSON preserves the contract that collections are [] rather than null

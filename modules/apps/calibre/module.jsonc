@@ -51,7 +51,15 @@
       "%APPDATA%\\calibre\\global.py",
       "%APPDATA%\\calibre\\dynamic.pickle",
       "%APPDATA%\\calibre\\smtp.py",
-      "%APPDATA%\\calibre\\plugins"
+      "%APPDATA%\\calibre\\plugins",
+      // The names of the same files in newer versions, and the customisation of the plug-ins
+      "%APPDATA%\\calibre\\global.py.json",
+      "%APPDATA%\\calibre\\dynamic.pickle.json",
+      "%APPDATA%\\calibre\\smtp.py.json",
+      "%APPDATA%\\calibre\\customize.py.json",
+      // The users of the content server with their passwords, and the keys of the AI services
+      "%APPDATA%\\calibre\\server-users.sqlite",
+      "%APPDATA%\\calibre\\ai.json"
     ],
     "warning": "global.py can hold the login of the mail or content server, dynamic.pickle can hold saved logins, smtp.py holds the mail password, and a plugin keeps its settings and accounts in plugins. None of this is captured or restored. Set the options and the plugins again after a rebuild.",
     "restorer": "warn-only"

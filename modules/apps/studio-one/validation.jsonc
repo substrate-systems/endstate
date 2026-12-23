@@ -1,16 +1,32 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.studio-one",
-  "moduleRevision": "a2dbf106d045267f7f7366b065dc4dbcb78ed52161d6d8a29f9cb0f858be0f42",
+  "moduleRevision": "ac71eef1528548ecdc8fe16017e0dd4030de5f40fceed55ec3a8a079752a3a31",
   "synthetic": {
     "scenarios": [
+      {
+        "id": "generation-preferences-g1-a272e7cb5957",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/studio-one/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "8f01fb41465688b2494df89c7bd19fb1f79e949037884c789208ce91d9af53e1"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "a272e7cb5957dbb401cdc0f6cfab114452dbb61c9d27b7d13ff0fd27abfbabd0"
+        }
+      },
       {
         "id": "generation-preferences-g1-61e9f6f3c254",
         "mode": "config-generation-v2",
         "fixture": {
           "type": "declarative",
-          "path": "modules/apps/studio-one/validation-fixtures/generation-preferences-g1.jsonc",
-          "sha256": "eea636e49683d933567a62f5da9df6434cbad76684222ba1263c608bf958ddb6"
+          "path": "modules/apps/studio-one/validation-fixtures/generation-preferences-g1-61e9f6f3c254.jsonc",
+          "sha256": "54afb7a9a2cf427857a10c60eb3e6d565217b7d03fbd2d8a99d8a3803025f90f"
         },
         "expected": {
           "identityMode": "derived-from-fixture",

@@ -56,6 +56,8 @@ func TestLinuxCapture_NoNixNoState(t *testing.T) {
 			t.Setenv("HOME", home)
 			t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 			t.Setenv("PATH", t.TempDir()) // no nix on PATH
+			// The machine that runs the test can have Nix in its fixed place.
+			t.Setenv("ENDSTATE_NIX_BIN", filepath.Join(home, "no-nix"))
 			oldGOOS, oldRealizer, oldDiscovery := captureGOOSFn, newRealizerFn, discoverLinuxFn
 			t.Cleanup(func() { captureGOOSFn, newRealizerFn, discoverLinuxFn = oldGOOS, oldRealizer, oldDiscovery })
 			captureGOOSFn = func() string { return "linux" }

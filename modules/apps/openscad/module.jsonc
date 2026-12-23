@@ -1,6 +1,7 @@
 {
   // Config Module: OpenSCAD
-  // Programmable solid 3D CAD modeller - captures settings and user libraries
+  // Programmable solid 3D CAD modeller - captures and restores the settings,
+  // the user libraries, the code templates and the colour schemes
 
   "id": "apps.openscad",
   "displayName": "OpenSCAD",
@@ -13,15 +14,52 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\OpenSCAD\\openscad.json" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\OpenSCAD\\openscad.exe" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "registry-import",
+      "source": "./payload/apps/openscad/OpenSCAD.reg",
+      "target": "HKCU\\Software\\OpenSCAD\\OpenSCAD",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/openscad/libraries",
+      "target": "%USERPROFILE%\\Documents\\OpenSCAD\\libraries",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/openscad/templates",
+      "target": "%LOCALAPPDATA%\\OpenSCAD\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/openscad/color-schemes",
+      "target": "%LOCALAPPDATA%\\OpenSCAD\\color-schemes",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\OpenSCAD\\openscad.json", "dest": "apps/openscad/openscad.json", "optional": true },
-      { "source": "%APPDATA%\\OpenSCAD\\libraries", "dest": "apps/openscad/libraries", "optional": true }
+      // Libraries that the person added
+      { "source": "%USERPROFILE%\\Documents\\OpenSCAD\\libraries", "dest": "apps/openscad/libraries", "optional": true, "includeGlobs": ["*.scad", "*.stl", "*.off", "*.3mf", "*.amf", "*.obj", "*.dxf", "*.svg", "*.png", "*.ttf", "*.otf"] },
+      // Code templates of the editor
+      { "source": "%LOCALAPPDATA%\\OpenSCAD\\templates", "dest": "apps/openscad/templates", "optional": true },
+      // Colour schemes of the editor and of the 3D view
+      { "source": "%LOCALAPPDATA%\\OpenSCAD\\color-schemes", "dest": "apps/openscad/color-schemes", "optional": true }
+    ],
+    "registryKeys": [
+      // All preferences: editor, 3D view, export, features, input devices
+      { "key": "HKCU\\Software\\OpenSCAD\\OpenSCAD", "dest": "apps/openscad/OpenSCAD.reg", "optional": true }
     ],
     "excludeGlobs": [
       "**\\cache\\**",
@@ -32,9 +70,15 @@
   },
 
   "secrets": {
-    "files": [],
+    "files": [
+      "%LOCALAPPDATA%\\OpenSCAD\\ai_settings.json"
+    ],
+    "registryValues": [
+      { "key": "HKCU\\Software\\OpenSCAD\\OpenSCAD\\printing", "valueName": "octoPrintApiKey" }
+    ],
+    "warning": "OpenSCAD keeps the API key of an OctoPrint server in its registry key and the keys of AI services in ai_settings.json. They are not captured. Enter them again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures OpenSCAD application settings (openscad.json) and user-managed libraries under %APPDATA%\\OpenSCAD. Capture-only; no shipped payload. Confidence: medium — settings filename inferred from known OpenSCAD Windows config layout."
+  "notes": "Captures and restores the OpenSCAD preferences from HKCU\\Software\\OpenSCAD\\OpenSCAD, the libraries that the person added in Documents\\OpenSCAD\\libraries, and the code templates and colour schemes in %LOCALAPPDATA%\\OpenSCAD. The API key of an OctoPrint server (value octoPrintApiKey of the subkey printing) and the keys of AI services (ai_settings.json) are not captured: enter them again on a new PC. The preferences can name recent files of the old PC: OpenSCAD opens without them. A Documents folder that is moved to another place is not found. From the libraries only .scad files, shapes, drawings, pictures and fonts travel. Confidence: high - OpenSCAD source (src/gui/Preferences.cc, src/core/Settings.cc, src/platform/PlatformUtils-win.cc)."
 }

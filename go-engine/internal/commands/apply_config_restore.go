@@ -43,7 +43,7 @@ func executePreparedApplyConfigRestore(
 	inputs := flags.configRestoreRuntime.inputs
 	options := applyConfigRestoreExecutionOptions(flags, runID, flags.configRestoreRepoRoot, emitter)
 	if home != nil {
-		options.PrepareHomeManager = home.prepareCaptured
+		options.PrepareHomeManager, options.HomeManagerNotEvaluated = home.prepareCaptured, flags.leftOut
 		if home.ownershipAction == nil && flags.DryRun {
 			options.HomeManagerTargets = home.flatTargets
 		} else if home.ownershipAction == nil {

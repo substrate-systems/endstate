@@ -43,6 +43,14 @@ type scenarioRuntime struct {
 	engineBoundary      boundaryEntry
 }
 
+// captureModule returns the definition that makes the save.
+func (runtime *scenarioRuntime) captureModule() *modules.Module {
+	if runtime.V2Plan != nil && runtime.V2Plan.Compiled.SourceModule != nil {
+		return runtime.V2Plan.Compiled.SourceModule
+	}
+	return runtime.Module
+}
+
 // scenarioRegistryFixture owns the validation namespace for every registry
 // fixture operation in one scenario runtime.
 type scenarioRegistryFixture interface {

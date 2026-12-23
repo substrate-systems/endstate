@@ -40,7 +40,7 @@
   "capture": {
     "files": [
       { "source": "%USERPROFILE%\\.claude\\CLAUDE.md", "dest": "apps/claude-code/CLAUDE.md", "optional": true },
-      { "source": "%USERPROFILE%\\.claude\\commands", "dest": "apps/claude-code/commands", "optional": true }
+      { "source": "%USERPROFILE%\\.claude\\commands", "dest": "apps/claude-code/commands", "optional": true, "includeGlobs": ["*.md"] }
     ],
     "excludeGlobs": [
       "**\\.credentials.json",
@@ -61,7 +61,7 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the global instructions (CLAUDE.md) and the custom slash commands of Claude Code from %USERPROFILE%\\.claude. settings.json can hold API keys, and .claude.json holds the account state together with the MCP servers, so neither is captured: set the options, add the MCP servers and sign in again on a new PC. CLAUDE.md and the commands are text that a person writes.",
+  "notes": "Captures the global instructions (CLAUDE.md) and the custom slash commands of Claude Code from %USERPROFILE%\\.claude. settings.json can hold API keys, and .claude.json holds the account state together with the MCP servers, so neither is captured: set the options, add the MCP servers and sign in again on a new PC. CLAUDE.md and the commands are text that a person writes. From the folder commands only .md files travel. A helper script beside a command stays behind.",
 
   "curation": {
     "seed": null,

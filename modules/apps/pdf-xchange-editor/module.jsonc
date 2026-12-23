@@ -1,47 +1,38 @@
 {
   // Config Module: PDF-XChange Editor
-  // Provides verify/restore/capture configuration for PDF-XChange Editor
-  // Settings stored in the Windows Registry under HKCU\Software\Tracker Software
+  // Install-only: the registry key with the options of PDF-XChange Editor also holds the API
+  // keys of the AI assistant and the cloud accounts, so nothing is captured or restored.
 
   "id": "apps.pdf-xchange-editor",
   "displayName": "PDF-XChange Editor",
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Tracker.PDF-XChangeEditor"],
+    "winget": ["TrackerSoftware.PDF-XChangeEditor"],
     "exe": ["PDFXEdit.exe"],
     "uninstallDisplayName": ["^PDF-XChange Editor"]
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Tracker Software\\PDFXEditor\\3.0" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\PDF-XChange\\PDF Editor" }
   ],
 
-  "restore": [
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/pdf-xchange-editor/Settings.reg",
-      "target": "HKCU\\Software\\Tracker Software\\PDFXEditor\\3.0",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [],
-    "registryKeys": [
-      // Preferences, toolbars, stamps, keyboard shortcuts and UI customization
-      { "key": "HKCU\\Software\\Tracker Software\\PDFXEditor\\3.0", "dest": "apps/pdf-xchange-editor/Settings.reg", "optional": true }
-    ]
+    "files": []
   },
 
   "secrets": {
     "registryKeys": [
+      // The list of API keys of the AI assistant and the accounts of cloud places; the vendor
+      // does not document the names of the values
+      "HKCU\\Software\\Tracker Software\\PDFXEditor\\3.0",
       "HKCU\\Software\\Tracker Software\\Registration"
     ],
-    "warning": "PDF-XChange license/serial keys are stored separately under HKCU\\Software\\Tracker Software\\Registration and are tied to your purchased license. They are NOT captured here; re-activate with your own key after restore.",
+    "warning": "The options key of PDF-XChange Editor can hold the API keys of the AI assistant and the accounts of cloud places. The serial key is in a key of its own. Neither is captured or restored. Set the options, the accounts and the licence again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures PDF-XChange Editor UI customization (toolbars, stamps, preferences, keyboard shortcuts) from HKCU\\Software\\Tracker Software\\PDFXEditor\\3.0. The separate Tracker Software\\Registration key holding the license serial is intentionally excluded. Confidence: high - official PDF-XChange sysadmin docs and knowledge base both confirm settings live at HKCU\\Software\\Tracker Software\\PDFXEditor\\3.0."
+  "notes": "Install-only. PDF-XChange Editor writes all its options to HKCU\\Software\\Tracker Software\\PDFXEditor\\3.0. The options include the API keys of the AI assistant and the accounts of cloud places, and the vendor does not document which value holds them. So the key is not captured. The serial key is in HKCU\\Software\\Tracker Software\\Registration and is not captured either. Set the options and the toolbars again on a new PC, or move an export of the settings from the program yourself. Confidence: medium - the vendor documentation names the options and the registry key, not the values."
 }

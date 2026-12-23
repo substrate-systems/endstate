@@ -39,12 +39,18 @@ When a registry capture entry is equal to or inside a declared secret key, names
 
 ### Requirement: Validation mode keeps the strict registry boundary
 
-In the internal validation mode, capture SHALL keep failing a module whose registry capture overlaps its secret boundary, as before this change.
+In the internal validation mode, capture SHALL fail a module when a registry capture entry is equal to or inside a declared secret key, names a declared secret value, or cannot be checked against the module's secrets. It SHALL filter a secret below a captured key out of the export, as production does.
 
-#### Scenario: Validation mode fails on overlap
+#### Scenario: Validation mode fails on an entry inside a secret
 
-- **WHEN** a validation-mode capture selects a module whose registry capture overlaps its declared secrets
+- **WHEN** a validation-mode capture selects a module whose registry capture entry is equal to or inside a declared secret key
 - **THEN** capture fails before it reads the registry
+
+#### Scenario: Validation mode filters a secret below a captured key
+
+- **WHEN** a validation-mode capture exports a key that has a declared secret key below it
+- **THEN** the bundle contains the other keys and values of the captured key
+- **AND** the bundle does not contain the secret key
 
 ### Requirement: The shipped catalog is consistent with its secrets
 

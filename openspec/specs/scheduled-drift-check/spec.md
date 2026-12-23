@@ -12,10 +12,12 @@ The scheduler SHALL not repeat an ambiguous Cloud create mutation. When
 discovery explicitly advertises `version-create-operation-replay-v1`, it SHALL persist the resolved existing backup ID, operation ID, and
 byte-exact encrypted create payload before its first create-version POST. A
 restart SHALL reuse that payload and SHALL fail closed if the persisted spool
-is corrupt or the capability later disappears. Without that capability it
-SHALL record legacy create-started before the POST and SHALL not automatically
+is corrupt or the capability later disappears. When a valid discovery document
+lacks that capability it SHALL record legacy create-started before the POST and SHALL not automatically
 repeat an ambiguous response; definite pre-mutation 4xx failures clear the
-marker. If no existing backup row is available, it SHALL return
+marker. When discovery fails, the capability is unknown, not absent: the
+delivery SHALL end with the discovery error, SHALL NOT record or send a create,
+and SHALL leave the queue item for the next run. If no existing backup row is available, it SHALL return
 `BACKUP_SETUP_REQUIRED` with auto-backup outcome `setup_required` rather than
 attempting `CreateBackup`.
 
@@ -25,6 +27,13 @@ attempting `CreateBackup`.
 - **THEN** the queue removal SHALL be persisted before its ciphertext spool is
   deleted
 - **AND** the engine SHALL send no object PUTs
+
+#### Scenario: Offline run stays retryable
+
+- **WHEN** a scheduled delivery cannot reach the service for discovery
+- **THEN** the auto-backup outcome SHALL be `offline`
+- **AND** the pending upload SHALL be unchanged, including a persisted operation ID and spool
+- **AND** the next run SHALL try that upload again
 
 #### Scenario: Explicit legacy-create resolution
 

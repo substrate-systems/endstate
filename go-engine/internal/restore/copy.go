@@ -61,6 +61,14 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 		return result, nil
 	}
 
+	// The write refuses such a source too. A preview says it, and a run says it before it
+	// records and backs up anything.
+	if _, err := boundary.regularSource(source); err != nil {
+		result.Status = "failed"
+		result.Error = fmt.Sprintf("copy failed: %v", err)
+		return result, nil
+	}
+
 	// Dry-run: report what would happen.
 	if opts.DryRun {
 		result.Status = "restored"
@@ -307,6 +315,9 @@ func validateRestoreCopyTree(source, target string, exclude func(string) bool) e
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return fmt.Errorf("source path component %q is not a regular file", sourcePath)
 		}
 		return ValidateFilesystemTarget(filepath.Join(target, relative))
 	})

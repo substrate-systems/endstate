@@ -139,14 +139,14 @@ func TestOptionalCaptureManifestAppIsExact(t *testing.T) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["future"] = true })
 		}},
 		{"duplicate app display name", func(values map[string][]byte) {
-			values["manifest.jsonc"] = []byte(strings.Replace(string(values["manifest.jsonc"]), `"displayName":"mGBA"`, `"displayName":"mGBA","displayName":"mGBA"`, 1))
+			values["manifest.jsonc"] = []byte(strings.Replace(string(values["manifest.jsonc"]), `"displayName":"Parsec"`, `"displayName":"Parsec","displayName":"Parsec"`, 1))
 		}},
 		{"wrong app id", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["id"] = "foreign" })
 		}},
 		{"wrong app ref", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) {
-				value["apps"].([]any)[0].(map[string]any)["refs"] = map[string]any{"windows": "Foreign.mGBA"}
+				value["apps"].([]any)[0].(map[string]any)["refs"] = map[string]any{"windows": "Foreign.Parsec"}
 			})
 		}},
 	}
@@ -183,7 +183,8 @@ func captureContractOptionalFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 		t.Fatal(err)
 	}
 	module := data["configModules"].([]any)[0].(map[string]any)
-	module["paths"], module["filesCaptured"], module["status"] = []any{}, float64(0), "skipped"
+	module["paths"], module["filesCaptured"], module["status"], module["reason"] = []any{}, float64(0), "skipped", "not_found"
+	delete(module, "byHand")
 	moduleName := strings.TrimPrefix(runtime.Module.ID, "apps.")
 	data["configsIncluded"], data["configsSkipped"] = []any{}, []any{moduleName}
 	data["outputPath"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"

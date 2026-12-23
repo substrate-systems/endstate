@@ -30,7 +30,7 @@ func TestPartitionRealizerLanes_ExplicitPackageDriversNeverReachNix(t *testing.T
 	wingetApp := unsupportedHostDriverApp("winget")
 	chocoApp := unsupportedHostDriverApp("chocolatey")
 
-	brew, unsupported, realizerApps := partitionRealizerLanes([]manifest.App{nixApp, wingetApp, chocoApp})
+	brew, unsupported, realizerApps := partitionRealizerLanes([]manifest.App{nixApp, wingetApp, chocoApp}, hostOSFn())
 
 	if len(brew) != 0 {
 		t.Fatalf("brew apps = %+v, want none", brew)

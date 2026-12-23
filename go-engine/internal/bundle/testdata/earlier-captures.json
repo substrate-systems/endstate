@@ -217,6 +217,44 @@
     }
   },
   {
+    "module": "apps.darktable",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/darktable/darktablerc", "target": "%LOCALAPPDATA%\\darktable\\darktablerc", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/shortcutsrc", "target": "%LOCALAPPDATA%\\darktable\\shortcutsrc", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/user.css", "target": "%LOCALAPPDATA%\\darktable\\user.css", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/luarc", "target": "%LOCALAPPDATA%\\darktable\\luarc", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/data.db", "target": "%LOCALAPPDATA%\\darktable\\data.db", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/styles", "target": "%LOCALAPPDATA%\\darktable\\styles", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/lua", "target": "%LOCALAPPDATA%\\darktable\\lua", "backup": true, "optional": true, "fromModule": "apps.darktable"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "darktable"}
+    ],
+    "verifiedOn": {
+      "darwin": [
+        {"type": "command-exists", "command": "darktable"}
+      ]
+    }
+  },
+  {
+    "module": "apps.dbeaver",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/dbeaver/global-settings.ini", "target": "%APPDATA%\\DBeaverData\\settings\\global-settings.ini", "backup": true, "optional": true, "fromModule": "apps.dbeaver"},
+      {"type": "copy", "source": "./configs/dbeaver/data-sources.json", "target": "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json", "backup": true, "optional": true, "fromModule": "apps.dbeaver"},
+      {"type": "copy", "source": "./configs/dbeaver/Scripts", "target": "%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts", "backup": true, "optional": true, "fromModule": "apps.dbeaver"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "dbeaver"}
+    ],
+    "verifiedOn": {
+      "darwin": [
+        {"type": "command-exists", "command": "dbeaver"}
+      ]
+    }
+  },
+  {
     "module": "apps.digikam",
     "capturedOn": "windows",
     "restore": [

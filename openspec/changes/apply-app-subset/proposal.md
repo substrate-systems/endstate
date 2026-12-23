@@ -8,6 +8,7 @@
 - **Validation before execution** — ids that match no manifest app fail the run with a validation error listing the unknown ids (typo protection); a selection that yields zero apps is likewise rejected. No partial execution on invalid input.
 - **Guarded composition** — `--only` combined with `--prune` is rejected: prune converges to the exact manifest set, and pruning against a deliberate subset would classify every unselected app as drift. `--only` with `--dry-run` works and is the GUI preview path.
 - **Capability advertisement** — `--only` appears in `commands.apply.flags` (the documented probe for flag support).
+- **Mark on rows that the engine makes** — a row for the settings of an app that the file does not list names the module in `standsFor`, in `plan` and `apply`.
 
 ## Capabilities
 

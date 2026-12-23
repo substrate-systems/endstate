@@ -256,14 +256,14 @@ func TestExcludedAppLeavesItsModuleOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		editor := manifest.App{ID: "editor", Driver: "flatpak", Refs: map[string]string{"linux": "org.example.Editor"}}
-		placement, envErr := placeOnHost(&manifest.Manifest{Version: 1, Apps: []manifest.App{editor}}, catalog, true, choices, false)
+		placement, envErr := placeOnHost(&manifest.Manifest{Version: 1, Apps: []manifest.App{editor}}, catalog, choices, false)
 		if envErr != nil {
 			t.Fatal(envErr)
 		}
 		if !placement.leftOut["apps.editor"] || len(placement.leftOut) != 1 {
 			t.Fatalf("left out = %v", placement.leftOut)
 		}
-		placement, envErr = placeOnHost(&manifest.Manifest{Version: 1, Apps: []manifest.App{editor}}, catalog, true, "", false)
+		placement, envErr = placeOnHost(&manifest.Manifest{Version: 1, Apps: []manifest.App{editor}}, catalog, "", false)
 		if envErr != nil || placement != nil && len(placement.leftOut) != 0 {
 			t.Fatalf("no choices: %+v, %v", placement, envErr)
 		}

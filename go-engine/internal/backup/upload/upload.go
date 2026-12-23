@@ -199,7 +199,11 @@ func PushVersion(ctx context.Context, deps Dependencies, backupID, profilePath, 
 		if readErr != nil || prepared.BackupID != scheduled.BackupID || prepared.OperationID != scheduled.OperationID {
 			return nil, envelope.NewError(envelope.ErrInternalError, "scheduled create spool is corrupt; refusing to regenerate under the same operation ID")
 		}
-		if !deps.Storage.SupportsVersionCreateOperationReplay(ctx) {
+		supported, capErr := deps.Storage.SupportsVersionCreateOperationReplay(ctx)
+		if capErr != nil {
+			return nil, capErr
+		}
+		if !supported {
 			return nil, envelope.NewError(envelope.ErrBackendIncompatible,
 				"scheduled create spool requires version-create-operation-replay-v1; refusing to downgrade a persisted operation ID")
 		}
@@ -233,7 +237,14 @@ func PushVersion(ctx context.Context, deps Dependencies, backupID, profilePath, 
 		if bErr != nil {
 			return nil, bErr
 		}
-		if deps.Storage.SupportsVersionCreateOperationReplay(ctx) {
+		supported, capErr := deps.Storage.SupportsVersionCreateOperationReplay(ctx)
+		if capErr != nil && scheduled != nil {
+			// No create was sent, so none is recorded: the item stays queued
+			// and the next run tries again. An interactive push has nothing to
+			// record and leaves the error to the create below.
+			return nil, capErr
+		}
+		if supported {
 			operationID = newUUID()
 		}
 		if scheduled != nil {

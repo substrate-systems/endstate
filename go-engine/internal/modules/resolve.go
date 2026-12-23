@@ -41,10 +41,16 @@ type PlatformMapping struct {
 	SourceID       string        `json:"sourceId,omitempty"`
 	Reason         string        `json:"reason,omitempty"`
 	Alternative    string        `json:"alternative,omitempty"`
-	Suggestions    []Alternative `json:"suggestions,omitempty"`
+	Suggestions    []Suggestion  `json:"suggestions,omitempty"`
 	Class          string        `json:"class"`
-	ModuleID       string        `json:"moduleId"`
-	Note           string        `json:"note,omitempty"`
+	// Outcome is absent when Reason or Note alone explains the row.
+	Outcome  string `json:"outcome,omitempty"`
+	ModuleID string `json:"moduleId"`
+	Note     string `json:"note,omitempty"`
+	// CarriedBy is the ID of the row that installs the package of a row with the
+	// reason duplicate_package.
+	CarriedBy string `json:"carriedBy,omitempty"`
+	Facts     *Facts `json:"facts,omitempty"`
 }
 
 // AppResolution records how the catalogue placed one app on the host OS.
@@ -52,7 +58,7 @@ type AppResolution struct {
 	Native         *NativeReport
 	RequiresUnfree bool
 	SourceID       string
-	Suggestions    []Alternative
+	Suggestions    []Suggestion
 	Alternative    string
 	AppID          string
 	Name           string
@@ -64,6 +70,13 @@ type AppResolution struct {
 	// Ref and Driver are the host install the app was given.
 	Ref    string
 	Driver string
+	// CarriedBy is the ID of the app that installs the package of this one.
+	CarriedBy string
+	// waitsFor is the package that r installs after consent.
+	waitsFor string
+	// about is what the catalogue says about the app itself, also after the
+	// person chose another one.
+	about appFacts
 }
 
 // HostApps is a manifest's app list placed on one OS.
@@ -86,6 +99,10 @@ type HostApps struct {
 	// installed by name and are not unmapped: the programs that need them bring
 	// their own.
 	Dependencies []string
+	// Rows holds the row ID of each sourceInventory package that has one, as
+	// manager:name. A package without an entry is unmapped, a dependency, or the
+	// package of an app in the list.
+	Rows map[string]string
 	// LeftOut holds the modules that only apps and packages excluded by the choices
 	// match, so their settings are left out with them.
 	LeftOut map[string]bool
@@ -114,9 +131,10 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 		}
 	}
+	packageOf := func(app manifest.App) string { return PackageIdentity(goos, app.Driver, app.Refs[goos]) }
 	hostPackages := map[string]string{} // host package identity -> app ID
 	claim := func(app manifest.App) (string, bool) {
-		key := PackageIdentity(goos, app.Driver, app.Refs[goos])
+		key := packageOf(app)
 		if key == "" {
 			return "", false
 		}
@@ -126,6 +144,30 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		}
 		return owner, taken
 	}
+	out.Rows = map[string]string{}
+	// claimRow is claim for a package of the inventory. The first one of a row
+	// installs it, and the others that lead to the same row are that row too.
+	claimRow := func(identity string, app manifest.App) bool {
+		owner, taken := claim(app)
+		if !taken || owner == app.ID {
+			out.Rows[identity] = app.ID
+		}
+		return !taken
+	}
+	// A package that waits for consent belongs to the first row that waits, until
+	// another row installs it.
+	waiting := map[string]string{} // host package identity -> app ID
+	wait := func(row AppResolution, app manifest.App) {
+		row.waitsFor = packageOf(app)
+		if _, taken := waiting[row.waitsFor]; !taken {
+			waiting[row.waitsFor] = row.AppID
+		}
+		out.Skipped = append(out.Skipped, row)
+	}
+	skip := func(row AppResolution) {
+		out.Rows[row.SourceID] = row.AppID
+		out.Skipped = append(out.Skipped, row)
+	}
 
 	type mappedApp struct {
 		app        manifest.App
@@ -133,9 +175,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 	}
 	var mapped []mappedApp
 	for _, app := range apps {
-		ids := appIdentities(app)
+		ids := AppIdentities(app)
 		choice, options := prefs.forApp(app)
-		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName, Suggestions: options}
+		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName, Suggestions: prefs.suggest(options, ids, goos), about: prefs.factsOf(byIdentity, ids, goos)}
 		if len(ids) == 1 {
 			resolution.SourceID = ids[0]
 		}
@@ -196,12 +238,12 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		prefs.fillResolution(&resolution, mod, target, goos)
 		if resolution.Class == ClassLossy && !choice.AllowLossy {
 			resolution.Reason = ReasonNeedsConsent
-			out.Skipped = append(out.Skipped, resolution)
+			wait(resolution, target)
 			continue
 		}
 		if resolution.RequiresUnfree && !choice.AllowUnfree {
 			resolution.Reason = ReasonNeedsUnfree
-			out.Skipped = append(out.Skipped, resolution)
+			wait(resolution, target)
 			continue
 		}
 		target.PlaybackDevice, target.ChoiceKey = choice.PlaybackDevice, ids[0]
@@ -212,8 +254,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 	// so an app's own host ref always wins over a catalogue mapping.
 	for _, m := range mapped {
 		if owner, taken := claim(m.app); taken {
-			m.resolution.Class, m.resolution.Reason = "", ReasonDuplicatePackage
-			m.resolution.Note = "same package as " + owner
+			m.resolution.share(owner)
 			out.Skipped = append(out.Skipped, m.resolution)
 			continue
 		}
@@ -244,7 +285,12 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 		}
 	}
-	askedConsent := map[string]bool{}
+	packageRow := func(identity string) AppResolution {
+		row := AppResolution{AppID: identity, SourceID: identity, about: prefs.factsOf(byIdentity, []string{identity}, goos)}
+		moduleID, _ := firstMatchedModule(byIdentity, []string{identity}, goos)
+		row.Name = prefs.packageName(catalog[moduleID], row.about.name, identity)
+		return row
+	}
 	for _, manager := range managers {
 		for _, name := range inventory[manager] {
 			identity := InventoryIdentity(manager, name)
@@ -252,7 +298,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			if choice.Skip {
 				// A package the person chose to skip is shown as skipped by choice,
 				// not reported as a package with no install here.
-				out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Reason: ReasonExcluded})
+				row := packageRow(identity)
+				row.Reason = ReasonExcluded
+				skip(row)
 				mark(out.LeftOut, []string{identity})
 				continue
 			}
@@ -269,16 +317,19 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 					// The mapping joins to the installed app's row by that row's ID, as
 					// the module and package-catalogue mappings do. SourceID keeps the
 					// captured package.
-					resolution := AppResolution{AppID: option.ID, Name: option.Name, SourceID: identity, Suggestions: options}
+					resolution := packageRow(identity)
+					resolution.AppID, resolution.Name, resolution.Suggestions = option.ID, option.Name, prefs.suggest(options, []string{identity}, goos)
 					target := substitute(&resolution, option.ID, option, goos)
-					if _, taken := claim(target); !taken {
+					if claimRow(identity, target) {
 						out.Apps = append(out.Apps, target)
 						out.Mapped = append(out.Mapped, resolution)
 					}
 					break
 				}
 				if !selected {
-					out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, Suggestions: options, Reason: ReasonUnknownChoice})
+					row := packageRow(identity)
+					row.Suggestions, row.Reason = prefs.suggest(options, []string{identity}, goos), ReasonUnknownChoice
+					skip(row)
 				}
 				continue
 			}
@@ -288,10 +339,11 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				// still name the same program under the host's own installer. A module
 				// that installs the package keeps its say, even when it is lossy or unfree.
 				if target, ok := prefs.packageApp(manager, name, goos); ok {
-					if _, taken := claim(target); !taken {
+					if claimRow(identity, target) {
 						out.Apps = append(out.Apps, target)
-						out.Mapped = append(out.Mapped, AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity,
-							Class: ClassExact, Ref: target.Refs[goos], Driver: target.Driver})
+						row := packageRow(identity)
+						row.AppID, row.Name, row.Class, row.Ref, row.Driver = target.ID, target.DisplayName, ClassExact, target.Refs[goos], target.Driver
+						out.Mapped = append(out.Mapped, row)
 					}
 					continue
 				}
@@ -301,8 +353,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				// its say; the leftBehind list covers a package that no module explains.
 				moduleID, moduleNote := firstMatchedModule(byIdentity, []string{identity}, goos)
 				if note := suggestionNote(prefs.explain(moduleNote, []string{identity}), options); note != "" {
-					out.Skipped = append(out.Skipped, AppResolution{AppID: identity, Name: identity, SourceID: identity, ModuleID: moduleID,
-						Reason: UnsupportedOnReason(goos), Note: note, Suggestions: options})
+					row := packageRow(identity)
+					row.ModuleID, row.Reason, row.Note, row.Suggestions = moduleID, UnsupportedOnReason(goos), note, prefs.suggest(options, []string{identity}, goos)
+					skip(row)
 					continue
 				}
 				if distro.IsDependencySection(distro.Manager(manager), prefs.Sections[manager][name]) {
@@ -314,10 +367,14 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			}
 			target := hostApp(manifest.App{ID: InventoryAppID(mod.ID), DisplayName: mod.DisplayName}, mod, goos)
 			// The same package already present under another app is that app.
-			if _, taken := hostPackages[PackageIdentity(goos, target.Driver, target.Refs[goos])]; taken {
+			if owner, taken := hostPackages[packageOf(target)]; taken {
+				if owner == target.ID {
+					out.Rows[identity] = target.ID
+				}
 				continue
 			}
-			resolution := AppResolution{AppID: target.ID, Name: target.DisplayName, SourceID: identity}
+			resolution := packageRow(identity)
+			resolution.AppID, resolution.Name = target.ID, target.DisplayName
 			prefs.fillResolution(&resolution, mod, target, goos)
 			if resolution.RequiresUnfree && !consented[mod.ID].unfree {
 				resolution.Reason = ReasonNeedsUnfree
@@ -325,12 +382,16 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				resolution.Reason = ReasonNeedsConsent
 			}
 			if resolution.Reason != "" {
-				if !askedConsent[mod.ID] {
-					askedConsent[mod.ID] = true
-					out.Skipped = append(out.Skipped, resolution)
+				owner, taken := waiting[packageOf(target)]
+				if !taken {
+					wait(resolution, target)
+				}
+				if !taken || owner == target.ID {
+					out.Rows[identity] = target.ID
 				}
 				continue
 			}
+			out.Rows[identity] = target.ID
 			claim(target)
 			target.AllowUnfree = resolution.RequiresUnfree && consented[mod.ID].unfree
 			target.ChoiceKey = identity
@@ -338,6 +399,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Mapped = append(out.Mapped, resolution)
 		}
 	}
+	out.Skipped = settleWaiting(out.Skipped, hostPackages, waiting)
 	maps.DeleteFunc(out.LeftOut, func(moduleID string, _ bool) bool { return kept[moduleID] })
 	nameSkipped(catalog, out.Skipped)
 	return out
@@ -345,8 +407,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 
 // nameSkipped gives a skipped app a name to show when its capture recorded
 // none (a sanitized capture leaves names out): the name of the module that
-// knows it, else its captured package reference. An app with several captured
-// references keeps no name, since picking one would be a guess.
+// knows it, else the name in its facts, else its captured package reference. An
+// app with several captured references and no facts keeps no name, since picking
+// one would be a guess.
 func nameSkipped(catalog map[string]*Module, skipped []AppResolution) {
 	for i := range skipped {
 		r := &skipped[i]
@@ -355,6 +418,10 @@ func nameSkipped(catalog map[string]*Module, skipped []AppResolution) {
 		}
 		if mod := catalog[r.ModuleID]; mod != nil && mod.DisplayName != "" {
 			r.Name = mod.DisplayName
+			continue
+		}
+		if r.about.name != "" {
+			r.Name = r.about.name
 			continue
 		}
 		if _, ref, ok := strings.Cut(r.SourceID, ":"); ok {
@@ -369,7 +436,7 @@ func nameSkipped(catalog map[string]*Module, skipped []AppResolution) {
 func substitute(resolution *AppResolution, appID string, option Alternative, goos string) manifest.App {
 	resolution.ModuleID, resolution.Alternative, resolution.Class, resolution.Note = option.ModuleID, option.ID, ClassLossy, option.Note
 	resolution.Ref, resolution.Driver = option.Install.Ref, option.Install.Driver
-	return manifest.App{Substitute: true, ID: appID, DisplayName: option.Name, Driver: option.Install.Driver, Refs: map[string]string{goos: option.Install.Ref}}
+	return manifest.App{Substitute: true, ID: appID, DisplayName: option.Name, Driver: option.Install.Driver, Refs: map[string]string{goos: option.Install.Ref}, Equivalents: maps.Clone(option.Equivalents)}
 }
 
 // packageApp gives a distribution package the install that the package
@@ -395,6 +462,25 @@ func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool)
 		}
 	}
 	return manifest.App{ID: entry.ID, DisplayName: entry.DisplayName, Refs: map[string]string{goos: entry.Nix.Attribute}, Equivalents: equivalents}, true
+}
+
+// packageName names a captured distribution package for a person: by the module
+// that claims it, else by its facts, else by the package catalogue, else by the
+// package name without its manager.
+func (p Preferences) packageName(claimedBy *Module, stated, identity string) string {
+	if claimedBy != nil && claimedBy.DisplayName != "" {
+		return claimedBy.DisplayName
+	}
+	if stated != "" {
+		return stated
+	}
+	manager, name, _ := strings.Cut(identity, ":")
+	if source := distro.Manager(manager).AliasSource(); source != "" {
+		if entry, ok := p.packages.Resolve(source, name); ok {
+			return entry.DisplayName
+		}
+	}
+	return name
 }
 
 // LinuxFlatpakRefs returns, by key, the Flatpak ref that the one module claiming
@@ -427,6 +513,9 @@ func (prefs Preferences) fillResolution(resolution *AppResolution, mod *Module, 
 	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note
 	resolution.RequiresUnfree = p.Install.RequiresUnfree && (prefs.Installed == nil || !prefs.Installed(target))
 	resolution.Ref, resolution.Driver = target.Refs[goos], target.Driver
+	if resolution.Driver == NativeDriver && resolution.Name == "" {
+		resolution.Name = mod.DisplayName // for the row that waits for the administrator
+	}
 }
 
 // hostApp gives app the module's install on goos. Its refs on other OSes stay
@@ -468,9 +557,13 @@ func hostPlatform(mod *Module, goos string) *PlatformVariant {
 	if len(mod.windowsMatches().Winget) != 1 {
 		return p
 	}
-	fallback := PlatformVariant{Class: ClassExact}
+	var fallback PlatformVariant
 	if p != nil {
 		fallback = *p
+	}
+	// A block that only holds the Windows settings of a module states no class.
+	if fallback.Class == "" {
+		fallback.Class = ClassExact
 	}
 	fallback.Install = &PlatformInstall{Ref: mod.windowsMatches().Winget[0], Driver: "winget"}
 	return &fallback
@@ -569,8 +662,8 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 	return index
 }
 
-// appIdentities lists an app's package identities on every OS it names.
-func appIdentities(app manifest.App) []string {
+// AppIdentities lists an app's package identities on every OS it names.
+func AppIdentities(app manifest.App) []string {
 	var ids []string
 	for _, goos := range PlatformOSes() {
 		driver := app.Driver
@@ -588,20 +681,50 @@ func appIdentities(app manifest.App) []string {
 // Owns reports whether m names a package of app on any system.
 func (m *Module) Owns(app manifest.App) bool {
 	names := m.SourceIdentities()
-	return slices.ContainsFunc(appIdentities(app), func(id string) bool { return slices.Contains(names, id) })
+	return slices.ContainsFunc(AppIdentities(app), func(id string) bool { return slices.Contains(names, id) })
 }
 
 // InventoryAppID is the ID of the app that a source inventory package gets from
 // its module. Capture names the preferences of such a package's app by it.
 func InventoryAppID(moduleID string) string { return strings.TrimPrefix(moduleID, "apps.") }
 
+// settleWaiting makes each row that waits for a package which another row installs,
+// or for which an earlier row waits, say so. An app that installs after consent to
+// another of its packages has no second row.
+func settleWaiting(skipped []AppResolution, installs, waiting map[string]string) (kept []AppResolution) {
+	first := map[string]bool{}
+	for _, row := range skipped {
+		if row.waitsFor != "" {
+			owner, installed := installs[row.waitsFor]
+			switch {
+			case installed && owner == row.AppID:
+				continue
+			case installed:
+				row.share(owner)
+			case first[row.waitsFor]:
+				row.share(waiting[row.waitsFor])
+			}
+			first[row.waitsFor] = true
+		}
+		kept = append(kept, row)
+	}
+	return kept
+}
+
+// share leaves the package of r to the row owner.
+func (r *AppResolution) share(owner string) {
+	r.Class, r.Reason, r.Note, r.CarriedBy = "", ReasonDuplicatePackage, "same package as "+owner, owner
+}
+
 func (r AppResolution) Mapping() *PlatformMapping {
-	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" {
+	outcome := r.outcome()
+	facts := r.facts(outcome)
+	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" && outcome == "" && facts == nil {
 		return nil
 	}
 	class := r.Class
 	if class == "" {
 		class = ClassUnsupported
 	}
-	return &PlatformMapping{Native: r.Native, RequiresUnfree: r.RequiresUnfree, SourceID: r.SourceID, Reason: r.Reason, Class: class, ModuleID: r.ModuleID, Note: r.Note, Alternative: r.Alternative, Suggestions: r.Suggestions}
+	return &PlatformMapping{Native: r.Native, RequiresUnfree: r.RequiresUnfree, SourceID: r.SourceID, Reason: r.Reason, Class: class, ModuleID: r.ModuleID, Note: r.Note, CarriedBy: r.CarriedBy, Alternative: r.Alternative, Suggestions: r.Suggestions, Outcome: outcome, Facts: facts}
 }

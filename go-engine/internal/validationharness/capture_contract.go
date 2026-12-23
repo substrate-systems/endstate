@@ -30,6 +30,13 @@ type CaptureContractTarget struct {
 	Optional       bool
 	Content        []byte
 	Resolved       string
+	// A folder target holds Content at Included, the one file that the capture
+	// takes, and more files at Excluded, which it must leave out. Retained names
+	// the folders that travel empty. All three lie below the folder.
+	Directory bool
+	Included  string
+	Excluded  []string
+	Retained  []string
 }
 
 // CaptureContractPlan pins the exact reviewed production capture declaration.
@@ -57,20 +64,39 @@ func (plan *CaptureContractPlan) MaterializeCaptured() *Failure {
 		if failure := plan.validateTarget(target); failure != nil {
 			return failure
 		}
-		if failure := prepareFixtureFile(plan.context, target.Resolved, target.Coordinate); failure != nil {
-			return failure
-		}
-		if err := os.MkdirAll(filepath.Dir(target.Resolved), 0o700); err != nil {
-			return fail(CodeIsolationFailure, "fixture", target.Coordinate, "create capture fixture parent")
-		}
-		if failure := prepareFixtureFile(plan.context, target.Resolved, target.Coordinate); failure != nil {
-			return failure
-		}
-		if err := os.WriteFile(target.Resolved, target.Content, 0o600); err != nil {
-			return fail(CodeIsolationFailure, "fixture", target.Coordinate, "write capture fixture payload")
+		for _, member := range target.members() {
+			if failure := prepareFixtureFile(plan.context, member.path, target.Coordinate); failure != nil {
+				return failure
+			}
+			if err := os.MkdirAll(filepath.Dir(member.path), 0o700); err != nil {
+				return fail(CodeIsolationFailure, "fixture", target.Coordinate, "create capture fixture parent")
+			}
+			if failure := prepareFixtureFile(plan.context, member.path, target.Coordinate); failure != nil {
+				return failure
+			}
+			if err := os.WriteFile(member.path, member.content, 0o600); err != nil {
+				return fail(CodeIsolationFailure, "fixture", target.Coordinate, "write capture fixture payload")
+			}
 		}
 	}
 	return nil
+}
+
+type captureContractMember struct {
+	path    string
+	content []byte
+}
+
+func (target *CaptureContractTarget) members() []captureContractMember {
+	if !target.Directory {
+		return []captureContractMember{{target.Resolved, target.Content}}
+	}
+	below := func(relative string) string { return filepath.Join(target.Resolved, filepath.FromSlash(relative)) }
+	members := []captureContractMember{{below(target.Included), target.Content}}
+	for _, relative := range target.Excluded {
+		members = append(members, captureContractMember{below(relative), []byte(string(target.Content) + ":" + relative)})
+	}
+	return members
 }
 
 func (plan *CaptureContractPlan) HasOptionalTargets() bool {
@@ -96,6 +122,13 @@ func (plan *CaptureContractPlan) MaterializeOptionalAbsent() *Failure {
 		}
 		if failure := plan.validateTarget(target); failure != nil {
 			return failure
+		}
+		if target.Directory {
+			folder := &FixtureTarget{Coordinate: target.Coordinate, Resolved: target.Resolved}
+			if failure := (&FixturePlan{context: plan.context}).removeTarget(folder); failure != nil {
+				return failure
+			}
+			continue
 		}
 		info, err := os.Lstat(target.Resolved)
 		if os.IsNotExist(err) {
@@ -238,11 +271,11 @@ func compileCaptureContractAt(repoRoot string, mod *modules.Module, scenario val
 			}
 		}
 		if captureIndex < 0 {
-			return reject(coordinate, "copy restore must project exactly one captured file")
+			return reject(coordinate, "copy restore must project exactly one captured file or folder")
 		}
 		key := targets[captureIndex].Coordinate
 		if _, duplicate := consumedTargets[key]; duplicate {
-			return reject(coordinate, "multiple copy restores project one captured file")
+			return reject(coordinate, "multiple copy restores project one captured file or folder")
 		}
 		consumedTargets[key] = struct{}{}
 	}
@@ -258,6 +291,21 @@ func compileCaptureContractAt(repoRoot string, mod *modules.Module, scenario val
 	default:
 		return reject("fixture.type", "capture contract fixture type is unsupported")
 	}
+	for index := range targets {
+		target := &targets[index]
+		if !target.Directory {
+			if len(mod.Capture.Files[index].IncludeGlobs) != 0 {
+				return reject(target.Coordinate+".includeGlobs", "include globs apply to a folder, so the fixture must hold one")
+			}
+			continue
+		}
+		if implicit {
+			return reject(target.Coordinate, "flat schema-v3 capture contract supports only direct files")
+		}
+		if failure := compileCaptureContractFolder(mod, index, target); failure != nil {
+			return nil, failure
+		}
+	}
 	return &CaptureContractPlan{
 		ModuleID: mod.ID, ModuleRevision: mod.Revision, ScenarioID: scenario.ID,
 		generationPlan: generationPlan,
@@ -267,6 +315,42 @@ func compileCaptureContractAt(repoRoot string, mod *modules.Module, scenario val
 
 func captureContractContent(moduleID, scenarioID, coordinate string) []byte {
 	return []byte(fixtureSentinel(moduleID, scenarioID, coordinate, "capture"))
+}
+
+// compileCaptureContractFolder names the files of a folder fixture: one that the
+// capture takes, and one for each rule that keeps a file out.
+func compileCaptureContractFolder(mod *modules.Module, index int, target *CaptureContractTarget) *Failure {
+	reject := func(coordinate, detail string) *Failure {
+		return fail(CodeUnsupportedFixture, "fixture", coordinate, detail)
+	}
+	includeGlobs, excludeGlobs := mod.Capture.Files[index].IncludeGlobs, mod.Capture.ExcludeGlobs
+	included, ok := includedFixtureName(includeGlobs)
+	if !ok {
+		return reject(target.Coordinate+".includeGlobs", "no include glob has a deterministic witness")
+	}
+	if fixtureRelativeMatchesPatterns(included, excludeGlobs) {
+		return reject("capture.excludeGlobs", "capture exclude glob applies to the captured file of a folder")
+	}
+	if mod.Secrets != nil && bundle.CapturePathMatchesSecrets(target.AuthoredSource+"/"+included, mod.Secrets.Files) {
+		return reject(target.Coordinate+".source", "captured file of a folder is shadowed by the production secrets matcher")
+	}
+	excluded, ok := excludedFixtureRelatives(excludeGlobs)
+	if !ok {
+		return reject("capture.excludeGlobs", "every authored exclude glob requires one deterministic directory witness")
+	}
+	folder := FixtureTarget{Directory: true}
+	for witness, relative := range excluded {
+		folder.CaptureExcluded = append(folder.CaptureExcluded, FixtureExcluded{Relative: relative, CapturePatterns: excludeGlobs[witness : witness+1]})
+	}
+	if len(includeGlobs) != 0 {
+		other := fixturePayloadName + ".not-included"
+		if bundle.ConfigPathIncluded(other, includeGlobs) {
+			return reject(target.Coordinate+".includeGlobs", "include globs let every file travel")
+		}
+		excluded = append(excluded, other)
+	}
+	target.Included, target.Excluded, target.Retained = included, excluded, retainedCaptureAncestorDirs(folder)
+	return nil
 }
 
 func validateCaptureContractFixture(repoRoot string, scenario validationmatrix.Scenario, targets []CaptureContractTarget) *Failure {
@@ -302,20 +386,22 @@ func validateCaptureContractFixture(repoRoot string, scenario validationmatrix.S
 	if shape.SchemaVersion != 1 || len(shape.Entries) != len(targets) {
 		return fail(CodeUnsupportedFixture, "fixture", "fixture.entries", "declarative capture fixture must cover every capture coordinate exactly once")
 	}
-	seen := make(map[string]struct{}, len(shape.Entries))
+	seen := make(map[string]fixtureKind, len(shape.Entries))
 	for _, entry := range shape.Entries {
-		if entry.Kind != fixtureKindFile {
-			return fail(CodeUnsupportedFixture, "fixture", entry.Coordinate, "declarative capture fixture requires direct file kinds")
+		if entry.Kind != fixtureKindFile && entry.Kind != fixtureKindDirectory {
+			return fail(CodeUnsupportedFixture, "fixture", entry.Coordinate, "declarative capture fixture requires file or directory kinds")
 		}
 		if _, duplicate := seen[entry.Coordinate]; duplicate {
 			return fail(CodeUnsupportedFixture, "fixture", entry.Coordinate, "declarative capture fixture coordinate is duplicated")
 		}
-		seen[entry.Coordinate] = struct{}{}
+		seen[entry.Coordinate] = entry.Kind
 	}
-	for _, target := range targets {
-		if _, exists := seen[target.Coordinate]; !exists {
+	for index, target := range targets {
+		kind, exists := seen[target.Coordinate]
+		if !exists {
 			return fail(CodeUnsupportedFixture, "fixture", target.Coordinate, "declarative capture fixture coordinate is absent")
 		}
+		targets[index].Directory = kind == fixtureKindDirectory
 	}
 	return nil
 }

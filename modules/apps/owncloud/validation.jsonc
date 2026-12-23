@@ -1,55 +1,55 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.owncloud",
-  "moduleRevision": "792dfbec032dae5ccb31fd19628030bd5835d4e8e80d8081095046ca7838c378",
+  "moduleRevision": "78a594479061049a9db3dd19a5ddbcb0659c29ca5323af1b3a10af563234ede0",
   "synthetic": {
     "scenarios": [
       {
-        "id": "generation-preferences-g1-1c4479cb88b9",
+        "id": "generation-ignored-files-g1-e28b80a07e06",
         "mode": "config-generation-v2",
         "fixture": {
           "type": "declarative",
-          "path": "modules/apps/owncloud/validation-fixtures/generation-preferences-g1.jsonc",
-          "sha256": "2b374eb1f654341e8e1e1de8f6dcf1a99f49c9a3606fb8f2cbb59dfa3fb54d3d"
+          "path": "modules/apps/owncloud/validation-fixtures/generation-ignored-files-g1.jsonc",
+          "sha256": "e0553270193a79e1158a98e23368024172a853769e82fb673ec5f5b0749eda34"
         },
         "expected": {
           "identityMode": "derived-from-fixture",
           "detectorId": "installed",
-          "configSetId": "preferences",
+          "configSetId": "ignored-files",
           "generationId": "g1",
-          "fingerprint": "1c4479cb88b97756a6d73c39f0435c93f1ed53c58337f8562790d8ef060e26e6"
+          "fingerprint": "e28b80a07e0619f15853eb176c91c0e7fb7b1758ddb61b90b0eb0684f6c2b183"
         }
       },
       {
-        "id": "generation-preferences-g2-899536c068d4",
+        "id": "generation-ignored-files-g2-28fb0dfc61a9",
         "mode": "config-generation-v2",
         "fixture": {
           "type": "declarative",
-          "path": "modules/apps/owncloud/validation-fixtures/generation-preferences-g2.jsonc",
-          "sha256": "29cbcdd0bacc73ee76f00682ac2295355dee310ad53e3ffc281e753d8b0e8438"
+          "path": "modules/apps/owncloud/validation-fixtures/generation-ignored-files-g2.jsonc",
+          "sha256": "6f49d3b54df0416afe4526f61b7702ea8f611d4bc65cd28d72c7f4323c3d5cf3"
         },
         "expected": {
           "identityMode": "derived-from-fixture",
           "detectorId": "installed",
-          "configSetId": "preferences",
+          "configSetId": "ignored-files",
           "generationId": "g2",
-          "fingerprint": "899536c068d45769a2292adc25ab331226c5fc8eb4c71f89da00b61a3a3cdfba"
+          "fingerprint": "28fb0dfc61a9b013717f687e85ad6e955a596e802c76d93b324dddff6de12681"
         }
       },
       {
-        "id": "migration-preferences-g1-to-g2",
+        "id": "migration-ignored-files-g1-to-g2",
         "mode": "config-migration-v2",
         "fixture": {
           "type": "declarative",
-          "path": "modules/apps/owncloud/validation-fixtures/migration-preferences-g1-to-g2.jsonc",
-          "sha256": "135455832261afe7bb823d1aec8f73ce5b0f672b52be18fa96481a1f0595234f"
+          "path": "modules/apps/owncloud/validation-fixtures/migration-ignored-files-g1-to-g2.jsonc",
+          "sha256": "e3061311636911bad97c246c50b412c9463c99334318fa70681036c74f398445"
         },
         "expected": {
           "identityMode": "derived-from-fixture",
           "detectorId": "installed",
-          "configSetId": "preferences",
+          "configSetId": "ignored-files",
           "generationId": "g2",
-          "fingerprint": "899536c068d45769a2292adc25ab331226c5fc8eb4c71f89da00b61a3a3cdfba",
+          "fingerprint": "28fb0dfc61a9b013717f687e85ad6e955a596e802c76d93b324dddff6de12681",
           "migrationFrom": "g1",
           "migrationTo": "g2"
         }

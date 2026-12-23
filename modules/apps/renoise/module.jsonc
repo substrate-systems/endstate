@@ -25,7 +25,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Renoise\\V3.5.4\\Config.xml" }
+    { "type": "file-exists", "path": "%APPDATA%\\Renoise" }
   ],
 
   "restore": [
@@ -56,8 +56,7 @@
       "source": "./payload/apps/renoise/V3.5.4/Scripts",
       "target": "%APPDATA%\\Renoise\\V3.5.4\\Scripts",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\*.log", "**\\*.lock"]
+      "optional": true
     },
     // --- Renoise 3.5.0 ---
     {
@@ -86,8 +85,7 @@
       "source": "./payload/apps/renoise/V3.5.0/Scripts",
       "target": "%APPDATA%\\Renoise\\V3.5.0\\Scripts",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\*.log", "**\\*.lock"]
+      "optional": true
     },
     // --- Renoise 3.4.4 ---
     {
@@ -116,8 +114,7 @@
       "source": "./payload/apps/renoise/V3.4.4/Scripts",
       "target": "%APPDATA%\\Renoise\\V3.4.4\\Scripts",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\*.log", "**\\*.lock"]
+      "optional": true
     },
     // --- Renoise 3.4.3 ---
     {
@@ -146,8 +143,7 @@
       "source": "./payload/apps/renoise/V3.4.3/Scripts",
       "target": "%APPDATA%\\Renoise\\V3.4.3\\Scripts",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\*.log", "**\\*.lock"]
+      "optional": true
     },
     // --- Renoise 3.4.0 ---
     {
@@ -176,8 +172,7 @@
       "source": "./payload/apps/renoise/V3.4.0/Scripts",
       "target": "%APPDATA%\\Renoise\\V3.4.0\\Scripts",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\*.log", "**\\*.lock"]
+      "optional": true
     }
   ],
 
@@ -187,31 +182,31 @@
       { "source": "%APPDATA%\\Renoise\\V3.5.4\\Config.xml", "dest": "apps/renoise/V3.5.4/Config.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.5.4\\KeyBindings.xml", "dest": "apps/renoise/V3.5.4/KeyBindings.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.5.4\\Themes", "dest": "apps/renoise/V3.5.4/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Scripts", "dest": "apps/renoise/V3.5.4/Scripts", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Scripts", "dest": "apps/renoise/V3.5.4/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.5.0 ---
       { "source": "%APPDATA%\\Renoise\\V3.5.0\\Config.xml", "dest": "apps/renoise/V3.5.0/Config.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.5.0\\KeyBindings.xml", "dest": "apps/renoise/V3.5.0/KeyBindings.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.5.0\\Themes", "dest": "apps/renoise/V3.5.0/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Scripts", "dest": "apps/renoise/V3.5.0/Scripts", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Scripts", "dest": "apps/renoise/V3.5.0/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.4.4 ---
       { "source": "%APPDATA%\\Renoise\\V3.4.4\\Config.xml", "dest": "apps/renoise/V3.4.4/Config.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.4.4\\KeyBindings.xml", "dest": "apps/renoise/V3.4.4/KeyBindings.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.4.4\\Themes", "dest": "apps/renoise/V3.4.4/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Scripts", "dest": "apps/renoise/V3.4.4/Scripts", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Scripts", "dest": "apps/renoise/V3.4.4/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.4.3 ---
       { "source": "%APPDATA%\\Renoise\\V3.4.3\\Config.xml", "dest": "apps/renoise/V3.4.3/Config.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.4.3\\KeyBindings.xml", "dest": "apps/renoise/V3.4.3/KeyBindings.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.4.3\\Themes", "dest": "apps/renoise/V3.4.3/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Scripts", "dest": "apps/renoise/V3.4.3/Scripts", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Scripts", "dest": "apps/renoise/V3.4.3/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.4.0 ---
       { "source": "%APPDATA%\\Renoise\\V3.4.0\\Config.xml", "dest": "apps/renoise/V3.4.0/Config.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.4.0\\KeyBindings.xml", "dest": "apps/renoise/V3.4.0/KeyBindings.xml", "optional": true },
       { "source": "%APPDATA%\\Renoise\\V3.4.0\\Themes", "dest": "apps/renoise/V3.4.0/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Scripts", "dest": "apps/renoise/V3.4.0/Scripts", "optional": true }
+      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Scripts", "dest": "apps/renoise/V3.4.0/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] }
     ],
     "excludeGlobs": [
       // Plugin / device scan caches and databases — machine-specific, regenerated on launch
@@ -228,9 +223,20 @@
       "**\\*.dmp",
       "**\\Crash*\\**",
       "**\\Backups\\**",
-      "**\\*.lock"
+      "**\\*.lock",
+      // The options of a tool (renoise.tool().preferences), also logins
+      "**\\preferences.xml"
     ]
   },
 
-  "notes": "Captures Renoise user preferences (Config.xml), keyboard shortcuts (KeyBindings.xml), custom Themes (.xrnc) and user Scripts/tools under %APPDATA%\\Renoise\\V<version>\\, for recent stable lines (3.5.4, 3.5.0, 3.4.4, 3.4.3, 3.4.0). The version subfolder embeds the exact release, so only enumerated versions are covered. Machine-specific plugin scan caches (CachedVSTs/CachedAUs *.db), logs, crash dumps, auto-backup songs, and lock files are excluded. The large User Library (Instruments/Samples/Songs, stored one level up) is intentionally out of scope. Renoise is a paid download, not on winget. Confidence: medium - %APPDATA%\\Renoise\\V<version>\\ location, Config.xml, KeyBindings.xml, Themes and Scripts confirmed by official Renoise wiki/manual references and multiple forum sources; exact patch-version folder names vary per build, so coverage is limited to enumerated recent versions."
+  "secrets": {
+    "files": [
+      // The options of a tool, also logins
+      "%APPDATA%\\Renoise\\**\\Scripts\\**\\preferences.xml"
+    ],
+    "warning": "A tool of Renoise keeps its options in preferences.xml in its own folder, and it can keep the login of an online service there. The file is not captured or restored, and the data files of the tools are not either. Set the options of the tools again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures Renoise user preferences (Config.xml), keyboard shortcuts (KeyBindings.xml), custom Themes (.xrnc) and user Scripts/tools under %APPDATA%\\Renoise\\V<version>\\, for recent stable lines (3.5.4, 3.5.0, 3.4.4, 3.4.3, 3.4.0). The version subfolder embeds the exact release, so only enumerated versions are covered. Machine-specific plugin scan caches (CachedVSTs/CachedAUs *.db), logs, crash dumps, auto-backup songs, and lock files are excluded. The options of a tool (preferences.xml in its folder) are not captured, because a tool can keep a login there. The large User Library (Instruments/Samples/Songs, stored one level up) is intentionally out of scope. Renoise is a paid download, not on winget. From the folder Scripts only scripts (.lua), manifest.xml, pictures, sounds, instruments and songs travel. Every other file there stays behind, because a tool can keep a login beside itself. Confidence: medium - %APPDATA%\\Renoise\\V<version>\\ location, Config.xml, KeyBindings.xml, Themes and Scripts confirmed by official Renoise wiki/manual references and multiple forum sources; exact patch-version folder names vary per build, so coverage is limited to enumerated recent versions."
 }

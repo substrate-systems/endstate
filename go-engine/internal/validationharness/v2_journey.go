@@ -52,7 +52,7 @@ func executeV2Journey(ctx context.Context, runtime *scenarioRuntime, executor v2
 	for name, count := range evidence.AssertionCounts {
 		result.AssertionCounts[name] += count
 	}
-	if runtime.Scenario.Mode == validationmatrix.ScenarioConfigMigrationV2 {
+	if runtime.Scenario.Mode == validationmatrix.ScenarioConfigMigrationV2 || runtime.V2Plan.Compiled.SourceModule != nil {
 		if failure := timed("transition", func() *Failure { return executor.TransitionV2(ctx, runtime, evidence) }); failure != nil {
 			return failResult(failure)
 		}

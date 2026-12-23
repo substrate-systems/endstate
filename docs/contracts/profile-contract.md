@@ -110,7 +110,7 @@ A file is considered a **valid profile manifest** if and only if:
 |-------|------|-------------|
 | `name` | string | Profile name (human-readable identifier) |
 | `captured` | string | ISO 8601 timestamp of when profile was captured |
-| `includes` | array | Paths to included manifest files |
+| `includes` | array | Paths to included manifest files. An include on a network share, or one that leads there through a link, is not opened and fails with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share |
 | `restore` | array | Configuration restore operations |
 | `verify` | array | Verification steps |
 | `configModules` | array | Config module references |

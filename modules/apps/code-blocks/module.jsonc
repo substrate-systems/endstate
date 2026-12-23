@@ -52,5 +52,5 @@
     ]
   },
 
-  "notes": "Captures the single Code::Blocks settings file (%APPDATA%\\CodeBlocks\\default.conf - editor, compiler, key bindings, colour theme) plus custom project templates under UserTemplates\\. Code::Blocks stores nothing in the Windows Registry. Autosave/backup (.save/.bak), logs, and temp files are excluded. No credentials or tokens are involved. Confidence: high - default.conf location and UserTemplates folder confirmed by the official Code::Blocks wiki (FAQ-Settings) and multiple independent community/documentation sources."
+  "notes": "Captures the single Code::Blocks settings file (%APPDATA%\\CodeBlocks\\default.conf - editor, compiler, key bindings, colour theme) plus custom project templates under UserTemplates\\. Code::Blocks stores nothing in the Windows Registry. Autosave/backup (.save/.bak), logs, and temp files are excluded. A login that you type into the proxy address of default.conf is saved as it is. Confidence: high - default.conf location and UserTemplates folder confirmed by the official Code::Blocks wiki (FAQ-Settings) and multiple independent community/documentation sources."
 }

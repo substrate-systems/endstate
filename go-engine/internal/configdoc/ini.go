@@ -21,14 +21,17 @@ func ParseINI(data []byte) (*INI, error) { return parseINI(data, nil) }
 type INIEntry struct {
 	Value        string
 	Found        bool
+	Marked       bool // see ReadKConfigEntry
 	section, key string
 	header, line int
 	raw          []byte
 }
 
+// ReadINIEntry finds one key. An empty section names the keys before the first
+// header.
 func ReadINIEntry(data []byte, section, key string) (INIEntry, error) {
 	entry := INIEntry{section: section, key: key, header: -1, line: -1, raw: data}
-	if err := ValidateINIAddress(section, key); err != nil {
+	if err := ValidateINISettingAddress(section, key); err != nil {
 		return entry, err
 	}
 	_, err := parseINI(data, &entry)
@@ -37,7 +40,7 @@ func ReadINIEntry(data []byte, section, key string) (INIEntry, error) {
 
 // SectionAbsent reports that the document has no header for the entry's section,
 // so that setting the key adds one.
-func (e INIEntry) SectionAbsent() bool { return e.header < 0 }
+func (e INIEntry) SectionAbsent() bool { return e.section != "" && e.header < 0 }
 
 // Replace sets the key, or removes it when value is nil. A caller that added the
 // section's header sets dropSection: a removal then takes the header too once the
@@ -68,7 +71,8 @@ func (e INIEntry) Replace(value *string, dropSection, openEnd bool) ([]byte, err
 			suffix = "\r"
 		}
 		lines[e.line] = e.key + "=" + *value + suffix
-	case e.header >= 0:
+	case !e.SectionAbsent():
+		// Without a section this is the first line, which is before every header.
 		idx := e.header + 1
 		line := e.key + "=" + *value
 		if idx == len(lines) {
@@ -241,6 +245,15 @@ func ValidateINIValue(value string) error {
 // ValidateINIAddress accepts only exact, non-empty section and key names that
 // can be addressed without normalization.
 func ValidateINIAddress(section, key string) error {
+	return validateINIAddress(section, key)
+}
+
+// ValidateINISettingAddress accepts what ValidateINIAddress does and also an
+// empty section, for a key before the first header.
+func ValidateINISettingAddress(section, key string) error {
+	if section == "" {
+		section = "-"
+	}
 	return validateINIAddress(section, key)
 }
 

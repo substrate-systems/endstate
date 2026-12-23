@@ -128,28 +128,28 @@ func TestProductionDolphinAutoFixtureNamesTheFilesOfConfig(t *testing.T) {
 	}
 }
 
-func TestProductionMongoDBCompassAutoFixtureBindsNestedVerifier(t *testing.T) {
-	_, plan := productionFixturePlan(t, "apps.mongodb-compass")
+func TestProductionFreeCommanderAutoFixtureBindsNestedVerifier(t *testing.T) {
+	_, plan := productionFixturePlan(t, "apps.freecommander")
 	if failure := plan.MaterializeCaptured(); failure != nil {
 		t.Fatal(failure)
 	}
 	for _, target := range plan.Targets {
-		if target.Authored != `%APPDATA%\MongoDB Compass\AppPreferences` {
+		if target.Authored != `%LOCALAPPDATA%\FreeCommanderXE\Settings` {
 			continue
 		}
-		if !target.Directory || target.PayloadPath != filepath.Join(target.Resolved, "General.json") {
-			t.Fatalf("MongoDB Compass preferences target = %+v, want nested verifier directory payload", target)
+		if !target.Directory || target.PayloadPath != filepath.Join(target.Resolved, "FreeCommander.ini") {
+			t.Fatalf("FreeCommander settings target = %+v, want nested verifier directory payload", target)
 		}
 		info, err := os.Stat(target.PayloadPath)
 		if err != nil || !info.Mode().IsRegular() {
-			t.Fatalf("MongoDB Compass nested verifier payload = %v, %v; want regular file", info, err)
+			t.Fatalf("FreeCommander nested verifier payload = %v, %v; want regular file", info, err)
 		}
 		return
 	}
-	t.Fatal("MongoDB Compass preferences capture target is absent")
+	t.Fatal("FreeCommander settings capture target is absent")
 }
 
-func TestProductionClinkAutoFixtureUsesOneDirectoryAndOverlappingExclusions(t *testing.T) {
+func TestProductionClinkAutoFixtureUsesOneDirectoryAndItsExclusions(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
@@ -179,13 +179,8 @@ func TestProductionClinkAutoFixtureUsesOneDirectoryAndOverlappingExclusions(t *t
 	if !target.Directory || target.Authored != `%LOCALAPPDATA%\clink` || target.PayloadPath != filepath.Join(target.Resolved, "clink_settings") {
 		t.Fatalf("Clink target = %+v", target)
 	}
-	if len(target.CaptureExcluded) != 0 || len(target.RestoreExcluded) != 0 || len(target.OverlappingExcluded) != 2 {
+	if len(target.CaptureExcluded) != len(mod.Capture.ExcludeGlobs) || len(target.RestoreExcluded)+len(target.OverlappingExcluded) != 0 {
 		t.Fatalf("Clink exclusions = capture:%+v restore:%+v overlap:%+v", target.CaptureExcluded, target.RestoreExcluded, target.OverlappingExcluded)
-	}
-	for _, witness := range target.OverlappingExcluded {
-		if len(witness.CapturePatterns) == 0 || len(witness.RestorePatterns) == 0 {
-			t.Fatalf("Clink overlapping witness = %+v", witness)
-		}
 	}
 }
 
@@ -229,16 +224,16 @@ func TestProductionRipgrepSchemaV3WindowsFixtureMapsEngineCoordinates(t *testing
 	}
 }
 
-func TestProductionWaveLinkV1ArtifactFlattensNestedDestination(t *testing.T) {
+func TestProductionKodiV1ArtifactFlattensNestedDestination(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := catalog.Modules["apps.wave-link"]
-	record := catalog.Records["apps.wave-link"]
+	mod := catalog.Modules["apps.kodi"]
+	record := catalog.Records["apps.kodi"]
 	if mod == nil || len(record.Synthetic.Scenarios) != 1 {
-		t.Fatalf("Wave Link catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
+		t.Fatalf("Kodi catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
 	}
 	scenario := record.Synthetic.Scenarios[0]
 	definitions, failure := compileFixtureDefinitionsAt(repo, mod, scenario)
@@ -250,21 +245,21 @@ func TestProductionWaveLinkV1ArtifactFlattensNestedDestination(t *testing.T) {
 		t.Fatal(failure)
 	}
 	for _, target := range plan.Targets {
-		if target.Destination != "apps/wave-link/WaveLink3/Backup" {
+		if target.Destination != "apps/kodi/userdata/keymaps" {
 			continue
 		}
-		if got, want := v1ArtifactPayloadPath(mod.ID, target.Destination), "configs/wave-link/Backup"; got != want {
+		if got, want := v1ArtifactPayloadPath(mod.ID, target.Destination), "configs/kodi/keymaps"; got != want {
 			t.Fatalf("flattened v1 payload root = %q, want %q", got, want)
 		}
-		if got, want := v1RestoreSource(mod.ID, target.Destination), "./configs/wave-link/Backup"; got != want {
+		if got, want := v1RestoreSource(mod.ID, target.Destination), "./configs/kodi/keymaps"; got != want {
 			t.Fatalf("rewritten v1 restore source = %q, want %q", got, want)
 		}
-		if got, ok := targetArtifactPayloadName(mod.ID, target); !ok || got != "configs/wave-link/Backup/"+fixturePayloadName {
-			t.Fatalf("Wave Link artifact member = %q, %t", got, ok)
+		if got, ok := targetArtifactPayloadName(mod.ID, target); !ok || got != "configs/kodi/keymaps/"+fixturePayloadName {
+			t.Fatalf("Kodi artifact member = %q, %t", got, ok)
 		}
 		return
 	}
-	t.Fatal("Wave Link Backup capture target is absent")
+	t.Fatal("Kodi keymaps capture target is absent")
 }
 
 func TestFixtureComparisonDetectsContentMismatch(t *testing.T) {
@@ -766,30 +761,30 @@ func TestCompileFixtureDefinitionsRejectsWildcardAuthoredOperationsBeforePlannin
 	if err != nil {
 		t.Fatal(err)
 	}
-	betterbird := catalog["apps.betterbird"]
-	if betterbird == nil {
-		t.Fatal("apps.betterbird is absent from catalog")
+	photoLab, blender := catalog["apps.dxo-photolab"], catalog["apps.blender"]
+	if photoLab == nil || blender == nil {
+		t.Fatal("apps.dxo-photolab or apps.blender is absent from catalog")
 	}
-	betterbirdCaptureWildcard := *betterbird
-	betterbirdCaptureWildcard.Restore = append([]modules.RestoreDef(nil), betterbird.Restore...)
-	betterbirdCaptureWildcard.Restore[0].Target = strings.Replace(betterbirdCaptureWildcard.Restore[0].Target, "*.default-release", "default-release", 1)
-	betterbirdCapture := *betterbird.Capture
-	betterbirdCapture.Files = append([]modules.CaptureFile(nil), betterbird.Capture.Files...)
-	betterbirdCapture.Files[0].Source = strings.Replace(betterbirdCapture.Files[0].Source, "*.default-release", "?.default-release", 1)
-	betterbirdCaptureWildcard.Capture = &betterbirdCapture
-	blenderCharacterClass := *catalog["apps.blender"]
-	blenderCharacterClass.Verify = append([]modules.VerifyDef(nil), blenderCharacterClass.Verify...)
-	blenderCharacterClass.Verify[0].Path = strings.Replace(blenderCharacterClass.Verify[0].Path, "Blender*", "Blender[0-9]", 1)
+	photoLabCaptureWildcard := *photoLab
+	photoLabCaptureWildcard.Restore = append([]modules.RestoreDef(nil), photoLab.Restore...)
+	for index := range photoLabCaptureWildcard.Restore {
+		photoLabCaptureWildcard.Restore[index].Target = strings.Replace(photoLabCaptureWildcard.Restore[index].Target, "PhotoLab*", "PhotoLab", 1)
+	}
+	blenderVerifying := func(path string) *modules.Module {
+		module := *blender
+		module.Verify = []modules.VerifyDef{{Type: "file-exists", Path: path}}
+		return &module
+	}
 
 	for _, test := range []struct {
 		name       string
 		module     *modules.Module
 		coordinate string
 	}{
-		{name: "Betterbird restore target", module: betterbird, coordinate: "restore[0].target"},
-		{name: "Betterbird capture source", module: &betterbirdCaptureWildcard, coordinate: "capture.files[0].source"},
-		{name: "Blender file verifier", module: catalog["apps.blender"], coordinate: "verify[0].path"},
-		{name: "Blender file verifier character class", module: &blenderCharacterClass, coordinate: "verify[0].path"},
+		{name: "PhotoLab restore target", module: photoLab, coordinate: "restore[0].target"},
+		{name: "PhotoLab capture source", module: &photoLabCaptureWildcard, coordinate: "capture.files[0].source"},
+		{name: "Blender file verifier", module: blenderVerifying(`%ProgramFiles%\Blender Foundation\Blender*\blender.exe`), coordinate: "verify[0].path"},
+		{name: "Blender file verifier character class", module: blenderVerifying(`%ProgramFiles%\Blender Foundation\Blender[0-9]\blender.exe`), coordinate: "verify[0].path"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, failure := compileFixtureDefinitions(test.module, fixtureScenario())
@@ -979,4 +974,26 @@ func fixtureTargetTopologyModuleJSON(first, second string) string {
     {"source":%q,"dest":"apps/fixture/second"}
   ]}
 }`, first, second, first, second)
+}
+
+// A folder with include globs takes only the files that they name, so the
+// fixture must have such a name.
+func TestIncludedFixtureNameTravelsFromItsFolder(t *testing.T) {
+	for _, c := range []struct {
+		globs []string
+		want  string
+	}{
+		{nil, "endstate-validation-fixture.txt"},
+		{[]string{"*.lua", "*.toml"}, "endstate-validation-fixture.lua"},
+		{[]string{"themes/**/*.xml"}, "themes/endstate-validation-fixture.xml"},
+		{[]string{"**/lib/*.py"}, "lib/endstate-validation-fixture.py"},
+		{[]string{"[", "init.lua"}, "init.lua"},
+	} {
+		if got, ok := includedFixtureName(c.globs); !ok || got != c.want {
+			t.Errorf("includedFixtureName(%q) = %q, %v, want %q", c.globs, got, ok, c.want)
+		}
+	}
+	if got, ok := includedFixtureName([]string{"["}); ok {
+		t.Errorf("a list that names nothing gave %q", got)
+	}
 }

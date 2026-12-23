@@ -1,44 +1,63 @@
 {
   // Config Module: MeshLab
-  // Provides verify/capture configuration for MeshLab (open-source 3D mesh processing)
-  // Capture-only module - settings live exclusively in HKCU\Software\VCG\MeshLab
+  // Open-source 3D mesh processing. The settings key travels without the token of Sketchfab
 
   "id": "apps.meshlab",
   "displayName": "MeshLab",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["CNR-ISTI-VCLab.MeshLab"],
+    "winget": ["CNRISTI.MeshLab"],
     "exe": ["meshlab.exe"],
     "uninstallDisplayName": ["^MeshLab"]
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\VCG\\MeshLab" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\VCG\\MeshLab\\meshlab.exe" }
   ],
 
-  // Capture-only: no shipped payload, restore is empty.
-  "restore": [],
+  "restore": [
+    {
+      "type": "registry-import",
+      "source": "./payload/apps/meshlab/MeshLab_64bit_fp.reg",
+      "target": "HKCU\\Software\\VCG\\MeshLab_64bit_fp",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "registry-import",
+      "source": "./payload/apps/meshlab/MeshLab_64bit_dp.reg",
+      "target": "HKCU\\Software\\VCG\\MeshLab_64bit_dp",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [],
     "registryKeys": [
-      // All MeshLab user preferences (UI layout, rendering options, recent files, plugin settings).
-      { "key": "HKCU\\Software\\VCG\\MeshLab", "dest": "apps/meshlab/MeshLab.reg", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\Cache\\**",
-      "**\\Logs\\**"
+      // Preferences of the usual edition: view, tools, filter defaults
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "dest": "apps/meshlab/MeshLab_64bit_fp.reg", "optional": true },
+      // Preferences of the edition with double precision
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "dest": "apps/meshlab/MeshLab_64bit_dp.reg", "optional": true }
     ]
   },
 
   "secrets": {
-    // No known credential or license-key paths for MeshLab; block is present as a safeguard.
     "files": [],
+    "registryValues": [
+      // SketchFab Code is the API token, and UID names one PC in the usage statistics.
+      // MeshLab deletes every file that ToDeletePlugins lists when it starts again
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "valueName": "SketchFab Code" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "valueName": "UID" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "valueName": "ToDeletePlugins" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "SketchFab Code" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "UID" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "ToDeletePlugins" }
+    ],
+    "warning": "The settings key of MeshLab can hold the API token of a Sketchfab account, an identifier for the usage statistics and a list of files that MeshLab deletes. They are not captured. Enter the token again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures MeshLab preferences from HKCU\\Software\\VCG\\MeshLab (UI layout, rendering options, plugin settings). Capture-only; no payload shipped. Confidence: medium — registry path confirmed by VCG/MeshLab Qt application convention; no file-based config is known."
+  "notes": "Captures and restores the MeshLab preferences from HKCU\\Software\\VCG. The key name holds the word size and the number type: MeshLab_64bit_fp for the usual edition and MeshLab_64bit_dp for the edition with double precision. The API token of a Sketchfab account (value SketchFab Code) and the identifier for the usage statistics (value UID) are not captured: enter the token again on a new PC. The value ToDeletePlugins is not captured either: it lists plug-in files of the old PC, and MeshLab deletes the listed files at its next start. The preferences can name recent files of the old PC. Confidence: high - MeshLab source (src/common/mlapplication.h, mainwindow_Init.cpp, dialogs/plugin_info_dialog.cpp and the Sketchfab plug-in) and the published installers."
 }

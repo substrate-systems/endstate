@@ -6,6 +6,7 @@ package validationharness
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -164,6 +165,84 @@ func TestCompileInstallContractInstallsFirstOfSeveralWingetIDs(t *testing.T) {
 	}
 }
 
+// A program that no package manager has still gets its verifier exercised. The
+// contract then names no package, so nothing in the row can claim one.
+func TestInstallContractWithoutAPackageExercisesOnlyTheVerifier(t *testing.T) {
+	_, mod, scenario := productionKubectlAuthority(t)
+	for name, matches := range map[string]modules.MatchCriteria{
+		"exe":       {Exe: []string{"kubectl.exe"}},
+		"uninstall": {UninstallDisplayName: []string{"^kubectl"}},
+		"path":      {PathExists: []string{`%ProgramFiles%\kubectl`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			candidate := *mod
+			candidate.Matches = matches
+			raw, err := json.Marshal(&candidate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			packageless, err := modules.ParseModuleJSON(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, failure := compileInstallContract(packageless, scenario)
+			if failure != nil {
+				t.Fatal(failure)
+			}
+			if len(plan.PackageKeys) != 0 || plan.Inventory.Driver != "validation" || plan.Inventory.Ref != "kubectl" {
+				t.Fatalf("plan = %+v, want no package", plan)
+			}
+			if projected := installManifestProjection(plan); !reflect.DeepEqual(projected.ConfigModules, []string{"apps.kubectl"}) || projected.Apps[0].Driver != "validation" {
+				t.Fatalf("manifest = %+v, want the module instead of a package", projected)
+			}
+
+			toolRoot := t.TempDir()
+			executor := &installJourneyFixture{executable: filepath.Join(toolRoot, "kubectl.exe")}
+			result := executeInstallJourney(context.Background(), &scenarioRuntime{Module: packageless, Scenario: scenario, InstallPlan: plan, ToolRoot: toolRoot}, executor)
+			if result.Status != ResultStatusPassed || !reflect.DeepEqual(executor.calls, []string{"verify-absent", "verify-present"}) {
+				t.Fatalf("calls = %v result = %+v", executor.calls, result)
+			}
+		})
+	}
+}
+
+// Only a module that states in its sidecar that a person must install the
+// program may leave out the package. A lost package ID stays a failure.
+func TestInstallContractWithoutAPackageNeedsTheManualLiveMode(t *testing.T) {
+	const moduleJSON = `{
+  "id":"apps.fixture","displayName":"Fixture","sensitivity":"none",
+  "matches":{"winget":[],"exe":["Fixture.exe"]},
+  "verify":[{"type":"file-exists","path":"%ProgramFiles%\\Fixture"}]
+}`
+	mod, err := modules.ParseModuleJSON([]byte(moduleJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mode, accepted := range map[validationmatrix.LiveMode]bool{
+		validationmatrix.LiveCandidate: false,
+		validationmatrix.LiveManual:    true,
+	} {
+		t.Run(string(mode), func(t *testing.T) {
+			repo, engine, resultPath := writeSelectionRepository(t)
+			record := fmt.Sprintf(`{"schemaVersion":1,"moduleId":"apps.fixture","moduleRevision":%q,"synthetic":{"scenarios":[{"id":"install-v1","mode":"install-contract"}]},"live":{"mode":%q}}`, mod.Revision, mode)
+			directory := filepath.Join(repo, "modules", "apps", "fixture")
+			for name, data := range map[string]string{"module.jsonc": moduleJSON, "validation.jsonc": record} {
+				if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			selected, failure := compileSelection(Request{EnginePath: engine, RepoRoot: repo, ModuleID: mod.ID, ScenarioID: "install-v1", ResultPath: resultPath}, time.Now().UTC())
+			if accepted {
+				if failure != nil || selected.installPlan == nil {
+					t.Fatalf("selection = %+v failure = %+v", selected, failure)
+				}
+			} else if failure == nil || failure.Coordinate != "matches" {
+				t.Fatalf("failure = %+v, want a refusal of the missing package", failure)
+			}
+		})
+	}
+}
+
 func TestCompileInstallContractPinsAllProductionVerifierFamilies(t *testing.T) {
 	repo := filepath.Clean(filepath.Join("..", "..", ".."))
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
@@ -207,11 +286,14 @@ func TestCompileInstallContractRejectsUnsupportedAndDriftedAuthority(t *testing.
 		wantCoord string
 	}{
 		{"mutable catalog identity", true, func(value *modules.Module, _ *validationmatrix.Scenario) { value.ID = "apps.foreign" }, "module"},
-		{"exe only", false, func(value *modules.Module, _ *validationmatrix.Scenario) { value.Matches.Winget = nil }, "matches"},
-		{"uninstall only", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
-			value.Matches.Winget = nil
-			value.Matches.Exe = nil
+		{"no app reference", false, func(value *modules.Module, _ *validationmatrix.Scenario) { value.Matches = modules.MatchCriteria{} }, "matches"},
+		{"blank exe without a package", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
+			value.Matches = modules.MatchCriteria{Exe: []string{" "}}
 		}, "matches"},
+		{"capture without a package", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
+			value.Matches.Winget = nil
+			value.Capture = &modules.CaptureDef{Files: []modules.CaptureFile{{Source: `%APPDATA%\kubectl\config`, Dest: "apps/kubectl/config"}}}
+		}, "operations"},
 		{"ambiguous package refs", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
 			value.Matches.Chocolatey = []string{"kubernetes-cli"}
 		}, "matches"},

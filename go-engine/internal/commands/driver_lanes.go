@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"errors"
 	"strings"
 
@@ -85,6 +86,7 @@ func detectPackageDriverLanes(lanes []packageDriverLane) map[string]driverLaneDe
 // it by authoritative driver in first-manifest-appearance order. Omitted
 // drivers share the platform default lane; explicit names never fall back.
 type driverLaneOverride struct {
+	drv    driver.Driver
 	err    error
 	failed bool
 }
@@ -114,7 +116,7 @@ func resolvePackageDriverLanesWithOverrides(apps []manifest.App, overrides map[s
 
 	for i, app := range apps {
 		ref := resolveAppRef(app)
-		isManual := ref == "" && app.Manual != nil && app.Manual.VerifyPath != ""
+		isManual := installedByHand(app, placementGOOS())
 		if ref == "" && !isManual {
 			continue
 		}
@@ -141,7 +143,7 @@ func resolvePackageDriverLanesWithOverrides(apps []manifest.App, overrides map[s
 			}
 			name = strings.ToLower(strings.TrimSpace(drv.Name()))
 		} else if override, ok := overrides[requested]; ok {
-			err, failed = override.err, override.failed
+			drv, err, failed = override.drv, override.err, override.failed
 		} else if existing, ok := resolvedDrivers[requested]; ok {
 			drv = existing
 		} else {
@@ -188,9 +190,18 @@ func computeDriverLanePlanWithOverrides(mf *manifest.Manifest, overrides map[str
 }
 
 func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[string]driverLaneOverride, inventory []arp.Entry) (*planner.Plan, []CommandWarning, error) {
+	return driverLanePlan(mf, overrides, inventory, true, false)
+}
+
+// driverLanePlan looks for a manual app on this computer only with look, and asks no
+// source but the standard one with standardOnly.
+func driverLanePlan(mf *manifest.Manifest, overrides map[string]driverLaneOverride, inventory []arp.Entry, look, standardOnly bool) (*planner.Plan, []CommandWarning, error) {
 	lanes, routed, err := resolvePackageDriverLanesWithOverrides(mf.Apps, overrides)
 	if err != nil {
 		return nil, nil, err
+	}
+	if standardOnly {
+		askStandardSourceOnly(lanes, routed)
 	}
 	warnings := possibleDuplicatePackageWarnings(routed)
 	actionsByIndex := make(map[int]planner.PlanAction, len(routed))
@@ -207,6 +218,7 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 					CurrentStatus: driver.StatusSkipped,
 					PlannedAction: "skip",
 					DisplayName:   resolveItemDisplayName("", route.app, route.ref),
+					Reason:        driver.ReasonFiltered,
 					Message:       lane.err.Error(),
 				}
 			}
@@ -235,7 +247,7 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 		if !route.isManual {
 			continue
 		}
-		action, manualErr := manualPlanAction(route.app)
+		action, manualErr := manualPlanAction(route.app, look)
 		if manualErr != nil {
 			return nil, nil, manualErr
 		}
@@ -262,25 +274,31 @@ func computeDriverLanePlanWithInventory(mf *manifest.Manifest, overrides map[str
 	return plan, warnings, nil
 }
 
-// manualPlanAction is the row of plan for a manual app.
-func manualPlanAction(app manifest.App) (planner.PlanAction, error) {
+// manualPlanAction is the plan row of an app that the person installs, in every lane.
+// Without look it counts as absent, and nothing on this computer or on a network share
+// is read. With look a path on a network share stays unread too.
+func manualPlanAction(app manifest.App, look bool) (planner.PlanAction, error) {
 	action := planner.PlanAction{Type: "app", ID: app.ID, Driver: "manual", DisplayName: resolveItemDisplayName("", app, app.ID)}
-	if path, onShare := manualPathOnShare(app.Manual.VerifyPath); onShare {
-		action.CurrentStatus, action.PlannedAction = driver.StatusSkipped, "skip"
-		action.Reason, action.Message = restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path)
-		return action, nil
-	}
-	expanded, exists, err := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
-	if err != nil {
-		if currentValidationMode != nil {
-			_ = validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
+	path, exists := app.Manual.VerifyPath, false
+	if look {
+		var onShare bool
+		var err error
+		if path, exists, onShare, err = lookForManualApp(path, true); err != nil {
+			if currentValidationMode != nil {
+				_ = validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
+			}
+			return planner.PlanAction{}, err
 		}
-		return planner.PlanAction{}, err
+		if onShare {
+			action.CurrentStatus, action.PlannedAction = driver.StatusSkipped, "skip"
+			action.Reason, action.Message = restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path)
+			return action, nil
+		}
 	}
 	if exists {
 		action.CurrentStatus, action.PlannedAction = "present", "skip"
 	} else {
-		action.CurrentStatus, action.PlannedAction, action.Message = "missing", "install", "Not found at "+expanded
+		action.CurrentStatus, action.PlannedAction, action.Message = "missing", "install", "Not found at "+path
 	}
 	return action, nil
 }
@@ -310,4 +328,26 @@ func packageDriverReadOnlyOverrides(mf *manifest.Manifest, emitter *events.Emitt
 	return map[string]driverLaneOverride{
 		"chocolatey": {err: errors.New("Chocolatey is unavailable; read-only commands will not install package backends")},
 	}
+}
+
+// installedByHand reports an app that the person installs on goos: Endstate knows
+// where to look for it and has no package for it there. Every lane of every command asks
+// here first, whatever driver the app names for another system. While placement is off,
+// goos is empty and stands for this computer.
+func installedByHand(app manifest.App, goos string) bool {
+	if app.Manual == nil || app.Manual.VerifyPath == "" {
+		return false
+	}
+	return strings.TrimSpace(app.Refs[cmp.Or(goos, hostOSFn())]) == ""
+}
+
+func partitionManualApps(apps []manifest.App, goos string) (byHand, rest []manifest.App) {
+	for _, app := range apps {
+		if installedByHand(app, goos) {
+			byHand = append(byHand, app)
+		} else {
+			rest = append(rest, app)
+		}
+	}
+	return byHand, rest
 }

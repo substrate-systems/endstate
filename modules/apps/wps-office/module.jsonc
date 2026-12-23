@@ -1,7 +1,7 @@
 {
   // Config Module: WPS Office
-  // Provides verify/restore/capture configuration for WPS Office (Kingsoft)
-  // Mixed: file config under %APPDATA%\Kingsoft\office6 + registry under HKCU\Software\Kingsoft\Office\6.0
+  // Install-only: WPS Office (Kingsoft) has an account, and the vendor does not publish which
+  // file or registry value holds its session, so nothing is captured or restored.
 
   "id": "apps.wps-office",
   "displayName": "WPS Office",
@@ -17,56 +17,28 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Kingsoft\\Office\\6.0" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Kingsoft\\WPS Office\\ksolaunch.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/wps-office/Office6.reg",
-      "target": "HKCU\\Software\\Kingsoft\\Office\\6.0",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/wps-office/office6",
-      "target": "%APPDATA%\\Kingsoft\\office6",
-      "backup": true,
-      "optional": true,
-      "exclude": ["**\\backup\\**", "**\\cloud\\**", "**\\*.log", "**\\temp\\**"]
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // File-based config (preferences, toolbars, dictionaries, templates); backup/cloud excluded below
-      { "source": "%APPDATA%\\Kingsoft\\office6", "dest": "apps/wps-office/office6", "optional": true }
-    ],
-    "registryKeys": [
-      // UI preferences, toolbar customization, plugin settings, common options
-      { "key": "HKCU\\Software\\Kingsoft\\Office\\6.0", "dest": "apps/wps-office/Office6.reg", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Autosave/crash-recovery, WPS Cloud account state, login/session, logs and temp
-      "**\\backup\\**",
-      "**\\cloud\\**",
-      "**\\WPS Cloud Files\\**",
-      "**\\*.log",
-      "**\\temp\\**",
-      "**\\*.tmp",
-      "**\\*token*",
-      "**\\*login*"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // The place of the account session in this folder is not documented
+      "%APPDATA%\\Kingsoft\\office6",
       "%LOCALAPPDATA%\\Kingsoft\\WPS Cloud Files"
     ],
-    "warning": "WPS Office account login/session state and WPS Cloud (file roaming) data are account-tied and may contain auth tokens. These are excluded from capture and MUST NOT be auto-restored; sign in again after restore.",
+    "registryKeys": [
+      // The place of the account session below this key is not documented
+      "HKCU\\Software\\Kingsoft\\Office\\6.0"
+    ],
+    "warning": "WPS Office has an account, and the vendor does not publish where its session is kept. The settings folder, the settings key and the cloud files are not captured or restored. Sign in and set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures WPS Office UI preferences and toolbars from both the registry (HKCU\\Software\\Kingsoft\\Office\\6.0) and file config under %APPDATA%\\Kingsoft\\office6, excluding the autosave/crash-recovery backup folder, WPS Cloud account state, login/session tokens, logs and temp. Account-tied cloud features are not portable and excluded. Confidence: medium - %APPDATA%\\Kingsoft\\office6 and HKCU\\Software\\Kingsoft\\Office\\6.0 are confirmed by multiple sources, but the exact in-folder config file set varies by version and some prefs are account-synced rather than local."
+  "notes": "Install-only. WPS Office keeps its settings in %APPDATA%\\Kingsoft\\office6 and in the registry key HKCU\\Software\\Kingsoft\\Office\\6.0. It also has an account and a cloud. No public source lists which file or value holds the session of the account, so the module captures neither place. Sign in on the new PC and set the toolbars and the options again. Confidence: medium - public user reports name the folder and the key."
 }

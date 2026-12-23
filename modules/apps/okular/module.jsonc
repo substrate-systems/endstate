@@ -1,7 +1,7 @@
 {
   // Config Module: Okular
-  // KDE universal document viewer — captures preferences and UI state
-  // Config stored as KDE rc file (INI-style) under %APPDATA%
+  // KDE universal document viewer — captures and restores the preferences
+  // KDE keeps rc files (INI style) under %LOCALAPPDATA% on Windows
 
   "id": "apps.okular",
   "displayName": "Okular",
@@ -14,17 +14,32 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\okularrc" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\okularrc" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/okular/okularrc",
+      "target": "%LOCALAPPDATA%\\okularrc",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/okular/okularpartrc",
+      "target": "%LOCALAPPDATA%\\okular\\okularpartrc",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      // Main preferences: viewer defaults, annotation tools, accessibility settings
-      { "source": "%APPDATA%\\okularrc", "dest": "apps/okular/okularrc", "optional": true },
-      // UI state: toolbar layout, window geometry, recently used documents panel
-      { "source": "%APPDATA%\\okular_staterc", "dest": "apps/okular/okular_staterc", "optional": true }
+      // Settings of the window: toolbars, shortcuts, recent files
+      { "source": "%LOCALAPPDATA%\\okularrc", "dest": "apps/okular/okularrc", "optional": true },
+      // Settings of the viewer: view mode, annotation tools, accessibility
+      { "source": "%LOCALAPPDATA%\\okular\\okularpartrc", "dest": "apps/okular/okularpartrc", "optional": true }
     ],
     "excludeGlobs": [
       "**\\cache\\**",
@@ -40,5 +55,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Okular viewer preferences (okularrc) and UI state (okular_staterc) using KDE rc file format. No credentials or sensitive data involved. Recently-used document paths in state file may not transfer meaningfully across machines. Confidence: medium — KDE Windows rc file layout inferred from KDE framework conventions."
+  "notes": "Captures and restores the Okular settings: the window (okularrc) and the viewer (okular\\okularpartrc), both under %LOCALAPPDATA%. Okular keeps no password there. The files can hold the author name for annotations and can name recent files and an external editor of the old PC: Okular opens without them. Confidence: high - Okular source (part/part.cpp, conf/okular.kcfg and conf/okular_core.kcfg) and the place that KDE uses for settings on Windows."
 }

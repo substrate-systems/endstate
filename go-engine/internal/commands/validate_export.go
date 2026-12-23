@@ -9,6 +9,8 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ValidateExportFlags holds the parsed CLI flags for the validate-export command.
@@ -63,7 +65,21 @@ func RunValidateExport(flags ValidateExportFlags) (interface{}, *envelope.Error)
 	for _, entry := range mf.Restore {
 		// Try export dir first (Model B).
 		candidate := filepath.Join(exportDir, entry.Source)
-		if _, err := os.Stat(candidate); err == nil {
+		share, err := safepath.LeadsToShare(exportDir, candidate)
+		if share != "" {
+			status, message := "fail", "Source on a network share not checked: "+entry.Source
+			if entry.Optional {
+				status, warnings = "warn", append(warnings, message)
+			} else {
+				errors = append(errors, message)
+			}
+			emitter.EmitItem(entry.Source, "validate", status, restore.ReasonNetworkPathNotChecked, message, "")
+			continue
+		}
+		if err == nil {
+			_, err = os.Stat(candidate)
+		}
+		if err == nil {
 			validCount++
 			emitter.EmitItem(entry.Source, "validate", "valid", "", "Found in export", "")
 			continue

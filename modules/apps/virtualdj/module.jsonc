@@ -18,19 +18,10 @@
   },
 
   "verify": [
-    // Newer installs use %LOCALAPPDATA%\VirtualDJ as the home folder
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\VirtualDJ\\settings.xml" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\VirtualDJ\\virtualdj.exe" }
   ],
 
   "restore": [
-    // Main preferences file
-    {
-      "type": "copy",
-      "source": "./payload/apps/virtualdj/settings.xml",
-      "target": "%LOCALAPPDATA%\\VirtualDJ\\settings.xml",
-      "backup": true,
-      "optional": true
-    },
     // Custom controller / keyboard mapping files
     {
       "type": "copy",
@@ -62,27 +53,15 @@
       "target": "%LOCALAPPDATA%\\VirtualDJ\\Sampler",
       "backup": true,
       "optional": true
-    },
-    // Home folder pointer / preference registry key (HKCU only)
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/virtualdj/VirtualDJ.reg",
-      "target": "HKCU\\Software\\VirtualDJ",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\VirtualDJ\\settings.xml", "dest": "apps/virtualdj/settings.xml", "optional": true },
       { "source": "%LOCALAPPDATA%\\VirtualDJ\\Mappers", "dest": "apps/virtualdj/Mappers", "optional": true },
       { "source": "%LOCALAPPDATA%\\VirtualDJ\\Devices", "dest": "apps/virtualdj/Devices", "optional": true },
       { "source": "%LOCALAPPDATA%\\VirtualDJ\\Skins", "dest": "apps/virtualdj/Skins", "optional": true },
       { "source": "%LOCALAPPDATA%\\VirtualDJ\\Sampler", "dest": "apps/virtualdj/Sampler", "optional": true }
-    ],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\VirtualDJ", "dest": "apps/virtualdj/VirtualDJ.reg", "optional": true }
     ],
     "excludeGlobs": [
       // License / activation blob - machine-specific, never portable
@@ -103,11 +82,14 @@
   "secrets": {
     "files": [
       "%LOCALAPPDATA%\\VirtualDJ\\licence.dat",
-      "%USERPROFILE%\\Documents\\VirtualDJ\\licence.dat"
+      "%USERPROFILE%\\Documents\\VirtualDJ\\licence.dat",
+      // internetProxyPassword and broadcastVideoKey: a proxy password and a stream key
+      "%LOCALAPPDATA%\\VirtualDJ\\settings.xml",
+      "%USERPROFILE%\\Documents\\VirtualDJ\\settings.xml"
     ],
-    "warning": "licence.dat is a machine-bound VirtualDJ activation blob and MUST NOT be captured or restored. Sign in with your virtualdj.com / Microsoft / Google account after restore to re-activate.",
+    "warning": "settings.xml can hold the password of a proxy server (internetProxyPassword) and the key of a video stream (broadcastVideoKey). licence.dat is the activation of one computer. None of them is captured or restored. Set the options and sign in to VirtualDJ again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures VirtualDJ preferences (settings.xml) plus user customizations: Mappers (controller/keyboard mappings), Devices (custom controller definitions), Skins, and Sampler banks from the %LOCALAPPDATA%\\VirtualDJ home folder. The activation blob (licence.dat) is excluded and flagged sensitive; the track-library database.xml and album-art/Content Unlimited caches are excluded to keep bundles portable and small. Not on winget (license-gated installer). Confidence: high - home-folder layout, file roles, and licence.dat exclusion confirmed by the official VDJPedia 'How to Transfer To A New Computer' wiki and VirtualDJ user manual."
+  "notes": "Captures the controller and keyboard mappings (Mappers), the controller definitions (Devices), the skins (Skins) and the sampler banks (Sampler) of VirtualDJ from %LOCALAPPDATA%\\VirtualDJ. The registry key HKCU\\Software\\VirtualDJ is not captured, because no public source says what it holds. The options file settings.xml is not captured, because it can hold the password of a proxy server (internetProxyPassword) and the key of a video stream (broadcastVideoKey). Set the options again on a new PC. The activation (licence.dat), the track database and the caches are excluded. VirtualDJ is not on winget. Confidence: high - the VDJPedia pages of the vendor."
 }

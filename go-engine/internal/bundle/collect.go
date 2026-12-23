@@ -31,6 +31,10 @@ var runRegistryExport = func(key, destination string) error {
 	return exec.Command("reg", "export", key, destination, "/y").Run()
 }
 
+// registryHostOS is the system whose registry is read. Tests replace it together
+// with the two readers around it.
+var registryHostOS = runtime.GOOS
+
 // readRegistryNamedValue reads one named value through the registry API and
 // returns its REG_* type and data in the form registry-set restore writes. ok
 // is false when the key or the value is missing; err reports a value that
@@ -131,11 +135,11 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 			}
 			if context != nil {
 				if os.IsNotExist(err) {
-					return collected, secretsExcluded, fmt.Errorf("missing required file at capture.files[%d].source (module: %s)", index, module.ID)
+					return collected, secretsExcluded, &requiredFileError{fmt.Errorf("missing required file at capture.files[%d].source (module: %s)", index, module.ID), err}
 				}
 				return collected, secretsExcluded, captureIsolation(module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", fileEntry.Source, validationmode.ErrUnsafePath)
 			}
-			return collected, secretsExcluded, fmt.Errorf("missing required file: %s (module: %s)", sourcePath, module.ID)
+			return collected, secretsExcluded, &requiredFileError{fmt.Errorf("missing required file: %s (module: %s)", sourcePath, module.ID), err}
 		}
 
 		// Defense-in-depth: skip an oversized installer/executable even if the
@@ -155,7 +159,7 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 
 		if info.IsDir() {
 			// Copy directory recursively, excluding secret files within.
-			n, err := copyDirWithValidation(sourcePath, destPath, excludeGlobs, secretsFiles, resolvedSecrets, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
+			n, err := copyDirWithValidation(sourcePath, destPath, excludeGlobs, fileEntry.IncludeGlobs, secretsFiles, resolvedSecrets, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
 			if err != nil {
 				if context != nil {
 					var isolation *CaptureIsolationError
@@ -228,7 +232,7 @@ func collectRegistryKeyCapture(module *modules.Module, stagingDir string, contex
 			return collection, registryCaptureBoundaryFailure(module, context, err)
 		}
 	}
-	if runtime.GOOS != "windows" {
+	if registryHostOS != "windows" {
 		return collection, nil
 	}
 	if module.Capture == nil || len(module.Capture.RegistryKeys) == 0 {
@@ -407,8 +411,10 @@ func validateRegistryCaptureBoundary(module *modules.Module) error {
 		if err != nil {
 			return &registrySecretBoundaryError{coordinate: fmt.Sprintf("capture.registryKeys[%d].key", index), authored: capture.Key}
 		}
+		// A secret below the captured key does not refuse it: the filter takes
+		// that secret out of the export, as it does in production.
 		for _, secret := range secrets {
-			if registrySubtreesOverlap(key, secret) {
+			if registryKeyContains(secret, key) {
 				return &registrySecretBoundaryError{coordinate: fmt.Sprintf("capture.registryKeys[%d].key", index), authored: capture.Key}
 			}
 		}
@@ -426,7 +432,7 @@ func validateRegistryCaptureBoundary(module *modules.Module) error {
 	}
 	// The checks above are the established validation-mode boundary. A
 	// contradiction that only the value-level secret scope can see rejects the
-	// capture too, so validation never publishes what production would filter.
+	// capture too, so validation never captures an entry that production skips.
 	if _, conflicts := modules.ResolveRegistrySecretScope(module); len(conflicts) > 0 {
 		return &registrySecretBoundaryError{coordinate: conflicts[0].Coordinate, authored: conflicts[0].Authored}
 	}
@@ -501,11 +507,6 @@ func preflightRegistryCaptureBoundaries(selected []*modules.Module, context *val
 	return nil
 }
 
-func registrySubtreesOverlap(first, second string) bool {
-	first, second = strings.ToLower(first), strings.ToLower(second)
-	return first == second || strings.HasPrefix(first, second+`\`) || strings.HasPrefix(second, first+`\`)
-}
-
 func registryKeyContains(root, key string) bool {
 	root, key = strings.ToLower(root), strings.ToLower(key)
 	return root == key || strings.HasPrefix(key, root+`\`)
@@ -552,7 +553,7 @@ func collectRegistryValueCapture(module *modules.Module, stagingDir string, cont
 			return collection, registryCaptureBoundaryFailure(module, context, err)
 		}
 	}
-	if runtime.GOOS != "windows" {
+	if registryHostOS != "windows" {
 		return collection, nil
 	}
 	if module.Capture == nil || len(module.Capture.RegistryValues) == 0 {
@@ -605,7 +606,7 @@ func collectRegistryValueCapture(module *modules.Module, stagingDir string, cont
 				})
 				continue
 			}
-			return RegistryCollection{}, fmt.Errorf("registry value not found: %s\\%s (module: %s)", ve.Key, ve.ValueName, module.ID)
+			return RegistryCollection{}, &requiredFileError{fmt.Errorf("registry value not found: %s\\%s (module: %s)", ve.Key, ve.ValueName, module.ID), os.ErrNotExist}
 		}
 		present = true
 		collection.Values = append(collection.Values, CapturedRegistryValue{
@@ -725,6 +726,43 @@ func ConfigPathMatchesExcludeGlob(value, glob string) (bool, error) {
 	return false, nil
 }
 
+// ConfigPathIncluded reports whether includeGlobs let the file at relPath below a
+// captured folder travel. Without a list every file does. A pattern without a
+// folder names a file at any depth. A pattern with a folder names the whole path
+// below the captured folder, and ** in it stands for any number of folders. Case
+// does not matter. A malformed pattern lets nothing travel.
+func ConfigPathIncluded(relPath string, includeGlobs []string) bool {
+	if len(includeGlobs) == 0 {
+		return true
+	}
+	segments := strings.Split(strings.ToLower(catalogPath(relPath)), "/")
+	for _, glob := range includeGlobs {
+		pattern := strings.Split(strings.ToLower(catalogPath(glob)), "/")
+		place := segments
+		if len(pattern) == 1 {
+			place = segments[len(segments)-1:]
+		}
+		if matchesSegments(pattern, place) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesSegments(pattern, segments []string) bool {
+	if len(pattern) == 0 {
+		return len(segments) == 0
+	}
+	if pattern[0] == "**" {
+		return matchesSegments(pattern[1:], segments) || len(segments) > 0 && matchesSegments(pattern, segments[1:])
+	}
+	if len(segments) == 0 {
+		return false
+	}
+	matched, err := path.Match(pattern[0], segments[0])
+	return err == nil && matched && matchesSegments(pattern[1:], segments[1:])
+}
+
 // captureBloatDirs are directory names (matched case-insensitively, any depth)
 // that are never legitimate config — downloaded-update/installer staging,
 // caches, and crash dumps. Every module inherits these as a defense-in-depth
@@ -745,6 +783,22 @@ var captureBloatDirs = map[string]bool{
 	"logs":          true,
 }
 
+// repositoryDirs hold the history and the settings of a version control system.
+// The address of a server in these settings can hold a token, so no capture and
+// no export copies them.
+var repositoryDirs = map[string]bool{".git": true, ".hg": true, ".svn": true}
+
+// InRepositoryDir reports whether a segment of relPath names a repository
+// folder. A linked worktree has a file of that name.
+func InRepositoryDir(relPath string) bool {
+	for _, segment := range strings.Split(catalogPath(relPath), "/") {
+		if repositoryDirs[strings.ToLower(segment)] {
+			return true
+		}
+	}
+	return false
+}
+
 // captureBloatBinaryExts are installer/executable extensions that are never
 // config. Files with these extensions are skipped above captureBloatBinaryMaxBytes.
 var captureBloatBinaryExts = map[string]bool{
@@ -761,7 +815,7 @@ var captureBloatBinaryExts = map[string]bool{
 const captureBloatBinaryMaxBytes = 10 * 1024 * 1024 // 10 MiB
 
 // isBloatDirSegment reports whether any segment of relPath is a known bloat
-// directory (case-insensitive). relPath is relative to the captured source root,
+// directory or a repository folder (case-insensitive). relPath is relative to the captured source root,
 // so only dirs WITHIN a recursively-captured subtree are matched — never a
 // coincidentally-named ancestor of the source itself.
 func isBloatDirSegment(relPath string) bool {
@@ -770,7 +824,7 @@ func isBloatDirSegment(relPath string) bool {
 			return true
 		}
 	}
-	return false
+	return InRepositoryDir(relPath)
 }
 
 // isOversizedInstaller reports whether path is an installer/executable larger
@@ -806,10 +860,10 @@ func copyFile(src, dst string) error {
 // module's secrets.files patterns. Returns the number of entries skipped
 // because they matched a secrets pattern.
 func copyDir(src, dst string, excludeGlobs, secretsFiles []string) (int, error) {
-	return copyDirWithValidation(src, dst, excludeGlobs, secretsFiles, secretsFiles, nil, "", "", "")
+	return copyDirWithValidation(src, dst, excludeGlobs, nil, secretsFiles, secretsFiles, nil, "", "", "")
 }
 
-func copyDirWithValidation(src, dst string, excludeGlobs, secretsFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, error) {
+func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, error) {
 	// Remove existing destination to prevent nesting (matches PS behaviour).
 	if _, err := os.Stat(dst); err == nil {
 		if err := os.RemoveAll(dst); err != nil {
@@ -862,7 +916,7 @@ func copyDirWithValidation(src, dst string, excludeGlobs, secretsFiles, resolved
 			}
 			return nil
 		}
-		if !info.IsDir() && isOversizedInstaller(path, info.Size()) {
+		if !info.IsDir() && (isOversizedInstaller(path, info.Size()) || !ConfigPathIncluded(relPath, includeGlobs)) {
 			return nil
 		}
 

@@ -376,6 +376,13 @@ func (m *Module) ReadsDesktop() bool {
 	return m.Config != nil && slices.ContainsFunc(m.Config.InstanceDetectors, func(detector InstanceDetectorDef) bool { return detector.Type == "desktop" })
 }
 
+// FoundByPackageOnly reports whether nothing but its installed package shows that the app
+// of the module is there.
+func (m *Module) FoundByPackageOnly() bool {
+	return m != nil && m.Config != nil && len(m.Config.InstanceDetectors) > 0 &&
+		!slices.ContainsFunc(m.Config.InstanceDetectors, func(detector InstanceDetectorDef) bool { return detector.Type != "package" })
+}
+
 // ExpandInstancePath expands the allowlisted instance placeholders and
 // enforces the containment contract for the requested path role.
 func ExpandInstancePath(template string, instance ConfigInstance, role InstancePathRole) (string, error) {

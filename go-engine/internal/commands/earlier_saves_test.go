@@ -92,10 +92,10 @@ func overwrites(row *restore.RestoreResult) { row.TargetExistedBefore = true }
 
 func backsUp(row *restore.RestoreResult) { row.TargetExistedBefore, row.BackupCreated = true, true }
 
-// onWindows is the outcome of a registry entry in a preview: planned on Windows, where
+// asOnWindows is the outcome of a registry entry in a preview: planned on Windows, where
 // the keys of these saves do not exist, and refused elsewhere (registry_set_other.go,
 // RestoreRegistryImport).
-func onWindows(row *restore.RestoreResult) {
+func asOnWindows(row *restore.RestoreResult) {
 	if runtime.GOOS != "windows" {
 		row.Status, row.Error = "failed", row.RestoreType+" is only supported on Windows"
 	}
@@ -326,7 +326,7 @@ func earlierSaves() map[string]earlierSave {
 			},
 			resolutions: []string{"apps.other legacy_unverified restored"},
 		},
-		// A preview, so that the test never writes to a registry. Derived: see onWindows.
+		// A preview, so that the test never writes to a registry. Derived: see asOnWindows.
 		"registry entries": {
 			preview: true,
 			files:   map[string]string{"own/panel.reg": "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\EndstateEarlierSave\\Panel]\r\n\"Wide\"=dword:00000001\r\n"},
@@ -343,11 +343,11 @@ func earlierSaves() map[string]earlierSave {
 					row.RegistryKey, row.RegistryValueName = `HKCU\Software\EndstateEarlierSave\Colors`, "Theme"
 					row.Source, row.Target = "", row.RegistryKey+`\Theme`
 					row.ID = "registry-set:" + row.Target
-				}, onWindows),
+				}, asOnWindows),
 				savedRow("registry-import", "./own/panel.reg", "", "restored", func(row *restore.RestoreResult) {
 					row.Target = `HKCU\Software\EndstateEarlierSave\Panel`
 					row.ID = "registry-import:./own/panel.reg->" + filepath.ToSlash(row.Target)
-				}, onWindows),
+				}, asOnWindows),
 			},
 		},
 	}

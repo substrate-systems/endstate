@@ -66,6 +66,10 @@ When `success` is `false`, the `error` field contains:
 }
 ```
 
+### Options that a command does not have
+
+`apply`, `capture`, `rebuild`, `restore` and `revert` refuse an option that they cannot follow, because without it the run could do more than the person asked for. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. This holds for an option that the engine does not know, such as a misspelt `--dry-run`, and for `--only`, `--exclude` and `--restore-filter` with a command of these five that does not limit itself by them (`capture --restore-filter` is ignored). Other commands ignore an unknown option. Engines before this version ignored it everywhere, so check `commands.<command>.flags` in `capabilities` before you send a newer option.
+
 ### Error Fields
 
 | Field | Type | Required | Description |
@@ -83,6 +87,7 @@ When `success` is `false`, the `error` field contains:
 | `MANIFEST_NOT_FOUND` | Manifest file does not exist |
 | `MANIFEST_PARSE_ERROR` | Manifest file is invalid JSON/JSONC |
 | `MANIFEST_VALIDATION_ERROR` | Manifest schema validation failed |
+| `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a preview with `--show-left-out` read it. Nothing was installed or written. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
 | `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty |
 | `PLAN_NOT_FOUND` | Plan file does not exist |
 | `PLAN_PARSE_ERROR` | Plan file is invalid |
@@ -161,8 +166,11 @@ The defined warning codes are:
 - `source_inventory_unmapped` (`plan`, `apply`, `verify`): `sourceInventory` packages that nothing explains on this system: no module, package catalogue entry, `leftBehind` note, suggestion or dependency section. The message ends with the package list.
 - `source_inventory_dependencies` (`plan`, `apply`, `verify`): `sourceInventory` packages that the capture filed under a library, font or debug section (see `sourceInventorySections`). Other programs pull these in, so the engine does not install them by name. The message ends with the package list. It is advisory: it does not make the outcome `partial`.
 - `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The reserved word `_manifest` is no such entry. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the catalog cannot be loaded or is empty.
-- `restore_entries_not_selected` (`apply`, `restore`, `rebuild`, with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. The message gives their number and the modules that they name, and says that `_manifest` selects them. See *Which restore entries a filter selects*.
-- `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` is on a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
+- `restore_entries_not_selected` (`plan`, and `apply`, `restore`, `rebuild` with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. The message gives their number and the modules that they name, and says that `_manifest` selects them. See *Which restore entries a filter selects*.
+- `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` leads to a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
+- `restore_without_module` (`plan`): the file holds restore entries that name no config module, and `apply` with restore on would run them on this system, or on the system of `--target`. One warning gives their number and every destination as the file writes it: the target path, or the registry key and the value name. It never gives the saved value. Additive in schema `1.0`; see **Plan for Another System**.
+- `only_settings_left_out` (`plan`, `apply`, `rebuild`): `--only` left out settings that belong to no app of the file. The `moduleId` field carries the module to add to `--only`, and is absent when no ID brings them; the message then says what does. Additive in schema `1.0`; see **App-Subset Selection (`--only`)**.
+- `home_manager_secrets_not_placed` (`plan`, and `apply`, `rebuild` with restore enabled; Linux and macOS): `homeManager.secrets` names secrets, but this run has no configuration for Home Manager that would place them: no `settings`, `config` or `flake`, and no selected config set that Home Manager places. Nothing of them comes. Not emitted when the filter leaves out `homeManager`. Additive in schema `1.0`.
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
@@ -234,7 +242,7 @@ endstate capabilities --json
       },
       "apply": {
         "supported": true,
-        "flags": ["--manifest", "--dry-run", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"]
+        "flags": ["--manifest", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"]
       },
       "verify": {
         "supported": true,
@@ -242,11 +250,11 @@ endstate capabilities --json
       },
       "capture": {
         "supported": true,
-        "flags": ["--profile", "--out", "--name", "--driver", "--sanitize", "--discover", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--only", "--share"]
+        "flags": ["--profile", "--out", "--name", "--driver", "--sanitize", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--only", "--exclude", "--share"]
       },
       "plan": {
         "supported": true,
-        "flags": ["--manifest", "--json", "--events"]
+        "flags": ["--manifest", "--choices", "--only", "--restore-filter", "--show-left-out", "--target", "--json", "--events"]
       },
       "catalog-plan": {
         "supported": true,
@@ -541,7 +549,7 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 | `counts` | object | Yes | Capture statistics. `sensitiveExcludedCount` counts the secret files and the secret registry keys and values that capture removed; a value inside a removed key counts only as part of that key. |
 | `appsIncluded` | array | Yes | Apps included in manifest |
 | `sourceInventoryCounts` | object | No | Distribution packages recorded in the manifest's `sourceInventory`, as a count per package manager, for example `{"apt": 12}`. Absent when the manifest records none. A capture with no apps can still carry it. |
-| `configModules` | array | Yes | Per-module capture results; entries include legacy `wingetRefs` and additive `chocolateyRefs` arrays, and an optional `warnings` array of plain-language messages, for example a skipped registry entry or a setting that is not set on this PC |
+| `configModules` | array | Yes | Per-module capture results; entries include legacy `wingetRefs` and additive `chocolateyRefs` arrays, and an optional `warnings` array of plain-language messages, for example a skipped registry entry or a setting that is not set on this PC. `status` is `captured`, `skipped` or `error`. Optional `reason` and `byHand`: see [Why settings were not saved](#why-settings-were-not-saved) |
 | `configsIncluded` | array | No | Config module IDs bundled in zip |
 | `configsSkipped` | array | No | Config module IDs that matched but were skipped |
 | `configsCaptureErrors` | array | No | Config capture error descriptions |
@@ -551,6 +559,30 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 | `warnings` | array | No | Structured `CommandWarning` entries |
 | `configCapture.configSets` | array | No | Per-instance/per-config-set generation provenance and capture results |
 
+#### Why settings were not saved
+
+`configModules[].reason` is a stable code. An entry with status `skipped` or `error` always has one. A `captured` entry has one when a part of its settings was left out, and none when everything that this computer has was saved. When several apply, the entry shows the first one of this table. A new code can be added: a reader that does not know a code shows its general text.
+
+| `reason` | Meaning |
+|----------|---------|
+| `account_bound` | `--share` leaves these settings out, because they belong to the account of the person who made the file. No failure. |
+| `duplicate_settings` | Another module saved settings for the same place, and the file carries those. No failure. |
+| `no_restore` | The settings would only be there to copy by hand, and this kind of file does not carry such settings. No failure. |
+| `not_readable` | A file, folder or registry value is there and could not be read. |
+| `required_file_missing` | A file or registry value that these settings need is not there. |
+| `unsafe_location` | The settings are a link, or lie outside the folders that Endstate reads. |
+| `version_not_supported` | The version of the app is unknown, or Endstate does not support it. |
+| `not_supported` | Endstate cannot save this kind of settings. |
+| `withheld` | Every file or value that was left out is kept private. |
+| `failed` | Endstate itself failed. `configsCaptureErrors` has the detail. |
+| `not_found` | The app has no saved settings on this computer. |
+
+`configModules[].byHand` lists those of the entry's `paths` that nothing in the file restores. The person takes them from the file by hand. The key is absent when Endstate restores all of them. A path counts as restored when a restore entry reads it or its folder, when a registry entry writes each of its values, when it belongs to a config set, or when another saved module restores the place that it comes from.
+
+Neither field holds a path of the computer or the value of a setting.
+
+`configModules[].neverShared` is in every entry. `true` means that a file made with `--share` never holds the files of this module, because they belong to an account or a device. A capture without `--share` saves them as usual, so an app can say this before anyone shares. An older engine does not send the key, and then the answer is unknown.
+
 **Note:** `configsIncluded`, `configsSkipped`, and `configsCaptureErrors` are only present when `outputFormat` is `"zip"`. Legacy `configModuleMap` remains Winget-only and always present. `packageModuleMap` is its driver-aware companion, uses `(driver, ref)` identity, and retains every matching module ID in a deterministic array. Capture never suppresses a cross-driver entry based on equal refs, versions, or display-name similarity; exact case-insensitive display-name equality emits `possible_duplicate` and retains both entries. One package manager can list one installed program under two sources, for example winget under both `winget` and `msstore`. When two rows of the same package manager carry install fingerprints whose `key`, `publisher`, and `version` are all non-empty and equal, capture keeps one entry: the default-source (`winget`) entry when one exists, because it installs without a Microsoft Store sign-in, and otherwise the first row in capture order. The program counts once in `totalFound` and `included`, so `totalFound == included + skipped` still holds. Rows without a full fingerprint, and rows from different package managers, are never collapsed.
 
 Existing schema-v1 module fields remain backward compatible. Generation-aware fields are absent for schema-v1 payloads or explicitly identify them as unversioned; the engine never fabricates source versions or generations. A generation-aware artifact reports bundle schema `2.0` and manifest version `2` without changing this stdout envelope's additive schema `1.0` contract.
@@ -559,19 +591,33 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 ## Command: `plan`
 
-Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`). Apps can share an `id`: each has its own row, with its own version and source. `data.networkPaths` lists the paths of the warning `network_path_not_checked`, and is absent when there are none.
+Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`). Apps can share an `id`: each has its own row, with its own version and source. A row with `standsFor` is for no app of the file (see *Rows that stand for a module*). `data.networkPaths` lists the paths of the warning `network_path_not_checked`, and is absent when there are none. An answer with `--target` has no `restoreEntries` and no `networkPaths` (see *Plan for Another System*).
 
-`plan` describes what `apply` and `rebuild` can do. `restore --dry-run` describes what `restore` does, which can be less: it writes no app preferences and activates no `homeManager` configuration. `--restore-filter` limits `apply`, `rebuild` and `restore` by the same rule.
+`plan` describes what `apply` and `rebuild` can do. `restore --dry-run` describes what `restore` does, which can be less: it writes no app preferences and activates no `homeManager` configuration. `--restore-filter` limits `apply`, `rebuild` and `restore` by the same rule. `plan` takes it too, so `plan` and a run with the same `--only` and `--restore-filter` select the same rows. `plan --target` refuses it.
+
+#### Rows that stand for a module
+
+A file can list a module in `configModules` whose app it does not list, for example because the app has no package. When the module is known by a folder, the engine makes a row for it: `driver` is `manual`, `id` is the module ID without its tier, and `displayName` comes from the engine's catalogue. That row has `standsFor`, with the ID of the module:
+
+```json
+{ "type": "app", "id": "example-viewer", "ref": "", "driver": "manual", "standsFor": "apps.example-viewer", "displayName": "Example Viewer", "currentStatus": "missing", "plannedAction": "install" }
+```
+
+`plan`, `plan --target`, `apply` and `apply --dry-run` have the field in `actions[]`, and `rebuild` in `apply.actions[]`. Every other row, a manual app of the file too, has none, and nothing in a file sets it: a key `standsFor` in an app has no effect. The field is additive in schema `1.0`. `verify` and the events do not have it. An engine without the field lists the same row unmarked.
+
+#### What a restore can write
 
 Two lists together hold what `apply --enable-restore` can write on this system. `data.restoreEntries` has a row for each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. `data.settings[]` is the second list: the app preferences of the manifest (see *Cross-OS Bundles*). They have no row in `restoreEntries`. Each list is absent when it has nothing.
 
-`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) `plan` answers both from the entries of the archive: a source is a folder when the archive has an entry below it. On Windows and macOS only the extracted files settle a source with a `~`, a colon, a letter beyond ASCII, or a name of dots and spaces; such a row has `folder`, unless the archive holds exactly that file. It looks up nothing beside the archive.
+`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the links of its source and the folders of its target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) every command answers both from the entries of the archive: a source is a folder when the archive has an entry below it. On Windows and macOS only the extracted files settle a source with a `~`, a colon, a letter beyond ASCII, or a name of dots and spaces; such a row has `folder`, unless the archive holds exactly that file. They look up nothing beside the archive. A link beside it is no part of the setup: when one leads a relative source elsewhere, `apply` and `restore`, with or without `--dry-run`, report the entry as `failed` and write nothing for it. A file of the `homeManager` section behind such a link makes `apply` with `--enable-restore` fail with `INSTALL_FAILED`. `rebuild` reads the extracted files and has no such link. A plain file beside the archive with the path of a relative source is still read by `apply` and `restore`; use `rebuild` to restore what the archive holds.
 
 Every command that takes an archive reads the manifest and the metadata that an extraction gives, also when the only entry is named `/manifest.jsonc`, `/metadata.json` or `.\metadata.json`. Each of them refuses an archive in which two entries are its `manifest.jsonc` or its `metadata.json` (`MANIFEST_VALIDATION_ERROR`, in `rebuild` `MANIFEST_PARSE_ERROR`), so what `plan` read is what `rebuild` runs. On Windows they refuse in the same way an archive with a name of only dots and spaces, other than `.` and `..`.
 
-`apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
+`apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. `plan` gives `selected` too when it has `--only` or `--restore-filter`. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
 
-`settings[]` keeps nothing that is left out: preferences that `--restore-filter` or `--only` leaves out are absent from it. `restore` writes no preferences and has no `settings[]`; `rebuild` has it in its `apply` result.
+For one file and the same options, `plan` and `apply --dry-run` give the same rows of `restoreEntries`, and the same apps in `actions[]` with the same `driver`, `ref`, `source`, `mapping` and `standsFor`. A row that is skipped has the same `reason` in both. `plan` can order the apps by installer, and the two use their own words for the state of a row that is not skipped: `settings[].status` is `drift` in `plan` and `planned` in the dry run. `apply` refuses an archive that has config sets, with or without `--dry-run`, because it reads them beside the file. Extract the archive first, or use `rebuild`.
+
+`settings[]` keeps nothing that is left out: preferences that `--restore-filter` or `--only` leaves out are absent from it, except with [`--show-left-out`](#rows-that-the-lists-leave-out---show-left-out). `restore` writes no preferences and has no `settings[]`; `rebuild` has it in its `apply` result.
 
 ```json
 {
@@ -591,47 +637,77 @@ Every command that takes an archive reads the manifest and the metadata that an 
 
 | Field | Meaning |
 |---|---|
-| `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` declare is `home-manager-file`. An activation of a `home-manager` row runs a program that the configuration builds and replaces the active configuration. |
+| `type` | The type of the entry. An entry without a type is `copy`. A config set is `config-set`, the `homeManager` configuration is `home-manager`, and a file that its `settings` or its `secrets` place is `home-manager-file`. An activation of a `home-manager` row runs a program that the configuration builds and replaces the active configuration. |
 | `target` | The target, expanded as the restore expands it. On a row with `folder`, everything in the source is written below it. Absent on `config-set`, whose targets come from the engine's catalogue, and on `home-manager`. On `home-manager-file` it is the place where Home Manager writes the file, which the `XDG_*` variables of the shell do not change. |
 | `otherTarget` | Linux only: the place that the entry writes instead of `target` when its module installs a Flatpak and another package provides the app, for example `~/.config/player/p.conf` for `~/.var/app/org.example.Player/config/player/p.conf`. `plan` does not decide between the two. Absent in the result of `restore`, which always writes `target`. |
-| `source` | The source as the manifest gives it: a file, the payload folder of a config set, or the flake or file of a `homeManager` configuration. |
-| `folder` | `true` when the source is a folder inside the setup. Absent otherwise. The engine does not look at a source outside the setup, one that a link leads out of the setup, or one on a network share, so `folder` is absent on such a row too, whatever the source is. A restore still follows a link in the source. |
+| `source` | The source as the manifest gives it: a file, the payload folder of a config set, or the flake or file of a `homeManager` configuration. Absent on a `home-manager-file` row of `homeManager.secrets`: Home Manager places a link there, and the row does not say where it leads. A secret with `env` sets a variable, places no file and has no row. When nothing in the setup would place the secrets, none has a row and the warning `home_manager_secrets_not_placed` says so. |
+| `sourceLeadsTo` | The place outside the setup that `source` leads to, when the source is a link inside the setup or lies behind one. Treat it as a `source` that is written with this place: such an entry has no `module`. A captured set (`config-set`) keeps its `module`, and a restore of such a setup fails with `MANIFEST_VALIDATION_ERROR`, whatever the filter says. Absent for every other source, also for one whose own text is outside the setup. |
+| `folder` | `true` when the source is a folder inside the setup. Absent otherwise. The engine does not look at a source outside the setup, one that a link leads out of the setup, or one on a network share, so `folder` is absent on such a row too, whatever the source is. |
 | `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
 | `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
 | `captureId`, `configSetId` | `config-set` only: the identity of the set, as in `configResolutions[]`. |
 | `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*: the module confirms the place that is written, never the content. A `registry-import` entry writes the values that its source file holds. The row does not list them. |
 | `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. A `config-set` row with a `claimedModule` is not restored, because this engine has no definition for it, and `_manifest` does not select it. |
-| `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
+| `selected` | `apply`, `restore`, `rebuild`, and `plan` with `--only` or `--restore-filter`: whether `--restore-filter` and `--only` both select the row. It comes from the lists and the setup, never from what is installed. A captured set of a module that finds its app only by the installed package is not selected when `--only` leaves out each app that has the set, also when `--only` names the module: no run of these lists writes it. `selected` does not say that this run restores. With `--show-left-out` it does: see [there](#rows-that-the-lists-leave-out---show-left-out). |
 
 ### Paths on a network share
 
-`plan`, `apply --dry-run` and a restore preview do not look up a manifest path on a network share, because a lookup contacts the server. They answer with the reason `network_path_not_checked`:
+`plan`, `apply --dry-run` and a restore preview open nothing that lies on another computer, because a lookup contacts the server. It does not matter how the setup writes the place: as a network path, with `..`, as an absolute path, or through a link on the way, for which a junction of Windows counts too. The engine reads only the text of a link. They answer with the reason `network_path_not_checked`. `plan --target` looks up no path at all, so it does not use this reason:
 
-- A manual app whose `manual.verifyPath` is on a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
-- A restore entry whose `source` or `target` is on a share has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look.
+- A manual app whose `manual.verifyPath` leads to a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
+- A restore entry whose `source` leads to a share, or whose `target` names one, has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look. A `target` behind a link is refused, as in the run.
+- A restore entry whose `source` lies behind a link that cannot be followed, for example one that leads to itself, has the status `failed` and an `error`. A manual app behind such a link counts as not installed.
+- `export-config --dry-run` counts an entry whose `target` leads to a share as one that it would export. `validate-export` looks at no source of the export folder that leads to another share: it reports a required one in `errors` and an optional one in `warnings`, because nobody knows whether it is there. The events of both have the reason.
 
-The relative sources of a setup that lies on a share itself are read as before.
+The relative sources of a setup that lies on a share itself are read as before, also through a link to the same share where the system follows such a link. Windows by default does not follow a link from one network path to another.
 
-A `verify` entry whose `path` or `command` is on a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`. With `--no-restore`, or with a `--restore-filter` that does not contain `_manifest`, `verify` and `rebuild` do not look at the path: the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
+A preview does not find out everything. When the source of a `copy` or `registry-import` entry is itself a link to a share, the run refuses it, unless the target already has the same content. `profile list` opens a profile that is itself a link to a share, because a person can keep the profiles there.
+
+`sourceLeadsTo` has the path on the share when a link inside the setup leads there.
+
+An include on a network share is refused in every command with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share. An include that leads there through a link is refused in the same way, before the engine opens it. `profile inspect` leaves a `metadata.json` that leads to a share unread and warns with `PROFILE_INSPECT_METADATA`; `profile list` shows no name from a `.meta.json` that leads to one.
+
+A `verify` entry whose `path` or `command` leads to a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`, whatever `--only` and `--restore-filter` select. It is part of [the setup's own part](#the-setups-own-part), so with one of these options `verify` and `rebuild` look at the path only when the filter contains `_manifest`, and otherwise do not list the entry. With `--no-restore` they do not look at it either, and the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
 
 A run without `--dry-run` and `verify` use every other path, a `manual.verifyPath` included. The reason, the warning and `networkPaths` are additive in schema `1.0`.
 
 ### Which restore entries a filter selects
 
-`--restore-filter` of `apply`, `restore`, `rebuild` and `verify` limits everything that a restore writes. It names config modules, as `apps.demo` or `demo`, and with the reserved word `_manifest` everything that belongs to no module.
+`--restore-filter` of `plan`, `apply`, `restore`, `rebuild` and `verify` limits everything that a restore writes. It names config modules, as `apps.demo` or `demo`, and with the reserved word `_manifest` everything that belongs to no module.
 
 A restore entry names a module in `fromModule`, else by the folder of its `source` (`configs/<module>/`). It belongs to that module when the module in the engine's catalogue has, on this system, an entry with
 
 - the same kind: a file that is written, `delete-glob` with the same `pattern`, a registry key, or a registry value;
 - the same target after expansion, not one inside or above it;
 
-and when its `source` stays inside the setup, after the links in its parent folders are followed. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
+and when its `source` stays inside the setup, after its links are followed: those in its parent folders and the source itself. Otherwise `sourceLeadsTo` names the place. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
 
 A filter that names nothing, because its value is missing, empty or has only separators, fails with `MANIFEST_VALIDATION_ERROR` before anything changes. The value can also follow an equals sign, as in `--restore-filter=apps.demo`. No module can take a reserved word as its name: the catalogue refuses a module whose `id`, or its part after `apps.`, starts with `_`.
 
-The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries without `fromModule`, also when the folder of their `source` names a module.
+The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` limits the entries as well, so a run with both options writes only what both select. The word `_manifest` counts for both: see *The setup's own part*.
 
-Without a filter the engine does not ask which module owns an entry: every entry runs.
+Without a filter and without `--only` the engine does not ask which module owns an entry: every entry runs.
+
+### The setup's own part
+
+The own part of a setup is what it writes itself and not through a module of the catalogue:
+
+- each restore entry that belongs to no module by the rule above. That is an entry that names none, and an entry that names one which the catalogue does not confirm (its row has a `claimedModule`);
+- the whole `homeManager` configuration: `flake`, `config`, `settings` with its programs and `files`, and `secrets`;
+- each entry of `verify` that belongs to no module. A capture copies the checks of a module without its name, so an entry belongs to each module of the catalogue that has the same check: the same `type`, `path`, `command`, `valueName` and `valueType`, whatever the `data`. An entry that leads to a network share belongs to none.
+
+`plan`, `apply`, `apply --dry-run`, `rebuild` and `verify` treat it as one thing, all or nothing:
+
+| Options | The own part |
+|---------|--------------|
+| neither `--only` nor `--restore-filter` | comes |
+| `--restore-filter` with `_manifest`, with or without `--only` | comes |
+| `--restore-filter` without `_manifest`, with or without `--only` | stays out |
+| `--only` without `--restore-filter` | stays out |
+
+No ID in `--only` stands for a piece of it, also not the app of a program in `homeManager` or the module that an entry claims. `restore` follows the same table for its entries and activates no `homeManager` configuration. A `config-set` row belongs to its module and never to the own part.
+
+With one of the options, `verify` and `rebuild` evaluate and list an entry of `verify` that belongs to a module only when both options select one of its modules. Nothing says that an entry was left out. An entry with `fromModule` holds a captured value: it is listed as before, and is `skipped` with `not_restored` when the same run did not restore the value.
 
 A filter does not limit what the command does about an earlier restore that was interrupted. An interrupted config set is undone first, whatever it wrote (see *Interrupted restore* under `revert`). For inline entries and the module restore of an older bundle no target changes for this: what the interrupted restore wrote stays until `revert`, and the result names it (see *Restores that stopped early*). Then the filter alone decides what the command writes.
 
@@ -663,7 +739,7 @@ endstate apply --manifest ./manifest.jsonc --bootstrap-backends --json
     "manifest": {
       "path": "C:\\manifests\\my-machine.jsonc",
       "name": "my-machine",
-      "hash": "abc123..."
+      "hash": "9f2c4e81a7b3d605"
     },
     "summary": {
       "total": 15,
@@ -711,6 +787,33 @@ endstate apply --manifest ./manifest.jsonc --bootstrap-backends --json
 ```
 
 **Note:** `eventsFile` is only included when `--events jsonl` is enabled. The engine persists events to `logs/<runId>.events.jsonl` in addition to streaming to stderr.
+
+### Manifest hash (`manifest.hash`)
+
+`plan`, `apply`, `apply --dry-run` and `verify` send `manifest.hash`, also with `--only` and with `--target`. A client can compare the hash of the plan that a person saw with the hash of the run that follows. The same hash means the same text.
+
+- It is the first 16 lowercase hexadecimal characters of a SHA-256 over the bytes of the file, with each CRLF as LF.
+- Included files count. The bytes of a file that has `includes` are followed by the hash of each included file, in the order of `includes`. The hash of an included file is made in the same way.
+- A capture bundle has the hash of the manifest inside it. A change in its saved files does not change the hash.
+- The path, the options and the choices do not count.
+
+The hash covers the text of the setup file and of its includes, and nothing else. It does not cover:
+
+- the saved settings files, beside the manifest or in the bundle, that `source` names and that a restore copies. A `content` or a value inside the manifest does count;
+- `metadata.json` and other files of a bundle;
+- the `--choices` file and every option;
+- the engine: its version, its module catalogue, and so where a module writes;
+- the state of the computer.
+
+It finds a file that changed. It is too short to hold off a person who prepares two files with the same hash.
+
+#### Hold a run to the file that was shown (`--expect-manifest-hash`)
+
+`apply --expect-manifest-hash <hash>` starts only when `manifest.hash` of the file has this value. Pass the `manifest.hash` of the `plan` or the dry run that the person saw. With another hash the command fails with `MANIFEST_CHANGED` before it looks anything up, installs or writes. `error.detail` has `path`, `expected` and `actual`. The engine hashes the bytes that it then reads the setup from, so the file cannot change in between. `apply --dry-run` takes the option too. A missing or empty value fails with `MANIFEST_VALIDATION_ERROR`, and so does every other command with the option, also `plan`: it would not compare the file.
+
+`commands.apply.flags` in `capabilities` lists the option. An engine without it refuses it, or in older versions ignores it, so check first.
+
+`rebuild` sends it in `apply.manifest` and `verify.manifest`. Before engine versions with this section, `apply` sent an empty string, and `plan` and `verify` sent no `hash`. A client treats both as unknown.
 
 ### Apply result fields: `summary` and `actions`
 
@@ -766,8 +869,8 @@ driver reports it. On any other row it is the version that the manifest asks for
 
 ### `restoreModulesAvailable`
 
-Lists the config modules this manifest carries restorable payload for, so a
-consumer can offer a meaningful choice of which settings to restore. Each entry:
+Lists the config modules of which this run can restore something on this system,
+so a consumer can offer a choice of which settings to restore. Each entry:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -777,10 +880,17 @@ consumer can offer a meaningful choice of which settings to restore. Each entry:
 
 Scoped to manifest contents, **not** to catalog modules matching the app list —
 a catalog match is not evidence that the profile carries settings, and the two
-diverge sharply in practice. A module appears only when at least one restore
-entry resolves to it: by `fromModule`, else by the entry's `source` path prefix
-(`./configs/<id>/…` or `./payload/apps/<id>/…`) validated against the catalog,
-else from the manifest's declared `configModules`. When `--only` is active the
+diverge sharply in practice. A module appears exactly when at least one restore
+entry that can run on this system resolves to it: by `fromModule`, else by the
+entry's `source` path prefix (`./configs/<id>/…` or `./payload/apps/<id>/…`)
+validated against the catalog, else from the manifest's declared
+`configModules`. That holds for a manifest of every version. On Linux and macOS,
+an entry with a Windows path or a registry value cannot run, and one under `~/`
+can, also when the module has nothing for that system in the catalog. When none
+of a module's entries can run, the module is not in the list, and a
+`config_not_carried` warning names it. A save whose `captureOs` is another
+system brings no files, so the field is absent, and `modules[]` of
+`plan --target` names them. When `--only` is active the
 list is further restricted to the selected subset. Omitted when empty.
 
 When a manifest has restore entries but none can be attributed to a catalog
@@ -794,7 +904,7 @@ carries no settings.
 
 Package items returned by plan, apply, and verify include the resolved lowercase `driver`. On Windows, an omitted app driver resolves to `winget`; an explicit `chocolatey` app uses its `refs.windows` value only with Chocolatey. The globally known manifest driver names are `winget`, `chocolatey`, and `brew` (recognized case-insensitively). A known driver unsupported on the host is a visible skipped item. A globally unknown driver fails manifest validation. With `chocolatey`, the reference `all` fails with `INVALID_PACKAGE_REF`, because Chocolatey reads it as every package. An explicit driver is authoritative: unavailability or failure never falls back to another package manager.
 
-An app has one reference on one system, the same in `plan`, a preview, `apply` and `verify`: the one in `refs` for that system. Without one, an app with `manual` is manual on that system, and no package manager gets it. On macOS such an app that names the driver of another system is a skipped item of that driver. Any other app is skipped on Linux and macOS. On Windows it uses the first reference that is not empty, in the alphabetical order of the systems in `refs`.
+An app has one reference on one system, the same in `plan`, a preview, `apply` and `verify`: the one in `refs` for that system. Without one, an app with `manual` is manual on that system, and no package manager gets it. On macOS such an app that names the driver of another system starts no setup of Nix, and `--prune` removes nothing for it. Any other app is skipped on Linux and macOS. On Windows it uses the first reference that is not empty, in the alphabetical order of the systems in `refs`.
 
 `apply` reuses the existing backend-bootstrap flags for required optional drivers:
 
@@ -1113,6 +1223,8 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 | `skipped_missing_source` | An optional input is not included in the saved setup. |
 | `failed` | The action could not complete; `error` says why. A required input that the saved setup does not include fails with `error` "The saved setup does not include this required file."; `source` carries the path. |
 
+A `copy` whose source is itself a link, or a folder that holds one, is `failed` in a dry run too, with the `error` of the run, unless a file behind such a link already equals the target. The run then writes nothing for the entry. Every other type reads the file that the link leads to. A link among the folders on the way to a source file is followed.
+
 A dry run decides each outcome before any backup write, so it writes no file under the backup root, and each dry-run item reports `backupCreated: false` and no `backupPath`. The streamed `restore-item` events carry the same statuses with an engine-authored plain-language `message`. In a dry run, that message says what would happen and never claims a restore; `event-contract.md` lists the messages.
 
 If durable journal intent cannot be written, the affected config set is `failed` before mutation with `journal_intent_failed`. A completion-record failure uses `journal_completion_failed`; journal errors are never ignored or represented as successful restore. Before a new restore-capable mutation, an unrecoverable pending intent reports `recovery_required` and prevents all new config mutation. An intent that holds a desktop value prevents only the config sets that share a target with it; see "Desktop settings in a revert".
@@ -1125,22 +1237,90 @@ The engine automatically maps only one viable target or one unique exact-version
 
 ### App-Subset Selection (`--only`)
 
-`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. An id selects every app with exactly that `id`, and no other app. Apps can share an `id`, for example one program from two package managers, so a client offers one choice for all of them. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. The exception is a restore entry without `fromModule`: `--only` does not limit it, and `--restore-filter` does (see *Which restore entries a filter selects*). Omitting `--only` leaves behaviour unchanged.
+`--only <id[,id,...]>` limits `plan`, `apply`, `rebuild` and `verify` to the listed rows. The IDs are those of `actions[]` that `plan` or `apply --dry-run` gives for the same file, `--choices` and target without `--only`: an app of the manifest, an app that a `sourceInventory` package leads to, a module of `configModules` that is found by its folder and not by a package, or a row that is skipped. `plan`, `apply` and `verify` list the same rows. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only what these rows stand for. Omitting `--only` leaves behaviour unchanged.
+
+- Each row keeps the package, state, `reason` and `mapping` that it has without `--only`. An ID selects every row with exactly that ID, and no other row. Rows can share an ID, for example one program from two package managers, so a client offers one choice for all of them.
+- **One package for two apps.** Without `--only`, the first row carries the package, and the second is skipped with `duplicate_package` and names the first in `mapping.carriedBy`. When only the second is selected, it carries the package itself. A client that wants both selects both, and shows the second as part of the row that `carriedBy` names.
+- **Settings.** Exactly the settings of the selected apps come back: their `settings[]`, and their saved files and values that the catalogue confirms. The file and the catalogue decide which app that is. What is on the computer does not.
+- **Which app settings belong to.** To each app that owns the module: by its package, else by its name. **Owners** under [Leaving Items Out](#leaving-items-out-capture---exclude) has the rule. So the settings of a program also come with another channel, language or edition of its package. `plan`, `apply`, `rebuild` and `verify` use this one rule, also for `--restore-filter` and for `modules[].appIds`.
+- **Settings of no app.** A desktop setting such as the clock belongs to no app, so `--only` leaves it out unless the list names its module, for example `--only git,desktop.clock`. Each module with settings in the file is a valid ID, and a list can hold only modules. The ID brings the settings and no app. A module that `--restore-filter` names and that no app of the file owns counts as named by `--only`, so a client that has its own list of modules does not have to name them twice. In `settings[]`, a value of a module whose app is not in the run has the status that it has for an app that is not installed. To know the modules, read `restoreModulesAvailable[].id`, or the rows of `modules[]` with empty `appIds`, of a run without `--only`.
+- **With `--restore-filter`.** A run writes only what both options select. Both go by the module that the catalogue confirms (see *Which restore entries a filter selects* under `plan`).
+- **The setup's own part.** With `--only`, the entries that belong to no module and the whole `homeManager` configuration come only when `--restore-filter` contains `_manifest`: see [The setup's own part](#the-setups-own-part). The word brings nothing else:
+  - `--only a --restore-filter _manifest` writes the own part and no settings of `a`, because the filter does not name them. `--only a --restore-filter apps.a,_manifest` writes both.
+  - `--only` still needs an ID. An empty or blank value fails with `MANIFEST_VALIDATION_ERROR` with the word too, and changes nothing. To write only the own part, name a module of the file in `--only` and leave it out of the filter, or use `restore --enable-restore --restore-filter _manifest`, which activates no `homeManager` configuration.
+- **What stays out is said.** The warning `only_settings_left_out` names in `moduleId` each module of which this run leaves the settings out and that no app of the file owns. Without `moduleId`, it stands for the own part: one warning for its restore entries, one for its `homeManager` configuration. When a filter leaves the own part out, `restore_entries_not_selected` says so instead for the entries. `plan` gives the warnings, and `apply` and `rebuild` give them when restore is on. Settings of an app that is not selected get no warning.
+- `unmapped` and `dependencies` are absent, because their packages have no row.
 
 | Flag | Behavior |
 |------|----------|
-| `--only <ids>` | Comma-separated list of manifest app `id` values to include. Ids not found in the manifest fail the run with `MANIFEST_VALIDATION_ERROR` naming the unknown ids. An empty or blank value is likewise rejected. So is a manifest with an app that `--only` cannot name, because its `id` is empty, has spaces around it or has a comma; without `--only` that manifest still loads. The form `--only=<ids>` is accepted too. |
+| `--only <ids>` | Comma-separated list of row IDs, and of IDs of modules with settings in the file. IDs that are neither fail the run with `MANIFEST_VALIDATION_ERROR` naming them. An empty or blank value is likewise rejected. So is a manifest with an app that `--only` cannot name, because its `id` is empty, has spaces around it or has a comma; without `--only` that manifest still loads. The form `--only=<ids>` is accepted too. When an ID is no app of the manifest and the catalogue cannot be read, the run fails with `MODULE_CATALOG_UNAVAILABLE`. |
 | `--dry-run` | Can be combined with `--only` to preview the subset plan without executing. This is the GUI's per-app selection preview path. |
+| `plan --target` | Can be combined with `--only`. `modules[]` then holds only the modules of the selected rows and the modules that the list names. |
 
 `--only` cannot be combined with `--prune` — prune converges to the exact manifest set, and pruning against a deliberate subset would classify every unselected app as drift. The combination is rejected with `MANIFEST_VALIDATION_ERROR`.
 
-`rebuild --only <ids>` accepts the same app-id list and propagates it to the underlying apply, so installs, config restore, and verification are scoped alike. `verify --only <ids>` follows the same rule. This lets a recipient take part of a shared capture bundle.
+`rebuild --only <ids>` accepts the same list and propagates it to the underlying apply, so installs, config restore, and verification are scoped alike. This lets a recipient take part of a shared capture bundle.
 
-### Advertised Restorable Modules (`restoreModulesAvailable`)
+### Rows That the Lists Leave Out (`--show-left-out`)
 
-`data.restoreModulesAvailable` lists the config modules this run can actually restore. A module appears only when the manifest declares it in `configModules` and does not exclude it via `excludeConfigs` — module restore is driven entirely by that declaration, so a module matched from the catalog but absent from it restores nothing.
+`plan --show-left-out` and `apply --dry-run --show-left-out` give one complete answer: every row that the setup has for this system, whatever `--only` and `--restore-filter` say, and for each row whether this command acts on it. A client needs no second look at the whole setup and puts no two answers together. An app that `--only` leaves out, and a setting that no list selects, can so say why they would not work before anybody asks for them. Every other command refuses the option. `--show-left-out=true` is the same as `--show-left-out`, and `--show-left-out=false` is the same as to leave it out.
 
-Clients may render this list as a per-module selection. An entry that would restore nothing is never offered, so a control built from this list always corresponds to real work.
+`actions[]`, `settings[]`, `configResolutions[]` and `restoreEntries[]` then hold all rows, in the same order for every list. `actions[]` has the apps in the order of the file, then the rows that the engine adds. Two apps with one ID stand together. `plan` has no `configResolutions[]`, also not with the option. Each row has `selected`:
+
+- `true`: the command, with exactly these options, acts on the row or reports it. The row has the fields and values of the row that the command gives without `--show-left-out`.
+- `false`: the options leave the row out. It has the status and the reason that it has when the whole setup is chosen and restore is on. So it is the same for every list, and `restore_not_enabled` and `restore_disabled` never stand there. `restore_filtered` stands there only when the choices skip the app.
+
+`selected` has this one meaning in all four lists. It comes from the lists and the setup, never from what is installed, so it is the same on every computer with this system. Three results follow:
+
+- `apply --dry-run` without `--enable-restore` changes no settings, so all rows of `settings[]`, `configResolutions[]` and `restoreEntries[]` have `selected: false`.
+- A list can name the module of a setting and leave out the app that owns it. A preference, and a captured set of a module that finds its app only by the installed package, are never written so: they have `selected: false` and the reason that they have with the app. Without the option such a row says that the app is missing (`setting_owner_unavailable`, `target_not_detected`). Other files are written without the app, so they have `selected: true`. A captured set whose app a folder can show too also has `selected: true`, and its reason is `target_not_detected` when no folder shows the app.
+- The rows with `selected: true` are exactly the rows that the command gives without the option, but for the rows that say there only that the options leave them out.
+
+**One exception.** Three reasons are about two rows: `duplicate_package`, `conflicting_handlers` and `target_collision`. A row with `selected: false` has them when the whole setup has the conflict. A row with `selected: true` has them only when the command acts on both rows.
+
+**Nothing is looked up that nobody asked for.** The command does not contact a server for a row with `selected: false`, and asks no package source but the standard one of the installer:
+
+| Row | Answer |
+|-----|--------|
+| a `winget` package from another source, such as `msstore`, that is not in the list of installed software | `currentStatus: "unknown"` with `plannedAction: "skip"` in `plan`, `status: "unknown"` in the dry run, and the reason `not_checked` |
+| a captured set whose app is such a package | `skipped` with `not_checked`, when nothing else on the computer shows the app |
+| a captured set that Home Manager places, because its evaluation can fetch | `skipped` with `not_checked`, unless a check without an evaluation already says why it cannot be placed. `target_collision` is such a reason, for two captured sets and for a set with a file in `homeManager.settings.files` |
+| a captured set whose target is a file that only an evaluation of `homeManager` knows: of a program, a `config` or a `flake` | without `target_collision`, because nothing was evaluated |
+| a path on a network share | `network_path_not_checked`, as everywhere |
+
+`not_checked` stands only on rows with `selected: false`. The same row can have another status and reason once a list selects it, or in a command without lists, because then the engine looks.
+
+**Everything else is as without the option**: `summary`, `plan` (the counts), `outcome`, `warnings[]`, `modules[]`, `homeManager`, the events and the exit code. A left-out row counts nowhere. Without the option the answers are what they were.
+
+**Empty lists.** With the option, `--only ""` and `--restore-filter ""` select nothing, so a client can ask before the person chose anything. Every row is there, and with an empty `--only` no package source but the standard one is asked. A run and a preview without the option refuse an empty list as before. IDs that the file does not have fail here too.
+
+**Errors.** `apply` without `--dry-run` refuses the option with `MANIFEST_VALIDATION_ERROR` before it changes anything, and so do `capture`, `rebuild`, `restore` and `revert`. When the whole setup cannot be planned, the command fails with that error, because its answer would not be complete. When the file changes while the command reads it, it fails with `MANIFEST_CHANGED`. With lists, the command looks at the computer twice. `plan --target` takes the option too, for `actions[]` and `settings[]`.
+
+Example: `apply --dry-run --enable-restore --only example-player --restore-filter apps.example-player --show-left-out` for a setup with three apps, two preferences, one captured set and one own file. The row of the captured set is shortened here; it has all fields of `configResolutions[]`:
+
+```json
+{
+  "dryRun": true,
+  "manifest": { "path": "setup.jsonc", "name": "example", "hash": "3f1c5a90b2d47e68" },
+  "summary": { "total": 1, "success": 0, "skipped": 0, "failed": 0 },
+  "actions": [
+    { "id": "example-player", "ref": "Example.Player", "driver": "winget", "source": "winget", "name": "Example Player", "status": "to_install", "reason": "missing", "message": "Will be installed", "manual": null, "selected": true },
+    { "id": "example-writer", "ref": "Example.Writer", "driver": "winget", "source": "winget", "name": "Example Writer", "status": "present", "reason": "already_installed", "message": "Already installed", "version": "1.4", "manual": null, "selected": false },
+    { "id": "example-notes", "ref": "9EXAMPLE0001", "driver": "winget", "source": "msstore", "name": "Example Notes", "status": "unknown", "reason": "not_checked", "message": "Endstate did not ask the source msstore, because this app is not chosen.", "manual": null, "selected": false }
+  ],
+  "settings": [
+    { "appId": "example-player", "moduleId": "apps.example-player", "id": "volume", "class": "exact", "status": "planned", "selected": true },
+    { "appId": "example-writer", "moduleId": "apps.example-writer", "id": "tab-size", "class": "exact", "status": "skipped", "reason": "app_version_unsupported", "selected": false }
+  ],
+  "configResolutions": [
+    { "captureId": "writer-preferences", "moduleId": "apps.example-writer", "configSetId": "preferences", "targetCandidates": [], "resolution": "incompatible", "reason": "downgrade_unsupported", "migrationPath": [], "resolvedTargets": [], "status": "skipped", "label": "Not supported", "message": "Settings cannot be restored to an older configuration generation.", "remediation": "Choose a target with the same or a newer supported configuration generation.", "selected": false }
+  ],
+  "restoreEntries": [
+    { "type": "config-set", "source": "./configs/writer-preferences", "captureId": "writer-preferences", "configSetId": "preferences", "module": "apps.example-writer", "selected": false },
+    { "type": "copy", "target": "C:\\Users\\user\\AppData\\Roaming\\example\\notes.conf", "source": "./own/notes.conf", "selected": false }
+  ]
+}
+```
 
 ### Capture-Subset Selection (`capture --only`)
 
@@ -1170,6 +1350,36 @@ package when the artifact contains useful configuration payload. Presence-only
 settings remain visible but cannot satisfy a capture selection.
 
 > **Note.** `data.appsIncluded[].id` carries the package *reference* (e.g. `Git.Git`), which is not the token `--only` matches. Each entry additionally carries `manifestId` (e.g. `git-git`) — the app's id in the written manifest, and the value to pass to `capture --only`, `apply --only`, and `rebuild --only`. Clients building a selection UI should use `manifestId`. The field is additive; `id` is unchanged.
+
+### Leaving Items Out (`capture --exclude`)
+
+`capture --exclude <id[,id,...]>` saves everything that the same capture saves without the option, except the named items. An engine that has it lists `--exclude` in `commands.capture.flags`. Check that first: an older engine ignores the flag and saves everything. The value can also follow an equals sign, as in `--exclude=example-notes`.
+
+The token forms are those of `--only`. `data.appsIncluded[].manifestId` and `data.configModules[].id` of a capture without the option are the values to pass.
+
+| Token | Leaves out | Keeps |
+|-------|------------|-------|
+| app id | the app, and the files and preferences of each module of which every owner is left out | the settings that an app in the save also owns |
+| module id | the files and preferences of that module | its app |
+
+- **Owners.** An app owns the settings of each module that names its package. A package that no module names counts as another channel, language or edition of the package before its last dot: `Example.Notes.Beta` is `Example.Notes`. When no module names the package either way, the app owns the module that has its name or its id, or that declares its name in the list of installed software. A saved preference belongs to its app as well. Nothing else counts, so an app with a similar name owns nothing. A module without an owner leaves only by its own id.
+- **Preferences.** A preference whose app is left out, while another owner stays, goes to an owner whose package the module names. A restore gives it to no other app, so without one it leaves with its app.
+- **Distribution packages.** A package in `sourceInventory` that a module names has the id of that module without `apps.`, as in `plan` and `settings[].appId`. Every package also has the id `<manager>:<package>`, for example `dnf:example-notes`.
+- **Order.** `--exclude` applies after `--only` and after the merge of `--update`. With `--update`, it also takes out an app or a preference that only the existing manifest holds, also an app that the manifest names only in `settings[].appId`. An app that this computer knows under another id than the existing manifest can be named by either id.
+- **Errors.** An id that names no detected app, no catalogue module and nothing in the existing manifest fails the run with `MANIFEST_VALIDATION_ERROR`, which names the id. An empty value fails the same way. Both happen before anything is written. When nothing is left to save, the run fails with `CAPTURE_FAILED`, writes nothing and leaves an earlier file at `--out` as it is.
+- **Other computers.** Leaving out an app or a package sets `additiveOnly: true` in the manifest, so that the shorter list never removes an app elsewhere. Leaving out only modules does not set it.
+- **Several.** The option can be repeated. The lists add up.
+- **Scheduled saves.** The choice applies to this one run. A scheduled save has no `--exclude`: it captures the whole computer, also what this run left out.
+- **Home Manager.** Recorded Home Manager settings of a left-out program are left out too. Recorded references to secrets (`homeManager.secrets`) do not say which program reads them, so any use of `--exclude` leaves them out, with the warning `historical_settings_omitted`, as `--only` does. Endstate cannot look into a recorded configuration of the person's own, so it leaves out all of it, with the warning `historical_settings_omitted`, when a left-out item is a program that Home Manager can set up.
+
+The result does not list what was left out. The counts treat an excluded app like one that `--only` did not select. Two warnings in `data.warnings[]` say what a person might not expect. They name the module in `moduleId`, and the message names the apps:
+
+| `code` | Meaning |
+|--------|---------|
+| `excluded_settings_kept` | The save holds settings of a left-out app, because an app that stays owns them too. To leave them out as well, add the module id to `--exclude`. |
+| `excluded_preferences_left_out` | The preferences of a module left the save although an owner stays, because a restore cannot give them to that owner. |
+
+A program that uses the settings of another one, and that no module knows, loses them when the known program is left out. Show the settings under their app before the file is saved: `plan --target` lists the owners of each module in `modules[].appIds`.
 
 ### Linux Discovery Source Health
 
@@ -1215,7 +1425,7 @@ Linux capture refuses only when it would write nothing useful. When any package 
 `sourceInventory` lists a package, capture writes the manifest even if no app resolved and no setting
 was captured. The manifest keeps the apps that resolved, which are none for a package-only capture,
 and carries the `sourceInventory`. It is `additiveOnly: true` when no app resolved. This holds for
-`--sanitize` and `--discover` as well. The result reports the packages it recorded in
+`--sanitize` as well. The result reports the packages it recorded in
 `data.sourceInventoryCounts`, as a count per package manager. A later `plan` on another host places each
 listed package that has a catalogue equivalent, explains each package the catalogue leaves behind, and warns `source_inventory_unmapped` for the rest.
 When the capture reads a Debian-family host's package list through its package discovery, it also writes `sourceInventorySections`: for each package in `sourceInventory`, the section its distribution filed it under (`libs`, `fonts`, `utils`), without any `:arch` suffix. It is additive and optional. A capture that reads no sections leaves it out, and a plan of such a capture treats every unexplained package as unmapped, as before. The `--update` merge keeps the sections of managers it did not read.
@@ -1329,15 +1539,17 @@ A saved alternative that the catalogue has since replaced with a module of the s
 Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
 The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
 An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
-The engine reports unresolved items under driver `catalog`.
-An unresolved app whose capture recorded no `displayName` takes the display name of its module, else its captured package reference. `displayName` is absent only when neither is known.
+Apps that lead to one package on this system share one row that carries it: the first that installs, or, while none does, the first that waits for consent. The others are `skipped` with `duplicate_package`: `mapping.carriedBy` is the `id` of that row, and `mapping.note` says so in words. Consent for any one of them installs the package and makes its row the one that carries it. Apps with different packages, or with none, have a row each.
+The engine reports unresolved items under driver `catalog`. Each has the same `reason` in `actions[]` of `plan` and of `apply`.
+An unresolved app whose capture recorded no `displayName` takes the display name of its module, else the `name` of its entry in `catalog/app-facts.json`, else its captured package reference. `displayName` is absent only when neither is known.
+An unresolved package from `sourceInventory` takes the display name of the module that claims it, else the `name` of its entry in `catalog/app-facts.json`, else the one of its package catalogue entry, else the package name without its manager (`example-tool`, not `apt:example-tool`). `mapping.sourceId` keeps the full identity.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager. The item's driver is then the source that provides the app: `flatpak`, or the package manager (`apt`, `dnf`, `pacman`, `zypper`).
 A `sourceInventory` package that no module claims can still resolve through a package catalogue entry (`catalog/packages/*.jsonc`) whose `aliases` name it. The plan then shows an exact Nix install with an empty `moduleId`.
 A `sourceInventory` package that a lossy or unfree module claims is `skipped` with reason `consent_required` or `unfree_consent_required`, once per module, until the choices give any package of that module `allowLossy` or `allowUnfree`. Consent on one package of the module then installs the module once.
 A package or app with only a counterpart is `skipped` with reason `unsupported_on_<os>` and lists the counterparts in `mapping.suggestions[]`. Selecting one in the choices (`alternative`, using the package's `mapping.sourceId`) installs it as a `lossy` mapping. When neither a module nor the `leftBehind` list explains the skip, the engine supplies a generic note that says the person can name a suggestion in the choices or leave it out. Whatever the note's source, the engine appends which suggestions install through PackageKit and need an administrator step.
 A package that the capture filed under a library, font or debug section (`sourceInventorySections`: `libs`, `oldlibs`, `libdevel`, `fonts`, `debug`, with any archive-area prefix such as `universe/` ignored) and that nothing else maps is a dependency: the plan lists it in one `source_inventory_dependencies` warning and does not list it in `source_inventory_unmapped`. The section decides, never the package name, and any mapping, module claim, suggestion or `leftBehind` note for the package wins over it.
 The Endstate desktop app (`apps.endstate`) has no install on Linux or macOS, because it does not install through a package source there yet. A plan reports it `skipped` with reason `unsupported_on_<os>` and a note that the engine already runs the plan. It never reports the app `present`.
-The `leftBehind` list in `catalog/alternatives.json` gives a note for a source package that the catalogue leaves on its source OS and that no module explains, such as a background service or a driver. A module's own unsupported note wins over the list. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the note as `mapping.note`. A distribution package from `sourceInventory` is then not listed in `source_inventory_unmapped`. Each note says what happens to the app, then why, then what the person does.
+The `leftBehind` list in `catalog/alternatives.json` gives a note for a source package that the catalogue leaves on its source OS and that no module explains, such as a background service or a driver. An entry can be for each of the three systems. A module's own unsupported note wins over the list. The plan reports that package as `skipped` with reason `unsupported_on_<os>` and the note as `mapping.note`. A distribution package from `sourceInventory` is then not listed in `source_inventory_unmapped`. Each note says what happens to the app, then why, then what the person does.
 Endstate never enables a service or adds a repository for a suggestion. A suggestion that runs a service says so in its note and names the line the person runs to start it. A suggestion that installs through PackageKit needs an administrator step that the person approves separately, and the skipped row's note says so before the person chooses it.
 A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable`, `eval_failed` or `source_unreadable`. `apply` checks each package source by itself, in a pure evaluation, and no answer costs an app of another source:
 - `source_unreadable`: Nix cannot read the package source, the engine's own included. Each app of that source fails, and its `message` names the source. One warning `source_unreadable` for each such source has the source in `source` and Nix's own text in `message`. Nix does not tell a source that did not answer from one that holds no usable flake, so the warning names both.
@@ -1346,30 +1558,35 @@ A Nix item can report `not_found`, `unfree`, `broken`, `insecure`, `unavailable`
 Only when Nix itself does not work, or gives no usable answer, does the run have the warning `availability_check_failed`. Every package then goes to the install, which reports the cause.
 
 When the module catalog cannot be reached or loaded and the manifest holds an app with a reference for another system only, or a `sourceInventory` and no app with a reference for this system, `plan`, `apply` and `verify` fail with `MODULE_CATALOG_UNAVAILABLE` instead of skipping every app. A manifest whose apps all have a reference for this system keeps working without a catalog, and its `sourceInventory` is reported unmapped.
-Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed`, `source_unreadable`, `other_copy_installed`, `two_copies_installed` and `capture_source_unavailable`.
+Warnings include `source_inventory_unmapped`, `source_inventory_dependencies`, `module_catalog_unavailable`, `host_check_unavailable`, `availability_check_failed`, `source_unreadable`, `other_copy_installed`, `two_copies_installed`, `capture_source_unavailable` and `app_facts_unreadable`.
 Invalid platform mappings report `invalid_platform`. Conflicting catalogue claims report `conflicting_install_claim`.
 
 Plan and apply return `settings[]` with `appId`, `moduleId`, `id`, `class`, `status` and optional `reason`.
 A module gives each preference a type: `integer` with bounds, `boolean`, `choice` (one word from the `values` that the module lists), `default-handler` or `direct-playback`. The manifest carries a `choice` as a JSON string. An INI file holds the word without quotes, and a byte order mark at the start of an INI file stays.
 A settings file with a value outside the type, such as an unlisted word or an object where a word belongs, reports `setting_unreadable` for that preference: capture warns and apply fails the item without a write. A manifest value outside the local module's type reports `invalid_setting` and is not written. An integer with a fraction of zeros, such as `16.0`, is read as that integer. A setting ID that the local catalogue does not declare reports `skipped` with `setting_unavailable`; the rest of the transfer goes on.
 `capture --update` keeps the earlier value of a preference only when it read nothing for it: no installed copy of the app is one whose file it can place, the installed version is too old for the file, the app has yet to move its older settings file, there is no settings file (`settings_file_missing`), the file could not be opened or parsed, or the settings catalogue could not be loaded. A missing key, a value outside the type and a file that holds no settings (no bytes, comments only, `null` or `[]`) drop the earlier value. So does a preference that the module no longer places on this system, which capture reports as `setting_unavailable`. One warning per module and cause names the app, says whether the transfer keeps the earlier values and says what to do.
+The format `libreoffice-xcu` is the file `registrymodifications.xcu` of LibreOffice, and no other XML. The engine reads and writes only an `item` with `oor:path` that holds one `prop` with `oor:name` and `oor:op="fuse"` and one plain `value`, for a `boolean` or an `integer`. It passes over the other shapes that LibreOffice writes and keeps every other byte. A file that it does not understand as a whole reports `setting_unreadable` for all preferences of the app: a DOCTYPE, another entity than the five of XML, another namespace, a doubled property, a finalized or mandatory item, a value that is not of its type, or another shape at the place of a preference. For such a file the messages of capture, `plan`, `apply`, `verify` and undo add that one start and close of LibreOffice can write the file anew, that a setting that LibreOffice cannot read is lost then, and what to do after that. A value outside the bounds stays behind alone, with the same reason and without that advice. When there is no file, apply creates one only for a distribution package on Linux, where LibreOffice takes it over on its first start. On Windows, for the Flatpak and for the Nix package it creates none: `plan`, `apply` and `verify` report each preference as `skipped` with reason `app_migration_pending`, and `plan` and `apply` add one warning with that code and the `moduleId`, which says to start LibreOffice once, close it and run again. On Linux the warning names the copy that is meant and gives the command that starts the Flatpak, because another copy keeps another file. While LibreOffice is not installed yet, `plan` and `apply --dry-run` say that apply installs it first and do not ask for a start.
+The engine sees only that file. A value that the installation, an extension, a Windows policy or dconf sets or locks is out of its sight: `apply` reports `applied`, LibreOffice ignores the value and can drop it when it writes the file. When the file does not hold a preference, `verify` fails it with reason `config_drift` and a `message`, which says that LibreOffice dropped a value that Endstate wrote because the app or an administrator has its own, or that it was reset, and that the engine cannot see another value. A module can name only listed groups of LibreOffice's configuration. Security, trusted places, macros and passwords are refused, and `portableSettingsRequireAppClosed` is required.
 Apply puts a key that it adds on its own line in the file's indentation and leaves a file written on one line that way. Undo of an otherwise unchanged file gives back its earlier bytes, and removes a file that apply created. In an INI file that changed after apply, undo removes a section header only when apply added it and the section is empty.
-The `vscode`, `vscodium`, `cursor`, `zed`, `flameshot`, `keepassxc` and `obs-studio` modules list their preferences under `portableSettings`, with their types and words. These modules declare no macOS platform, so a transfer carries none of these preferences to or from macOS.
+A target names its place with a format: `jsonc`, `ini`, `kconfig`, `registry-string` or `registry-dword`. In `ini` and `kconfig`, a target without `section` names a key before the first section header, or in a file without any; it never matches the same name in a section, and an added key goes to the first line of the file.
+`kconfig` is the INI form of KDE's KConfig. It also knows nested groups (`[a][b]`), locked groups and files (`[$i]`), marked keys (`key[$e]`, `key[$i]`, `key[$d]`) and translated keys (`key[de]`), and refuses a file with any other line as `setting_unreadable`. A preference whose own key is marked or translated, or whose group or file is locked, is not carried and not written: capture warns `setting_value_not_carried`, plan and apply report `setting_unreadable`. Marks on other keys stay in the file and stop nothing. A key or a group that is there twice makes the file unreadable. For a file that is not understood as a whole, the messages of capture, `plan`, `apply`, `verify` and undo say that one start and close of the app can write it anew, that a setting that the app cannot read is lost then, and what to do after that. They name the copy to start; undo names it only for the Flatpak. For a marked, locked or out-of-bounds value they do not ask for a start.
+When there is no `kconfig` file, apply creates one only for a distribution package on Linux, which a run with Krita has shown. On Windows and for the Flatpak it creates none: `plan`, `apply` and `verify` report each preference as `skipped` with reason `app_migration_pending`, and the warnings of `plan` and `apply` are those of `libreoffice-xcu`: they name the copy to start and, before the app is installed, ask for no start. `two_copies_installed` also comes while these preferences wait.
+The `vscode`, `vscodium`, `cursor`, `zed`, `flameshot`, `keepassxc`, `obs-studio`, `vlc`, `audacity`, `libreoffice` and `krita` modules list their preferences under `portableSettings`, with their types and words. These modules declare no macOS platform, so a transfer carries none of these preferences to or from macOS.
 A module names under `portableSettingsOlderFiles` the older file that its app still moves into a settings file, as `{ "file", "section", "key", "below" }`. With `section`, `key` and `below`, the app moves the file only while that number in it is above zero and below `below`; without them it always does. `obs-studio` names `global.ini` for `user.ini` with the version that OBS Studio writes there, and `keepassxc` names the file in `AppData/Local` for the one in `AppData/Roaming`.
-A module names under `portableSettingsSince` the first version of its app that reads the settings file; `obs-studio` names 31. When the installed version is older, capture, `plan` and `apply` leave the app's preferences alone with reason `app_version_unsupported` and one warning with that code and the `moduleId`. It names the installed version, the version that the preferences need and, for a distribution package, the Flatpak. The version comes from winget, the distribution's package manager or Flatpak; one without a number counts as new enough.
-While the older file waits for that move and the settings file is not there, the engine creates nothing and reads nothing from it. `apply`, `plan` and `verify` report each preference as `skipped` with reason `app_migration_pending`, capture keeps any earlier value, and `apply`, `plan` and `capture` add one `app_migration_pending` warning with the `moduleId`, which says to start the current version of the app once, close it and run again; it names the version of `portableSettingsSince` when the module has one. An app that has neither file gets its preferences at once.
+A module names under `portableSettingsSince` the first version of its app that reads the settings file; `obs-studio` names 31 and `audacity` names 4. When the installed version is older, capture, `plan` and `apply` leave the app's preferences alone with reason `app_version_unsupported` and one warning with that code and the `moduleId`. It names the installed version, the version that the preferences need and, for a distribution package, the Flatpak. The version comes from winget, the distribution's package manager or Flatpak; one without a number counts as new enough.
+While the older file waits for that move and the settings file is not there, the engine creates nothing and reads nothing from it. `apply`, `plan` and `verify` report each preference as `skipped` with reason `app_migration_pending`, capture keeps any earlier value, and `apply`, `plan` and `capture` add one `app_migration_pending` warning with the `moduleId`, which says to start the current version of the app once, close it and run again; it names the version of `portableSettingsSince` when the module has one. An app that has neither file gets its preferences at once, except LibreOffice on Windows, as a Flatpak and as a Nix package, and Krita on Windows and as a Flatpak, which have to make their file themselves.
 
 On Linux a module names the settings file of the app's Flatpak, and the engine finds the file of another copy from it: the same path below `$XDG_CONFIG_HOME` or `~/.config`. The Flatpak's file is used when the Flatpak is installed, also beside another copy, or when the run installs it. The other file is used when only a distribution package that the module's `equivalents` name is installed, or the module's Nix package. The names in the module on the destination count, whatever system the capture comes from.
 Preferences follow the outcome of the install step: an app that is still missing, because Flatpak is missing or the install failed, gets none. Whole-file restore entries of a capture without a source OS do the same for an app that its module installs as a Flatpak. They go to the copy that is there; without one, their configuration resolution is `skipped` with reason `target_not_detected`. This also holds for an app that is not in the run, for example because the bundle does not list it: the host check then looks for its copies too. When the choices skip the app or `--only` leaves it out, its files stay out with reason `restore_filtered`, whatever copy is there.
-One `two_copies_installed` warning with the `moduleId` names an app that is there from two sources. `apply` gives it when it installed the Flatpak beside another copy or wrote preferences to the Flatpak, and says that Endstate writes preferences only there when the run writes any. `plan` and `apply --dry-run` say what will happen and give the key for `"skip": true` in the choices, which leaves the app and its preferences out. Capture gives it when the Flatpak and a distribution or Nix package both have a settings file, because the transfer carries the Flatpak's values only.
+One `two_copies_installed` warning with the `moduleId` names an app that is there from two sources. `apply` gives it when it installed the Flatpak beside another copy or wrote preferences to the Flatpak, and says that Endstate writes preferences only there when the run writes any or when they wait. It also gives it when the preferences of any app wait for its Flatpak to make its settings file. `plan` and `apply --dry-run` say what will happen and give the key for `"skip": true` in the choices, which leaves the app and its preferences out. Capture gives it when the Flatpak and a distribution or Nix package both have a settings file, because the transfer carries the Flatpak's values only.
 Endstate does not manage a snap, a program in a Nix profile or a vendor's folder. It neither reads nor writes their preferences, and they hold nothing back: `apply` installs the Flatpak beside such a copy, writes the preferences there and leaves the other copy alone. The module names these copies under `platforms.linux.otherCopies` as `{ "snap", "nix", "folder" }`, which only gives `two_copies_installed` the name of the copy.
 A transfer can carry a package name that the module does not list, such as `code` on Arch, which can be another program. When the host has that package and not the Flatpak, `plan`, `apply` and `verify` report the app `host_provided` and its preferences `setting_owner_unavailable`, and `apply` writes neither preferences nor whole files. `plan` and `apply` add one `other_copy_installed` warning with the `moduleId`, which names the package and gives the command that installs the Flatpak.
 `host_check_unavailable` also reports a package query or a Flatpak query that failed instead of saying that an app is absent. The warning gives the tool's message and says that a copy could not be ruled out. `apply` still installs each app that it could not find, and an unfree app that it could not find still needs consent. Capture reads no preferences of an app whose copy it cannot tell for that reason, and says so in a `setting_owner_unavailable` warning. When the package query fails and the Flatpak is there, capture reads the Flatpak's preferences and gives `host_check_unavailable`.
 Capture warns `setting_owner_unavailable` once per module when an app is installed and its copy is not one that the module names, or when the Flatpak apps could not be listed. With `--update` it also warns when the app was not found or was outside `--only` or `--drivers` and the transfer keeps its earlier values. When both the Flatpak and a distribution package are installed, capture reads the one that has a settings file, and the Flatpak when both or neither have one. A default URL handler belongs to no copy, so capture reads it for any of them.
 On Windows an app can be in the list of installed software without a package that winget knows. When its name there matches a module and no package does, capture reads nothing and warns `app_identity_unavailable` once per module, because a name is no proof of the app. A capture with `--only` does not warn.
-The `equivalents` of `vscode`, `vscodium`, `cursor`, `zed`, `keepassxc`, `flameshot` and `obs-studio` name their distribution packages where one exists, so apply installs no second copy beside such a package. An AppImage or an app that was unpacked from a vendor download leaves no sign that Endstate can look for, so apply installs its own copy beside it without a warning.
+The `equivalents` of `vscode`, `vscodium`, `cursor`, `zed`, `keepassxc`, `flameshot`, `obs-studio`, `libreoffice` and `krita` name their distribution packages where one exists, so apply installs no second copy beside such a package. An AppImage or an app that was unpacked from a vendor download leaves no sign that Endstate can look for, so apply installs its own copy beside it without a warning.
 When undo cannot open or parse a settings file, it leaves that app's preferences alone: they report `skipped` with reason `setting_unreadable`, and one warning with that code names the app and the preference. The other preferences and the run's packages are undone, the undo returns `ROLLBACK_FAILED` and the run stays open, so the same undo finishes once the file can be read. When `XDG_CONFIG_HOME` is another directory than it was for that run, undo does the same with reason `settings_file_moved`. When the catalogue no longer places the preference where the run wrote it, no later undo could succeed: the preference reports `kept` with reason `setting_target_changed`, one warning with that code says that the value stays, the run's apps stay and the run closes. An undo record of v2.36.0 or earlier does not name the configuration directory, so for it both cases close the run in this way. An undo that runs again on an open run leaves alone what an earlier undo gave back, and `settings[]` does not list it. A file that parses and holds another value was changed by the person: that value stays, and the run closes.
-A module sets `portableSettingsRequireAppClosed` when its app holds its settings in memory and writes the whole file, so that a value written while it runs is lost; `obs-studio` sets it. While that app runs, apply writes none of its preferences: each one that differs reports `skipped` with reason `app_running`, the outcome is `partial`, and one `app_running` warning with the `moduleId` says to close the app and apply again. `plan` and `apply --dry-run` report the same. Undo reports the app's preferences in the same way, reverts the preferences of other apps, removes no apps of the run and says so in the warning, returns `ROLLBACK_FAILED` and keeps the run open, so the same undo finishes after the app is closed. The check reads the module's `matches.exe` for Windows and `platforms.linux.matches.exe` for Linux, where the host's process list also holds a Flatpak's processes. When the process list cannot be read, `plan`, `apply` and undo do the same with reason and warning code `process_observation_failed`, and the warning gives a next step. `verify` reads the file as it is at that moment, so it does not show that an app which was running will not write over it when it exits. Flameshot and KeePassXC have no check, because Qt merges the keys that an app did not change into the file.
+A module sets `portableSettingsRequireAppClosed` when its app holds its settings in memory and writes the whole file, so that a value written while it runs is lost; `obs-studio`, `vlc`, `libreoffice` and `krita` set it. While that app runs, apply writes none of its preferences: each one that differs reports `skipped` with reason `app_running`, the outcome is `partial`, and one `app_running` warning with the `moduleId` says to close the app and apply again. `plan` and `apply --dry-run` report the same. Undo reports the app's preferences in the same way, reverts the preferences of other apps, removes no apps of the run and says so in the warning, returns `ROLLBACK_FAILED` and keeps the run open, so the same undo finishes after the app is closed. The check reads the module's `matches.exe` for Windows and `platforms.linux.matches.exe` for Linux, where the host's process list also holds a Flatpak's processes. When the process list cannot be read, `plan`, `apply` and undo do the same with reason and warning code `process_observation_failed`, and the warning gives a next step. `verify` reads the file as it is at that moment, so it does not show that an app which was running will not write over it when it exits. Flameshot and KeePassXC have no check, because Qt merges the keys that an app did not change into the file.
 A preference whose file or registry value an interrupted restore holds is not written and not undone until that restore is undone: it reports `skipped` with reason `recovery_required`. No other interrupted restore and no other restore record holds it back. "Desktop settings in a revert" gives the rule.
 Portable web defaults carry only a boolean ownership claim for each URL scheme.
 On Linux, Endstate checks the desktop entry, writes the selected XDG association and verifies the effective handler.
@@ -1386,7 +1603,7 @@ Verify includes setting results with `type: "setting"`. Apply needs `--enable-re
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
 A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies`, `setting_conflict` and `interrupted_restore_undone` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
-`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--no-restore` and `--restore-filter` scope only the checks the engine derives from a restore. A verify entry that a manifest author writes over a file a restore wrote runs in full, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path is on a network share: `--no-restore`, or a filter without `_manifest`, leaves it unchecked (see *Paths on a network share* under `plan`).
+`verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--restore-filter` and `--only` limit the entries of the manifest's `verify` too: those of a module come with the module, and every other one only when the filter contains `_manifest` (see [The setup's own part](#the-setups-own-part)). `--no-restore` limits only the checks that the engine derives from a restore. An entry of `verify` for a file that a restore writes is still checked, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path leads to a network share (see *Paths on a network share* under `plan`).
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
 Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
@@ -1397,6 +1614,106 @@ It then keeps the run's installed apps, reports the `packages_kept` warning, rev
 On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
 Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty; the same undo works once the catalogue loads. A preference that cannot be read, or that an interrupted restore holds, does not refuse it: that preference waits, as described above, and the run stays open.
 Driver rollback may leave dependencies installed.
+
+#### What a person gets for an app (`mapping.outcome`, `mapping.facts`)
+
+`mapping.outcome` says in one code what a person gets for an app that the catalogue places or skips. The first line that fits decides:
+
+| `outcome` | When |
+|---|---|
+| `same_app` | `class` is `exact`, or a suggestion has `sameApp: true` (the chosen one; before a choice, any) |
+| `stand_in` | Another suggestion is chosen |
+| `partial` | `class` is `lossy` |
+| `elsewhere` | The catalogue states that the same app comes from its maker |
+| `stand_in` | There are suggestions |
+| `not_needed`, `no_match` | The catalogue states that this system does not need the app, or that somebody looked and found nothing |
+| `unknown` | Nothing explains the app, not even a note: nobody has looked yet |
+
+- `reason` still says what the person must accept, such as `consent_required`. `unknown` does not say that no version exists.
+- `mapping.suggestions[]` lists the suggestions whatever the code is. With `elsewhere` a person can get the app or take a suggestion.
+- `outcome` is absent when only a note explains the app, and for the reasons `excluded_by_profile`, `conflicting_choices`, `alternative_not_available`, `duplicate_package`, `ambiguous_install`, `conflicting_install_claim` and every `native_` reason except `native_preview_required`. A client then shows the reason in plain words, and after it the note. It shows the note alone only for `unsupported_on_<os>`.
+- A client that does not know a code treats it as absent.
+- `mapping.suggestions[].installed` is `true` when this computer already has the suggestion. `plan` looks for it as it looks for the apps of the file, also for a distribution package of the same program. The app stays `skipped` until somebody chooses, and choosing a suggestion that is here installs no second copy. The field is never `false`: without it, Endstate did not find the suggestion or could not look. `apply`, `verify` and `plan --target` never send it.
+- An app without any package name now has a `mapping` too, with class `unsupported`, reason `no_package_identity` and the outcome `unknown`.
+
+`mapping.facts` holds short texts about the app, and `mapping.suggestions[].facts` about a suggestion for this app. Each text is optional: `what` says what the app is, `lose` what the person loses, `need` what it needs, `do` what the person does and `risk` what can go wrong. The engine never makes up a missing text. `mapping.note` and the note of a suggestion stay complete, so a client can always show them. After the choice of a suggestion, `mapping.facts` keeps only `what`. The texts beside a statement of the catalogue show only when `outcome` is that statement.
+
+The texts and the statements come from `catalog/app-facts.json`. They never change what installs. The engine leaves out an entry that it cannot read, or the whole file, and says so in one `app_facts_unreadable` warning, which leaves the outcome of `apply` as it is. A missing file gives no warning. A result never carries the sources of the texts.
+
+```json
+{ "type": "app", "id": "example-viewer", "driver": "catalog", "currentStatus": "skipped", "plannedAction": "skip", "reason": "unsupported_on_linux",
+  "displayName": "Example Viewer",
+  "mapping": { "sourceId": "winget:Example.Viewer", "reason": "unsupported_on_linux", "class": "unsupported", "outcome": "elsewhere", "moduleId": "",
+    "facts": { "what": "Image viewer", "do": "Download it from the maker's site." },
+    "suggestions": [ { "id": "example-paint", "name": "Example Paint", "note": "Draws only.", "platform": "linux", "from": ["winget:Example.Viewer"],
+      "install": { "ref": "example-paint" }, "facts": { "what": "Image editor", "lose": "Your saved albums stay behind." } } ] } }
+```
+
+These fields are additive in schema `1.0`. An older client ignores them.
+
+### Plan for Another System (`plan --target`)
+
+`plan --target <windows|linux|darwin>` answers for a computer with that system, on which Endstate's installers work and no app of the file is installed. The target can also be the current system. Additive in schema `1.0`. A client passes the option only when `commands.plan.flags` lists `--target`, because an older engine ignores it and answers for the current computer. The value can also follow an equals sign.
+
+- The engine reads the file, the file of `--choices` and the catalogue. It runs no program, uses no network, writes nothing and unpacks nothing. A bundle passes the checks of `plan` without the option.
+- A value other than the three, or no value, fails with `MANIFEST_VALIDATION_ERROR`. The option always needs the catalogue: without it, `plan --target` fails with `MODULE_CATALOG_UNAVAILABLE`.
+- The answer has no `restoreEntries` and no `networkPaths`: both describe a restore on this computer. For the same reason `--restore-filter` beside `--target` fails with `MANIFEST_VALIDATION_ERROR`. `modules[]` and the warning `restore_without_module` say what happens to the saved settings. A client that shows each target of a restore calls `plan` without the option on the computer that gets the setup.
+- `version` and `otherSource` of a row belong to the package for the target system.
+- The answer has the shape of `plan`: the same rows, reasons and `mapping` as `plan` on such a computer. Three things differ, because only that computer knows them:
+  - A package that Endstate installs only through the distribution's package manager is `skipped` with reason `native_preview_required`, without `mapping.native`.
+  - The preference that makes a browser the default on Linux has status `drift`, or `failed` with reason `conflicting_handlers` when two browsers in the file claim it. `plan` on the computer says `skipped` with `handler_unavailable` until the browsers are installed.
+  - A preference with reason `choose_playback_device` has no `playbackDevices`.
+
+```json
+{
+  "target": "linux",
+  "manifest": { "path": "setup.endstate", "name": "example", "hash": "9f2c4e81a7b3d605" },
+  "plan": { "total": 2, "toInstall": 1, "alreadyPresent": 0, "skipped": 1 },
+  "actions": [
+    { "type": "app", "id": "example-notes", "ref": "org.example.Notes", "driver": "flatpak", "currentStatus": "missing", "plannedAction": "install",
+      "displayName": "Example Notes", "mapping": { "sourceId": "winget:Example.Notes", "class": "exact", "moduleId": "apps.example-notes" } },
+    { "type": "app", "id": "example-vpn", "ref": "", "driver": "catalog", "currentStatus": "skipped", "plannedAction": "skip",
+      "displayName": "Example VPN", "reason": "native_preview_required", "message": "…",
+      "mapping": { "sourceId": "winget:Example.VPN", "reason": "native_preview_required", "class": "exact", "moduleId": "apps.example-vpn" } }
+  ],
+  "settings": [
+    { "appId": "example-notes", "moduleId": "apps.example-notes", "id": "editor.fontSize", "class": "exact", "status": "drift" }
+  ],
+  "modules": [
+    { "moduleId": "apps.example-notes", "displayName": "Example Notes", "appIds": ["example-notes"], "files": "stays" }
+  ],
+  "warnings": [
+    { "code": "config_not_carried", "message": "Local configuration and checks not carried to this system." }
+  ]
+}
+```
+
+`target`, `modules` and one row in `settings` for each saved preference come only with `--target`, so a client can recognise the answer by `target`:
+
+| Field | Meaning |
+|-------|---------|
+| `target` | The system of the answer |
+| `modules[]` | One row for each module whose files, registry values or desktop settings the file holds, in the order of the file. Absent when there is none |
+| `modules[].moduleId`, `modules[].displayName` | The module. The name is the ID without its tier when the catalogue does not know the module |
+| `modules[].appIds` | The `id` of each row in `actions[]` that the settings belong to, by the rule of `--only`. An empty array when there is none, for example for a desktop setting |
+| `modules[].files` | What happens to the saved files, below |
+
+| `files` | Meaning |
+|---------|---------|
+| `restored` | Its restore entries run there, when restore is on. `byHand` in the capture result names the exceptions |
+| `by_hand` | Nothing restores them. The person can take them from the file |
+| `stays` | Whole files do not go to another system |
+| `unknown` | It depends on the other computer, or the file does not say: a config set, files that need an installed copy of an app that does not install, a file that names no source system, or an older file that does not name the modules of its restore entries |
+
+A preference with status `drift` arrives there when restore is on, also when its app has to be installed first. Every other row has the `reason` that `plan` gives there.
+
+These fields come with and without `--target`:
+
+- `unmapped`: the `sourceInventory` packages that nothing explains, those of the `source_inventory_unmapped` warning.
+- `dependencies`: the `sourceInventory` packages that other programs pull in, those of the `source_inventory_dependencies` warning.
+- A row with `driver: "manual"` for an app with `manual.verifyPath` and no package for the system, on every system. The `driver` that the file gives the app does not count, and `apply` and `verify` report the app the same way. `plannedAction` is `install` when the path is absent; the person installs that app. With `--target` the engine does not look for the path and counts it as absent. A file from another system gives no such row.
+
+`plan --target` does not show three things: a restore entry that names a real module but writes to another place, a `homeManager` block, and an app that the person must install because the file holds only its settings. `plan` without the option has the first two in `restoreEntries`, and does not show the third.
 
 ### Convergence (`--prune`)
 
@@ -1533,20 +1850,21 @@ reason as apply, without building or activating.
 word `_manifest` in the filter selects it, for example `apps.git,_manifest`. A filter
 without the word leaves it out: `apply`, its dry run, `rebuild` and `verify` do not
 prepare, evaluate, activate or verify it. Selected captured sets that Home Manager
-places still run.
+places still run. With `--only`, the declared configuration comes only with the word (see
+*The setup's own part*).
 
 An activation removes the files of the active Home Manager configuration that the new
-one does not hold. When a filter is given and the activation holds only captured sets,
+one does not hold. When a filter or `--only` is given and the activation holds only captured sets,
 the engine compares both lists of files. If the activation would remove a file, it does
 not run. Its captured sets report `status: "skipped"` with `reason:
 "home_files_would_be_removed"`, and the command returns `RESTORE_FAILED` with that
 reason in `error.detail.reason`. The message names some of the files. The remediation
-names `_manifest` only when the filter left out a declared `homeManager`. It does not
+names `_manifest` only when the options left out a declared `homeManager`. It does not
 advise a run without a filter, because that run would remove the files. A list that
 cannot be read gives `target_detection_failed`. A dry run gives the same answers, except
 when evaluation cannot list every target; then the warning about the incomplete check
-applies. Package results and direct restores still complete. Without a filter this check
-does not run.
+applies. Package results and direct restores still complete. Without both options this
+check does not run.
 
 #### Generated flake (the `homeManager.config` wrapper)
 
@@ -1651,7 +1969,7 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 | `--from <path>` | Required. A local capture bundle (`.endstate`, or the legacy `.zip`; matched case-insensitively) or a `.jsonc` manifest. A value containing a URL scheme (`://`) is rejected with `NOT_SUPPORTED`; a missing path returns `MANIFEST_NOT_FOUND`; an empty value returns `MANIFEST_VALIDATION_ERROR`; a bundle without `manifest.jsonc` returns `MANIFEST_PARSE_ERROR`. |
 | `--confirm` | Required for a live run (restore on, not `--dry-run`). Without it a live rebuild refuses with `CONFIRMATION_REQUIRED` **before any mutation** (before extraction, planning, install, or restore). |
 | `--dry-run` | Preview only: previews the plan without installing, restoring, or verifying. Needs no `--confirm`. The result carries no `verify` data. |
-| `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. Verification leaves out the entries of `verify` whose path is on a network share. The result reports `restore: "disabled"`. |
+| `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. Verification does not look at the entries of `verify` whose path leads to a network share. The result reports `restore: "disabled"`. |
 | `--bootstrap-backends` | Propagated unchanged to the underlying apply stage; authorizes bootstrap and verification of selected missing optional backends. |
 | `--no-bootstrap` | Propagated unchanged to the underlying apply stage; unavailable backend lanes are visibly skipped. |
 | `--events jsonl` | Stream events to stderr. `rebuild` composes the apply stream (including config-resolution/config-migration events when applicable) and verify stream unchanged; it defines no rebuild-only event type. |
@@ -1756,7 +2074,7 @@ endstate import --from unigetui --path "backup.ubundle" --pin --out ./machine.js
 ## Command: `verify`
 
 Verifies the destination against the manifest. Pass the same `--choices` file and `--only` selection as apply. After a setup that restored nothing, pass `--no-restore`; after a partial restore, pass the same `--restore-filter`. Without them verify checks the whole profile.
-A subset omits inventory entries and settings for other applications.
+A subset has the rows that `plan` has with the same `--only`, and no settings of other applications.
 
 ```powershell
 endstate verify --manifest ./manifest.jsonc --json
@@ -1775,7 +2093,8 @@ endstate verify --manifest ./manifest.jsonc --json
   "data": {
     "manifest": {
       "path": "C:\\manifests\\my-machine.jsonc",
-      "name": "my-machine"
+      "name": "my-machine",
+      "hash": "9f2c4e81a7b3d605"
     },
     "summary": {
       "total": 10,

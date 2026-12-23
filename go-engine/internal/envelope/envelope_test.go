@@ -105,6 +105,7 @@ func TestErrorCodeSerialization(t *testing.T) {
 		{envelope.ErrManifestNotFound, "MANIFEST_NOT_FOUND"},
 		{envelope.ErrManifestParseError, "MANIFEST_PARSE_ERROR"},
 		{envelope.ErrManifestValidationError, "MANIFEST_VALIDATION_ERROR"},
+		{envelope.ErrManifestChanged, "MANIFEST_CHANGED"},
 		{envelope.ErrManifestWriteFailed, "MANIFEST_WRITE_FAILED"},
 		{envelope.ErrTestModeInvalid, "TESTMODE_INVALID"},
 		{envelope.ErrTestModeIsolationViolation, "TESTMODE_ISOLATION_VIOLATION"},

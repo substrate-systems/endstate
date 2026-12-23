@@ -14,7 +14,7 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Meltytech\\Shotcut" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Shotcut\\shotcut.exe" }
   ],
 
   "restore": [
@@ -73,5 +73,14 @@
     ]
   },
 
-  "notes": "Captures Shotcut UI settings/layouts/recents from the registry (HKCU\\Software\\Meltytech\\Shotcut) plus user presets, profiles (custom video modes) and favorited transitions from %LOCALAPPDATA%\\Meltytech\\Shotcut. Autosave, thumbnails, proxies, the sqlite db and logs are excluded. By default Shotcut keeps settings in the registry, not an INI; an INI only appears if a custom App Data Directory is configured. No credentials. Confidence: high - official Shotcut configuration notes confirm registry-default settings and the App Data Directory subfolder layout."
+  "secrets": {
+    "registryValues": [
+      // The key of an AI service that the person types into the options
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut\\coproducer", "valueName": "apiKey" }
+    ],
+    "warning": "The registry key of Shotcut can hold the key of an AI service (coproducer, apiKey). This value is not captured or restored. Enter it again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures Shotcut UI settings/layouts/recents from the registry (HKCU\\Software\\Meltytech\\Shotcut) plus user presets, profiles (custom video modes) and favorited transitions from %LOCALAPPDATA%\\Meltytech\\Shotcut. Autosave, thumbnails, proxies, the sqlite db and logs are excluded. By default Shotcut keeps settings in the registry, not an INI; an INI only appears if a custom App Data Directory is configured. The key of an AI service (coproducer, apiKey) stays behind; enter it again on a new PC. Confidence: high - official Shotcut configuration notes confirm registry-default settings and the App Data Directory subfolder layout."
 }

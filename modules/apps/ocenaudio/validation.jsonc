@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ocenaudio",
-  "moduleRevision": "f5a2eae3a60183aa0d5d2959db8defcbb42ddcd0d0e22cd2eba5a8a02a33f420",
+  "moduleRevision": "d9cdc9fc39bd2cf0053046396aa80b20bc5b5565f3cca14841a438fdbde2d709",
   "synthetic": {
     "scenarios": [
       {
@@ -17,7 +17,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures ocenaudio preferences, keyboard shortcuts, and plugin list from %APPDATA%\\ocenaudio\\. Config filenames inferred from common Qt/cross-platform audio editor conventions — verify against an installed instance. No credentials or sensitive data expected."
+          "evidence": "Authored module notes: Captures ocenaudio preferences, keyboard shortcuts, and plugin list from %APPDATA%\\ocenaudio\\. Config filenames inferred from common Qt/cross-platform audio editor conventions — verify against an installed instance. No credentials or sensitive data expected. Nothing is restored: ocenaudio keeps its data in %LOCALAPPDATA%\\ocenaudio and not in the captured folder, so a restore does nothing."
         }
       }
     ]

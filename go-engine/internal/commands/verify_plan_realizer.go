@@ -4,10 +4,12 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -28,7 +30,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	unavailable := flags.nixUnavailable
 	var cur realizer.Set
 	for _, app := range mf.Apps {
-		if unavailable || app.Refs[hostOSFn()] == "" {
+		if unavailable || app.Refs[hostOSFn()] == "" || installedByHand(app, hostOSFn()) {
 			continue
 		}
 		var err error
@@ -51,7 +53,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 		ref := app.Refs[hostOSFn()] // strict host ref
 		name := realizerItemName(app)
 		switch {
-		case ref != "":
+		case ref != "" && !installedByHand(app, hostOSFn()):
 			item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Driver: driverName, Name: name}
 			if unavailable {
 				item.Status, item.Reason, item.Message = "skip", "backend_unavailable", "The package backend is unavailable."
@@ -64,7 +66,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 				emitter.EmitPackage(ref, driverName, "failed", "missing", item.Message, name)
 			}
 			results = append(results, item)
-		case app.Manual != nil && app.Manual.VerifyPath != "":
+		case installedByHand(app, hostOSFn()):
 			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
 			if verifyPathErr != nil {
 				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
@@ -138,7 +140,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	summary := summarizeVerifyItems(results)
 
 	return &VerifyResult{
-		Manifest: VerifyManifestRef{Path: flags.Manifest, Name: mf.Name},
+		Manifest: VerifyManifestRef{Path: flags.Manifest, Name: mf.Name, Hash: mf.Hash},
 		Summary:  summary,
 		Results:  results,
 	}, nil
@@ -313,16 +315,8 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 	// Entries can share an ID or a reference, so only the two together name a row.
 	appByRow := make(map[[2]string]manifest.App, len(mf.Apps))
 	name := func(ins realizer.Installable) string { return realizerItemName(appByRow[[2]string{ins.ID, ins.Ref}]) }
-	var manual []planner.PlanAction
 	for _, app := range mf.Apps {
-		ref := app.Refs[hostOSFn()]
-		if isManualHere(app) {
-			action, err := manualPlanAction(app)
-			if err != nil {
-				return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
-			}
-			manual = append(manual, action)
-		}
+		ref := app.Refs[cmp.Or(flags.Target, hostOSFn())]
 		if ref == "" {
 			continue
 		}
@@ -345,7 +339,10 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		}
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to plan the package set.")
 	}
-	inventory := readARPInventoryFn()
+	var inventory []arp.Entry
+	if flags.Target == "" {
+		inventory = readARPInventoryFn()
+	}
 	var toAdd []realizer.Installable
 	for _, ins := range diff.ToAdd {
 		if appPresent(false, appByRow[[2]string{ins.ID, ins.Ref}], inventory) {
@@ -369,20 +366,6 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		toInstall++
 	}
 
-	manualSkipped := 0
-	for _, action := range manual {
-		switch action.CurrentStatus {
-		case "present":
-			present++
-		case driver.StatusSkipped:
-			manualSkipped++
-		default:
-			toInstall++
-		}
-		actions = append(actions, action)
-		emitter.EmitItem(action.ID, action.Driver, action.CurrentStatus, action.Reason, action.PlannedAction, action.DisplayName)
-	}
-
 	// Brew plan lane — interleaved into THIS plan phase, folded into the single
 	// plan summary. A present brew app is a no-op (none); a missing one is an
 	// install. A nil drv (non-darwin host) reports each brew app as a missing
@@ -403,12 +386,28 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		actions = append(actions, planner.PlanAction{Type: "app", ID: item.ID, Ref: item.Ref, Driver: driverName, CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name(item), Reason: "backend_unavailable", Message: message})
 		emitter.EmitPackage(item.Ref, driverName, "skipped", "backend_unavailable", message, name(item))
 	}
-	skipped := manualSkipped + brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
+	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
+	for _, app := range flags.byHand {
+		action, err := manualPlanAction(app, flags.Target == "")
+		if err != nil {
+			return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
+		}
+		actions = append(actions, action)
+		emitter.EmitItem(app.ID, action.Driver, action.CurrentStatus, action.Reason, action.PlannedAction, action.DisplayName)
+		switch action.CurrentStatus {
+		case driver.StatusPresent:
+			present++
+		case driver.StatusSkipped:
+			skipped++
+		default:
+			toInstall++
+		}
+	}
 
 	total := present + toInstall + skipped
 	emitter.EmitPlanSummary(total, present, toInstall, skipped, 0)
 	return &PlanResult{
-		Manifest: PlanManifestRef{Path: flags.Manifest, Name: mf.Name},
+		Manifest: PlanManifestRef{Path: flags.Manifest, Name: mf.Name, Hash: mf.Hash},
 		Plan:     planner.PlanSummary{Total: total, ToInstall: toInstall, AlreadyPresent: present, Skipped: skipped},
 		Actions:  actions,
 	}, nil
@@ -440,7 +439,7 @@ func planPackageLane(spec packageLaneSpec, emitter *events.Emitter) (actions []p
 			ref := app.Refs[refKey]
 			name := brewItemName(app, ref)
 			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver,
-				CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name})
+				CurrentStatus: "skipped", PlannedAction: "skip", DisplayName: name, Reason: "filtered", Message: spec.unavailable})
 			emitter.EmitPackage(brewEventID(app.ID, ref), laneDriver, "skipped", "filtered", spec.unavailable, name)
 		}
 		return actions, 0, 0

@@ -217,6 +217,21 @@ func (boundary legacyValidationBoundary) atomicWrite(operation, target string, d
 	return boundary.authorizeIO(operation+"-result", target)
 }
 
+// regularSource refuses a source that is no file of its own, such as a link to one.
+func (boundary legacyValidationBoundary) regularSource(source string) (os.FileInfo, error) {
+	info, err := boundary.lstat("source-atomic-copy", source)
+	if err != nil {
+		return nil, err
+	}
+	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
+		if boundary.context != nil {
+			return nil, fmt.Errorf("validation restore source is not a safe regular file")
+		}
+		return nil, fmt.Errorf("restore source %q is not a safe regular file", source)
+	}
+	return info, nil
+}
+
 func (boundary legacyValidationBoundary) atomicCopy(operation, source, target string) error {
 	if boundary.context == nil {
 		return atomicRestoreCopy(boundary.owner, source, target)
@@ -227,12 +242,9 @@ func (boundary legacyValidationBoundary) atomicCopy(operation, source, target st
 	if err := boundary.authorizeIO(operation, target); err != nil {
 		return err
 	}
-	info, err := boundary.lstat("source-atomic-copy", source)
+	info, err := boundary.regularSource(source)
 	if err != nil {
 		return err
-	}
-	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
-		return fmt.Errorf("validation restore source is not a safe regular file")
 	}
 	if err := legacyRestoreAtomicCopyNative(source, target, info.Mode()); err != nil {
 		return err

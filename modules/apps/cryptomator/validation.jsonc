@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.cryptomator",
-  "moduleRevision": "33ce5dedc3183d208c581d6b747b90204cd902b2bc9f6bf37192015ddf0f4735",
+  "moduleRevision": "fa9c146bbd3f8cb71a5cd27dab3e110847b7c6e1ca621943a1803f7c902e0a4b",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

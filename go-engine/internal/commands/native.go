@@ -192,3 +192,17 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 	resolved.Apps = apps
 	return queryErr
 }
+
+// skipNativeTargets is resolveNativeTargets for another computer: it asks nobody
+// and leaves each native package to the administrator step.
+func skipNativeTargets(resolved *modules.HostApps) {
+	resolved.Mapped = slices.DeleteFunc(resolved.Mapped, func(r modules.AppResolution) bool {
+		if r.Driver != modules.NativeDriver {
+			return false
+		}
+		r.Reason = "native_preview_required"
+		resolved.Skipped = append(resolved.Skipped, r)
+		return true
+	})
+	resolved.Apps = slices.DeleteFunc(resolved.Apps, func(app manifest.App) bool { return app.Driver == modules.NativeDriver })
+}

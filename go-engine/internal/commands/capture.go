@@ -55,6 +55,9 @@ type CaptureFlags struct {
 	// merely has a path on this filesystem is not part of the selection — see
 	// modules.MatchModulesForAppsSelective.
 	Only string
+	// Exclude is a comma-separated list of app and module IDs with the token
+	// rules of Only. The save holds everything else. See leaveOut.
+	Exclude string
 	// Share produces a bundle intended to be handed to someone else rather than
 	// used to rebuild the capturing machine. A share bundle prefers merging config
 	// onto the recipient's existing settings instead of replacing them, and omits
@@ -68,6 +71,7 @@ type CaptureFlags struct {
 	// discovery lane for both settings writers. Absolute host sources must never
 	// enter an envelope.
 	linuxConfigFiles []bundle.SettingsFileCapturePlan
+	exclusion        captureExclusion // what Exclude means for this run
 	linuxInventory   map[string][]string
 	linuxSections    map[string]map[string]string
 	linuxEquivalents map[string]map[string][]string
@@ -167,7 +171,7 @@ func parseCaptureOnly(only string, tiers []string) captureSelection {
 }
 
 // validateCaptureOnly parses and validates --only against the captured app set,
-// returning the selection and the filtered apps. Mirrors validateOnly's posture:
+// returning the selection and the filtered apps. Mirrors limitToOnly's posture:
 // every rejection happens before anything is written.
 func validateCaptureOnly(only string, captured []capturedApp) (captureSelection, []capturedApp, *envelope.Error) {
 	return validateCaptureOnlyWithSettings(only, captured, nil, nil)
@@ -326,7 +330,10 @@ type CaptureModuleResult struct {
 	ID             string   `json:"id"`
 	Paths          []string `json:"paths"`
 	FilesCaptured  int      `json:"filesCaptured"`
-	Status         string   `json:"status"` // "captured" or "skipped"
+	Status         string   `json:"status"`           // "captured", "skipped" or "error"
+	Reason         string   `json:"reason,omitempty"` // why some or all settings were not saved
+	ByHand         []string `json:"byHand,omitempty"` // those of Paths that nothing restores
+	NeverShared    bool     `json:"neverShared"`      // --share leaves the module out
 	Warnings       []string `json:"warnings,omitempty"`
 	Errors         []string `json:"errors,omitempty"`
 }
@@ -408,6 +415,7 @@ type capturedApp struct {
 	Backend          string                       `json:"-"`
 	Source           string                       `json:"source,omitempty"`
 	Fingerprint      *manifest.InstallFingerprint `json:"fingerprint,omitempty"`
+	detectedID       string                       // see asDetected
 }
 
 type enumeratedCapturePackage struct {
@@ -1015,7 +1023,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	//
 	// One insertion point then scopes duplicate warnings, pin warnings, item
 	// events, counts, the manifest write, and module matching alike.
-	totalDetected := len(captured)
+	totalDetected, onComputer := len(captured), asDetected(captured)
 	selection, selectedApps, onlyErr := validateCaptureOnly(flags.Only, captured)
 	if onlyErr != nil {
 		return nil, onlyErr
@@ -1026,30 +1034,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// is what makes the subset visible as a subset.
 	skipped += totalDetected - len(captured)
 
-	warnings = append(warnings, possibleDuplicateWarnings(captured)...)
-	if flags.Pin {
-		storeCount := 0
-		for _, app := range captured {
-			if effectiveCapturedSource(app) == packagesource.MSStore {
-				storeCount++
-			}
-		}
-		if storeCount > 0 {
-			warnings = append(warnings, CommandWarning{Code: "store_version_unpinned", Message: fmt.Sprintf("%d Microsoft Store package(s) were captured without exact version pins", storeCount), Driver: "winget", Source: packagesource.MSStore})
-		}
-	}
-	if flags.Pin && !captureHasAnyVersion(captured) && flags.Events != "jsonl" {
-		fmt.Fprintln(os.Stderr, "Warning: --pin requested but installed-package enumeration exposed no versions; the manifest will be written without pins.")
-	}
-
-	// --- 4. Emit item events for each included app ---
-	for _, app := range captured {
-		ref := app.Refs["windows"]
-		emitter.EmitItem(ref, effectiveCaptureDriver(app.Driver), "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
-	}
-
-	// --- 5. If --update and --manifest: merge with existing manifest ---
-	var priorSettings []manifest.PortableSetting
+	// --- 4. If --update and --manifest: merge with existing manifest ---
+	earlier := &manifest.Manifest{}
 	if flags.Update && flags.Manifest != "" {
 		existingMf, loadErr := loadManifest(flags.Manifest)
 		if loadErr != nil {
@@ -1058,7 +1044,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		if existingMf.CaptureOS != "" && existingMf.CaptureOS != captureGOOSFn() {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "Update a capture on its source system. Use a new capture for this host.")
 		}
-		priorSettings = existingMf.Settings
+		earlier = existingMf
 
 		// A current app can join an existing declaration by its package-manager
 		// ref or its durable ARP fingerprint. The latter keeps app identity stable
@@ -1124,6 +1110,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 				ca.InstalledVersion = detected.InstalledVersion
 				ca.Backend = detected.Backend
 				ca.Source = detected.Source
+				ca.detectedID = detected.detectedID
 				if detected.Fingerprint != nil {
 					ca.Fingerprint = detected.Fingerprint
 				}
@@ -1151,6 +1138,38 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		captured = merged
 	}
 
+	// After the merge, so --exclude also takes out what only the earlier capture
+	// has. The warnings and the item events below then skip an excluded app.
+	everything := captured
+	captured, excludeErr := leaveOut(&flags, onComputer, everything, nil, earlier)
+	if excludeErr != nil {
+		return nil, excludeErr
+	}
+	reported := flags.exclusion.reported(selectedApps)
+	skipped += len(selectedApps) - len(reported)
+
+	warnings = append(warnings, possibleDuplicateWarnings(reported)...)
+	if flags.Pin {
+		storeCount := 0
+		for _, app := range reported {
+			if effectiveCapturedSource(app) == packagesource.MSStore {
+				storeCount++
+			}
+		}
+		if storeCount > 0 {
+			warnings = append(warnings, CommandWarning{Code: "store_version_unpinned", Message: fmt.Sprintf("%d Microsoft Store package(s) were captured without exact version pins", storeCount), Driver: "winget", Source: packagesource.MSStore})
+		}
+	}
+	if flags.Pin && !captureHasAnyVersion(reported) && flags.Events != "jsonl" {
+		fmt.Fprintln(os.Stderr, "Warning: --pin requested but installed-package enumeration exposed no versions; the manifest will be written without pins.")
+	}
+
+	// --- 5. Emit item events for each included app ---
+	for _, app := range reported {
+		ref := app.Refs["windows"]
+		emitter.EmitItem(ref, effectiveCaptureDriver(app.Driver), "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+	}
+
 	included := len(captured)
 
 	// --- 6. Sanitize ---
@@ -1174,9 +1193,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		})
 		outputApps = sorted
 	} else {
-		sort.Slice(captured, func(i, j int) bool {
-			return captured[i].ID < captured[j].ID
-		})
+		for _, apps := range [][]capturedApp{everything, captured} {
+			sort.Slice(apps, func(i, j int) bool { return apps[i].ID < apps[j].ID })
+		}
 		outputApps = captured
 	}
 
@@ -1195,14 +1214,15 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	capturedTimestamp := time.Now().UTC().Format(time.RFC3339)
 	outManifest := captureManifestOutput{
 		CaptureOS:    captureGOOSFn(),
-		AdditiveOnly: flags.incompleteInventory || flags.Only != "",
+		AdditiveOnly: flags.incompleteInventory || flags.Only != "" || flags.exclusion.partial(),
 		Version:      1,
 		Name:         manifestName,
 		Captured:     capturedTimestamp,
 		Apps:         outputApps,
 	}
 
-	warnings = append(warnings, capturePortable(flags, captured, &outManifest, priorSettings, copies)...)
+	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	flags.exclusion.settle(&outManifest)
 	// Write manifest as pretty-printed JSON (JSONC-compatible).
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {
@@ -1212,19 +1232,23 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		)
 	}
 
+	mustHold := flags.Exclude != "" && len(captured) == 0 && len(outManifest.Settings) == 0
+	if mustHold && (flags.Sanitize || flags.Portable) {
+		return nil, nothingLeft()
+	}
 	var preparedCapture *captureConfigPreparation
 	if currentValidationMode != nil && flags.Sanitize {
 		if validationErr := gateActiveValidationMutation(); validationErr != nil {
 			return nil, validationErr
 		}
-	} else if currentValidationMode != nil {
+	} else if currentValidationMode != nil || mustHold {
 		absoluteManifest, absErr := filepath.Abs(outputPath)
 		if absErr != nil {
 			return nil, validationPreflightFailureEnvelope(currentValidationSession, "capture.output", "materialized-path")
 		}
 		preparationRequest := captureConfigFinalizeRequest{
 			Flags: flags, ManifestPath: absoluteManifest,
-			Apps: buildModuleMatchApps(captured), Selection: selection, ValidationContext: currentValidationMode,
+			Apps: buildModuleMatchApps(everything), Platform: captureGOOSFn(), Selection: selection, ValidationContext: currentValidationMode,
 		}
 		var prepareErr error
 		preparedCapture, prepareErr = prepareCaptureConfig(preparationRequest)
@@ -1253,6 +1277,15 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		emitter.EmitProgress("capture", "packaging")
 	}
 
+	if mustHold {
+		// The save can still turn out empty, and then nothing may be written.
+		file, tempErr := intermediateManifest(outputPath)
+		if tempErr != nil {
+			return nil, tempErr
+		}
+		outputPath = file
+		defer os.Remove(file)
+	}
 	if writeErr := os.WriteFile(outputPath, data, 0644); writeErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrManifestWriteFailed,
@@ -1281,15 +1314,19 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath,
-		Apps:              buildModuleMatchApps(captured),
+		Apps:              buildModuleMatchApps(everything),
 		Platform:          captureGOOSFn(),
 		Selection:         selection,
 		Prepared:          preparedCapture,
+		MustHold:          mustHold,
 		ValidationContext: currentValidationMode,
 		OnStage: func(stage bundle.Stage) {
 			emitter.EmitProgress("capture", string(stage))
 		},
 	})
+	if mustHold && errors.Is(finalizeErr, bundle.ErrNothingCaptured) {
+		return nil, nothingLeft()
+	}
 	if finalizeErr != nil {
 		if selErr, ok := asCaptureSelectionError(finalizeErr); ok {
 			return nil, selErr
@@ -1304,6 +1341,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		warnings = append(warnings, captureCatalogUnavailableWarning())
 	}
 	warnings = append(warnings, finalization.Warnings...)
+	warnings = append(warnings, flags.exclusion.warnings(finalization.ConfigModules, outManifest.Settings)...)
 
 	// --- 11. Emit artifact and summary events ---
 	emitter.EmitArtifact("capture", "manifest", finalization.OutputPath)
@@ -1366,6 +1404,7 @@ func captureMetadataFromBundleReport(report bundle.BundleReport, existingErrors 
 			Paths:          safeStringSlice(mod.Paths),
 			FilesCaptured:  mod.FilesCaptured,
 			Status:         mod.Status,
+			NeverShared:    bundle.ShareModuleDenied(mod.ID),
 			Warnings:       safeStringSlice(mod.Warnings),
 			Errors:         safeStringSlice(mod.Errors),
 		})

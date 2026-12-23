@@ -35,6 +35,7 @@ type fixtureDefinition struct {
 	Optional      bool
 	GlobalExclude []string
 	TargetExclude []string
+	Include       []string
 	Kind          fixtureKind
 	Strategy      string
 }
@@ -186,7 +187,7 @@ func compileRegistryDefinitions(mod *modules.Module, scenario validationmatrix.S
 		// Production capture filters secrets out of an overlapping export,
 		// so the exported key no longer equals the seeded fixture state.
 		// The exact-state roundtrip cannot prove that key, unless the secrets
-		// are named values that the fixture never seeds.
+		// are keys or named values that the fixture never seeds.
 		if _, conflict := conflicting[coordinate+".key"]; conflict || scope.Intersects(capture.Key) && !secretsMissRegistryFixture(mod, scope, capture.Key) {
 			return registryDefinitions{}, fail(CodeUnsupportedFixture, "fixture", coordinate+".key", "registry capture overlaps a declared secret")
 		}
@@ -246,14 +247,15 @@ func compileRegistryDefinitions(mod *modules.Module, scenario validationmatrix.S
 }
 
 // secretsMissRegistryFixture reports whether the filtered export of key still
-// equals the seeded fixture state: every secret below key is a named value,
-// and the fixture seeds none of those names.
+// equals the seeded fixture state: every secret below key is a secret key or a
+// named value, and the fixture seeds none of them. A secrets.files entry stays
+// refused, because it does not say which of the two it names.
 func secretsMissRegistryFixture(mod *modules.Module, scope modules.RegistrySecretScope, key string) bool {
 	if mod.Secrets == nil {
 		return true
 	}
 	secrets := *mod.Secrets
-	secrets.RegistryValues = nil
+	secrets.RegistryKeys, secrets.RegistryValues = nil, nil
 	for _, declaration := range mod.Secrets.RegistryValues {
 		if declaration.ValueName == "" {
 			secrets.RegistryValues = append(secrets.RegistryValues, declaration)
@@ -442,6 +444,7 @@ func compileFilesystemFixtureDefinitions(mod *modules.Module, scenario validatio
 			Optional:      capture.Optional || restore.Optional,
 			GlobalExclude: append([]string(nil), mod.Capture.ExcludeGlobs...),
 			TargetExclude: append([]string(nil), restore.Exclude...),
+			Include:       append([]string(nil), capture.IncludeGlobs...),
 			Kind:          kind,
 			Strategy:      restore.Type,
 		})

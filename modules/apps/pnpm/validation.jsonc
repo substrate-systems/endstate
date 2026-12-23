@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.pnpm",
-  "moduleRevision": "d88179252702d55577e3bd227569993a8a71debb80db9a6997ee5be0210f752f",
+  "moduleRevision": "03b0d448e76665422737aebc7b38a0532e0b5d253dfc3b0614b94455d27da8a9",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -117,6 +117,16 @@ func RestorePlace(target string) (Place, error) {
 	return place, nil
 }
 
+// MovedAside reports whether key is, or lies below, a key that a revert moved aside for place.
+func (place Place) MovedAside(key string) bool {
+	start := Place{place.Parent, "." + place.Name + scratchMark}.Key()
+	if len(key) < len(start) || !SameKey(key[:len(start)], start) {
+		return false
+	}
+	name, _, _ := strings.Cut(key[len(start):], `\`)
+	return strings.HasSuffix(strings.ToLower(name), "-held")
+}
+
 // ScratchTarget gives the place beside which Scratch gave this one.
 func (place Place) ScratchTarget() Place {
 	name := strings.TrimPrefix(place.Name, ".")

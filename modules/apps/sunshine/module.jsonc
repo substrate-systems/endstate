@@ -70,5 +70,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Sunshine host settings (sunshine.conf) and the curated app/game list (apps.json) from %ProgramFiles%\\Sunshine\\config. Web UI credentials, paired-client device certs (sunshine_state.json), the TLS private key/certificate (credentials/), logs, and box-art are explicitly excluded; re-pair clients and reset the web UI password after restore. Config lives in the machine-wide install dir (%ProgramFiles%), not a per-user path. Confidence: high - default paths and file_apps/file_state/credentials_file/pkey/cert defaults confirmed by official LizardByte configuration docs."
+  "notes": "Captures Sunshine host settings (sunshine.conf) and the curated app/game list (apps.json) from %ProgramFiles%\\Sunshine\\config. Web UI credentials, paired-client device certs (sunshine_state.json), the TLS private key/certificate (credentials/), logs, and box-art are explicitly excluded; re-pair clients and reset the web UI password after restore. If you moved the credentials to another place (credentials_file, file_state, pkey, cert), sunshine.conf holds these paths and a restore writes them. Config lives in the machine-wide install dir (%ProgramFiles%), not a per-user path. Confidence: high - default paths and file_apps/file_state/credentials_file/pkey/cert defaults confirmed by official LizardByte configuration docs."
 }

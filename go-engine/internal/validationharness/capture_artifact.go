@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"reflect"
 	"sort"
 	"strings"
@@ -55,10 +56,9 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 	if len(runtime.CapturePlan.Targets) == 0 || len(entries) != len(runtime.CapturePlan.Targets)+2 {
 		return captureContractEvidence{}, fail(CodeArtifactContract, "capture", "artifact", "capture contract ZIP does not contain the exact payload set")
 	}
-	expectedPayloads := captureContractPayloadPaths(runtime)
 	expectedPayloadKeys := make(map[string]struct{}, len(runtime.CapturePlan.Targets))
-	for _, payload := range expectedPayloads {
-		expectedPayloadKeys[strings.ToLower(payload)] = struct{}{}
+	for _, target := range runtime.CapturePlan.Targets {
+		expectedPayloadKeys[strings.ToLower(captureContractArtifactFile(runtime, target))] = struct{}{}
 	}
 	if !captureContractArtifactNamesExact(zipPath, captureContractArtifactNames(runtime)...) {
 		return captureContractEvidence{}, fail(CodeArtifactContract, "capture", "artifact", "capture contract ZIP member casing or portable names are not exact")
@@ -74,7 +74,7 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 		}
 	}
 	for _, target := range runtime.CapturePlan.Targets {
-		payload, exists := entries[strings.ToLower(v1ArtifactPayloadPath(runtime.Module.ID, target.Destination))]
+		payload, exists := entries[strings.ToLower(captureContractArtifactFile(runtime, target))]
 		if !exists || !reflect.DeepEqual(payload, target.Content) {
 			return captureContractEvidence{}, fail(CodeArtifactContract, "capture", target.Coordinate, "capture contract ZIP lacks the exact deterministic payload")
 		}
@@ -214,11 +214,41 @@ func captureContractModuleName(runtime *scenarioRuntime) string {
 	return strings.TrimPrefix(runtime.Module.ID, "apps.")
 }
 
+// captureContractArtifactFile is the one file that a target puts into the save.
+func captureContractArtifactFile(runtime *scenarioRuntime, target CaptureContractTarget) string {
+	payload := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
+	if target.Directory {
+		payload += "/" + target.Included
+	}
+	return payload
+}
+
 func captureContractArtifactNames(runtime *scenarioRuntime) []string {
 	moduleDirectory := "configs/" + captureContractModuleName(runtime) + "/"
-	payloads := append([]string(nil), captureContractPayloadPaths(runtime)...)
-	sort.Strings(payloads)
-	return append(append([]string{"configs/", moduleDirectory}, payloads...), "manifest.jsonc", "metadata.json")
+	members := map[string]struct{}{}
+	for _, target := range runtime.CapturePlan.Targets {
+		file := captureContractArtifactFile(runtime, target)
+		members[file] = struct{}{}
+		if !target.Directory {
+			continue
+		}
+		folder := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
+		for parent := path.Dir(file); strings.HasPrefix(parent+"/", folder+"/"); parent = path.Dir(parent) {
+			members[parent+"/"] = struct{}{}
+		}
+		for _, relative := range target.Retained {
+			members[folder+"/"+relative+"/"] = struct{}{}
+		}
+	}
+	names := make([]string, 0, len(members))
+	for name := range members {
+		names = append(names, name)
+	}
+	// The engine walks each folder in the order of its names, so a folder sorts
+	// by its name alone, before the slash.
+	walked := func(name string) string { return strings.ReplaceAll(name, "/", "\x00") }
+	sort.Slice(names, func(left, right int) bool { return walked(names[left]) < walked(names[right]) })
+	return append(append([]string{"configs/", moduleDirectory}, names...), "manifest.jsonc", "metadata.json")
 }
 
 func captureContractArtifactNamesExact(zipPath string, expected ...string) bool {

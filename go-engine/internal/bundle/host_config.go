@@ -21,6 +21,8 @@ type HostConfigProjection struct {
 	// DroppedEntries counts Windows-only restore and verify entries (a
 	// registry type or a %VAR% path) that no module entry replaced.
 	DroppedEntries int
+	// Unnamed are the dropped restore entries that name no module.
+	Unnamed []manifest.RestoreEntry
 }
 
 // ProjectConfigForHost rewrites a captured manifest's config entries for the
@@ -44,6 +46,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 		if entry.FromModule == "" {
 			if windowsOnlyEntry(entry) {
 				report.DroppedEntries++
+				report.Unnamed = append(report.Unnamed, entry)
 				continue
 			}
 			restores = append(restores, entry)

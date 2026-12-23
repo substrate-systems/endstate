@@ -13,19 +13,9 @@
     "uninstallDisplayName": ["^Kdenlive"]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\kdenliverc" }
-  ],
+  "verify": [],
 
   "restore": [
-    {
-      // General application settings (KConfig .rc format)
-      "type": "copy",
-      "source": "./payload/apps/kdenlive/kdenliverc",
-      "target": "%LOCALAPPDATA%\\kdenliverc",
-      "backup": true,
-      "optional": true
-    },
     {
       // Dock/workspace layout settings
       "type": "copy",
@@ -61,7 +51,6 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\kdenliverc", "dest": "apps/kdenlive/kdenliverc", "optional": true },
       { "source": "%LOCALAPPDATA%\\kdenlive-layoutsrc", "dest": "apps/kdenlive/kdenlive-layoutsrc", "optional": true },
       { "source": "%LOCALAPPDATA%\\kxmlgui5\\kdenlive\\kdenliveui.rc", "dest": "apps/kdenlive/kdenliveui.rc", "optional": true },
       // User content lives under %APPDATA%\kdenlive (effects, profiles, titles, library, presets);
@@ -81,5 +70,14 @@
     ]
   },
 
-  "notes": "Captures Kdenlive's KConfig settings (%LOCALAPPDATA%\\kdenliverc, kdenlive-layoutsrc, kxmlgui5\\kdenlive\\kdenliveui.rc) plus user content under %APPDATA%\\kdenlive (custom effects, render profiles, titles, library, presets). Excludes auto-save backups, downloaded VOSK speech / OpenCV model blobs, the Python venv, and the %LOCALAPPDATA%\\kdenlive cache (thumbnails, proxy clips). No HKCU registry keys are used. Confidence: high - %LOCALAPPDATA% .rc paths confirmed by official docs.kdenlive.org and the community.kde.org configuration wiki."
+  "secrets": {
+    "files": [
+      // [OAuth2Authentication...] access_token and refresh_token: the login of a media service
+      "%LOCALAPPDATA%\\kdenliverc"
+    ],
+    "warning": "kdenliverc can hold the login of an online media service (access_token, refresh_token). It is not captured or restored. Set the options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the layouts (kdenlive-layoutsrc) and the menus and shortcuts (kxmlgui5\\kdenlive\\kdenliveui.rc) of Kdenlive from %LOCALAPPDATA%, and the effects, render profiles, titles, library and presets from %APPDATA%\\kdenlive. The options file kdenliverc is not captured, because it can hold the login of an online media service (refresh_token). Set the options again on a new PC. Automatic saves, downloaded speech and tracking models, the Python environment, thumbnails and proxy clips are excluded. Kdenlive keeps nothing in the registry. Confidence: high - Kdenlive documentation and source."
 }

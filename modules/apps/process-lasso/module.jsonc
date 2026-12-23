@@ -12,48 +12,33 @@
     "exe": ["ProcessLasso.exe", "ProcessGovernor.exe"],
     "uninstallDisplayName": ["^Process Lasso"],
     "pathExists": [
-      "%LOCALAPPDATA%\\ProcessLasso\\prolasso.ini"
+      "%LOCALAPPDATA%\\ProcessLasso\\prolasso.ini",
+      "%LOCALAPPDATA%\\ProcessLasso\\config\\prolasso.ini"
     ]
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\ProcessLasso\\prolasso.ini" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\ProcessLasso" }
   ],
 
   "restore": [
     {
-      // Entire config folder: prolasso.ini plus any config-profile subdirectories
+      // prolasso.ini and the one of each configuration profile
       "type": "copy",
       "source": "./payload/apps/process-lasso/ProcessLasso",
       "target": "%LOCALAPPDATA%\\ProcessLasso",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\prolasso.log",
-        "**\\prolasso.log.*",
-        "**\\*.log",
-        // License / offline-activation artifacts are sensitive; never restore them
-        "**\\*.key",
-        "**\\prolasso.lic"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Captures prolasso.ini (process rules, CPU affinity, priority classes, ProBalance,
-      // power profiles) and any config-profile subfolders. Logs excluded via excludeGlobs.
-      { "source": "%LOCALAPPDATA%\\ProcessLasso", "dest": "apps/process-lasso/ProcessLasso", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\prolasso.log",
-      "**\\prolasso.log.*",
-      "**\\*.log",
-      // License / offline-activation artifacts are sensitive; never capture them
-      "**\\*.key",
-      "**\\prolasso.lic"
+      // The rules, and nothing else of the folder: the licence is there too. A configuration
+      // profile is a subfolder with a prolasso.ini of its own
+      { "source": "%LOCALAPPDATA%\\ProcessLasso", "dest": "apps/process-lasso/ProcessLasso", "optional": true, "includeGlobs": ["prolasso.ini"] }
     ]
   },
 
-  "notes": "Captures the entire %LOCALAPPDATA%\\ProcessLasso folder, which holds prolasso.ini (per-process CPU-affinity rules, priority classes, ProBalance tuning, power profiles) plus any named config-profile subdirectories, each with its own prolasso.ini. Rotated log files (prolasso.log, prolasso.log.0/.1/...) are excluded. License/offline-activation artifacts (*.key, prolasso.lic) are also excluded so registration material is never captured or restored. Process Lasso stores no settings in the registry. Confidence: medium - BitSum docs (processlasso-docs/ini-config-file, legacy 'Using the INI Configuration File') place config in the per-user 'application data folder' without distinguishing Local vs Roaming; %LOCALAPPDATA%\\ProcessLasso is the well-established default for the desktop edition (config + logs co-located there), but the docs do not state the literal hive."
+  "notes": "Captures the file prolasso.ini of Process Lasso from %LOCALAPPDATA%\\ProcessLasso, also from its subfolders, because each configuration profile has a prolasso.ini of its own. The file holds the rules for each program, the CPU affinities, the priority classes, the options of ProBalance and the power profiles. No other file is captured, because no public source lists the other files of the folder. The licence stays behind: activate Process Lasso again on a new PC. Confidence: medium - the documentation of the vendor for the file and the profiles; it names the application data folder without saying which of the two."
 }

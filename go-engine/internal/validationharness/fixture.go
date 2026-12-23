@@ -187,7 +187,11 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 		directory := definition.Kind == fixtureKindDirectory
 		payloadPath := resolved
 		if directory {
-			payloadPath = filepath.Join(resolved, fixturePayloadName)
+			name, ok := includedFixtureName(definition.Include)
+			if !ok {
+				return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "no include glob has a deterministic witness")
+			}
+			payloadPath = filepath.Join(resolved, filepath.FromSlash(name))
 		}
 		captured, mutated, restored := fixtureStates(mod.ID, scenario.ID, definition.Coordinate, definition.Strategy)
 		target := FixtureTarget{
@@ -649,6 +653,9 @@ func (plan *FixturePlan) bindNestedFileVerifierPayloads(mod *modules.Module, def
 			if fixtureRelativeMatchesPatterns(relative, append(append([]string(nil), definition.GlobalExclude...), definition.TargetExclude...)) {
 				return fail(CodeUnsupportedFixture, "fixture", target.Coordinate, "nested file verifier is excluded from capture or restore")
 			}
+			if !bundle.ConfigPathIncluded(relative, definition.Include) {
+				return fail(CodeUnsupportedFixture, "fixture", target.Coordinate, "no include glob names the nested file verifier")
+			}
 			candidates[strings.ToLower(filepath.Clean(path))] = path
 		}
 		switch len(candidates) {
@@ -662,6 +669,22 @@ func (plan *FixturePlan) bindNestedFileVerifierPayloads(mod *modules.Module, def
 		}
 	}
 	return nil
+}
+
+// includedFixtureName is a file name that the include globs of a folder let
+// travel.
+func includedFixtureName(includeGlobs []string) (string, bool) {
+	if len(includeGlobs) == 0 {
+		return fixturePayloadName, true
+	}
+	stem := strings.TrimSuffix(fixturePayloadName, path.Ext(fixturePayloadName))
+	for _, glob := range includeGlobs {
+		name := strings.ReplaceAll(strings.ReplaceAll(catalogPath(glob), "**/", ""), "*", stem)
+		if bundle.ConfigPathIncluded(name, includeGlobs) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 func fixtureRelativeMatchesPatterns(relative string, patterns []string) bool {

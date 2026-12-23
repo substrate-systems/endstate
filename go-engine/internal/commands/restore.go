@@ -155,7 +155,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		catalog = hostCatalog(nil, repoRoot)
 	}
 	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export),
-		newRestoreSelection(configRuntime.inputs, false))
+		newRestoreSelection(configRuntime.inputs, flags.RestoreFilter, nil, nil))
 	for i := range restoreRows {
 		restoreRows[i].OtherTarget = "" // only a run that installs the app moves its files
 	}

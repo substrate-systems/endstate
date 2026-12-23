@@ -43,14 +43,14 @@ func TestCaptureContractArtifactRejectsForeignMembersFieldsPayloadAndAuthorityLe
 	}{
 		{"foreign member", func(values map[string][]byte) { values["provenance/foreign.json"] = []byte("{}") }, "artifact"},
 		{"foreign directory member", func(values map[string][]byte) { values["foreign/"] = []byte{} }, "artifact"},
-		{"wrong payload", func(values map[string][]byte) { values["configs/mgba/config.ini"] = []byte("foreign") }, "capture.files[0]"},
+		{"wrong payload", func(values map[string][]byte) { values["configs/parsec/config.txt"] = []byte("foreign") }, "capture.files[0]"},
 		{"authority leak", func(values map[string][]byte) { values["metadata.json"] = []byte(runtime.Root) }, "artifact"},
 		{"missing module provenance", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { delete(value, "configModules") })
 		}, "manifest"},
 		{"foreign verifier", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) {
-				value["verify"] = []any{map[string]any{"type": "file-exists", "path": `%APPDATA%\mGBA\foreign.ini`}}
+				value["verify"] = []any{map[string]any{"type": "file-exists", "path": `%APPDATA%\Parsec\foreign.txt`}}
 			})
 		}, "manifest.verify"},
 		{"missing app display name", func(values map[string][]byte) {
@@ -63,7 +63,7 @@ func TestCaptureContractArtifactRejectsForeignMembersFieldsPayloadAndAuthorityLe
 			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["displayName"] = "Foreign" })
 		}, "manifest.apps"},
 		{"duplicate app display name", func(values map[string][]byte) {
-			values["manifest.jsonc"] = []byte(strings.Replace(string(values["manifest.jsonc"]), `"displayName":"mGBA"`, `"displayName":"mGBA","displayName":"mGBA"`, 1))
+			values["manifest.jsonc"] = []byte(strings.Replace(string(values["manifest.jsonc"]), `"displayName":"Parsec"`, `"displayName":"Parsec","displayName":"Parsec"`, 1))
 		}, "manifest"},
 		{"foreign app field", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["future"] = true })
@@ -73,7 +73,7 @@ func TestCaptureContractArtifactRejectsForeignMembersFieldsPayloadAndAuthorityLe
 		}, "manifest.apps"},
 		{"wrong app ref", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) {
-				value["apps"].([]any)[0].(map[string]any)["refs"] = map[string]any{"windows": "Foreign.mGBA"}
+				value["apps"].([]any)[0].(map[string]any)["refs"] = map[string]any{"windows": "Foreign.Parsec"}
 			})
 		}, "manifest.apps"},
 	}
@@ -101,7 +101,7 @@ func TestCaptureContractArtifactRejectsForeignMembersFieldsPayloadAndAuthorityLe
 
 func captureContractArtifactFixture(t *testing.T) (*scenarioRuntime, map[string][]byte) {
 	t.Helper()
-	plan := productionMGBACapturePlan(t)
+	plan := productionParsecCapturePlan(t)
 	validationContext := fixtureValidationContext(t, plan.ModuleID, plan.ScenarioID)
 	plan.context, plan.root = validationContext, validationContext.Root()
 	resolved, err := validationContext.ResolveHostPath(plan.Targets[0].AuthoredSource, validationmode.HostPathPolicy{})
@@ -115,7 +115,7 @@ func captureContractArtifactFixture(t *testing.T) (*scenarioRuntime, map[string]
 		if err != nil {
 			t.Fatal(err)
 		}
-		return catalog, catalog.Modules["apps.mgba"], catalog.Records["apps.mgba"].Synthetic.Scenarios[0]
+		return catalog, catalog.Modules["apps.parsec"], catalog.Records["apps.parsec"].Synthetic.Scenarios[0]
 	}()
 	runtime := &scenarioRuntime{Module: mod, Scenario: scenario, CapturePlan: plan, Root: plan.root, Inventory: plan.Inventory}
 	captured := manifest.Manifest{
@@ -126,14 +126,14 @@ func captureContractArtifactFixture(t *testing.T) (*scenarioRuntime, map[string]
 	}
 	metadata := bundle.BundleMetadata{
 		SchemaVersion: "1.0", CapturedAt: time.Now().UTC().Format(time.RFC3339), MachineName: "validation-host", EndstateVersion: "test", OS: "windows",
-		ConfigModulesIncluded: []string{"mgba"}, ConfigModulesSkipped: []string{}, CaptureWarnings: []string{},
+		ConfigModulesIncluded: []string{"parsec"}, ConfigModulesSkipped: []string{}, CaptureWarnings: []string{},
 	}
 	return runtime, map[string][]byte{
-		"configs/":                {},
-		"configs/mgba/":           {},
-		"manifest.jsonc":          mustV2JSON(t, captured),
-		"metadata.json":           mustV2JSON(t, metadata),
-		"configs/mgba/config.ini": append([]byte(nil), plan.Targets[0].Content...),
+		"configs/":                  {},
+		"configs/parsec/":           {},
+		"manifest.jsonc":            mustV2JSON(t, captured),
+		"metadata.json":             mustV2JSON(t, metadata),
+		"configs/parsec/config.txt": append([]byte(nil), plan.Targets[0].Content...),
 	}
 }
 

@@ -1,0 +1,366 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package modules
+
+import (
+	"fmt"
+	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+)
+
+// checkFacts is the check of catalog/app-facts.json: it names each entry that a
+// person must not read, with the reason. A plan itself only drops an entry that
+// it cannot read.
+func checkFacts(root string, catalog map[string]*Module) (problems []string) {
+	at := ""
+	bad := func(format string, args ...any) { problems = append(problems, at+": "+fmt.Sprintf(format, args...)) }
+	apps, suggestions, err := factsEntries(filepath.Join(root, "catalog", "app-facts.json"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	prefs := map[string]Preferences{}
+	for _, goos := range PlatformOSes() {
+		if prefs[goos], err = LoadPreferences(root, goos, "", catalog); err != nil {
+			return []string{err.Error()}
+		}
+	}
+
+	seen := map[string]bool{}
+	once := func(key string) {
+		if seen[key] {
+			bad("a second entry for %s", key)
+		}
+		seen[key] = true
+	}
+	text := func(name, value string, limit int) {
+		if utf8.RuneCountInString(value) > limit {
+			bad("%s has more than %d characters", name, limit)
+		}
+		if strings.TrimSpace(value) != value || strings.ContainsAny(value, "*_`<>[]{}|\\") || strings.Contains(value, "://") || strings.ContainsFunc(value, unicode.IsControl) {
+			bad("%s is formatted text", name)
+		}
+	}
+	claimed := func(c factsClaims, more map[string]bool) {
+		for name, value := range map[string]string{"lose": c.Lose, "need": c.Need, "do": c.Do, "risk": c.Risk} {
+			text(name, value, 80)
+			more[name] = value != ""
+		}
+		for name, stated := range more {
+			page, err := url.Parse(c.Sources[name])
+			if stated && (err != nil || page.Scheme != "https" || page.Host == "") {
+				bad("%s names no https page", name)
+			}
+		}
+		for name := range c.Sources {
+			if !more[name] {
+				bad("a source for %q, which the entry does not claim", name)
+			}
+		}
+	}
+
+	owners := indexInstallClaims(catalog)
+	for i, raw := range apps {
+		at = fmt.Sprintf("apps[%d]", i)
+		entry, err := parseAppFacts(raw)
+		if err != nil {
+			bad("%v", err)
+			continue
+		}
+		identities := entry.From
+		if entry.ModuleID != "" {
+			identities = catalog[entry.ModuleID].SourceIdentities()
+			once(entry.ModuleID)
+		}
+		switch {
+		case entry.ModuleID != "" && catalog[entry.ModuleID] == nil:
+			bad("no module %s", entry.ModuleID)
+		case (entry.ModuleID == "") == (entry.Name == ""):
+			bad("an app has a name here, or a module that names it")
+		}
+		for _, identity := range entry.From {
+			once(identity)
+			if mods := owners[identity]; len(mods) > 0 {
+				bad("%s belongs to %s: use moduleId", identity, mods[0].ID)
+			}
+		}
+		text("name", entry.Name, 60)
+		text("what", entry.What, 24)
+		for _, goos := range slices.Sorted(maps.Keys(entry.On)) {
+			facts := entry.On[goos]
+			claimed(facts.factsClaims, map[string]bool{"outcome": facts.Outcome != ""})
+			if facts.Outcome == "" {
+				continue
+			}
+			rows := 0
+			for _, identity := range identities {
+				if row, here := probe(catalog, prefs[goos], goos, identity); row != nil {
+					rows++
+					if got := row.Mapping().Outcome; got != facts.Outcome {
+						bad("on %s it states %s, but the plan says %q for %s", goos, facts.Outcome, got, identity)
+					}
+				} else if !here {
+					bad("on %s the plan has no row for %s", goos, identity)
+				}
+			}
+			if rows == 0 {
+				bad("on %s no plan shows the statement", goos)
+			}
+		}
+	}
+
+	for i, raw := range suggestions {
+		at = fmt.Sprintf("suggestions[%d]", i)
+		entry, err := parseSuggestionFacts(raw)
+		if err != nil {
+			bad("%v", err)
+			continue
+		}
+		var serves []string
+		for source, options := range prefs[entry.Platform].Alternatives {
+			if slices.ContainsFunc(options, func(a Alternative) bool { return a.ID == entry.ID }) {
+				serves = append(serves, source)
+			}
+		}
+		if len(serves) == 0 {
+			bad("no suggestion %s on %s", entry.ID, entry.Platform)
+		}
+		for _, source := range entry.From {
+			if !slices.Contains(serves, source) {
+				bad("%s does not stand in for %s", entry.ID, source)
+			}
+			once(entry.Platform + " " + entry.ID + " for " + source)
+		}
+		if len(entry.From) == 0 {
+			once(entry.Platform + " " + entry.ID)
+		}
+		text("what", entry.What, 24)
+		claimed(entry.factsClaims, map[string]bool{"sameApp": entry.SameApp})
+	}
+	return problems
+}
+
+// probe gives the row that a plan on goos has for a package of another system,
+// or nil. here says that the package is one of goos itself, which needs no row.
+func probe(catalog map[string]*Module, prefs Preferences, goos, identity string) (row *AppResolution, here bool) {
+	manager, name, _ := strings.Cut(identity, ":")
+	var apps []manifest.App
+	var inventory map[string][]string
+	switch {
+	case distro.IsManager(manager):
+		inventory = map[string][]string{manager: {name}}
+	case manager == "winget" || manager == "chocolatey":
+		apps, here = []manifest.App{{ID: "probe", Driver: manager, Refs: map[string]string{PlatformWindows: name}}}, goos == PlatformWindows
+	default:
+		driver, ref, _ := strings.Cut(name, ":")
+		apps, here = []manifest.App{{ID: "probe", Driver: driver, Refs: map[string]string{manager: ref}}}, goos == manager
+	}
+	if here {
+		return nil, true
+	}
+	got := ResolveWithPreferences(catalog, apps, inventory, goos, prefs)
+	if rows := append(got.Skipped, got.Mapped...); len(rows) > 0 {
+		return &rows[0], false
+	}
+	return nil, false
+}
+
+func TestTheShippedFactsPassTheCheck(t *testing.T) {
+	root := productionRepoRoot()
+	catalog, err := GetCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range checkFacts(root, catalog) {
+		t.Error(problem)
+	}
+}
+
+// A package of Debian or Ubuntu starts its service when it is installed, and one of
+// Fedora does not. So a text that tells a person to start a service says for which
+// systems, unless only Fedora has the package.
+func TestATextThatStartsAServiceSaysWhere(t *testing.T) {
+	root := productionRepoRoot()
+	catalog, err := GetCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(root, PlatformLinux, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, onlyFedora := map[string]string{}, "moby-engine"
+	for id, m := range catalog {
+		if p := m.PlatformFor(PlatformLinux); p != nil {
+			texts[id] = p.Note
+		}
+	}
+	for _, options := range prefs.Alternatives {
+		for _, option := range options {
+			texts["the note of "+option.ID] = option.Note
+		}
+	}
+	for key, entry := range prefs.facts.suggestions {
+		texts["the step of "+key[0]+key[1]] = entry.Do
+	}
+	checked := 0
+	for from, text := range texts {
+		if !strings.Contains(text, "systemctl enable") || strings.Contains(from, onlyFedora) {
+			continue
+		}
+		if checked++; !strings.Contains(text, "on Debian and Ubuntu") && !strings.Contains(text, "On Debian and Ubuntu") {
+			t.Errorf("%s does not say that the package starts the service itself on Debian and Ubuntu: %s", from, text)
+		}
+	}
+	if checked == 0 {
+		t.Error("no text starts a service")
+	}
+}
+
+// A row that installs something says what the person gets. The test asks for every
+// package that the catalogue knows, on every system, before and after each choice.
+func TestEveryInstallingRowOfTheCatalogueSaysWhatItGives(t *testing.T) {
+	root := productionRepoRoot()
+	catalog, err := GetCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goos := range PlatformOSes() {
+		prefs, err := LoadPreferences(root, goos, "", catalog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		known := map[string]bool{}
+		for identity := range indexInstallClaims(catalog) {
+			known[identity] = true
+		}
+		for identity := range prefs.Alternatives {
+			known[identity] = true
+		}
+		for _, entry := range prefs.packages.Entries() {
+			for source, names := range entry.Aliases {
+				for _, manager := range distro.Managers() {
+					if manager.AliasSource() == source {
+						for _, name := range names {
+							known[InventoryIdentity(string(manager), name)] = true
+						}
+					}
+				}
+			}
+		}
+		installing := map[string]int{}
+		for _, identity := range slices.Sorted(maps.Keys(known)) {
+			choices := []Choice{{}, {AllowLossy: true, AllowUnfree: true}}
+			for _, option := range prefs.Alternatives[identity] {
+				choices = append(choices, Choice{Alternative: option.ID})
+			}
+			for _, choice := range choices {
+				prefs.Choices = map[string]Choice{identity: choice}
+				row, _ := probe(catalog, prefs, goos, identity)
+				if row == nil || row.Reason != "" && row.Reason != ReasonNeedsConsent && row.Reason != ReasonNeedsUnfree {
+					continue
+				}
+				got := row.Mapping()
+				installing[got.Outcome]++
+				if got.Class != ClassExact && got.Class != ClassLossy || !slices.Contains([]string{OutcomeSameApp, OutcomePartial, OutcomeStandIn}, got.Outcome) {
+					t.Errorf("%s on %s with %+v installs %s, but the row says class %q and outcome %q", identity, goos, choice, row.Ref, got.Class, got.Outcome)
+				}
+			}
+		}
+		// No module names a package for macOS yet. The first one that does is checked above.
+		if installing[OutcomeSameApp] == 0 && goos != PlatformDarwin {
+			t.Errorf("no row installs an app on %s: %v", goos, installing)
+		}
+	}
+}
+
+func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, "catalog"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "catalog", name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("alternatives.json", `{"version":1,"alternatives":[
+  {"id":"sketch","name":"Sketch","platform":"linux","from":["winget:Example.Paint","winget:Example.Photo"],"install":{"ref":"sketch"},"note":"Draws only."}],
+  "leftBehind":[{"platform":"linux","from":["apt:explained"],"note":"Not installed."}]}`)
+	catalog := map[string]*Module{
+		"apps.editor": {ID: "apps.editor", DisplayName: "Editor", Matches: MatchCriteria{Winget: []string{"Example.Editor"}},
+			Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassExact, Install: &PlatformInstall{Ref: "editor"}}}},
+		"apps.suite": {ID: "apps.suite", DisplayName: "Suite", Matches: MatchCriteria{Winget: []string{"Example.Suite"}},
+			Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassUnsupported, Note: "No Linux version."}}},
+	}
+	app := func(body string) string { return `{"name":"Example","from":["winget:Example.Good"],` + body + `}` }
+	on := func(body string) string { return `"on":{"linux":{` + body + `}}` }
+	stated := func(outcome string) string {
+		return on(`"outcome":"` + outcome + `","sources":{"outcome":"https://maker.example"}`)
+	}
+	long := strings.Repeat("a", 81)
+	for name, c := range map[string]struct{ entry, says string }{
+		"a long what":                          {app(`"what":"` + long[:25] + `"`), "what has more than 24"},
+		"a long name":                          {`{"from":["winget:Example.Good"],"name":"` + long[:61] + `"}`, "name has more than 60"},
+		"a long text":                          {app(on(`"lose":"` + long + `","sources":{"lose":"https://maker.example"}`)), "lose has more than 80"},
+		"bold text":                            {app(on(`"do":"Get **it**.","sources":{"do":"https://maker.example"}`)), "do is formatted"},
+		"a link in a text":                     {app(on(`"do":"Get it at https://maker.example","sources":{"do":"https://maker.example"}`)), "do is formatted"},
+		"two lines":                            {app(`"what":"Two\nlines"`), "what is formatted"},
+		"a claim without a source":             {app(on(`"risk":"It is old."`)), "risk names no https page"},
+		"a source that is not https":           {app(on(`"need":"An account.","sources":{"need":"http://maker.example"}`)), "need names no https page"},
+		"a statement without a source":         {app(on(`"outcome":"no_match"`)), "outcome names no https page"},
+		"a source without a claim":             {app(on(`"sources":{"lose":"https://maker.example"}`)), `a source for "lose"`},
+		"an unknown key":                       {app(`"colour":"red"`), "colour"},
+		"an outcome that nobody can state":     {app(stated("same_app")), "same_app"},
+		"no name":                              {`{"from":["winget:Example.Good"],"what":"Example"}`, "an app has a name here"},
+		"a module that is not there":           {`{"moduleId":"apps.other","what":"Example"}`, "no module apps.other"},
+		"a name beside a module":               {`{"moduleId":"apps.suite","name":"Example"}`, "an app has a name here"},
+		"a package that a module claims":       {`{"from":["winget:Example.Suite"],"name":"Example"}`, "use moduleId"},
+		"a statement for an app that installs": {`{"moduleId":"apps.editor",` + stated("elsewhere") + `}`, `the plan says "same_app"`},
+		"not needed beside a suggestion":       {`{"from":["winget:Example.Paint"],"name":"Example",` + stated("not_needed") + `}`, `the plan says "stand_in"`},
+		"no match beside a suggestion":         {`{"from":["winget:Example.Paint"],"name":"Example",` + stated("no_match") + `}`, `the plan says "stand_in"`},
+		"a distribution package without a row": {`{"from":["apt:unexplained"],"name":"Example",` + stated("not_needed") + `}`, "no row for apt:unexplained"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			write("app-facts.json", `{"version":1,"apps":[
+  {"from":["winget:Example.Viewer"],"name":"Example Viewer","what":"Image viewer",`+on(`"outcome":"elsewhere","do":"Download it from the maker's site.","sources":{"outcome":"https://viewer.example","do":"https://viewer.example"}`)+`},
+  `+c.entry+`]}`)
+			if got := checkFacts(root, catalog); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), c.says) || slices.ContainsFunc(got, func(p string) bool { return !strings.HasPrefix(p, "apps[1]: ") }) {
+				t.Errorf("the check says %q, want %q", got, c.says)
+			}
+		})
+	}
+	// One file with every kind of fault: each faulty entry is named, the good ones are not.
+	sketch := func(body string) string { return `{"platform":"linux","id":"sketch",` + body + `}` }
+	write("app-facts.json", `{"version":1,"apps":[
+  {"from":["apt:explained"],"name":"Explained",`+stated("not_needed")+`},
+  `+app(`"what":"`+long+`"`)+`,`+app(`"what":"Twice"`)+`,
+  {"moduleId":"apps.suite","what":"Office program",`+stated("no_match")+`},
+  {"moduleId":"apps.suite","what":"Twice"}],
+ "suggestions":[
+  `+sketch(`"what":"Drawing program"`)+`,`+sketch(`"what":"Twice"`)+`,
+  `+sketch(`"from":["winget:Example.Photo"],"sameApp":true,"sources":{"sameApp":"https://sketch.example"}`)+`,
+  `+sketch(`"from":["winget:Example.Photo"]`)+`,`+sketch(`"from":["winget:Example.Other"]`)+`,
+  {"platform":"windows","id":"sketch"},`+sketch(`"from":["winget:Example.Paint"],"sameApp":true`)+`]}`)
+	var named []string
+	for _, problem := range checkFacts(root, catalog) {
+		entry, _, _ := strings.Cut(problem, ":")
+		if !slices.Contains(named, entry) {
+			named = append(named, entry)
+		}
+	}
+	if want := []string{"apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
+		t.Errorf("the check names %v, want %v: %q", named, want, checkFacts(root, catalog))
+	}
+}

@@ -142,6 +142,7 @@ The system SHALL run every production module and every required schema-v2 altern
 - **WHEN** a `config-generation-v2` or `config-migration-v2` scenario runs
 - **THEN** targeted capture SHALL produce the expected capture ID, config-set/instance identity, selected generation/fingerprint, and validation result
 - **AND** a `config-migration-v2` scenario SHALL traverse and prove its declared source-to-target migration edge
+- **AND** a `config-generation-v2` scenario for an accepted historical fingerprint SHALL capture with the released definition of that fingerprint and SHALL restore with the current definition
 - **AND** the scenario SHALL execute non-zero target-generation validation, plus non-zero edge validation for a migration
 - **AND** it SHALL execute and prove a top-level app verifier when the production module declares one and SHALL NOT fabricate a verifier minimum when none is declared
 - **AND** rebuild, nested-summary, independent content, immediate revert, recovery, and repeat-rebuild convergence assertions SHALL pass
@@ -151,6 +152,7 @@ The system SHALL run every production module and every required schema-v2 altern
 
 - **WHEN** an `install-contract` scenario runs
 - **THEN** the built CLI SHALL resolve the production module and expected app reference into its plan
+- **AND** a module without a package reference SHALL plan no package, and SHALL be accepted only when its live mode is `manual`
 - **AND** SHALL execute its production verifier against an isolated installed-state fixture
 - **AND** the evidence SHALL report `engine-contract`
 - **AND** the evidence SHALL NOT report `live-install`
@@ -159,6 +161,7 @@ The system SHALL run every production module and every required schema-v2 altern
 
 - **WHEN** a `capture-contract` scenario runs
 - **THEN** the built CLI SHALL perform targeted production-module capture and prove exact selection, payload, provenance, content, and non-zero assertions
+- **AND** for a captured folder it SHALL prove that a file which the capture globs admit is in the artifact and that files which they do not admit are absent
 - **AND** it SHALL emit only `engine-contract` and SHALL NOT emit a config-roundtrip proof level
 
 #### Scenario: Reviewed restore contract succeeds

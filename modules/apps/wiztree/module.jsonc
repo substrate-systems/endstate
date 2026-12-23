@@ -1,7 +1,7 @@
 {
   // Config Module: WizTree
-  // Provides verify/restore/capture configuration for WizTree (disk space analyzer)
-  // Installed version keeps settings in %APPDATA%\WizTree3\WizTree3.ini
+  // Install-only: the only settings file of WizTree (disk space analyser) can hold the supporter
+  // code, so nothing is captured or restored.
 
   "id": "apps.wiztree",
   "displayName": "WizTree",
@@ -17,29 +17,23 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\WizTree3\\WizTree3.ini" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\WizTree\\WizTree64.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "merge-ini",
-      "source": "./payload/apps/wiztree/WizTree3.ini",
-      "target": "%APPDATA%\\WizTree3\\WizTree3.ini",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // Column layout, file-type colors, export settings and view preferences
-      { "source": "%APPDATA%\\WizTree3\\WizTree3.ini", "dest": "apps/wiztree/WizTree3.ini", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.tmp"
-    ]
+    "files": []
   },
 
-  "notes": "Captures WizTree preferences (column layout, file-type colors, export/view settings) from %APPDATA%\\WizTree3\\WizTree3.ini for the installed (Program Files / winget) version; the portable build instead keeps the INI beside the exe and is not covered. The INI may include recent scan paths, but no credentials. Confidence: high - official WizTree FAQ confirms the installed version stores WizTree3.ini under %APPDATA%\\WizTree3."
+  "secrets": {
+    "files": [
+      // The supporter code of the person; the vendor does not document the name of the value
+      "%APPDATA%\\WizTree3\\WizTree3.ini"
+    ],
+    "warning": "WizTree3.ini can hold the supporter code of the person. The file is not captured or restored. Enter the code and set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. The installed version of WizTree keeps its options in %APPDATA%\\WizTree3\\WizTree3.ini. The version history of the vendor says that the supporter code goes to the configuration file. So the file is not captured: enter the code and set the options again on a new PC. Confidence: medium - the vendor names the file and the code, not the value that holds it."
 }

@@ -2,8 +2,9 @@
   // Config Module: MongoDB Compass
   // Provides verify/restore/capture configuration for MongoDB Compass (official MongoDB GUI)
   // Electron app: persists data under %APPDATA%\MongoDB Compass (app.getPath('userData')).
-  // Connection secrets (passwords, SSH/TLS passphrases) live in the OS credential vault
-  // via keytar and are NEVER stored in these files, so they are not captured.
+  // Compass keeps the passwords and passphrases of a connection, encrypted, in the file
+  // of that connection (Connections\*.json). The app preferences can hold the login of a
+  // proxy. Neither is captured.
 
   "id": "apps.mongodb-compass",
   "displayName": "MongoDB Compass",
@@ -16,26 +17,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\MongoDB Compass\\AppPreferences\\General.json" }
+    { "type": "file-exists", "path": "%APPDATA%\\MongoDB Compass" }
   ],
 
   "restore": [
-    {
-      // App preferences (interface settings, theme, telemetry choice, default favorites view)
-      "type": "copy",
-      "source": "./payload/apps/mongodb-compass/AppPreferences",
-      "target": "%APPDATA%\\MongoDB Compass\\AppPreferences",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Saved / favorite connections (one JSON per connection; passwords excluded by Compass design)
-      "type": "copy",
-      "source": "./payload/apps/mongodb-compass/Connections",
-      "target": "%APPDATA%\\MongoDB Compass\\Connections",
-      "backup": true,
-      "optional": true
-    },
     {
       // Saved favorite queries
       "type": "copy",
@@ -56,8 +41,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\MongoDB Compass\\AppPreferences", "dest": "apps/mongodb-compass/AppPreferences", "optional": true },
-      { "source": "%APPDATA%\\MongoDB Compass\\Connections", "dest": "apps/mongodb-compass/Connections", "optional": true },
       { "source": "%APPDATA%\\MongoDB Compass\\FavoriteQueries", "dest": "apps/mongodb-compass/FavoriteQueries", "optional": true },
       { "source": "%APPDATA%\\MongoDB Compass\\SavedPipelines", "dest": "apps/mongodb-compass/SavedPipelines", "optional": true }
     ],
@@ -87,14 +70,18 @@
 
   "secrets": {
     "files": [
+      // Each saved connection holds its passwords and passphrases (connectionSecrets)
+      "%APPDATA%\\MongoDB Compass\\Connections",
+      // The proxy setting holds the password of the proxy and the passphrase of its SSH key
+      "%APPDATA%\\MongoDB Compass\\AppPreferences",
       "%APPDATA%\\MongoDB Compass\\IndexedDB",
       "%APPDATA%\\MongoDB Compass\\Local Storage",
       "%APPDATA%\\MongoDB Compass\\Session Storage",
       "%APPDATA%\\MongoDB Compass\\Cookies"
     ],
-    "warning": "MongoDB Compass connection passwords, SSH and TLS passphrases are stored in the OS credential vault (keytar / Windows Credential Manager), NOT in these files - they cannot be captured and must be re-entered after restore. The captured connection JSON files contain server hostnames, usernames and database names; review before sharing a manifest. Chromium state stores (IndexedDB, Local/Session Storage, Cookies) may hold session tokens and MUST NOT be auto-restored.",
+    "warning": "MongoDB Compass keeps the password of a connection and its SSH and TLS passphrases, encrypted for one PC, in the file of the connection. The app preferences can hold the password of a proxy and the passphrase of its SSH key. Neither is captured. In Compass, export the connections and import them on the new PC. Chromium state stores (IndexedDB, Local/Session Storage, Cookies) may hold session tokens and MUST NOT be auto-restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures MongoDB Compass user configuration from %APPDATA%\\MongoDB Compass: app preferences (AppPreferences\\General.json), saved/favorite connections (Connections), favorite queries (FavoriteQueries), and saved aggregation pipelines (SavedPipelines). Connection passwords and SSH/TLS passphrases are kept in the OS credential vault via keytar and are NOT captured - re-enter them after restore. Caches, logs, Chromium state databases (IndexedDB, Local/Session Storage, Cookies), and RecentQueries are excluded. Confidence: high - storage layout (userData root, 'Connections'/'AppPreferences'/'FavoriteQueries'/'SavedPipelines' subdirs, General.json) confirmed against Compass source (compass-user-data, connection-storage, preferences-persistent-storage) and corroborated by the MongoDB community forum; keytar credential handling confirmed by official Compass FAQ."
+  "notes": "Captures and restores the favourite queries (FavoriteQueries) and the saved aggregation pipelines (SavedPipelines) from %APPDATA%\\MongoDB Compass. Each file there is one query or one pipeline of the person. The saved connections (Connections) are not captured, because the file of a connection holds its passwords and its SSH and TLS passphrases, encrypted for one PC: export the connections in Compass and import them on a new PC. The app preferences (AppPreferences\\General.json) are not captured either: they can hold the password of a proxy and the passphrase of its SSH key, and Compass does not start with a preferences file that it cannot read. Set the theme and the other options again. Caches, logs, the Chromium databases and the recent queries stay behind. Confidence: high - Compass source (my-queries-storage, compass-main-connection-storage, preferences-persistent-storage)."
 }

@@ -17,6 +17,27 @@ an extensionless destination is a directory. This is only fixture construction;
 it does not infer or claim the live application's target type. Modules that need
 an exact type-sensitive shape use a tracked SHA-256-bound declarative fixture.
 
+A `capture-contract` scenario needs a declarative fixture when the module captures
+more than one entry, or a folder. The fixture names every entry as `file` or
+`directory`. A folder gets one file that the globs let through. It also gets a file
+for each exclude glob, and one that no include glob names. The scenario proves that
+the first file is in the save and that the others are not.
+
+A round trip of a registry key seeds only ordinary settings. A module may declare
+secret keys or named values below the captured key, as long as the fixture seeds
+none of them. The scenario then proves everything else in the captured key.
+
+A `config-generation-v2` scenario for a fingerprint in `acceptsSourceFingerprints`
+needs the released module definition. Keep it beside the fixture and name it there as
+`sourceModule`. The scenario makes the save with that definition, installs the current
+one and restores the save with it. The fingerprint of the scenario proves that the
+released generation was not changed.
+
+An `install-contract` scenario plans the package of the module and runs its
+verifier twice: before the program exists, and after. When no package manager has
+the program, set `live.mode` to `manual` and name the program under `matches`. The
+scenario then plans no package and proves only the verifier.
+
 To exercise the CI commands locally after building both binaries, keep result
 files beneath the active temp root in `endstate-validation-results`:
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 func planForRows(t *testing.T, manifestText string) *PlanResult {
@@ -73,7 +74,7 @@ func TestRestoreEntryRows_EachEntryOfALegacyLane(t *testing.T) {
 		mf.Restore = append(mf.Restore, manifest.RestoreEntry{Source: source, Target: target, FromModule: "apps.alpha", LegacyCaptureID: "legacy-alpha"})
 		want = append(want, RestoreEntryRow{Type: "copy", Target: target, Source: source, ClaimedModule: "apps.alpha"})
 	}
-	if got := restoreEntryRows(mf, "manifest.jsonc", nil); !reflect.DeepEqual(got, want) {
+	if got, _ := restoreEntryRows(mf, newRestoreEntryOwners(nil, "manifest.jsonc", ""), nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %+v\nwant   %+v", got, want)
 	}
 }
@@ -246,9 +247,7 @@ func TestRestoreEntryRows_FoldersOfAnArchive(t *testing.T) {
 			mf.Restore = append(mf.Restore, manifest.RestoreEntry{Type: "copy", Source: source, Target: "$ENDSTATE_TEST_CONFIG/demo", FromModule: "apps.demo"})
 		}
 	}
-	owners := newRestoreEntryOwners(catalog, archive, "")
-	owners.inArchive(archive)
-	rows := hostRestoreRows(mf, owners, nil)
+	rows := hostRestoreRows(mf, newRestoreEntryOwners(catalog, archive, ""), nil)
 	if len(rows) != len(want) {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -260,9 +259,152 @@ func TestRestoreEntryRows_FoldersOfAnArchive(t *testing.T) {
 			t.Errorf("%s: module = %q, want one: %t", row.Source, row.Module, inside)
 		}
 	}
-	for _, row := range restoreEntryRows(&manifest.Manifest{Restore: []manifest.RestoreEntry{{Source: "./own/themes", Target: "x"}}}, archive, nil) {
-		if !row.Folder {
-			t.Errorf("plan does not read the archive: %+v", row)
+}
+
+// The archive is the setup, and a link beside it is no part of it. plan and apply say the
+// same of its entries, and the preview and the run fail for a source that is only there.
+func TestALinkBesideAnArchiveIsNoSource(t *testing.T) {
+	withMockDriver(&mockDriver{}, func() { testALinkBesideAnArchive(t) })
+}
+
+func testALinkBesideAnArchive(t *testing.T) {
+	folder, outside := t.TempDir(), t.TempDir()
+	target := filepath.Join(emptyHome(t), "demo.json")
+	t.Setenv("ENDSTATE_TEST_CONFIG", target)
+	root := t.TempDir()
+	t.Setenv("ENDSTATE_ROOT", root)
+	writeRepoFile(t, root, "modules/apps/demo/module.jsonc", `{ "id": "apps.demo", "displayName": "Demo", "matches": { "winget": ["Example.Demo"] },
+  "restore": [{ "type": "copy", "source": "./payload/apps/demo/a.json", "target": "$ENDSTATE_TEST_CONFIG" }] }`)
+	writeTree(t, folder, map[string]string{"configs/demo/a.json": "saved", "manifest.jsonc": `{ "version": 1, "name": "demo", "apps": [], "restore": [
+  { "type": "copy", "source": "./configs/demo/a.json", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" }] }`})
+	writeTree(t, outside, map[string]string{"demo/a.json": "another"})
+	archive := zipFolder(t, folder)
+	if err := os.Symlink(outside, filepath.Join(filepath.Dir(archive), "configs")); err != nil {
+		t.Skipf("symlinks unavailable on this host: %v", err)
+	}
+	for _, filter := range []string{"", "apps.demo", "_manifest"} {
+		raw, err := RunPlan(PlanFlags{Manifest: archive, RestoreFilter: filter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		planned := raw.(*PlanResult).RestoreEntries
+		if len(planned) != 1 || planned[0].Module != "apps.demo" || planned[0].SourceLeadsTo != "" {
+			t.Fatalf("filter %q: plan has %+v", filter, planned)
+		}
+		for _, dry := range []bool{true, false} {
+			raw, err := RunApply(ApplyFlags{Manifest: archive, EnableRestore: true, RestoreFilter: filter, DryRun: dry, NoBootstrap: true})
+			result, ok := raw.(*ApplyResult)
+			if !ok {
+				t.Fatalf("filter %q, dry run %t: %+v", filter, dry, err)
+			}
+			if !reflect.DeepEqual(result.RestoreEntries[0].Module, planned[0].Module) || result.RestoreEntries[0].SourceLeadsTo != "" {
+				t.Errorf("filter %q, dry run %t: apply has %+v, and plan %+v", filter, dry, result.RestoreEntries, planned)
+			}
+			var items []restore.RestoreResult
+			if result.ConfigResultFields != nil {
+				items = result.RestoreItems
+			}
+			if filter == "_manifest" {
+				if len(items) != 0 {
+					t.Errorf("dry run %t: the filter selects no entry, but %+v", dry, items)
+				}
+			} else if len(items) != 1 || items[0].Status != "failed" || !strings.Contains(items[0].Error, "beside the archive") {
+				t.Errorf("filter %q, dry run %t: items = %+v", filter, dry, items)
+			}
+			if _, err := os.Lstat(target); err == nil {
+				t.Fatalf("filter %q, dry run %t: the target was written", filter, dry)
+			}
 		}
 	}
+}
+
+// A source inside the setup can lead out of it through a link. Its row names the place and
+// no module, so a filter brings the entry only with the reserved word, as for a source that
+// is written as one outside.
+func TestRestoreEntryRows_SourceBehindALink(t *testing.T) {
+	outside := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(outside); err != nil {
+		t.Fatal(err)
+	} else {
+		outside = resolved
+	}
+	writeTree(t, outside, map[string]string{"a.json": "{}", "themes/b": "x"})
+	target := filepath.Join(emptyHome(t), "demo")
+	root := t.TempDir()
+	t.Setenv("ENDSTATE_ROOT", root)
+	t.Setenv("ENDSTATE_TEST_CONFIG", target)
+	writeRepoFile(t, root, "modules/apps/demo/module.jsonc", `{ "id": "apps.demo", "displayName": "Demo", "matches": { "winget": ["Example.Demo"] },
+  "restore": [{ "type": "copy", "source": "./payload/apps/demo/a.json", "target": "$ENDSTATE_TEST_CONFIG" }] }`)
+	path := writeTempManifest(t, `{ "version": 1, "name": "demo", "apps": [], "homeManager": { "settings": { "files": { ".demorc": "./away/a.json" } } }, "restore": [
+  { "type": "copy", "source": "./configs/demo/a.json", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" },
+  { "type": "copy", "source": "./linked.json", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" },
+  { "type": "copy", "source": "./away/themes", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" },
+  { "type": "copy", "source": "./share/x", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" },
+  { "type": "copy", "source": "`+filepath.ToSlash(outside)+`", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" }
+]}`)
+	setup := filepath.Dir(path)
+	writeTree(t, setup, map[string]string{"configs/demo/a.json": "{}"})
+	share := "//server.invalid/share"
+	if runtime.GOOS == "windows" {
+		share = `\\server.invalid\share`
+	}
+	for at, to := range map[string]string{"linked.json": filepath.Join(outside, "a.json"), "away": outside, "share": share} {
+		if err := os.Symlink(to, filepath.Join(setup, at)); err != nil {
+			t.Skipf("symlinks unavailable on this host: %v", err)
+		}
+	}
+	type mark struct{ LeadsTo, Module, Claimed string }
+	want := map[string]mark{
+		"./configs/demo/a.json":   {"", "apps.demo", ""},
+		"./linked.json":           {filepath.Join(outside, "a.json"), "", "apps.demo"},
+		"./away/themes":           {filepath.Join(outside, "themes"), "", "apps.demo"},
+		"./share/x":               {share + string(filepath.Separator) + "x", "", "apps.demo"},
+		filepath.ToSlash(outside): {"", "", "apps.demo"},
+	}
+	check := func(name string, rows []RestoreEntryRow, filtered bool) {
+		t.Helper()
+		seen := 0
+		for _, row := range rows {
+			if row.Type == rowHomeManager {
+				continue
+			}
+			mark, want := mark{row.SourceLeadsTo, row.Module, row.ClaimedModule}, want[row.Source]
+			if row.Type == rowHomeManagerFile {
+				want.LeadsTo = filepath.Join(outside, "a.json")
+			}
+			if seen++; mark != want || row.Folder {
+				t.Errorf("%s: %s has %+v, folder %t, want %+v", name, row.Source, mark, row.Folder, want)
+			}
+			if filtered && *row.Selected != (row.Module != "") {
+				t.Errorf("%s: %s is selected: %t", name, row.Source, *row.Selected)
+			}
+		}
+		if seen < len(want) {
+			t.Errorf("%s: %d rows, want at least %d", name, seen, len(want))
+		}
+	}
+	withMockDriver(&mockDriver{}, func() {
+		for _, filter := range []string{"", "apps.demo"} {
+			raw, err := RunPlan(PlanFlags{Manifest: path, RestoreFilter: filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check("plan", raw.(*PlanResult).RestoreEntries, filter != "")
+			if raw, err = RunApply(ApplyFlags{Manifest: path, DryRun: true, EnableRestore: true, RestoreFilter: filter}); err != nil {
+				t.Fatal(err)
+			}
+			check("dry run", raw.(*ApplyResult).RestoreEntries, filter != "")
+			if raw, err = RunRestore(RestoreFlags{Manifest: path, DryRun: true, EnableRestore: true, RestoreFilter: filter}); err != nil {
+				t.Fatal(err)
+			}
+			check("restore", raw.(*RestoreData).RestoreEntries, filter != "")
+		}
+		// The run with the word of the module alone writes what is in the setup.
+		if _, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, RestoreFilter: "apps.demo"}); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Lstat(target); err != nil || !info.Mode().IsRegular() {
+			t.Errorf("the target is %v, %v, want the file of the setup", info, err)
+		}
+	})
 }

@@ -87,6 +87,11 @@ func compileSelection(request Request, now time.Time) (*selection, *Failure) {
 		if failure != nil {
 			return selected, failure
 		}
+		// A module that lost its package ID by mistake must not pass as one
+		// that never had a package.
+		if len(plan.PackageKeys) == 0 && record.Live.Mode != validationmatrix.LiveManual {
+			return selected, fail(CodeUnsupportedFixture, "fixture", "matches", "install contract without a package requires the live mode manual")
+		}
 		selected.installPlan = plan
 	case validationmatrix.ScenarioCaptureContract:
 		plan, failure := compileCaptureContractAt(request.RepoRoot, mod, scenario)

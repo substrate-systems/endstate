@@ -59,6 +59,23 @@ func TestV2DirectResolutionRejectsWrongFingerprintTargetAndDetectorEvidence(t *t
 	}
 }
 
+func TestV2DirectResolutionOfAnAcceptedSourceBindsBothDefinitions(t *testing.T) {
+	runtime, resolution, _ := v2EvidenceFixture(t)
+	runtime.V2Plan.Compiled.SourceModule = &modules.Module{ID: runtime.Module.ID, Revision: strings.Repeat("e", 64)}
+	runtime.V2Plan.Compiled.TargetGeneration.Fingerprint = strings.Repeat("f", 64)
+	if failure := validateV2DirectResolution(resolution, runtime, false); failure == nil || failure.Coordinate != "configResolutions[0]" {
+		t.Fatalf("a save of the current definition was accepted: %+v", failure)
+	}
+	resolution.CaptureModuleRevision = strings.Repeat("e", 64)
+	if failure := validateV2DirectResolution(resolution, runtime, false); failure == nil || failure.Coordinate != "configResolutions[0].targetCandidates" {
+		t.Fatalf("a restore with the released definition was accepted: %+v", failure)
+	}
+	resolution.TargetCandidates[0].GenerationFingerprint = strings.Repeat("f", 64)
+	if failure := validateV2DirectResolution(resolution, runtime, false); failure != nil {
+		t.Fatalf("valid accepted source resolution: %+v", failure)
+	}
+}
+
 func TestV2MigrationResolutionBindsDistinctGenerationsPathAndTarget(t *testing.T) {
 	runtime, resolution, _ := v2MigrationEvidenceFixture(t)
 	if failure := validateV2MigrationResolution(resolution, runtime, false); failure != nil {
@@ -410,7 +427,7 @@ func v2EvidenceFixture(t *testing.T) (*scenarioRuntime, planner.ConfigResolution
 	}
 	plan := &V2FixturePlan{
 		context: context, CaptureID: "capture-fixture", Instance: instance,
-		Compiled:       v2CompiledFixture{Set: modules.ConfigSetDef{ID: "preferences"}, Generation: modules.GenerationDef{ID: "g1", Fingerprint: strings.Repeat("b", 64)}},
+		Compiled:       v2CompiledFixture{Set: modules.ConfigSetDef{ID: "preferences"}, Generation: modules.GenerationDef{ID: "g1", Fingerprint: strings.Repeat("b", 64)}, TargetGeneration: modules.GenerationDef{ID: "g1", Fingerprint: strings.Repeat("b", 64)}},
 		CaptureTargets: []V2FixtureTarget{{Coordinate: "capture.files[0]", Authored: `%APPDATA%\Vendor\settings.ini`, Destination: "settings.ini", Resolved: resolved}},
 		Targets:        []V2FixtureTarget{{Coordinate: "capture.files[0]", Authored: `%APPDATA%\Vendor\settings.ini`, Destination: "settings.ini", Resolved: resolved}},
 	}
