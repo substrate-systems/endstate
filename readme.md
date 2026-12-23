@@ -226,10 +226,10 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `native` | Preview a DNF5 or APT transaction or undo its recorded additions. Changes require approval of the preview digest. APT needs the distribution's `python3-apt` package. |
 | `catalog-plan` | Resolve one tracked catalog bundle into read-only module actions (no package installation or manifest composition) |
 | `plan` | Generate execution plan from manifest without applying |
-| `apply` | Execute the plan (with optional `-DryRun`) |
+| `apply` | Execute the plan (with optional `--dry-run`) |
 | `rebuild` | Rebuild a machine from a bundle/manifest in one step (install + restore + verify; live run needs `--confirm`) |
 | `import` | Import an external package list into a manifest (`--from unigetui`; winget packages in, non-winget reported) |
-| `restore` | Restore configuration files from manifest (requires `-EnableRestore`) |
+| `restore` | Restore configuration files from manifest (requires `--enable-restore`) |
 | `export-config` | Export config files from system to export folder (inverse of restore) |
 | `validate-export` | Validate export integrity before restore |
 | `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything). A desktop setting that you changed after the restore stays as it is. One that cannot be undone now, such as a locked one, stays pending for a later revert; `--skip-pending` goes past it to the restore before. A restore that stopped halfway, or whose write failed, is undone too. A file or folder that became a link stays as it is, and so does, on Windows, a folder in which somebody made a link; the result names the copy of the earlier content. When the copy of a change is missing, or a registry copy is damaged, that change is not undone, and the result says why; the rest is undone, also an older change of the same target. For a restore from a module with config sets, such a link, a change to a restored file, or a missing copy stops the revert instead; the message names the copy or the folder that you need to go on |
@@ -353,7 +353,7 @@ Endstate prioritizes safety over speed:
 |---------|----------|
 | **Backup before overwrite** | Existing files are backed up before restoration |
 | **Non-destructive** | No deletions unless explicitly configured |
-| **Dry-run support** | All commands support `-DryRun` to preview changes |
+| **Dry-run support** | `apply`, `rebuild`, `restore`, `revert`, `rollback`, `native` and `export-config` take `--dry-run` to preview changes |
 | **Explicit destructive ops** | Destructive operations require explicit flags |
 | **Atomic operations** | Failed operations roll back where possible |
 | **Checksum verification** | Restored files are verified against expected hashes |

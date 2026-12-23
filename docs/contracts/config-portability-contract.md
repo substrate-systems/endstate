@@ -139,12 +139,12 @@ For schema-v2 config captures, the captured payload is immutable input. Direct r
 
 When resolving a flat schema-v1 restore entry source, the engine applies the following rule.
 
-### When `-Export <ExportRoot>` is provided
+### When `--export <ExportRoot>` is provided
 
 1. Resolve source from `<ExportRoot>/<sourceRelative>`
 2. If not found, fallback to `<ManifestDir>/<sourceRelative>`
 
-### When `-Export` is NOT provided
+### When `--export` is NOT provided
 
 Resolve source from `<ManifestDir>/<sourceRelative>`
 
@@ -242,13 +242,13 @@ For generation-aware entries, revert uses the recorded concrete actions and back
 The GUI and automation may rely on the following behaviors.
 
 **Export**
-`export-config -Manifest <path> [-Export <snapshotRoot>] [-DryRun]`
+`export-config --manifest <path> [--export <snapshotRoot>] [--dry-run]`
 
 **Validate**
-`validate-export -Manifest <path> [-Export <snapshotRoot>]`
+`validate-export --manifest <path> [--export <snapshotRoot>]`
 
 **Restore**
-`restore -Manifest <path> [-Export <snapshotRoot>] -EnableRestore [-DryRun] [--restore-target <captureId>=<targetInstanceId>]`
+`restore --manifest <path> [--export <snapshotRoot>] --enable-restore [--dry-run] [--restore-target <captureId>=<targetInstanceId>]`
 
 **Revert**
 `revert [...]`
