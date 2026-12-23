@@ -1286,7 +1286,7 @@ Three layers apply:
 
 `metadata.redaction` reports what happened: per-rule replacement counts, files scanned and changed, and `unscanned` — the payloads that could not be decoded as text. Their contents were neither examined nor altered.
 
-**Known limits, by design.** Redaction does not replace: bare usernames outside a path context; licence-key or product-key shapes; paths on drives without a `Users` directory; or anything inside a payload listed in `unscanned`. A sharer should review the bundle before sending it. These limits are deliberate — patterns aggressive enough to catch them corrupt functional configuration at an unacceptable rate.
+**Known limits, by design.** Redaction does not replace: bare usernames outside a path context; licence-key or product-key shapes; paths on drives without a `Users` directory; or anything inside a payload listed in `unscanned`. It does not replace home folder paths of Linux and macOS, or the part of a Windows user name after a space. So a share bundle can still show the user name and the names of folders. A sharer should review the bundle before sending it. These limits are deliberate — patterns aggressive enough to catch them corrupt functional configuration at an unacceptable rate.
 
 ### Cross-OS Bundles
 
