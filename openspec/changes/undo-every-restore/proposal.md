@@ -90,7 +90,8 @@ goes on to an older restore.
   copy of the earlier content.
 - **A copy that changed but is still there** is not recognised, because a journal holds no
   digest of it. The copy can be cut off, edited or emptied, and a folder can have lost some
-  of its files. `revert` puts back what the copy holds now and reports `restored from
+  of its files. `revert` puts back what the copy holds now, also when an earlier `revert` was
+  stopped before the change, and reports `restored from
   backup`. Only a registry copy that cannot be parsed counts as lost. A config set compares
   its copies and is refused.
 - **A preview after a stopped `revert`** can report `kept` for a target whose copy is lost,

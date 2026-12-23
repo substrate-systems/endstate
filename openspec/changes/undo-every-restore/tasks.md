@@ -29,6 +29,7 @@
 - [x] 3.8 One registry copy that a config set and a journal can read; name a value that a journal cannot hold
 - [ ] 3.9 Copy a registry value of any type before a `revert` replaces it, one name for each run and entry beside a target, and a stopped `registry-import` revert that goes on after a change; run its tests on Windows, Linux and macOS
 - [ ] 3.10 Name a target whose copy is missing or, in the registry, cannot be parsed, also in the preview and for a config set, name a copy that cannot be read, and leave what a stopped `revert` moved aside when it cannot be copied; run its tests on Windows, Linux and macOS
+- [ ] 3.11 Read each copy again when a stopped `revert` goes on, and leave a target that a failed or skipped write did not change; run its tests on Windows, Linux and macOS
 
 ## 4. Contract and proof
 

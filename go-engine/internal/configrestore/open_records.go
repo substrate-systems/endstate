@@ -341,23 +341,27 @@ func (e *JournalRegistrationError) Error() string {
 func (e *JournalRegistrationError) Unwrap() error { return e.Err }
 
 // encodeRunJournal lists the records of run in their order, each one as an entry that revert
-// undoes, and then the results that have no record.
+// undoes unless it left its target untouched, and then the results that have no record.
 func encodeRunJournal(run *openRun, results []restore.RestoreResult, written time.Time) ([]byte, error) {
 	journal := restore.Journal{
 		RunID: run.runID, Timestamp: written.UTC().Format(time.RFC3339),
 		ManifestPath: run.journal.ManifestPath, ManifestDir: run.journal.ManifestDir, ExportRoot: run.journal.ExportRoot,
 		OpenRecordsID: run.id, Entries: make([]restore.JournalEntry, 0, len(run.entries)+len(results)),
 	}
-	failures := make(map[int]string, len(results))
+	recordedResults := make(map[int]restore.RestoreResult, len(results))
 	for _, result := range results {
-		if result.Record != 0 && result.Status == "failed" {
-			failures[result.Record] = result.Error
+		if result.Record != 0 {
+			recordedResults[result.Record] = result
 		}
 	}
 	for _, recorded := range run.entries {
 		entry := recorded.entry
-		if failure, failed := failures[recorded.number]; failed {
-			entry.Error = failure
+		result, known := recordedResults[recorded.number]
+		if known && result.Untouched {
+			entry.Action = "untouched"
+		}
+		if known && result.Status == "failed" {
+			entry.Error = result.Error
 		} else if !recorded.finished {
 			entry.Error = "The restore stopped before it finished this entry."
 		}

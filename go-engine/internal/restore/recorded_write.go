@@ -136,3 +136,20 @@ func syncWrittenCopy(path, root string) error {
 
 // reachedWritten tells a test that path was removed or changed.
 func reachedWritten(path string) { checkpoint.Reached("written", path) }
+
+// leftUntouched compares the target of a file entry that failed, or that skipped a locked file, with
+// its copy. A target that cannot be compared counts as changed, because then its undo is the safe
+// side: a revert copies what it replaces.
+func leftUntouched(entry RestoreAction, result RestoreResult, opts RestoreOptions) bool {
+	if result.Record == 0 || result.Status != "failed" && len(result.Warnings) == 0 ||
+		entry.Type == "registry-set" || entry.Type == "registry-import" {
+		return false
+	}
+	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: restoreBackupDirectory(opts)}
+	earlier, _, err := durableLegacyDesiredState(NewJournalEntry(result), boundary)
+	if err != nil {
+		return false
+	}
+	now, err := scanDurableLegacyFilesystemState(result.Target, boundary)
+	return err == nil && now == earlier
+}
