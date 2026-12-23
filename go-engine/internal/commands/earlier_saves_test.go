@@ -234,7 +234,7 @@ func earlierSaves() map[string]earlierSave {
 			want:     map[string]string{"kept": "new\n", "replaced": "new\n", "same": "same\n"},
 			rows: []restore.RestoreResult{
 				savedRow("copy", "./own/kept", "kept", "restored", backsUp),
-				savedRow("copy", "./own/replaced", "replaced", "restored", overwrites),
+				savedRow("copy", "./own/replaced", "replaced", "restored", backsUp),
 				savedRow("copy", "./own/same", "same", "skipped_up_to_date", overwrites),
 				savedRow("copy", "./own/absent", "absent", "skipped_missing_source"),
 				savedRow("copy", "./own/required", "required", "failed", func(row *restore.RestoreResult) {
@@ -271,9 +271,9 @@ func earlierSaves() map[string]earlierSave {
 				"lines":      "one\ntwo\nthree\n", "cache/keep.txt": "keep\n",
 			},
 			rows: []restore.RestoreResult{
-				savedRow("merge-json", "./own/merge.json", "merge.json", "restored", overwrites),
-				savedRow("merge-ini", "./own/merge.ini", "merge.ini", "restored", overwrites),
-				savedRow("append", "./own/lines", "lines", "restored", overwrites),
+				savedRow("merge-json", "./own/merge.json", "merge.json", "restored", backsUp),
+				savedRow("merge-ini", "./own/merge.ini", "merge.ini", "restored", backsUp),
+				savedRow("append", "./own/lines", "lines", "restored", backsUp),
 				savedRow("delete-glob", "", "cache/old.tmp", "restored", backsUp, func(row *restore.RestoreResult) {
 					row.ID, row.Source = "delete-glob:"+savedTarget+"cache/*.tmp", ""
 				}),
@@ -510,7 +510,7 @@ func earlierSaveFolders(t *testing.T) (string, string) {
 	return folder, config
 }
 
-// assertSavedRows compares whole rows. Three values differ from run to run: the path
+// assertSavedRows compares whole rows as a client gets them. Three values differ from run to run: the path
 // of a backup, and of a config set the staged source and the ID of its target.
 func assertSavedRows(t *testing.T, got, want []restore.RestoreResult, folder, config string) {
 	t.Helper()
@@ -529,8 +529,13 @@ func assertSavedRows(t *testing.T, got, want []restore.RestoreResult, folder, co
 			row.Warnings = nil
 		}
 	}
-	if len(rows) != len(want) || len(want) > 0 && !reflect.DeepEqual(rows, want) {
-		t.Errorf("rows = %+v\nwant   %+v", rows, want)
+	gotJSON, gotErr := json.MarshalIndent(rows, "", " ")
+	wantJSON, wantErr := json.MarshalIndent(want, "", " ")
+	if gotErr != nil || wantErr != nil {
+		t.Fatal(gotErr, wantErr)
+	}
+	if len(rows) != len(want) || len(want) > 0 && string(gotJSON) != string(wantJSON) {
+		t.Errorf("rows = %s\nwant   %s", gotJSON, wantJSON)
 	}
 }
 

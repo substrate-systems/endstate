@@ -523,7 +523,7 @@ func TestRunApplyRealizer_SharedIDKeepsEachAnswer(t *testing.T) {
 		check := func(diff realizer.Diff, healthy string) *fakeRealizer {
 			t.Helper()
 			fake := &fakeRealizer{planDiff: diff, realizeResult: realizer.Result{Advanced: true, ToGeneration: 1}}
-			r := &availabilityRealizer{fakeRealizer: fake, reasons: map[string]string{"nosuchpkg": "not_found"}}
+			r := &availabilityRealizer{fakeRealizer: fake, answers: map[string]realizer.Unavailability{"nosuchpkg": {Reason: "not_found"}}}
 			data, envelopeErr := runApplyRealizer(ApplyFlags{Manifest: "nix-test"}, nixManifest(apps...), r, noopEmitter(), "run-answers", nil, nil, nil, nil, nil)
 			if envelopeErr != nil {
 				t.Fatal(envelopeErr)
