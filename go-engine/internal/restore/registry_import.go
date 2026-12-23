@@ -222,14 +222,15 @@ func copyRegistryKey(entry RestoreAction, place registryfile.Place, opts Restore
 	if err := syncWrittenCopy(backupPath, backupDir); err != nil {
 		return "", fmt.Errorf("sync reg export: %w", err)
 	}
-	if err := proveRegistryKeyCopy(entry.Target, backupPath, filepath.Dir(backupPath), legacyValidationBoundary{}); err != nil {
+	if err := proveRegistryKeyCopy(entry.Target, backupPath, backupDir, legacyValidationBoundary{}); err != nil {
 		return "", err
 	}
 	return backupPath, nil
 }
 
 // proveRegistryKeyCopy asks the functions of the revert what they would do with a copy that this
-// restore made, before it writes the key.
+// restore made, before it writes the key. It exports the key into workRoot. reg.exe takes no path of
+// more than 259 characters, so workRoot is not the folder of the copy but one above it.
 func proveRegistryKeyCopy(target, backup, workRoot string, boundary legacyValidationBoundary) error {
 	copied := JournalEntry{
 		TargetPath: target, TargetExistedBefore: true, BackupCreated: true, BackupPath: backup, RestoreType: "registry-import",
@@ -420,7 +421,9 @@ func restoreRegistryImportValidation(result *RestoreResult, place registryfile.P
 		}
 		identity, err := filepath.Rel(backupDir, backupPath)
 		if err == nil {
-			err = proveRegistryKeyCopy(semanticKey, identity, filepath.Dir(backupPath), boundary)
+			// The copy lies too deep for reg.exe, so this uses the folder of the other exports.
+			temporary, _ := context.VirtualRoot("TEMP")
+			err = proveRegistryKeyCopy(semanticKey, identity, temporary, boundary)
 		}
 		if err != nil {
 			cleanup()

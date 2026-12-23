@@ -569,3 +569,71 @@ func TestARestoreComparesEveryCharacterWithItsCopy(t *testing.T) {
 		t.Errorf("result = %+v, imported %q", result, fake.imported)
 	}
 }
+
+// reg.exe takes no path of more than 259 characters. So each export of a restore goes to the path of a
+// copy or to a shorter one, and in a validation run, whose copies lie deeper, into its TEMP folder.
+func TestNoExportOfARestoreHasALongerPathThanACopy(t *testing.T) {
+	record := func(export func(registryfile.Place, string) error) *[]string {
+		var paths []string
+		registryImportExportNative = func(place registryfile.Place, path string) error {
+			paths = append(paths, path)
+			return export(place, path)
+		}
+		return &paths
+	}
+	content := registryTestHeader + registryTestKey + "\"Mode\"=\"after\"\r\n"
+
+	t.Run("restore", func(t *testing.T) {
+		fake := newFakeRegistry(t)
+		fake.exports[fakeKey(registryTestTarget)] = registryTestHeader + registryTestKey + "\"Mode\"=\"before\"\r\n"
+		paths := record(fake.export)
+		result := importTestSource(t, content, RestoreOptions{BackupDir: filepath.Join(t.TempDir(), "backups")})
+		if result.Status != "restored" || len(*paths) < 2 {
+			t.Fatalf("result = %+v, exports %q", result, *paths)
+		}
+		for _, path := range *paths {
+			if len(path) > len(result.BackupPath) {
+				t.Errorf("the export %s is longer than the copy %s", path, result.BackupPath)
+			}
+		}
+	})
+
+	t.Run("validation run", func(t *testing.T) {
+		newFakeRegistry(t)
+		context, _ := activeLegacyRestoreValidationContext(t, "legacy-regimport-paths")
+		mapped, err := context.MapHKCU(registryTestTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		place, err := registryfile.ImportPlace(mapped)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := registryfile.RewriteSubtree(registryTestFile(registryTestHeader+registryTestKey+"\"Mode\"=\"before\"\r\n"), registryTestTarget, place.Key())
+		if err != nil {
+			t.Fatal(err)
+		}
+		registryImportQueryNative = func(registryfile.Place) (bool, error) { return true, nil }
+		registryImportApplyNative = func(string) error { return nil }
+		paths := record(func(_ registryfile.Place, path string) error { return os.WriteFile(path, before, 0o600) })
+		manifests := filepath.Join(context.Root(), "manifests")
+		source := filepath.Join(manifests, "settings.reg")
+		if err := os.MkdirAll(manifests, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(source, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result, err := RestoreRegistryImport(RestoreAction{Type: "registry-import", Source: "settings.reg", Target: registryTestTarget}, source,
+			RestoreOptions{ManifestDir: manifests, BackupDir: filepath.Join(context.Root(), "state", "backups", "run"), ValidationContext: context})
+		if err != nil || result.Status != "restored" || !result.BackupCreated || len(*paths) < 2 {
+			t.Fatalf("result = %+v, %v, exports %q", result, err, *paths)
+		}
+		temporary, _ := context.VirtualRoot("TEMP")
+		for _, path := range *paths {
+			if filepath.Dir(path) != temporary {
+				t.Errorf("the export %s is not in %s", path, temporary)
+			}
+		}
+	})
+}
