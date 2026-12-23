@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.38.1](https://github.com/substrate-systems/endstate/compare/v2.38.0...v2.38.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **bootstrap:** keep the whole user PATH when Endstate adds its folder ([#292](https://github.com/substrate-systems/endstate/issues/292)) ([09e39a2](https://github.com/substrate-systems/endstate/commit/09e39a2978b5d2ee7ccf4a0826a520cdc82e2a31))
+
 ## [2.38.0](https://github.com/substrate-systems/endstate/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 
