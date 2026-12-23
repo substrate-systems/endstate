@@ -201,6 +201,43 @@ func TestRestoreWritesOnlyWhatTheFilterNames(t *testing.T) {
 	}
 }
 
+// An entry without a module that asks for no backup is undone like every other one.
+func TestAnEntryWithoutAModuleAndWithoutABackupIsUndone(t *testing.T) {
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return ownerCatalog(), nil }
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	config, home := t.TempDir(), t.TempDir()
+	t.Setenv("ENDSTATE_TEST_CONFIG", config)
+	for _, name := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, home)
+	}
+	path := writeTempManifest(t, `{
+  "version": 1, "name": "demo", "apps": [],
+  "restore": [
+    { "type": "copy", "source": "./own/file", "target": "$ENDSTATE_TEST_CONFIG/file", "backup": false },
+    { "type": "delete-glob", "target": "$ENDSTATE_TEST_CONFIG/cache", "pattern": "*.tmp", "backup": false }
+  ]
+}`)
+	writeTree(t, filepath.Dir(path), map[string]string{"own/file": "from the setup"})
+	before := map[string]string{"file": "mine", "cache/a.tmp": "also mine", "cache/keep": "kept"}
+	writeTree(t, config, before)
+
+	if _, envErr := RunRestore(RestoreFlags{Manifest: path, EnableRestore: true, RestoreFilter: "_manifest"}); envErr != nil {
+		t.Fatalf("RunRestore: %+v", envErr)
+	}
+	want := map[string]string{"file": "from the setup", "cache/keep": "kept"}
+	if got := readTree(t, config); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after the restore: %v, want %v", got, want)
+	}
+	if _, envErr := RunRevert(RevertFlags{}); envErr != nil {
+		t.Fatalf("RunRevert: %+v", envErr)
+	}
+	if got := readTree(t, config); !reflect.DeepEqual(got, before) {
+		t.Errorf("after the revert: %v, want %v", got, before)
+	}
+}
+
 // A run says how many entries without a module the filter left out, and what they name.
 func TestARestoreSaysWhichEntriesNeedTheReservedWord(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
