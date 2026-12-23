@@ -31,7 +31,7 @@
 - [ ] 3.10 Name a target whose copy is missing or, in the registry, cannot be parsed, also in the preview and for a config set, name a copy that cannot be read, and leave what a stopped `revert` moved aside when it cannot be copied; run its tests on Windows, Linux and macOS
 - [ ] 3.11 Read each copy again when a stopped `revert` goes on, and leave a target that a failed or skipped write did not change; run its tests on Windows, Linux and macOS
 - [ ] 3.12 Put back a key directly below the hive, finish an exchange by the names in its record, leave a key that no restore may replace and the keys beside it alone, remove the file of a stopped import, save a key beside the target before it goes, name one that stays, and compare each byte of a value; run its tests on Windows, Linux and macOS
-- [ ] 3.13 Compare each copy of a registry key with the names and the bytes that Windows holds before anything is written or deleted; run its tests on Windows
+- [ ] 3.13 Compare each copy of a registry key with the names and the bytes that Windows holds before anything is written or deleted, leave a single value alone when its text does not give back each byte, and name a text that an older copy has only in part; run its tests on Windows
 
 ## 4. Contract and proof
 

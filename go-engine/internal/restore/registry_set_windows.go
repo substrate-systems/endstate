@@ -134,6 +134,21 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 		return result, nil
 	}
 
+	// The backup holds the text of a value. A value that has more than its text is left alone too.
+	if existed && curType != "REG_DWORD" {
+		_, stored, found, err := registrySetReadRawNative(nativeKey, entry.ValueName)
+		if err != nil || !found {
+			result.Status = "failed"
+			result.Error = registrySetUnreadablePriorMessage
+			return result, nil
+		}
+		if !registryvalue.Holds(curData, stored) {
+			result.Status = "failed"
+			result.Error = registrySetUnsupportedPriorMessage
+			return result, nil
+		}
+	}
+
 	// Record the prior value BEFORE writing (backup-before-overwrite). This is
 	// unconditional for registry-set: the value-level default is
 	// backup-and-overwrite (see design.md), distinct from file-restore's skip.

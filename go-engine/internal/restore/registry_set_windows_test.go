@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -63,6 +64,45 @@ func TestRestoreRegistrySetLeavesAPriorValueItCannotBackUpUnchanged(t *testing.T
 			}
 			if entries, err := os.ReadDir(backupDir); err != nil || len(entries) != 0 {
 				t.Fatalf("%s, preview=%v: backup directory holds %v (err %v), want nothing", test.name, preview, entries, err)
+			}
+		}
+	}
+}
+
+// storeText makes text the stored bytes of every value.
+func storeText(t *testing.T, text string) {
+	t.Helper()
+	original := registrySetReadRawNative
+	t.Cleanup(func() { registrySetReadRawNative = original })
+	registrySetReadRawNative = func(string, string) (uint32, []byte, bool, error) {
+		var data []byte
+		for _, unit := range utf16.Encode([]rune(text + "\x00")) {
+			data = append(data, byte(unit), byte(unit>>8))
+		}
+		return registry.SZ, data, true, nil
+	}
+}
+
+// A text with more after its first zero has bytes that the backup of a registry-set does not hold, so
+// the value stays. It also stays without a failure when its text is the desired one.
+func TestARegistrySetLeavesATextWithMoreThanItsText(t *testing.T) {
+	original := registrySetWriteNative
+	t.Cleanup(func() { registrySetWriteNative = original })
+	registrySetWriteNative = func(string, string, string, string) error {
+		t.Error("restore wrote over a value that its backup does not hold")
+		return nil
+	}
+	readText := registrySetReadNative
+	t.Cleanup(func() { registrySetReadNative = readText })
+	registrySetReadNative = func(string, string) (bool, string, string, bool, error) { return true, "REG_SZ", "a", true, nil }
+	storeText(t, "a\x00b")
+	for data, want := range map[string]string{"desired": "failed", "a": "skipped_up_to_date"} {
+		for _, preview := range []bool{true, false} {
+			result, err := RestoreRegistrySet(RestoreAction{
+				Type: "registry-set", Key: scratchKey, ValueName: "Setting", ValueType: "REG_SZ", Data: data,
+			}, RestoreOptions{DryRun: preview, BackupDir: t.TempDir()})
+			if err != nil || result.Status != want || result.BackupCreated || (want == "failed") != (result.Error == registrySetUnsupportedPriorMessage) {
+				t.Errorf("%s, preview %v: %+v, %v", data, preview, result, err)
 			}
 		}
 	}

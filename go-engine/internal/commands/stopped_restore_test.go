@@ -145,6 +145,8 @@ func copyStopTree(t *testing.T, from, to string) {
 			return os.Chmod(destination, info.Mode().Perm()|0o700) // the umask must not count
 		case entry.Name() == "mutation.lock":
 			return nil // the running command holds it, and it has no content
+		case entry.Type()&fs.ModeSocket != 0:
+			return nil // no copy of it is possible
 		case entry.Type()&fs.ModeSymlink != 0:
 			text, err := os.Readlink(path)
 			if err != nil {

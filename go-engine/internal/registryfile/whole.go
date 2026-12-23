@@ -55,13 +55,14 @@ func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, er
 		if !ok {
 			return nil, &LackError{Key: key + below}
 		}
-		seen := map[string]bool{}
+		var names []string
 		for _, value := range listed[below] {
-			// The list cuts a name off at a zero character, so one of two such values can be missing.
-			if seen[value.Name] {
-				return nil, fmt.Errorf("the value %q of the key %q is listed twice", value.Name, key+below)
-			}
-			seen[value.Name] = true
+			names = append(names, value.Name)
+		}
+		if name, twice := Twice(names); twice {
+			return nil, fmt.Errorf("the value %q of the key %q is listed twice", name, key+below)
+		}
+		for _, value := range listed[below] {
 			written := "@"
 			if value.Name != "" {
 				written = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "\r\n").Replace(value.Name) + `"`
@@ -91,9 +92,8 @@ func WholeCopy(export []byte, key string, listed map[string][]Value) ([]byte, er
 
 // isWritten reports whether text, the data of a value in an export, is what Windows holds.
 func (value Value) isWritten(text string) bool {
-	p, read := parser{text: text, document: document{header: registryHeader + "\r\n"}}, entry{}
-	err := p.readData(&read)
-	return err == nil && p.at == len(text) && read.kind == value.Kind && bytes.Equal(read.data, value.ended())
+	kind, data, ok := readWritten(text)
+	return ok && kind == value.Kind && bytes.Equal(data, value.ended())
 }
 
 // ended gives the data of value, with a zero after a text or a list that has none at its end. Windows
@@ -107,6 +107,47 @@ func (value Value) ended() []byte {
 		}
 	}
 	return value.Data
+}
+
+// CutTexts names each text of which copied has only the part before the first zero, and present, the key
+// now, has more. Both are exports of key. reg.exe ended a text there, and Endstate up to 2.37.0 did not
+// see it.
+func CutTexts(copied, present []byte) []string {
+	before, _, err := decode(copied)
+	if err != nil {
+		return nil
+	}
+	now, _, err := decode(present)
+	if err != nil {
+		return nil
+	}
+	var cut []string
+	longer := writtenData(now)
+	for key, values := range writtenData(before) {
+		for name, data := range values {
+			kind, short, ok := readWritten(before[data.from:data.to])
+			if !ok || kind != textType && kind != expandTextType {
+				continue
+			}
+			place, there := longer[key][name]
+			if !there {
+				continue
+			}
+			nowKind, long, ok := readWritten(now[place.from:place.to])
+			if ok && nowKind == kind && bytes.HasPrefix(long, short) && len(bytes.Trim(long[len(short):], "\x00")) > 0 {
+				cut = append(cut, key+`\`+strings.Trim(name, `"`))
+			}
+		}
+	}
+	slices.Sort(cut)
+	return cut
+}
+
+// readWritten reads text, the data of a value in an export.
+func readWritten(text string) (kind uint32, data []byte, ok bool) {
+	p, read := parser{text: text, document: document{header: registryHeader + "\r\n"}}, entry{}
+	err := p.readData(&read)
+	return read.kind, read.data, err == nil && p.at == len(text)
 }
 
 type span struct{ from, to int }

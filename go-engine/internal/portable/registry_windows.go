@@ -21,6 +21,16 @@ func writeRegistry(t modules.SettingTarget, kind string, expected, value json.Ra
 	if found != (expected != nil) || found && (current.Type != kind || current.Data != string(expected)) {
 		return errConflict
 	}
+	if found && kind == "REG_SZ" {
+		// The record of the earlier value is its text, so a value that has more stays as it is.
+		_, stored, _, err := registryvalue.ReadRaw(t.RegistryKey, t.Key)
+		if err != nil {
+			return err
+		}
+		if !registryvalue.Holds(current.Data, stored) {
+			return errConflict
+		}
+	}
 	if kind == "REG_DWORD" && value != nil {
 		if _, err := strconv.ParseUint(string(value), 10, 32); err != nil {
 			return err

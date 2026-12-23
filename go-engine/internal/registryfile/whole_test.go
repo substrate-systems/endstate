@@ -79,8 +79,11 @@ func TestWholeCopyMissesNothing(t *testing.T) {
 			t.Fatalf("seed %d: the whole copy: %v", seed, err)
 		}
 		for index, item := range items {
-			if whole(export(index), key, listed) == nil {
+			var lack *LackError
+			if err := whole(export(index), key, listed); err == nil {
 				t.Fatalf("seed %d: the copy lacks %q of %q and passes", seed, item.line, item.below)
+			} else if errors.As(err, &lack) && (lack.Key != key+item.below || (lack.Value == nil) != strings.HasPrefix(item.line, "\r\n[")) {
+				t.Fatalf("seed %d: the copy lacks %q of %q and the error names %v", seed, item.line, item.below, lack)
 			}
 		}
 	}
@@ -202,5 +205,65 @@ func TestWholeCopyHasEachByte(t *testing.T) {
 		if again, err := WholeCopy(got, key, listed); err != nil || !bytes.Equal(again, got) {
 			t.Errorf("%s, again: %v", name, err)
 		}
+	}
+}
+
+// Endstate up to 2.37.0 kept what reg.exe wrote, so its copy can hold less of a text than the key has.
+func TestCutTextsNamesATextThatTheKeyHasInFull(t *testing.T) {
+	const start = registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\App]\r\n"
+	for name, test := range map[string]struct {
+		copied, present string
+		cut             bool
+	}{
+		"more after the end":   {`"a"`, "hex(1):61,00,00,00,62,00,00,00", true},
+		"a text to expand":     {"hex(2):61,00,00,00", "hex(2):61,00,00,00,62,00,00,00", true},
+		"the same text":        {`"a"`, `"a"`, false},
+		"another text":         {`"a"`, "hex(1):62,00,00,00,62,00,00,00", false},
+		"a longer text":        {`"a"`, `"ab"`, false},
+		"one more end":         {`"a"`, "hex(1):61,00,00,00,00,00", false},
+		"another type":         {`"a"`, "hex(2):61,00,00,00,62,00,00,00", false},
+		"more bytes":           {"hex:61", "hex:61,62", false},
+		"a copy that has more": {"hex(1):61,00,00,00,62,00,00,00", `"a"`, false},
+		"not there any more":   {`"a"`, "", false},
+	} {
+		file := func(data string) []byte {
+			text := start + "\"other\"=\"1\"\r\n\r\n[HKEY_CURRENT_USER\\App\\b]\r\n"
+			if data != "" {
+				text += "\"Mode\"=" + data + "\r\n"
+			}
+			return encodeFile(text)
+		}
+		var want []string
+		if test.cut {
+			want = []string{`HKEY_CURRENT_USER\App\b\Mode`}
+		}
+		if got := CutTexts(file(test.copied), file(test.present)); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// Each value that reg.exe cut gets its bytes, not only the first, also in another key.
+func TestWholeCopyCorrectsEachValue(t *testing.T) {
+	const key, start = `HKCU\App`, registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\App]\r\n"
+	file := func(data string) []byte {
+		return encodeFile(start + "\"a\"=" + data + "\r\n\"b\"=" + data + "\r\n\r\n[HKEY_CURRENT_USER\\App\\c]\r\n@=" + data + "\r\n\r\n")
+	}
+	full := encodeWide("x\x00y\x00")
+	listed := map[string][]Value{"": {{"b", textType, full}, {"a", textType, full}}, `\c`: {{"", textType, full}}}
+	got, err := WholeCopy(file(`"x"`), key, listed)
+	if err != nil || !bytes.Equal(got, file("hex(1):78,00,00,00,79,00,00,00")) {
+		text, _, _ := decode(got)
+		t.Errorf("%v, the copy is %q", err, text)
+	}
+}
+
+// Two names that Windows takes for one get the data of one.
+func TestWholeCopyRefusesTwoNamesThatWindowsTakesForOne(t *testing.T) {
+	const key = `HKCU\App`
+	export := encodeFile(registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\App]\r\n\"A\"=\"1\"\r\n\"a\"=\"1\"\r\n\r\n")
+	one := encodeWide("1\x00")
+	if _, err := WholeCopy(export, key, map[string][]Value{"": {{"A", textType, one}, {"a", textType, one}}}); err == nil {
+		t.Error("the copy passes")
 	}
 }

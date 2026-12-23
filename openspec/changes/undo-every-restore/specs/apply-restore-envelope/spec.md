@@ -66,6 +66,14 @@ A restore, its preview and a `revert` SHALL use a copy of a registry key only wh
 - **WHEN** the target has a text with more bytes after a zero, and a user runs `restore` and then `revert`
 - **THEN** the value has the same type and the same bytes as before the restore
 
+#### Scenario: A single value has more than its text
+- **WHEN** a `registry-set` would write over a text with more bytes after its first zero
+- **THEN** the value stays as it is, and the item is `failed` in the restore and in its preview
+
+#### Scenario: An older copy has only a part of a text
+- **WHEN** the copy that an engine up to 2.37.0 made of a key has only the part of a text before its first zero, the key has all of it, and `revert` puts the copy back
+- **THEN** the result names the text, and the copy that this `revert` made holds all of it
+
 #### Scenario: The key that a stopped revert moved aside
 - **WHEN** a `revert` stopped after it moved the present key aside, Windows leaves something out of the copy of that key, and `revert` runs again
 - **THEN** the earlier key is back

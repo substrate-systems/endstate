@@ -4,10 +4,14 @@
 package restore
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"maps"
+	"os"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
@@ -120,5 +124,71 @@ func TestTheCopyOfARestoreHasTheBytesOfTheRegistry(t *testing.T) {
 	}
 	if !restoreAndRevertKeyIn(t, fake, present) {
 		t.Error("the restore did not write")
+	}
+}
+
+// A copy that cannot be corrected is no copy, so nothing is written.
+func TestNothingIsWrittenWhenTheCopyCannotBeCorrected(t *testing.T) {
+	const goesOn = "hex(1):61,00,00,00,62,00,00,00"
+	fake := newFakeRegistry(t)
+	fake.exports[fakeKey(registryTestTarget)] = registryTestHeader + registryTestKey + "\"Mode\"=" + goesOn + "\r\n\r\n"
+	fake.leaveOut = func(text string) string { return strings.ReplaceAll(text, goesOn, `"a"`) }
+	export := registryImportExportNative
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		return exportWholeRegistryKey(place, path, func(place registryfile.Place, path string) error {
+			if err := fake.exportFile(place, path); err != nil {
+				return err
+			}
+			return os.Chmod(path, 0o400)
+		}, fake.values)
+	}
+	t.Cleanup(func() { registryImportExportNative = export })
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"new\"\r\n", RestoreOptions{BackupDir: t.TempDir()})
+	if result.Status != "failed" || result.BackupCreated || len(fake.imported) != 0 {
+		t.Errorf("result = %+v, imported %q", result, fake.imported)
+	}
+}
+
+// Endstate up to 2.37.0 kept a copy that reg.exe had cut. The revert puts that copy back, names the text
+// and keeps all of it in its own copy.
+func TestARevertNamesATextThatAnOlderCopyHasOnlyInPart(t *testing.T) {
+	s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+	before := s.fake.exports[fakeKey(registryTestTarget)]
+	s.fake.exports[fakeKey(registryTestTarget)] = strings.Replace(before, `"after"`, "hex(1):"+wideHex("before\x00more\x00"), 1)
+	results, err := s.revert()
+	if err != nil || len(results) != 1 || results[0].Action != "reverted" || len(results[0].CutTexts) != 1 || !strings.HasSuffix(results[0].CutTexts[0], `\App\Mode`) {
+		t.Fatalf("revert = %+v, %v", results, err)
+	}
+	s.requireKey(t, "before")
+}
+
+func wideHex(text string) string {
+	var parts []string
+	for _, unit := range utf16.Encode([]rune(text)) {
+		parts = append(parts, fmt.Sprintf("%02x,%02x", unit&0xff, unit>>8))
+	}
+	return strings.Join(parts, ",")
+}
+
+// An app can write between the export and the list. The second copy then has what it wrote.
+func TestAValueThatAnAppAddsDuringTheCopyIsNoFailure(t *testing.T) {
+	fake := newFakeRegistry(t)
+	const first = registryTestHeader + registryTestKey + "\"Mode\"=\"before\"\r\n"
+	fake.exports[fakeKey(registryTestTarget)] = first + "\r\n"
+	registryImportExportNative = func(place registryfile.Place, path string) error {
+		return exportWholeRegistryKey(place, path, func(place registryfile.Place, path string) error {
+			err := fake.exportFile(place, path)
+			if fake.exports[fakeKey(registryTestTarget)] == first+"\r\n" {
+				fake.exports[fakeKey(registryTestTarget)] = first + "\"Added\"=\"since\"\r\n\r\n"
+			}
+			return err
+		}, fake.values)
+	}
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"new\"\r\n", RestoreOptions{BackupDir: t.TempDir()})
+	if result.Status != "restored" {
+		t.Fatalf("result = %+v", result)
+	}
+	if data, err := os.ReadFile(result.BackupPath); err != nil || !bytes.Contains(data, registryTestFile(`"Added"="since"`)[2:]) {
+		t.Errorf("the copy has %q, %v", data, err)
 	}
 }

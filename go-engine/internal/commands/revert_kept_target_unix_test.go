@@ -97,6 +97,34 @@ func TestAStoppedRevertEndsWithASocketInTheFolderThatItMovedAside(t *testing.T) 
 	}
 }
 
+// TestARevertThatStopsAfterItNamedAFolderGoesOn stops the second revert too, at each of its steps. Its
+// records name the folder that stays, and the next restore and revert must be able to read them.
+func TestARevertThatStopsAfterItNamedAFolderGoesOn(t *testing.T) {
+	f := newTwoTargetFixture(t)
+	f.restore(f.manifest)
+	tested := 0
+	for _, s := range f.observe(func() { f.revert() }) {
+		f.at(s)
+		held, _ := filepath.Glob(filepath.Join(f.home, ".app.endstate-revert-*-held"))
+		if len(held) == 0 {
+			continue
+		}
+		listen(t, held[0])
+		for _, again := range f.observe(func() { f.revert() }) {
+			f.at(again)
+			f.revert()
+			if got := f.tree(); got["app/one"] != "one before" || got["z.txt"] != "z before" {
+				t.Fatalf("%s, then %s: home = %q", s.name, again.name, got)
+			}
+			tested++
+		}
+		break
+	}
+	if tested == 0 {
+		t.Error("no stop with a folder that was moved aside")
+	}
+}
+
 // TestARecoveryLeavesAFolderWithASocket has the same object in a folder of a stopped config set.
 func TestARecoveryLeavesAFolderWithASocket(t *testing.T) {
 	f := newStoppedSet(t, setCases()["folder and file"])

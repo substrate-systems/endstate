@@ -50,9 +50,6 @@ func registryKeyValuesNative(place registryfile.Place) (map[string][]registryfil
 			return fmt.Errorf("read the key %q below it: %w", below, err)
 		}
 		defer key.Close()
-		if _, twice := values[below]; twice {
-			return fmt.Errorf("the key %q below it is listed twice", below)
-		}
 		names, err := key.ReadValueNames(0)
 		if err != nil {
 			return fmt.Errorf("read the values of the key %q below it: %w", below, err)
@@ -75,6 +72,9 @@ func registryKeyValuesNative(place registryfile.Place) (map[string][]registryfil
 		children, err := key.ReadSubKeyNames(0)
 		if err != nil {
 			return fmt.Errorf("read the keys of the key %q below it: %w", below, err)
+		}
+		if child, twice := registryfile.Twice(children); twice {
+			return fmt.Errorf("the key %q below it is listed twice", below+`\`+child)
 		}
 		for _, child := range children {
 			if err := list(key, child, below+`\`+child, depth+1); err != nil {

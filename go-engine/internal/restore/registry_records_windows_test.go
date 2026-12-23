@@ -32,6 +32,7 @@ func TestTheRegistryWaitsForItsRecord(t *testing.T) {
 	registrySetReadNative = func(string, string) (bool, string, string, bool, error) {
 		return true, "REG_SZ", "before", true, nil
 	}
+	storeText(t, "before")
 	registrySetWriteNative = func(string, string, string, string) error {
 		steps = append(steps, "write")
 		return nil

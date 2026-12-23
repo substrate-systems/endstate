@@ -306,11 +306,14 @@ type legacyRevertWorkPrepared struct {
 	HeldPath      string                `json:"heldPath,omitempty"`
 }
 
+// legacyRevertWorkCompleted has each field of the record that the restore package writes, in its order. A
+// record with another field stops every later restore and revert.
 type legacyRevertWorkCompleted struct {
-	Version     int    `json:"version"`
-	EntryIndex  int    `json:"entryIndex"`
-	EntryDigest string `json:"entryDigest"`
-	Action      string `json:"action"`
+	Version     int      `json:"version"`
+	EntryIndex  int      `json:"entryIndex"`
+	EntryDigest string   `json:"entryDigest"`
+	Action      string   `json:"action"`
+	MovedAside  []string `json:"movedAside,omitempty"`
 }
 
 func validateLegacyRevertWorkRecord(path, name string, journal *restore.Journal) error {

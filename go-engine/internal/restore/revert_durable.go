@@ -376,9 +376,9 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	}
 	prepared.Desired = desired // as it was read now, so that every byte of it counts
 
-	var left []string
+	var left, cut []string
 	if entry.RestoreType == "registry-import" && entry.BackupCreated && entry.BackupPath != "" {
-		left, err = applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary)
+		left, cut, err = applyDurableLegacyRegistryImportSwap(entry, prepared, index, workRoot, boundary)
 		if errors.As(err, &lost) {
 			return lostRevertResult(entry, lost), nil
 		}
@@ -408,7 +408,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if err := writeImmutableDurableJSON(completedPath, completed); err != nil {
 		return RevertResult{}, err
 	}
-	return RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath, MovedAside: left}, nil
+	return RevertResult{Target: entry.TargetPath, Action: action, BackupUsed: entry.BackupPath, MovedAside: left, CutTexts: cut}, nil
 }
 
 func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot string, boundary legacyValidationBoundary) (RevertResult, error) {

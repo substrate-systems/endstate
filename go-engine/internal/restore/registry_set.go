@@ -39,8 +39,8 @@ type registrySetBackup struct {
 const registrySetUnreadablePriorMessage = "The current value of this setting cannot be read, so restore leaves it unchanged."
 
 // registrySetUnsupportedPriorMessage is the failure message for a registry-set
-// whose current value has a type that a backup cannot restore exactly.
-const registrySetUnsupportedPriorMessage = "The current value of this setting has a type that restore cannot back up, so restore leaves it unchanged."
+// whose current value has a type, or a text with bytes, that a backup cannot restore exactly.
+const registrySetUnsupportedPriorMessage = "The current value of this setting has a type or data that restore cannot back up, so restore leaves it unchanged."
 
 // registrySetTarget renders a human-readable target string (Key\ValueName) for
 // a registry-set action, used in results and events. It is cross-platform so

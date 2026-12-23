@@ -86,17 +86,34 @@ func durableLegacyRegistryStates(entry JournalEntry, workRoot string, boundary l
 		if !exists {
 			return now, absentDurableRegistryState("registry-key"), nil
 		}
-		if boundary.context != nil {
-			if data, err = registryfile.RewriteSubtree(data, place.Key(), place.Key()); err != nil {
-				return durableLegacyRevertState{}, durableLegacyRevertState{}, err
-			}
-		} else if moved, err := registryfile.MoveExport(data, place.Key(), place.Key()); err == nil {
-			data = moved // an engine up to 2.37.0 wrote the key as the target spelled it
+		if data, err = spelledAs(data, place, boundary); err != nil {
+			return durableLegacyRevertState{}, durableLegacyRevertState{}, err
 		}
 		return now, registryKeyState(data, place), nil
 	default:
 		return durableLegacyRevertState{}, durableLegacyRevertState{}, fmt.Errorf("unsupported durable registry revert type %q", entry.RestoreType)
 	}
+}
+
+// spelledAs gives the copy of a key with the spelling of place. An engine up to 2.37.0 wrote the key as
+// the target spelled it.
+func spelledAs(data []byte, place registryfile.Place, boundary legacyValidationBoundary) ([]byte, error) {
+	if boundary.context != nil {
+		return registryfile.RewriteSubtree(data, place.Key(), place.Key())
+	}
+	if moved, err := registryfile.MoveExport(data, place.Key(), place.Key()); err == nil {
+		return moved, nil
+	}
+	return data, nil
+}
+
+// earlierRegistryKey gives the copy of the key at place that the restore made.
+func earlierRegistryKey(entry JournalEntry, place registryfile.Place, boundary legacyValidationBoundary) ([]byte, error) {
+	_, data, _, err := legacyRegistryKeyCopy(entry, boundary)
+	if err != nil {
+		return nil, err
+	}
+	return spelledAs(data, place, boundary)
 }
 
 // replaceDurableLegacyRegistryState gives a value its earlier state, or deletes a key that the
@@ -294,62 +311,65 @@ func deleteLegacyRegistryScratch(
 // refusal would come again on every later revert. left names what it could not delete beside the key.
 func applyDurableLegacyRegistryImportSwap(
 	entry JournalEntry, prepared durableLegacyRevertPrepared, index int, workRoot string, boundary legacyValidationBoundary,
-) (left []string, _ error) {
+) (left, cut []string, _ error) {
 	place, err := registryfile.ImportPlace(entry.TargetPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	stage, held := registryfile.RecordedPlace(prepared.StagePath), registryfile.RecordedPlace(prepared.HeldPath)
 	target, _, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	saved := target
 	if !target.same(prepared.Desired) {
 		if err := deleteLegacyRegistryScratch(entry, held, place, workRoot, boundary); err != nil {
-			return nil, err // it is in the way of the exchange
+			return nil, nil, err // it is in the way of the exchange
 		}
 		staged, _, err := exportDurableRegistryKeyAs(stage, place, workRoot, boundary)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !staged.same(prepared.Desired) {
 			if err := deleteLegacyRegistryScratch(entry, stage, place, workRoot, boundary); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if err := stageDurableLegacyRegistryImport(entry, prepared, stage, place, workRoot, boundary); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		// Staging takes time, so the copy is of the key as it is now.
 		target, data, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if target.Kind != "absent" {
 			if _, err := boundary.replaced.SaveRecord(entry.TargetPath, "current-key.reg", data); err != nil {
-				return nil, err
+				return nil, nil, err
+			}
+			if copied, err := earlierRegistryKey(entry, place, boundary); err == nil {
+				cut = registryfile.CutTexts(copied, data)
 			}
 			if err := renameDurableRegistryKey(place, held, boundary); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if err := durableRevertCheckpoint("after_registry_target_held", index); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		if err := releaseLegacyRegistryStage(stage, held, place, boundary); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		actual, _, err := exportDurableRegistryKeyAs(place, place, workRoot, boundary)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !actual.same(prepared.Desired) {
-			return nil, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
+			return nil, nil, fmt.Errorf("legacy registry revert target %q does not match its recorded prior state", entry.TargetPath)
 		}
 		saved = target
 	}
-	return discardLegacyRegistryScratch(entry, []registryfile.Place{held, stage}, place, workRoot, boundary, saved), nil
+	return discardLegacyRegistryScratch(entry, []registryfile.Place{held, stage}, place, workRoot, boundary, saved), cut, nil
 }
 
 func stageDurableLegacyRegistryImport(

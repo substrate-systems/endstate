@@ -40,6 +40,19 @@ func exportWholeRegistryKey(
 	place registryfile.Place, path string, export func(registryfile.Place, string) error,
 	list func(registryfile.Place) (map[string][]registryfile.Value, error),
 ) error {
+	err := exportOnce(place, path, export, list)
+	var lack *registryfile.LackError
+	if errors.As(err, &lack) {
+		// An app can add a key or a value between the export and the list.
+		err = exportOnce(place, path, export, list)
+	}
+	return err
+}
+
+func exportOnce(
+	place registryfile.Place, path string, export func(registryfile.Place, string) error,
+	list func(registryfile.Place) (map[string][]registryfile.Value, error),
+) error {
 	if err := export(place, path); err != nil {
 		return err
 	}

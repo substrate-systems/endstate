@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
@@ -117,8 +119,8 @@ func TestAKeyThatWindowsCannotCopyHasARemedyOfItsOwn(t *testing.T) {
 	const target, key = `HKCU\Software\App`, `HKCU\Software\App\Long`
 	value := "Since"
 	for want, lack := range map[string]*registryfile.LackError{
-		"Windows cannot copy the registry key " + key + ". Rename or delete it in the Registry Editor, then revert again.":                        {Key: key},
-		"Windows cannot copy the value \"Since\" of the registry key " + key + ". Rename or delete it in the Registry Editor, then revert again.": {Key: key, Value: &value},
+		"Revert again. If Windows still cannot copy the registry key " + key + ", rename or delete it in the Registry Editor, then revert again.":                        {Key: key},
+		"Revert again. If Windows still cannot copy the value \"Since\" of the registry key " + key + ", rename or delete it in the Registry Editor, then revert again.": {Key: key, Value: &value},
 	} {
 		for _, err := range []error{lack, &restore.UnusableCopyError{Target: target, Copy: "prior.reg", Err: lack}} {
 			failure := legacyRevertFailure(err)
@@ -132,6 +134,20 @@ func TestAKeyThatWindowsCannotCopyHasARemedyOfItsOwn(t *testing.T) {
 	}
 }
 
+// A name that only a changed copy has cannot be renamed beside the target. The way out is to move the copy.
+func TestANameThatOnlyTheCopyHasPointsToTheCopy(t *testing.T) {
+	const target = `HKEY_CURRENT_USER\Software\App`
+	for key, below := range map[string]bool{
+		`HKCU\Software\App`: true, `HKCU\Software\app\Long`: true, `HKCU\Software\Apps`: false,
+		`HKCU\Software\.App.endstate-revert-0123456789abcdef-stage\Long`: false,
+	} {
+		failure := legacyRevertFailure(&restore.UnusableCopyError{Target: target, Copy: "prior.reg", Err: &registryfile.LackError{Key: key}})
+		if strings.Contains(failure.Remediation, "Registry Editor") != below || strings.Contains(failure.Remediation, "prior.reg") == below {
+			t.Errorf("%s: %s", key, failure.Remediation)
+		}
+	}
+}
+
 // A revert that fails has no list of results, so a warning names what stays beside a target.
 func TestAFailedRevertNamesWhatStaysBesideATarget(t *testing.T) {
 	const target, held = `HKCU\Software\App`, `HKCU\Software\.App.endstate-revert-0123456789abcdef-held`
@@ -140,5 +156,24 @@ func TestAFailedRevertNamesWhatStaysBesideATarget(t *testing.T) {
 		if len(said) == 0 || !strings.HasPrefix(said[0].Message, target+": what Endstate moved aside stays in "+held+",") || (len(said) == 2) == unchanged {
 			t.Errorf("unchanged %v: %+v", unchanged, said)
 		}
+	}
+}
+
+// A copy of an older Endstate can hold less of a text than the key has, and each way to say what a
+// revert did says so.
+func TestARevertSaysWhichTextItsCopyHasOnlyInPart(t *testing.T) {
+	const target, text = `HKCU\Software\App`, `HKEY_CURRENT_USER\Software\App\Mode`
+	results := []restore.RevertResult{{Target: target, Action: "reverted", CutTexts: []string{text}}}
+	const want = "holds only the first part of " + text + ", and the copy that this revert made of the key holds all of it"
+	if data := newRevertData(results, nil, false, "", ""); len(data.Results) != 1 || !strings.Contains(data.Results[0].Reason, want) {
+		t.Errorf("answer = %+v", data)
+	}
+	if said := revertedBefore(results); len(said) != 2 || !strings.Contains(said[0].Message, want) {
+		t.Errorf("warnings = %+v", said)
+	}
+	var out bytes.Buffer
+	emitConfigRevertResults(events.NewEmitterWithWriter("run", true, &out), results, nil, false, false)
+	if !strings.Contains(out.String(), "holds only the first part of") {
+		t.Errorf("events = %s", out.String())
 	}
 }

@@ -160,6 +160,24 @@ func digestRegistrySnapshot(snapshot registrySnapshot) string {
 	return hex.EncodeToString(hasher.Sum(nil))
 }
 
+// hasRegistryDigest reports whether snapshot is the value that digest records. A text or a list has the same
+// content with and without a zero at its end, and Windows adds one when it can.
+func hasRegistryDigest(snapshot registrySnapshot, digest string) bool {
+	if digestRegistrySnapshot(snapshot) == digest {
+		return true
+	}
+	end := len(snapshot.Data) - 2
+	if !snapshot.Exists || end < 2 || snapshot.Data[end] != 0 || snapshot.Data[end+1] != 0 {
+		return false
+	}
+	switch snapshot.ValueType {
+	case 1, 2, 7: // REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ
+		snapshot.Data = snapshot.Data[:end]
+		return digestRegistrySnapshot(snapshot) == digest
+	}
+	return false
+}
+
 func desiredRegistrySnapshot(value *RegistryValue) (registrySnapshot, error) {
 	if value == nil {
 		return registrySnapshot{}, fmt.Errorf("registry action has no desired value")

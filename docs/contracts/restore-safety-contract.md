@@ -94,7 +94,9 @@ Instead, `registry-set`:
    mandatory and unconditional (it is not gated on a `backup: true` flag).
    When the prior value cannot be read, `registry-set` records no backup and
    writes nothing; the item is `failed` in a live run and in a preview alike.
-   The same holds when the prior value has a type outside the supported set.
+   The same holds when the prior value has a type outside the supported set, or
+   when its text does not give back each byte of it, such as a text with more
+   bytes after its first zero.
 2. Skips the write only when the named value already equals the desired
    type+data (idempotency); in that case no backup is written because nothing
    changes.
@@ -150,7 +152,11 @@ nothing, and `revert` deletes no key that only this copy would hold. The message
 `reg.exe` can also write other data than Windows holds: it ends a text at the first zero in it.
 Endstate compares the bytes of each value and corrects the copy. A text or a list that has no zero at its
 end gets one, which Windows also adds when a program writes such a text.
-A `revert` that stops at a name says to rename or delete that key or value, then to revert again. The dry
+Endstate up to 2.37.0 kept such a cut text in its copies. A `revert` puts that copy back, names the text in
+`reason`, and has all of it in its own copy of the key. When this `revert` stops on the way, the next one
+does not name it.
+A `revert` that stops at a name says to revert again, and when that does not help, to rename or delete that
+key or value. The dry
 run of `revert` does not make this comparison, so it can show an entry that the `revert` then refuses.
 
 `revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails

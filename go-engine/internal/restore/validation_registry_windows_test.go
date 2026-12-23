@@ -28,6 +28,7 @@ func TestValidationRegistrySetMapsOnlyAtNativeBoundaryAndKeepsBackupSemantic(t *
 		readKey = key
 		return true, "REG_SZ", "prior", true, nil
 	}
+	storeText(t, "prior")
 	registrySetWriteNative = func(key, name, valueType, data string) error {
 		writeKey = key
 		if name != "Setting" || valueType != "REG_SZ" || data != "desired" {

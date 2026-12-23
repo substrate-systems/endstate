@@ -115,7 +115,7 @@ func newRevertData(results []restore.RevertResult, pending []RevertItem, dryRun 
 			item.Status, item.Reason = "reverted", "restored from backup"
 			data.RevertCount++
 		}
-		item.Reason += keptFolderNote(result.KeptParent, dryRun) + movedAsideNote(result.MovedAside)
+		item.Reason += keptFolderNote(result.KeptParent, dryRun) + movedAsideNote(result.MovedAside) + cutTextsNote(result.CutTexts)
 		data.Results = append(data.Results, item)
 	}
 	data.PendingCount = len(pending)
@@ -167,6 +167,14 @@ func movedAsideNote(paths []string) (note string) {
 		note += "; " + what + path + ", because Endstate cannot copy or delete all of it"
 	}
 	return note
+}
+
+// cutTextsNote names the texts that a copy of an older Endstate has only in part.
+func cutTextsNote(texts []string) string {
+	if len(texts) == 0 {
+		return ""
+	}
+	return "; the copy that the restore made holds only the first part of " + strings.Join(texts, ", ") + ", and the copy that this revert made of the key holds all of it"
 }
 
 // keptFolderNote says which folder the restore created that the revert leaves
@@ -563,7 +571,7 @@ func legacyRevertFailure(err error) *envelope.Error {
 	var unusable *restore.UnusableCopyError
 	named := errors.As(err, &unusable)
 	var lack *registryfile.LackError
-	if errors.As(err, &lack) {
+	if errors.As(err, &lack) && (!named || atOrBelow(lack.Key, unusable.Target)) {
 		what := "the registry key " + lack.Key
 		if lack.Value != nil {
 			what = fmt.Sprintf("the value %q of the registry key %s", *lack.Value, lack.Key)
@@ -572,7 +580,7 @@ func legacyRevertFailure(err error) *envelope.Error {
 		if named {
 			detail["target"] = unusable.Target
 		}
-		return failure.WithDetail(detail).WithRemediation("Windows cannot copy " + what + ". Rename or delete it in the Registry Editor, then revert again.")
+		return failure.WithDetail(detail).WithRemediation("Revert again. If Windows still cannot copy " + what + ", rename or delete it in the Registry Editor, then revert again.")
 	}
 	if !named {
 		return failure
@@ -580,6 +588,16 @@ func legacyRevertFailure(err error) *envelope.Error {
 	return failure.WithDetail(map[string]string{"target": unusable.Target, "reason": unusable.Err.Error()}).
 		WithRemediation("Make sure that Endstate can read " + unusable.Copy + " and change " + unusable.Target + ", then revert again. If that is " +
 			"not possible, move the copy to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
+}
+
+// atOrBelow reports whether key is the key target or lies below it.
+func atOrBelow(key, target string) bool {
+	place, err := registryfile.ImportPlace(target)
+	if err != nil {
+		return false
+	}
+	target = place.Key()
+	return len(key) >= len(target) && registryfile.SameKey(key[:len(target)], target) && (len(key) == len(target) || key[len(target)] == '\\')
 }
 
 // generationRevertFailure reports a failed generation-aware revert or preview.
@@ -741,7 +759,7 @@ func revertedBefore(results []restore.RevertResult) []CommandWarning {
 	var targets []string
 	var said []CommandWarning
 	for _, result := range results {
-		if note := movedAsideNote(result.MovedAside); note != "" {
+		if note := movedAsideNote(result.MovedAside) + cutTextsNote(result.CutTexts); note != "" {
 			said = append(said, CommandWarning{Message: result.Target + ": " + strings.TrimPrefix(note, "; ") + "."})
 		}
 		switch {
@@ -772,7 +790,7 @@ func emitConfigRevertResults(emitter *events.Emitter, results []restore.RevertRe
 			emitter.EmitItem(result.Target, "restore", "would_revert", "dry_run", "Would delete created target"+keptFolderNote(result.KeptParent, true), "")
 			revertedCount++
 		case result.Action == "reverted":
-			emitter.EmitItem(result.Target, "restore", "installed", "", "Restored from backup"+movedAsideNote(result.MovedAside), "")
+			emitter.EmitItem(result.Target, "restore", "installed", "", "Restored from backup"+movedAsideNote(result.MovedAside)+cutTextsNote(result.CutTexts), "")
 			revertedCount++
 		case result.Action == "deleted":
 			emitter.EmitItem(result.Target, "restore", "installed", "", "Deleted created target"+keptFolderNote(result.KeptParent, false)+movedAsideNote(result.MovedAside), "")

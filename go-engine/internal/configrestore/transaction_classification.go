@@ -217,11 +217,10 @@ func classifyRegistryRollbackState(
 	if err != nil {
 		return 0, err
 	}
-	digest := digestRegistrySnapshot(actual)
-	if digest == action.Prior.Digest && actual.Exists == (action.Prior.Kind == StateRegistryValue) {
+	if hasRegistryDigest(actual, action.Prior.Digest) && actual.Exists == (action.Prior.Kind == StateRegistryValue) {
 		return rollbackStatePrior, nil
 	}
-	if digest == action.Desired.Digest && actual.Exists == (action.Desired.Kind == StateRegistryValue) {
+	if hasRegistryDigest(actual, action.Desired.Digest) && actual.Exists == (action.Desired.Kind == StateRegistryValue) {
 		return rollbackStateDesired, nil
 	}
 	return rollbackStateUnknown, fmt.Errorf("%w: rollback registry value differs from recorded prior and desired state", ErrTargetChangedSinceRestore)
