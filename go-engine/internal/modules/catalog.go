@@ -329,6 +329,9 @@ func validateModule(mod *Module, filePath string) error {
 	if mod.ID == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'id' field")
 	}
+	if strings.HasPrefix(strings.TrimPrefix(mod.ID, "apps."), "_") {
+		return validationError(mod, filePath, DiagnosticInvalidID, "a module name cannot start with '_': a restore filter reserves such words")
+	}
 	if mod.DisplayName == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'displayName' field")
 	}

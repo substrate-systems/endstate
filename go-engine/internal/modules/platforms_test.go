@@ -81,6 +81,18 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 	}
 }
 
+// A restore filter has reserved words, which start with "_". No module can have such a name.
+func TestAModuleNameDoesNotStartWithAnUnderscore(t *testing.T) {
+	for _, id := range []string{"_manifest", "apps._manifest", "apps._x"} {
+		catalog, diagnostics, err := GetCatalogWithDiagnostics(writeTierModules(t, map[string]string{
+			"x": `{"id": "` + id + `", "displayName": "X", "matches": {"winget": ["X.X"]}}`,
+		}))
+		if err != nil || len(catalog) != 0 || len(diagnostics) != 1 || diagnostics[0].Code != DiagnosticInvalidID {
+			t.Errorf("%s: catalog %v, diagnostics %+v, %v; want one %s", id, catalog, diagnostics, err, DiagnosticInvalidID)
+		}
+	}
+}
+
 func TestValidatePlatforms_FlatpakTargetInsideSandboxIsValid(t *testing.T) {
 	body := `{"id": "apps.x", "displayName": "X", "matches": {"winget": ["X.X"]}, "platforms": {"linux": {
 		"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"},

@@ -333,6 +333,16 @@ func parseConfigRestoreFilter(value string) map[string]struct{} {
 	return result
 }
 
+// CheckRestoreFilter refuses a restore filter that was given and names nothing. It would
+// otherwise run as a restore without a filter, which restores everything.
+func CheckRestoreFilter(value string) *envelope.Error {
+	if len(parseConfigRestoreFilter(value)) > 0 {
+		return nil
+	}
+	return envelope.NewError(envelope.ErrManifestValidationError, "--restore-filter names nothing to restore.").
+		WithRemediation("Name one or more modules, separated by commas, for example --restore-filter apps.git,apps.vscode. To restore everything, leave the flag out.")
+}
+
 // manifestEntriesWord selects, in a restore filter, what the manifest itself declares
 // and no module owns.
 const manifestEntriesWord = "_manifest"

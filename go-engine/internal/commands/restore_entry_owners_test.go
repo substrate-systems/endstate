@@ -78,6 +78,7 @@ func TestAFilterSelectsTheEntriesThatTheCatalogueConfirms(t *testing.T) {
 		"short name":              {"demo", ownerCatalog(), []string{same, older}},
 		"another module":          {"apps.other", ownerCatalog(), []string{other}},
 		"unknown module":          {"apps.unknown", ownerCatalog(), []string{}},
+		"only separators":         {" , ", ownerCatalog(), all}, // the command line refuses it
 		"reserved word":           {"_manifest", ownerCatalog(), []string{moved, outside, unknown, inline}},
 		"module and word":         {"demo,_manifest", ownerCatalog(), []string{same, older, moved, outside, unknown, inline}},
 		"module, no catalogue":    {"apps.demo", nil, []string{}},
@@ -196,6 +197,62 @@ func TestRestoreWritesOnlyWhatTheFilterNames(t *testing.T) {
 			if err != nil || !slices.Equal(got, want) {
 				t.Errorf("wrote %v, want %v (%v)", got, want, err)
 			}
+		})
+	}
+}
+
+// A run says how many entries without a module the filter left out, and what they name.
+func TestARestoreSaysWhichEntriesNeedTheReservedWord(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	t.Setenv("ENDSTATE_TEST_CONFIG", t.TempDir())
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return ownerCatalog(), nil }
+	path := writeTempManifest(t, `{
+  "version": 1, "name": "demo", "apps": [],
+  "restore": [
+    { "type": "copy", "source": "./configs/demo/a", "target": "$ENDSTATE_TEST_CONFIG/demo/a", "fromModule": "apps.demo", "optional": true },
+    { "type": "copy", "source": "./configs/demo/old", "target": "$ENDSTATE_TEST_CONFIG/demo/old", "fromModule": "apps.demo", "optional": true },
+    { "type": "copy", "source": "./configs/demo/older", "target": "$ENDSTATE_TEST_CONFIG/demo/older", "fromModule": "apps.demo", "optional": true },
+    { "type": "copy", "source": "./configs/other/b", "target": "$ENDSTATE_TEST_CONFIG/other/b", "fromModule": "apps.other", "optional": true },
+    { "type": "copy", "source": "./own/inline", "target": "$ENDSTATE_TEST_CONFIG/inline", "optional": true }
+  ]
+}`)
+	const text = "--restore-filter leaves out restore entries that belong to no module of the catalogue: 3. They name apps.demo. Add _manifest to the filter to restore them as well."
+	for name, test := range map[string]struct {
+		filter  string
+		restore bool
+		want    []string
+	}{
+		"left out":       {"apps.demo", true, []string{text}},
+		"reserved word":  {"apps.demo,_manifest", true, nil},
+		"no filter":      {"", true, nil},
+		"restore is off": {"apps.demo", false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withMockDriver(&mockDriver{}, func() {
+				check := func(command string, warnings []CommandWarning) {
+					var got []string
+					for _, warning := range warnings {
+						if warning.Code == WarningRestoreEntriesNotSelected {
+							got = append(got, warning.Message)
+						}
+					}
+					if !slices.Equal(got, test.want) {
+						t.Errorf("%s: warnings = %q, want %q", command, got, test.want)
+					}
+				}
+				applied, envErr := RunApply(ApplyFlags{Manifest: path, DryRun: true, EnableRestore: test.restore, RestoreFilter: test.filter})
+				if envErr != nil {
+					t.Fatalf("RunApply: %+v", envErr)
+				}
+				check("apply", applied.(*ApplyResult).Warnings)
+				restored, envErr := RunRestore(RestoreFlags{Manifest: path, DryRun: true, EnableRestore: test.restore, RestoreFilter: test.filter})
+				if envErr != nil {
+					t.Fatalf("RunRestore: %+v", envErr)
+				}
+				check("restore", restored.(*RestoreData).Warnings)
+			})
 		})
 	}
 }

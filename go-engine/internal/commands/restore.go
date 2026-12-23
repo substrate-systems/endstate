@@ -77,6 +77,9 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		return nil, configInputErr
 	}
 	configRuntime.notes = notes
+	if flags.EnableRestore {
+		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore)...)
+	}
 
 	if !configRuntime.inputs.hasConfigPayloads && len(mf.Restore) == 0 {
 		return &RestoreData{

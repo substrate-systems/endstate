@@ -773,6 +773,24 @@ func TestParseArgs_CaptureDriverRequiresValue(t *testing.T) {
 	}
 }
 
+// A restore filter that names nothing must not run as a restore without a filter.
+func TestRestoreFilterThatNamesNothingIsRefused(t *testing.T) {
+	for _, command := range []string{"apply", "restore", "rebuild", "verify"} {
+		for name, value := range map[string][]string{
+			"no value": {}, "another flag": {"--json"}, "empty": {""}, "separators": {" , ,"},
+		} {
+			args := append([]string{command, "--restore-filter"}, value...)
+			_, err := dispatch(parseArgs(args))
+			if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, "--restore-filter") {
+				t.Errorf("%s, %s: error = %+v, want %s", command, name, err, envelope.ErrManifestValidationError)
+			}
+		}
+	}
+	if parsed := parseArgs([]string{"apply", "--restore-filter", "--json"}); !parsed.jsonMode {
+		t.Error("the flag after an empty --restore-filter is lost")
+	}
+}
+
 func TestParseArgs_RebuildBootstrapFlags(t *testing.T) {
 	got := parseArgs([]string{"rebuild", "--from", "machine.zip", "--bootstrap-backends", "--no-bootstrap"})
 	if !got.bootstrapBackends || !got.noBootstrap {

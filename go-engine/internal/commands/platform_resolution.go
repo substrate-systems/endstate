@@ -48,6 +48,7 @@ const (
 	WarningConfigNotCarried           = "config_not_carried"
 	WarningCatalogUnavailable         = "module_catalog_unavailable"
 	WarningRestoreFilterUnknownModule = "restore_filter_unknown_module"
+	WarningRestoreEntriesNotSelected  = "restore_entries_not_selected"
 )
 
 // catalogDriverName is the item driver for an app that no backend received

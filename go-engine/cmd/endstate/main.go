@@ -139,6 +139,7 @@ type parsedArgs struct {
 	enableRestore      bool
 	export             string   // --export <path>
 	restoreFilter      string   // --restore-filter <expr>
+	restoreFilterGiven bool     // also with an empty value
 	restoreTargets     []string // repeatable --restore-target <captureId>=<targetInstanceId>
 
 	// Rebuild flags
@@ -411,7 +412,8 @@ func parseArgs(args []string) parsedArgs {
 				i++
 			}
 		case "--restore-filter":
-			if i+1 < len(args) {
+			p.restoreFilterGiven = true
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				p.restoreFilter = args[i+1]
 				i++
 			}
@@ -876,6 +878,14 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	}
 	if p.choicesMissing {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "--choices requires a local destination profile.")
+	}
+	if p.restoreFilterGiven {
+		switch p.command {
+		case "apply", "restore", "rebuild", "verify":
+			if err := commands.CheckRestoreFilter(p.restoreFilter); err != nil {
+				return nil, err
+			}
+		}
 	}
 	switch p.command {
 	case "native":

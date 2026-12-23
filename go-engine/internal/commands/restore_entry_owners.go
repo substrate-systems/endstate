@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -115,4 +116,36 @@ func (s *restoreEntrySelection) apply(inputs *configRestoreInputs) {
 			lane.restoreEntries = kept
 		}
 	}
+}
+
+// leftOutWarnings says how many of the entries need the reserved word that the filter
+// does not contain, and which modules they name.
+func (s *restoreEntrySelection) leftOutWarnings(entries []manifest.RestoreEntry) []CommandWarning {
+	if s == nil {
+		return nil
+	}
+	if _, named := s.filter[manifestEntriesWord]; named {
+		return nil
+	}
+	count := 0
+	var named []string
+	for _, entry := range entries {
+		if s.owners.owner(entry) != "" {
+			continue
+		}
+		count++
+		if id := resolveRestoreEntryModule(entry, s.owners.catalog); id != "" {
+			named = append(named, id)
+		}
+	}
+	if count == 0 {
+		return nil
+	}
+	message := fmt.Sprintf("--restore-filter leaves out restore entries that belong to no module of the catalogue: %d.", count)
+	if len(named) > 0 {
+		slices.Sort(named)
+		message += " They name " + strings.Join(slices.Compact(named), ", ") + "."
+	}
+	message += " Add " + manifestEntriesWord + " to the filter to restore them as well."
+	return []CommandWarning{{Code: WarningRestoreEntriesNotSelected, Message: message}}
 }
