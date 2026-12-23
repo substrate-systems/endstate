@@ -2190,9 +2190,9 @@ It also reports an entry of the journal as `kept` when the content of the target
 
 A copy that is there and that Endstate cannot use now, for example because of its access rights, fails the revert with `RESTORE_FAILED`. The message names the target and the copy, `error.detail` holds `target` and `reason`, and `remediation` names the two ways out: make the copy readable, or move it to another place. After the move, the next revert reports the entry as `kept` and undoes the rest.
 
-A config set changes back as a whole or not at all, so it is refused when one of its copies is missing or changed. The message names the folder that holds the records of the set, and `remediation` the two ways out: put the missing file back from a backup, or move that folder away. Each config set has a folder of its own. After the move, Endstate can no longer undo that set, and the next revert undoes what is left, first the other sets of the same restore.
+A config set changes back as a whole or not at all, so it is refused when one of its copies is missing, has changed or cannot be parsed. The message names the folder that holds the records of the set, and `remediation` the two ways out: put the missing file back from a backup, or move that folder away. Each config set has a folder of its own. After the move, Endstate can no longer undo that set, and the next revert undoes what is left, first the other sets of the same restore.
 
-What a stopped revert had moved aside can come to hold something that cannot be copied, such as a socket. The next revert then leaves it, names it in `reason`, and finishes.
+In a restore without a config set, what a stopped revert had moved aside can come to hold something that cannot be copied, such as a socket. The next revert then leaves it, names it in `reason`, and finishes.
 
 ### Restores that stopped early
 

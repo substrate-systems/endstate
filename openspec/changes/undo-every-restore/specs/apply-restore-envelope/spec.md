@@ -76,10 +76,10 @@ What the `revert` of a restore without a config set puts beside a target SHALL h
 
 ### Requirement: What A Stopped Revert Moved Aside Is Not Lost
 
-When a `revert` was stopped, a target that became a link, or a folder that holds an object that the engine cannot copy, SHALL be `kept` by the next one. When what the stopped `revert` moved aside holds such an object, it SHALL stay beside the target, the result SHALL name it, and the `revert` SHALL finish.
+When the `revert` of a restore without a config set was stopped, a target that became a link, or a folder that holds an object that the engine cannot copy, SHALL be `kept` by the next one. When what the stopped `revert` moved aside holds such an object, it SHALL stay beside the target, the result SHALL name it, and the `revert` SHALL finish.
 
 #### Scenario: Socket in the folder that a stopped revert moved aside
-- **WHEN** a `revert` was stopped after it moved a folder aside, a socket appears in the moved folder, and `revert` runs again
+- **WHEN** the `revert` of a restore without a config set was stopped after it moved a folder aside, a socket appears in the moved folder, and `revert` runs again
 - **THEN** the target has its earlier content, the moved folder stays and the result names it
 - **AND** the run is closed, and the next `revert` undoes the restore before it
 
@@ -203,20 +203,28 @@ A copy that is there and cannot be read SHALL fail the `revert`, and the message
 
 ### Requirement: A Preview Names A Lost Copy
 
-A preview of a `revert` SHALL report a lost copy as the live `revert` does, with one exception: after a stopped `revert`, it can report `kept` for an entry that the live `revert` finishes with the earlier content that the stopped one put beside the target.
+A preview of a `revert` SHALL report a lost copy as the live `revert` does, and SHALL fail with the same message for a copy that is there and cannot be read. It has one exception: after a stopped `revert`, it can report `kept` for an entry that the live `revert` finishes with the earlier content that the stopped one put beside the target.
 
 #### Scenario: The copy is lost after a stopped revert
 - **WHEN** a `revert` was stopped after it put the earlier content of a file beside it, the copy is missing, and `revert --dry-run` and then `revert` run
 - **THEN** the preview can report the file as `kept`, and the live `revert` gives it its earlier content
 
+#### Scenario: The copy cannot be read
+- **WHEN** Endstate has no right to read the copy of a restored file, and `revert --dry-run` runs
+- **THEN** it fails, and the message names the file, its copy and the two ways to go on, as in the live `revert`
+
 ### Requirement: A Config Set With A Lost Copy Is Refused
 
-When a copy of a config set is missing, `revert` SHALL refuse the set as a whole, before a target changes, and the message SHALL name the folder that holds its records.
+When a copy of a config set is missing, has changed or cannot be parsed, `revert` SHALL refuse the set as a whole, before a target changes, and the message SHALL name the folder that holds its records.
 
 #### Scenario: The copy of a config set is missing
 - **WHEN** one copy of a finished config set is gone and `revert` runs
 - **THEN** no target changes, and the message names the folder of that set
 - **AND** after the person moved that folder away, `revert` undoes what is left, first the other config sets of the same restore
+
+#### Scenario: The copy of a config set is cut off
+- **WHEN** the copy of a file or of a registry value of a finished config set is cut off and `revert` runs
+- **THEN** no target changes, and the message names the folder of that set
 
 ### Requirement: Revert Does Not Change A Setting That It Kept
 A `revert` SHALL NOT change a desktop setting after it reported that setting as `kept`. When its recovery keeps a setting and it then undoes an older restore that holds the same setting, it SHALL report the setting as `kept` for that restore too, SHALL undo the other targets of that restore and SHALL close it.

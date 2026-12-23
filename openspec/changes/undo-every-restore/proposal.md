@@ -80,10 +80,10 @@ goes on to an older restore.
   names the place of the copy that holds the earlier state. For a change inside a folder,
   it names the folder and not the file. A stopped `revert` of such a set can go on after an
   edit or an added file, but not with a link or a socket.
-- **A config set with a missing copy** is refused as a whole. The message names the folder
-  that holds its records. When the person has no backup of the copy and moves that folder
-  away, Endstate can no longer undo that set. The next `revert` undoes what is left, first
-  the other config sets of the same restore.
+- **A config set with a copy that is missing, has changed or cannot be parsed** is refused as a
+  whole. The message names the folder that holds its records. When the person has no backup of
+  the copy and moves that folder away, Endstate can no longer undo that set. The next `revert`
+  undoes what is left, first the other config sets of the same restore.
 - **`kept` closes the undo of one restore, and leaves no record.** That restore does not try
   the target again, also when the link or the socket is gone by then. When an older restore
   wrote the same target, its undo can still replace it, after a copy. The message names the

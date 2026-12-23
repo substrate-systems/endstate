@@ -82,27 +82,38 @@ func TestRevertNamesAMissingCopy(t *testing.T) {
 // TestAFinishedSetWithoutACopyNamesItsRecord has a config set, which changes back as a whole or not
 // at all. It refuses before it changes a target, and says what the person gives up to go on.
 func TestAFinishedSetWithoutACopyNamesItsRecord(t *testing.T) {
-	c := setCases()["folder and file"]
-	f := newStopFixture(t, c.before, c.payload)
-	f.restoreSet("apply-set", f.setAction("app"), f.setAction("z.txt"))
-	copies, _ := filepath.Glob(filepath.Join(f.stateDir(), "config-restore", "v1", "transactions", "*", "snapshots", "*", "prior"))
-	if len(copies) != 2 {
-		t.Fatalf("copies = %q", copies)
+	for name, damage := range map[string]func(path string) error{
+		"missing": os.RemoveAll,
+		"cut off": func(path string) error { return os.Truncate(path, 1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := setCases()["folder and file"]
+			f := newStopFixture(t, c.before, c.payload)
+			f.restoreSet("apply-set", f.setAction("app"), f.setAction("z.txt"))
+			copies, _ := filepath.Glob(filepath.Join(f.stateDir(), "config-restore", "v1", "transactions", "*", "snapshots", "*", "prior"))
+			if len(copies) != 2 {
+				t.Fatalf("copies = %q", copies)
+			}
+			file := copies[0]
+			if info, err := os.Stat(file); err != nil || info.IsDir() {
+				file = copies[1]
+			}
+			if err := damage(file); err != nil {
+				t.Fatal(err)
+			}
+			record, home := filepath.Dir(filepath.Dir(filepath.Dir(file))), f.tree()
+			for _, flags := range []RevertFlags{{DryRun: true}, {}} {
+				_, err := RunRevert(flags)
+				if err == nil || !strings.Contains(err.Message, filepath.Base(record)) || !strings.Contains(err.Remediation, "can no longer undo the changes that this folder records") {
+					t.Errorf("revert %+v = %+v, want a refusal that names %s", flags, err, record)
+				}
+				f.homeIs("after the refusal", home)
+			}
+			if err := os.Rename(record, filepath.Join(t.TempDir(), "moved")); err != nil {
+				t.Fatal(err)
+			}
+			f.revertAgrees()
+			f.homeIs("after the revert of the restore before it", f.earlierUndone(home))
+		})
 	}
-	if err := os.RemoveAll(copies[0]); err != nil {
-		t.Fatal(err)
-	}
-	record, home := filepath.Dir(filepath.Dir(filepath.Dir(copies[0]))), f.tree()
-	for _, flags := range []RevertFlags{{DryRun: true}, {}} {
-		_, err := RunRevert(flags)
-		if err == nil || !strings.Contains(err.Message, filepath.Base(record)) || !strings.Contains(err.Remediation, "can no longer undo the changes that this folder records") {
-			t.Errorf("revert %+v = %+v, want a refusal that names %s", flags, err, record)
-		}
-		f.homeIs("after the refusal", home)
-	}
-	if err := os.Rename(record, filepath.Join(t.TempDir(), "moved")); err != nil {
-		t.Fatal(err)
-	}
-	f.revertAgrees()
-	f.homeIs("after the revert of the restore before it", f.earlierUndone(home))
 }
