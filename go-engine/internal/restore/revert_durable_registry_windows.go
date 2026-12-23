@@ -50,11 +50,15 @@ func registryKeyNamesNative(place registryfile.Place) (map[string][]string, erro
 			return fmt.Errorf("read the key %q below it: %w", below, err)
 		}
 		defer key.Close()
+		if _, twice := names[below]; twice {
+			return fmt.Errorf("Windows lists the key %q below it twice", below)
+		}
 		if names[below], err = key.ReadValueNames(0); err != nil {
 			return fmt.Errorf("read the values of the key %q below it: %w", below, err)
 		}
 		for _, name := range names[below] {
-			// The list cuts a name off at a zero character, and then no value has the name.
+			// The list cuts a name off at a zero character. No value has the name then, or the list has it
+			// twice, which CheckWhole refuses.
 			if _, _, err := key.GetValue(name, nil); err != nil {
 				return fmt.Errorf("read the value %q of the key %q below it: %w", name, below, err)
 			}

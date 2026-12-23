@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 // The other tests of this package do not flush. The system must take the flush of a file and of a folder.
 func TestTheSystemFlushesAFileAndAFolder(t *testing.T) {
 	flushAgain()
-	defer checkpoint.WithoutFlush()
+	t.Cleanup(func() { checkpoint.WithoutFlush() })
 	folder := t.TempDir()
 	file := filepath.Join(folder, "file")
 	if err := os.WriteFile(file, []byte("a"), 0o600); err != nil {

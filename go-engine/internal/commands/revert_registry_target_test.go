@@ -110,3 +110,35 @@ func revertItems(t *testing.T, flags RevertFlags) map[string]RevertItem {
 	}
 	return items
 }
+
+// What Windows leaves out of a copy has a remedy of its own: the copy that the restore made has no part
+// in it.
+func TestAKeyThatWindowsCannotCopyHasARemedyOfItsOwn(t *testing.T) {
+	const target, key = `HKCU\Software\App`, `HKCU\Software\App\Long`
+	value := "Since"
+	for want, lack := range map[string]*registryfile.LackError{
+		"Windows cannot copy the registry key " + key + ". Rename or delete it in the Registry Editor, then revert again.":                        {Key: key},
+		"Windows cannot copy the value \"Since\" of the registry key " + key + ". Rename or delete it in the Registry Editor, then revert again.": {Key: key, Value: &value},
+	} {
+		for _, err := range []error{lack, &restore.UnusableCopyError{Target: target, Copy: "prior.reg", Err: lack}} {
+			failure := legacyRevertFailure(err)
+			if failure.Code != envelope.ErrRestoreFailed || failure.Remediation != want {
+				t.Errorf("failure = %+v, want %s", failure, want)
+			}
+			if detail, _ := failure.Detail.(map[string]string); detail["reason"] != lack.Error() || (err != error(lack)) != (detail["target"] == target) {
+				t.Errorf("detail = %+v", failure.Detail)
+			}
+		}
+	}
+}
+
+// A revert that fails has no list of results, so a warning names what stays beside a target.
+func TestAFailedRevertNamesWhatStaysBesideATarget(t *testing.T) {
+	const target, held = `HKCU\Software\App`, `HKCU\Software\.App.endstate-revert-0123456789abcdef-held`
+	for _, unchanged := range []bool{false, true} {
+		said := revertedBefore([]restore.RevertResult{{Target: target, Action: "reverted", MovedAside: []string{held}, Unchanged: unchanged}})
+		if len(said) == 0 || !strings.HasPrefix(said[0].Message, target+": what Endstate moved aside stays in "+held+",") || (len(said) == 2) == unchanged {
+			t.Errorf("unchanged %v: %+v", unchanged, said)
+		}
+	}
+}

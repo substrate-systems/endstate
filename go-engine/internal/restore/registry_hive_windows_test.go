@@ -6,6 +6,7 @@
 package restore
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -13,9 +14,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
@@ -368,5 +372,76 @@ func TestWindowsRevertsNoKeyWhoseCopyLacksAKey(t *testing.T) {
 				t.Fatalf("the next revert = %+v, %v", results, err)
 			}
 		}
+	}
+}
+
+// An app can write bytes that do not fit the type of a value. A restore keeps such a value or changes
+// nothing, and a revert gives back each byte.
+func TestWindowsPutsBackBytesThatDoNotFitTheirType(t *testing.T) {
+	wide := func(units ...uint16) (data []byte) {
+		for _, unit := range units {
+			data = append(data, byte(unit), byte(unit>>8))
+		}
+		return data
+	}
+	write := windows.NewLazySystemDLL("advapi32.dll").NewProc("RegSetValueExW")
+	for name, value := range map[string]struct {
+		kind uint32
+		data []byte
+	}{
+		"a text without an end":           {registry.SZ, wide('a', 'b')},
+		"a text that goes on":             {registry.SZ, wide('a', 0, 'b', 0)},
+		"a text with two ends":            {registry.SZ, wide('a', 0, 0)},
+		"a text of no bytes":              {registry.SZ, nil},
+		"a text of an odd length":         {registry.SZ, append(wide('a', 0), 'b')},
+		"a text to expand that goes on":   {registry.EXPAND_SZ, wide('%', 'a', '%', 0, 'b', 0)},
+		"a list without an end":           {registry.MULTI_SZ, wide('a', 0, 'b')},
+		"a list that goes on":             {registry.MULTI_SZ, wide('a', 0, 0, 'b', 0, 0)},
+		"a number of three bytes":         {registry.DWORD, []byte{1, 2, 3}},
+		"a number of five bytes":          {registry.DWORD, []byte{1, 2, 3, 4, 5}},
+		"a number of no bytes":            {registry.DWORD, nil},
+		"a long number of three bytes":    {registry.QWORD, []byte{1, 2, 3}},
+		"a type that Windows has no name": {0x20, []byte{1, 2, 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			key := `Software\` + disposableKeyName(t)
+			made, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.ALL_ACCESS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pointer, _ := windows.UTF16PtrFromString("Value")
+			var data unsafe.Pointer
+			if len(value.data) > 0 {
+				data = unsafe.Pointer(&value.data[0])
+			}
+			code, _, _ := write.Call(uintptr(made), uintptr(unsafe.Pointer(pointer)), 0, uintptr(value.kind), uintptr(data), uintptr(len(value.data)))
+			_ = made.Close()
+			if code != 0 {
+				t.Fatalf("write the value: %v", syscall.Errno(code))
+			}
+			holds := func(when string) {
+				t.Helper()
+				opened, err := registry.OpenKey(registry.CURRENT_USER, key, registry.QUERY_VALUE)
+				if err != nil {
+					t.Fatalf("%s: %v", when, err)
+				}
+				defer opened.Close()
+				got := make([]byte, 64)
+				size, kind, err := opened.GetValue("Value", got)
+				if err != nil || kind != value.kind || !bytes.Equal(got[:size], value.data) {
+					t.Errorf("%s: the value has type %d and the bytes %x, %v, want type %d and %x", when, kind, got[:size], err, value.kind, value.data)
+				}
+			}
+			result := restoreKey(t, `HKCU\`+key, key, "after", false)
+			if result.Status != "restored" {
+				t.Logf("the restore is refused: %s", result.Error)
+				holds("after the refusal")
+				return
+			}
+			if results, err := RunRevertDurable(&Journal{Entries: []JournalEntry{NewJournalEntry(*result)}}, "", t.TempDir()); err != nil || len(results) != 1 || results[0].Action != "reverted" {
+				t.Fatalf("revert = %+v, %v", results, err)
+			}
+			holds("after the revert")
+		})
 	}
 }

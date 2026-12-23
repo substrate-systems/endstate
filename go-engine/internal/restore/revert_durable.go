@@ -61,6 +61,8 @@ type durableLegacyRevertCompleted struct {
 	EntryIndex  int    `json:"entryIndex"`
 	EntryDigest string `json:"entryDigest"`
 	Action      string `json:"action"`
+	// MovedAside is that of the result, for the next try of a revert that stops after this record.
+	MovedAside []string `json:"movedAside,omitempty"`
 }
 
 // RunRevertDurableWithValidation reverts legacy entries with an immutable
@@ -334,7 +336,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	if completed, found, err := readDurableLegacyCompletion(completedPath, index, entryDigest); err != nil {
 		return RevertResult{}, err
 	} else if found {
-		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath, Unchanged: true}, nil
+		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath, MovedAside: completed.MovedAside, Unchanged: true}, nil
 	}
 
 	prepared, found, err := readDurableLegacyPrepared(preparedPath)
@@ -401,7 +403,7 @@ func runDurableRegistryRevertEntry(entry JournalEntry, index int, workRoot strin
 	}
 	action := legacyRevertAction(desired.Kind != "absent")
 	completed := durableLegacyRevertCompleted{
-		Version: durableLegacyRevertVersion, EntryIndex: index, EntryDigest: entryDigest, Action: action,
+		Version: durableLegacyRevertVersion, EntryIndex: index, EntryDigest: entryDigest, Action: action, MovedAside: left,
 	}
 	if err := writeImmutableDurableJSON(completedPath, completed); err != nil {
 		return RevertResult{}, err
@@ -419,7 +421,7 @@ func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot str
 	if completed, found, err := readDurableLegacyCompletion(completedPath, index, entryDigest); err != nil {
 		return RevertResult{}, err
 	} else if found {
-		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath, Unchanged: true}, nil
+		return RevertResult{Target: entry.TargetPath, Action: completed.Action, BackupUsed: entry.BackupPath, MovedAside: completed.MovedAside, Unchanged: true}, nil
 	}
 
 	prepared, found, err := readDurableLegacyPrepared(preparedPath)
@@ -464,7 +466,7 @@ func runDurableFilesystemRevertEntry(entry JournalEntry, index int, workRoot str
 	}
 	action := legacyRevertAction(desired.Kind != "absent")
 	completed := durableLegacyRevertCompleted{
-		Version: durableLegacyRevertVersion, EntryIndex: index, EntryDigest: entryDigest, Action: action,
+		Version: durableLegacyRevertVersion, EntryIndex: index, EntryDigest: entryDigest, Action: action, MovedAside: movedAside,
 	}
 	if err := writeImmutableDurableJSON(completedPath, completed); err != nil {
 		return RevertResult{}, err

@@ -91,3 +91,21 @@ func TestNothingIsWrittenWhenWindowsDoesNotListAKey(t *testing.T) {
 		t.Errorf("result = %+v, imported %q", result, fake.imported)
 	}
 }
+
+// A key that a revert could not copy stays beside the target. The revert that stops right after that has
+// no result, so the next one names the key.
+func TestAKeyThatStaysIsNamedAfterALaterStop(t *testing.T) {
+	s := newStoppedRegistryRevert(t, registryTestTarget, `Software\Vendor\App`)
+	s.stopAt(t, "after_registry_target_held")
+	held := s.scratch(t, "held")
+	s.fake.leaveOut = func(text string) string {
+		return strings.ReplaceAll(text, "\"Mode\"=\"after\"\r\n", "")
+	}
+	s.stopAt(t, "after_entry_completed")
+	for range 2 {
+		results, err := s.revert()
+		if err != nil || len(results) != 1 || !results[0].Unchanged || len(results[0].MovedAside) != 1 || fakeKey(results[0].MovedAside[0]) != held {
+			t.Fatalf("revert = %+v, %v, want it to name %s", results, err, held)
+		}
+	}
+}

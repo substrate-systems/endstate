@@ -4,11 +4,13 @@
 package registryfile
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // An export passes only with each key and value that Windows lists, whatever their names are. The same
@@ -86,5 +88,53 @@ func TestCheckWholeRefusesTheCopyOfAnotherKey(t *testing.T) {
 	}
 	if err := CheckWhole(nil, `HKCU\Software\App`, map[string][]string{"": nil}); err == nil {
 		t.Error("an empty copy passes")
+	}
+}
+
+// A line of a text can look like a key or a value of the export. It is neither, and many of them take
+// no more time than another text of that size.
+func TestCheckWholeReadsNoNameInAText(t *testing.T) {
+	const key = `HKCU\Software\App`
+	start := registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\Software\\App]\r\n"
+	for _, line := range []string{"[", "[a", "[HKEY_CURRENT_USER", "@=", `\"a\"=`, "]"} {
+		text := `"text"="` + strings.Repeat("\r\n"+line, 1<<20) + "]\r\n\"\r\n"
+		var many strings.Builder
+		names := []string{"text"}
+		for index := range 20000 {
+			name := fmt.Sprint("v", index)
+			names = append(names, name)
+			fmt.Fprintf(&many, "\"%s\"=\"1\"\r\n", name)
+		}
+		began := time.Now()
+		if err := CheckWhole(encodeFile(start+text+many.String()), key, map[string][]string{"": names}); err != nil {
+			t.Errorf("%s: %v", line, err)
+		}
+		if took := time.Since(began); took > 20*time.Second {
+			t.Errorf("%s: the check took %v", line, took)
+		}
+	}
+	export := encodeFile(start + "@=\"\r\n\\\"a\\\"=1\r\n[HKEY_CURRENT_USER\\\\Software\\\\App]\r\n\"\r\n\"b\"=\"\"\r\n")
+	if err := CheckWhole(export, key, map[string][]string{"": {"", "b"}}); err != nil {
+		t.Error(err)
+	}
+	for name, listed := range map[string]map[string][]string{
+		"the default value": {"": {"", "text"}},
+		"a value":           {"": {"text", "a"}},
+		"a key":             {"": {"text"}, `\b`: nil},
+	} {
+		export := encodeFile(start + "\"text\"=\"\r\n@=\\\"1\\\"\r\n\\\"a\\\"=\\\"1\\\"\r\n[HKEY_CURRENT_USER\\\\Software\\\\App\\\\b]\r\n\"\r\n")
+		var lack *LackError
+		if err := CheckWhole(export, key, listed); !errors.As(err, &lack) {
+			t.Errorf("%s in a text: %v", name, err)
+		}
+	}
+}
+
+// The list cuts a name off at a zero character. Two values then have one name in it, and the copy can
+// lack one of them.
+func TestCheckWholeRefusesANameThatIsListedTwice(t *testing.T) {
+	export := encodeFile(registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\A]\r\n\"a\"=\"1\"\r\n")
+	if err := CheckWhole(export, `HKCU\A`, map[string][]string{"": {"a", "a"}}); err == nil {
+		t.Error("the copy passes")
 	}
 }

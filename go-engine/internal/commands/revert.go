@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
@@ -560,7 +561,20 @@ func legacyRevertFailure(err error) *envelope.Error {
 		return failure.WithDetail(map[string]string{"target": away.Target.Key(), "reason": away.Err.Error()}).WithRemediation(step)
 	}
 	var unusable *restore.UnusableCopyError
-	if !errors.As(err, &unusable) {
+	named := errors.As(err, &unusable)
+	var lack *registryfile.LackError
+	if errors.As(err, &lack) {
+		what := "the registry key " + lack.Key
+		if lack.Value != nil {
+			what = fmt.Sprintf("the value %q of the registry key %s", *lack.Value, lack.Key)
+		}
+		detail := map[string]string{"reason": lack.Error()}
+		if named {
+			detail["target"] = unusable.Target
+		}
+		return failure.WithDetail(detail).WithRemediation("Windows cannot copy " + what + ". Rename or delete it in the Registry Editor, then revert again.")
+	}
+	if !named {
 		return failure
 	}
 	return failure.WithDetail(map[string]string{"target": unusable.Target, "reason": unusable.Err.Error()}).
@@ -727,6 +741,9 @@ func revertedBefore(results []restore.RevertResult) []CommandWarning {
 	var targets []string
 	var said []CommandWarning
 	for _, result := range results {
+		if note := movedAsideNote(result.MovedAside); note != "" {
+			said = append(said, CommandWarning{Message: result.Target + ": " + strings.TrimPrefix(note, "; ") + "."})
+		}
 		switch {
 		case result.Unchanged:
 		case result.Action == "reverted", result.Action == "deleted":

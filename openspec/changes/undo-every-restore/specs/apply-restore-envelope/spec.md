@@ -59,13 +59,13 @@ A restore, its preview and a `revert` SHALL use a copy of a registry key only wh
 
 #### Scenario: Windows leaves a key out of the copy
 - **WHEN** the target has a key or a value that Windows leaves out of an export without an error, and a user runs `restore`, its preview or `revert`
-- **THEN** the entry fails and its message names what the copy lacks
+- **THEN** the entry fails, its message names what the copy lacks, and `revert` says to rename or delete it
 - **AND** nothing in the registry is written, renamed or deleted
 
 #### Scenario: The key that a stopped revert moved aside
 - **WHEN** a `revert` stopped after it moved the present key aside, Windows leaves something out of the copy of that key, and `revert` runs again
 - **THEN** the earlier key is back
-- **AND** the key that was moved aside stays whole, and the result names it
+- **AND** the key that was moved aside stays whole, and the result names it, also when this `revert` stops later and another one finishes it
 
 ### Requirement: The Next Revert Finishes A Stopped One
 

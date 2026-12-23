@@ -4,6 +4,7 @@
 package restore
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -107,26 +108,24 @@ func (fake *fakeRegistry) exportFile(place registryfile.Place, path string) erro
 	return os.WriteFile(path, registryTestFile(text), 0o600)
 }
 
-var (
-	fakeKeyLine   = regexp.MustCompile(`^\[(.*)\]$`)
-	fakeValueLine = regexp.MustCompile(`^"((?:[^"\\\n]|\\.)*)"=`)
-)
+// fakeEntry is a key, a default value or another value of an export, with the text of the value.
+var fakeEntry = regexp.MustCompile(`(?ms)^\[(.*?)\]\r\n|^(@)=(?:"(?:[^"\\]|\\.)*")?|^"((?:[^"\\]|\\.)*)"=(?:"(?:[^"\\]|\\.)*")?`)
 
-// names lists what the registry holds, whatever reg.exe exports. It leaves names with a line break out:
-// Endstate reads no such name, and CheckWhole has its own tests.
+// names lists what the registry holds, whatever reg.exe exports.
 func (fake *fakeRegistry) names(place registryfile.Place) (map[string][]string, error) {
 	names, root, below := map[string][]string{}, "", ""
-	for _, line := range strings.Split(fake.exports[fakeKey(place.Key())], "\r\n") {
-		if key := fakeKeyLine.FindStringSubmatch(line); key != nil && (root == "" || strings.HasPrefix(key[1], root)) {
-			if root == "" {
-				root = key[1]
+	for _, entry := range fakeEntry.FindAllStringSubmatch(fake.exports[fakeKey(place.Key())], -1) {
+		switch key, name := strings.ReplaceAll(entry[1], "\r\n", "\n"), strings.ReplaceAll(entry[3], "\r\n", "\n"); {
+		case key != "":
+			root = cmp.Or(root, key)
+			below = strings.TrimPrefix(key, root)
+			if names[below] == nil {
+				names[below] = []string{}
 			}
-			below = key[1][len(root):]
-			names[below] = names[below]
-		} else if value := fakeValueLine.FindStringSubmatch(line); value != nil {
-			names[below] = append(names[below], strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(value[1]))
-		} else if strings.HasPrefix(line, "@=") {
+		case entry[2] != "":
 			names[below] = append(names[below], "")
+		default:
+			names[below] = append(names[below], strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(name))
 		}
 	}
 	return names, nil
@@ -336,11 +335,10 @@ func TestACopyOfAKeyIsPutBackOrNothingIsWritten(t *testing.T) {
 		"bytes that begin a line later": {"\"" + strings.Repeat("n", 80) + "\"=hex:\\\r\n  01,02\r\n", true},
 		"a bracket in a value name":     {"\"[two]\"=\"b\"\r\n", true},
 		"brackets in a key name":        {sub + "With [brackets]]\r\n\"Mode\"=dword:00000001\r\n", true},
-		"a value name with a line feed": {"\"one\ntwo\"=\"b\"\r\n", false},
 		"a value name with a line end":  {"\"one\r\ntwo\"=\"b\"\r\n", false},
 		"a value name with a return":    {"\"one\rtwo\"=\"b\"\r\n", false},
 		"a value name with a separator": {"\"one\u2028two\"=\"b\"\r\n", false},
-		"a key name with a line feed":   {sub + "one\ntwo]\r\n", false},
+		"a key name with a line end":    {sub + "one\r\ntwo]\r\n", false},
 		"a key name with a return":      {sub + "one\rtwo]\r\n", false},
 		"text without an end":           {"\"List\"=\"one", false},
 	} {
@@ -528,7 +526,7 @@ func TestARevertGoesOnWithAKeyThatCannotBeRead(t *testing.T) {
 		TargetPath: registryTestTarget, TargetExistedBefore: true, BackupCreated: true,
 		BackupPath: result.BackupPath, Action: "restored", RestoreType: "registry-import",
 	}}}
-	fake.exports[fakeKey(registryTestTarget)] += "[HKEY_CURRENT_USER\\Software\\Vendor\\App\\one\ntwo]\r\n\"Since\"=\"c\"\r\n"
+	fake.exports[fakeKey(registryTestTarget)] += "[HKEY_CURRENT_USER\\Software\\Vendor\\App\\one\r\ntwo]\r\n\"Since\"=\"c\"\r\n"
 
 	checkpoint := durableRevertCheckpoint
 	t.Cleanup(func() { durableRevertCheckpoint = checkpoint })
@@ -555,7 +553,7 @@ func TestARevertGoesOnWithAKeyThatCannotBeRead(t *testing.T) {
 		text, _ := registryExportText([]byte(content))
 		copies += text
 	}
-	if !strings.Contains(copies, "one\ntwo]\r\n\"Since\"=\"c\"") {
+	if !strings.Contains(copies, "one\r\ntwo]\r\n\"Since\"=\"c\"") {
 		t.Errorf("the revert backup has %q", copies)
 	}
 }
