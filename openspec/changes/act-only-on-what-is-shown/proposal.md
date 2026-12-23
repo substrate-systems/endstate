@@ -72,6 +72,8 @@ Without a filter a restore writes the same as before, also for older saves.
   - The key changes while the restore copies it.
 - A `registry-import` entry fails when a name in its target is empty or has a blank at an end, or
   when the target is `HKCU\Software` or `HKCU\Software\Classes` as a whole.
+- When a `registry-import` entry of a module fails its check, the module's other settings are not
+  restored either. The settings of other modules are.
 - An archive in which two entries are its manifest, or its metadata, is refused by every command.
   `rebuild` used to take the last of them, and the other commands one with the plain name. The
   other commands now also load an archive whose only manifest is named `/manifest.jsonc`, as
@@ -98,7 +100,7 @@ Without a filter a restore writes the same as before, also for older saves.
 - `platform-backend-selection`: one reference for one app on one system; manual apps.
 - `capture-app-subset`: what an id in `--only` selects in a manifest.
 - `registry-values`: a `registry-import` file is imported as it was read.
-- `apply-restore-envelope`: the result names an entry that failed its check, and the cause.
+- `apply-restore-envelope`: the result names a registry file that failed its check, and the cause.
 - `cli-source-of-truth`: output for people has no control characters.
 - `nix-package-backend`: the package check is pure.
 - `nix-home-manager-config`: the filter governs the configuration stage.
