@@ -272,19 +272,23 @@ func TestValidateRegistryImportScopeAcceptsOnlyDeclaredHKCUSubtree(t *testing.T)
 			wantErr: "malformed registry key section",
 		},
 		{
-			name:    "carriage return without a line feed",
-			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\r\"Root\"=\"ok\"\r\n",
-			wantErr: "ambiguous character U+000D on line 4",
+			name:    "section behind a carriage return without a line feed",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\r[HKCU\\Software\\Other]\r\n",
+			wantErr: "ambiguous line break on line 4",
 		},
 		{
-			name:    "null character",
-			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\x00\"Root\"=\"ok\"\r\n",
-			wantErr: "ambiguous character U+0000",
+			name:    "section behind a null character",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n; note\x00[HKCU\\Software\\Other]\r\n",
+			wantErr: "ambiguous line break on line 4",
 		},
 		{
-			name:    "byte order mark inside the file",
-			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\ufeff\"Root\"=\"ok\"\r\n",
-			wantErr: "ambiguous character U+FEFF",
+			name:    "section behind a byte order mark inside the file",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\ufeff[HKCU\\Software\\Other]\r\n",
+			wantErr: "ambiguous line break on line 4",
+		},
+		{
+			name:    "text value with a carriage return alone, as Windows exports it",
+			content: "Windows Registry Editor Version 5.00\r\n\r\n[HKCU\\Software\\Vendor]\r\n\"Note\"=\"one\rtwo\"\r\n",
 		},
 		{
 			name:    "UTF-16 without its last byte",

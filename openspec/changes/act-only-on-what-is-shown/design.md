@@ -161,11 +161,11 @@ client offers one choice for them. A person's own save runs without a filter.
 ### 7. Registry files
 
 `registry-import` checks the declared key with the engine's parser, and `reg.exe` imports. Both
-must see the same lines, so `registryfile.CheckLines` refuses every character that ends or
-hides a line for one of them alone. The export of a live key by `reg.exe` writes a text value
-as it is, with a carriage return alone if the value has one. Such a copy must stay usable, or
-a restore could not be undone. So for a copy of a revert `CheckExport` refuses only a key
-section behind an ambiguous line end.
+must see the same key sections, so `registryfile.CheckSections` refuses one behind a character
+that ends or hides a line for one of them alone. It does not refuse the character itself:
+`reg.exe` exports a text value as it is, with a carriage return alone if the value has one.
+Such a save restored before, and such a copy must stay usable, or a restore could not be
+undone. A value that only one of them sees stays inside a key that both see.
 
 ### 8. Network shares
 

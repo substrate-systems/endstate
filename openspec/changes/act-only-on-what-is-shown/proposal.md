@@ -42,9 +42,9 @@ Without a filter a restore writes the same as before, also for older saves.
   manual apps on Linux and macOS too.
 - An app without a reference for Windows, with references for several other systems, gets the
   first by the name of the system. It used to be any of them.
-- A `registry-import` file that two programs can read differently fails before anything is
-  written, in an older save too. A file that Windows exported can be one, when a text value in
-  it has a carriage return alone, a NUL, an end-of-file character or a byte order mark.
+- A `registry-import` file fails before anything is written, in an older save too, when it has
+  a key section that not every program sees: behind an ambiguous line end or inside a continued
+  value.
 - Output for people shows a replacement character for each control character. JSON is the same
   as before.
 - An entry without `backup: true` now fails when the content that it replaces cannot be
@@ -64,7 +64,7 @@ Without a filter a restore writes the same as before, also for older saves.
   every package is no reference.
 - `platform-backend-selection`: one reference for one app on one system; manual apps.
 - `capture-app-subset`: what an id in `--only` selects in a manifest.
-- `registry-values`: a `registry-import` file has one reading.
+- `registry-values`: a `registry-import` file hides no key.
 - `cli-source-of-truth`: output for people has no control characters.
 - `nix-package-backend`: the package check is pure.
 - `nix-home-manager-config`: the filter governs the configuration stage.

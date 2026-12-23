@@ -52,7 +52,7 @@ func RewriteSubtree(data []byte, expectedRoot, replacementRoot string) ([]byte, 
 		return nil, err
 	}
 
-	if err := CheckLines(text); err != nil {
+	if err := checkBreaks(text, false); err != nil {
 		return nil, err
 	}
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
@@ -229,10 +229,10 @@ func validateText(value string) error {
 	return nil
 }
 
-// CheckLines refuses a registry file with a character that ends or hides a line for one
-// program and not for another. The lines that a caller then checks are the lines that
-// reg.exe reads.
-func CheckLines(text string) error { return checkBreaks(text, false) }
+// CheckSections refuses a registry file in which another program can find a key section
+// that a reader of its LF and CRLF lines does not see. A value can hold any character,
+// because reg.exe writes them as they are.
+func CheckSections(text string) error { return checkBreaks(text, true) }
 
 // checkBreaks refuses a key section behind an ambiguous line break. Unless anyValue is set
 // it also refuses each carriage return without a line feed, null, end-of-file character and
