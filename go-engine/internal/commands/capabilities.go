@@ -58,6 +58,13 @@ type FeaturesInfo struct {
 	// DesktopSettings says whether this engine captures and restores GNOME and
 	// KDE Plasma settings.
 	DesktopSettings DesktopSettingsFeature `json:"desktopSettings"`
+	RestoreFilter   RestoreFilterFeature   `json:"restoreFilter"`
+}
+
+// RestoreFilterFeature says that --restore-filter limits everything that a restore
+// writes. ManifestEntries is the word that selects what belongs to no module.
+type RestoreFilterFeature struct {
+	ManifestEntries string `json:"manifestEntries"`
 }
 
 // LinuxDiscoveryFeature is the complete engine-owned handshake used by a thin
@@ -244,6 +251,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			LinuxDiscovery:  linuxDiscoveryFeatureFor(runtime.GOOS),
 			DesktopSettings: desktopSettingsFeatureFor(runtime.GOOS),
+			RestoreFilter:   RestoreFilterFeature{ManifestEntries: manifestEntriesWord},
 		},
 		Platform:           platformInfoFor(runtime.GOOS),
 		GitCommit:          nil,

@@ -317,6 +317,11 @@ describes the build, not the session: a session that is missing or of an unsuppo
 release is reported by the command that needs it. Consumers MUST treat an absent object
 as unsupported.
 
+`features.restoreFilter` is an additive object. When it is present, `--restore-filter`
+limits everything that a restore writes, and `plan` and a preview list all of it.
+`manifestEntries` is the word that selects what belongs to no module. Consumers MUST read
+the word from there, and MUST treat an absent object as an engine without this limit.
+
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
 for every other effective issuer. Consumers MUST fail closed for managed-only
