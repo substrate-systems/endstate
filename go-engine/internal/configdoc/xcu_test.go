@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -120,6 +122,65 @@ func TestXCUKeepsCommentsOrderAndLineEnds(t *testing.T) {
 	}
 }
 
+// A line end goes with the item that has the line for itself, and stays with what
+// else is on the line.
+func TestXCURemovesTheLineOnlyWithItsItem(t *testing.T) {
+	a, b := xcuProp("A", "1"), xcuProp("B", "2")
+	for name, tc := range map[string]struct{ before, after string }{
+		"a line of its own":     {xcuFile(b, a, b+"<!-- -->"), xcuFile(b, b+"<!-- -->")},
+		"after another item":    {xcuFile(b+a, "<!-- -->"), xcuFile(b, "<!-- -->")},
+		"before another item":   {xcuFile(a+b, "<!-- -->"), xcuFile(b, "<!-- -->")},
+		"after white space":     {xcuFile("  "+a, b), xcuFile("  ", b)},
+		"after the root":        {xcuRoot + a + "\n" + b + "</oor:items>", xcuRoot + "\n" + b + "</oor:items>"},
+		"an empty line follows": {xcuFile(a, "", b), xcuFile("", b)},
+	} {
+		for _, end := range []string{"\n", "\r\n"} {
+			// B would stand twice where the case has it twice.
+			content, want := strings.ReplaceAll(tc.before, "\n", end), strings.ReplaceAll(tc.after, "\n", end)
+			content, want = strings.Replace(content, `"B"`, `"C"`, 1), strings.Replace(want, `"B"`, `"C"`, 1)
+			if got := xcuReplace(t, []byte(content), xcuInput, "A", nil); string(got) != want {
+				t.Errorf("%s, %q: left\n%q\nwant\n%q", name, end, got, want)
+			}
+		}
+	}
+}
+
+// The work of reading grows with the size of the file and not with its square:
+// the bytes that are allocated, and the languages that are compared.
+func TestXCUReadsInLinearWork(t *testing.T) {
+	const count = 40_000
+	var languages, properties, nodes strings.Builder
+	for i := range count {
+		fmt.Fprintf(&languages, `<value xml:lang="l%d">x</value>`, i)
+	}
+	for i := range count / 10 {
+		fmt.Fprintf(&properties, `<prop oor:name="p%d"/>`, i)
+		fmt.Fprintf(&nodes, `<node oor:name="p%d"/>`, i)
+	}
+	long := strings.Repeat("n", 40_000)
+	for name, content := range map[string]string{
+		"comments in a value":       xcuFile(xcuProp("A", strings.Repeat("abc<!---->", count))),
+		"comments between items":    xcuFile(strings.Repeat("<!-- -->", count)),
+		"languages":                 xcuFile(`<item oor:path="/a.B"><prop oor:name="A">` + languages.String() + `</prop></item>`),
+		"properties of a long path": xcuFile(`<item oor:path="/` + long + `">` + properties.String() + `</item>`),
+		"nodes of a long node":      xcuFile(`<item oor:path="/a.B"><node oor:name="` + long + `">` + nodes.String() + `</node></item>`),
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		s := xcuScanner{data: []byte(content), doc: &XCU{}}
+		if err := s.document(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		runtime.ReadMemStats(&after)
+		if used := (after.TotalAlloc - before.TotalAlloc) / uint64(len(content)); used > 200 {
+			t.Errorf("%s: %d bytes allocated for each byte of the file", name, used)
+		}
+		if s.compared > count {
+			t.Errorf("%s: %d comparisons for %d values", name, s.compared, count)
+		}
+	}
+}
+
 func TestNewXCUIsWhatTheAppWrites(t *testing.T) {
 	data, err := os.ReadFile("testdata/registrymodifications.xcu")
 	if err != nil {
@@ -203,6 +264,16 @@ func TestXCURefusesWhatItDoesNotUnderstand(t *testing.T) {
 		"path with an empty name":    xcuFile(`<item oor:path="/a.B//C"></item>`),
 		"path with an open bracket":  xcuFile(`<item oor:path="/a.B/C['x"></item>`),
 		"path with another entity":   xcuFile(`<item oor:path="/a.B/C['&amp;lt;']"></item>`),
+		"a quote in a member":        xcuFile(`<item oor:path="/a.B/C['x'y']"></item>`),
+		"a double quote in a member": xcuFile(`<item oor:path='/a.B/C["x"y"]'></item>`),
+		"U+FFFE":                     xcuFile(xcuProp("A", "\uFFFE")),
+		"U+FFFF":                     xcuFile("<!-- \uFFFF -->"),
+		"nil with a number":          item(`<prop oor:name="A" oor:op="fuse"><value xsi:nil="1"/></prop>`),
+		"nil with another word":      item(`<prop oor:name="A" oor:op="fuse"><value xsi:nil="yes"/></prop>`),
+		"twice in a node":            item(`<node oor:name="n"><prop oor:name="A"/><prop oor:name="A"/></node>`),
+		"twice in a deeper node":     item(`<node oor:name="n"><node oor:name="m"><prop oor:name="A"/><prop oor:name="A"/></node></node>`),
+		"twice in two nodes":         item(`<node oor:name="n"><prop oor:name="A"/></node><node oor:name="n"><prop oor:name="A"/></node>`),
+		"in a node and in an item":   xcuFile(`<item oor:path="/a.B/C"><node oor:name="n"><prop oor:name="A"/></node></item>`, `<item oor:path="/a.B/C/n"><prop oor:name="A" oor:op="fuse"><value>1</value></prop></item>`),
 	} {
 		if doc, err := ParseXCU([]byte(data)); err == nil {
 			t.Errorf("%s was read: %+v", name, doc)

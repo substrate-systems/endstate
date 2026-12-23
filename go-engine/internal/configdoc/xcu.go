@@ -24,17 +24,62 @@ import (
 // What else that writer uses stands for a value that this package does not
 // speak of. An edit leaves it alone, byte for byte.
 type XCU struct {
-	raw    []byte
-	end    int                 // where the end tag of the root starts
-	values map[string]xcuValue // the accepted shape, by address
-	other  []string            // the addresses that something else speaks of
+	raw  []byte
+	end  int // where the end tag of the root starts
+	root xcuPlace
+}
+
+// xcuPlace is what the file says of one name in the tree of the configuration.
+type xcuPlace struct {
+	above *xcuPlace
+	below map[string]*xcuPlace
+	named bool      // a property with this name stands in the file
+	value *xcuValue // the accepted shape
+	other bool      // something else speaks of this place and of all below it
+	holds bool      // something else speaks of a place below
+}
+
+func (p *xcuPlace) step(name string) *xcuPlace {
+	next := p.below[name]
+	if next == nil {
+		if p.below == nil {
+			p.below = map[string]*xcuPlace{}
+		}
+		next = &xcuPlace{above: p}
+		p.below[name] = next
+	}
+	return next
+}
+
+// refuse notes that the place is spoken of in a shape that is not read.
+func (p *xcuPlace) refuse() {
+	p.other = true
+	for p = p.above; p != nil && !p.holds; p = p.above {
+		p.holds = true
+	}
+}
+
+// keep notes each property that element names, at any depth. No name stands twice.
+func (p *xcuPlace) keep(element *xcuElement) error {
+	if element.name == "prop" {
+		if p.named {
+			return fmt.Errorf("a property stands twice")
+		}
+		p.named = true
+		return nil
+	}
+	for _, child := range element.children {
+		if err := p.step(child.attributes["oor:name"]).keep(child); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type xcuValue struct {
 	text               string
 	start, end         int // the text in the file
 	itemStart, itemEnd int
-	spelledAsMember    bool // the path names a group as Template['Name']
 }
 
 const (
@@ -90,8 +135,6 @@ func ValidateXCUAddress(path, name string) error {
 	return nil
 }
 
-func xcuAddress(names ...string) string { return strings.Join(names, "\x00") }
-
 // Value gives the text at an address, and whether the file has one. It fails
 // when something else than the accepted shape speaks of that place.
 func (d *XCU) Value(path, name string) (text string, found bool, err error) {
@@ -103,18 +146,23 @@ func (d *XCU) find(path, name string) (value xcuValue, found bool, err error) {
 	if err := ValidateXCUAddress(path, name); err != nil {
 		return value, false, err
 	}
-	address := xcuAddress(append(strings.Split(path[1:], "/"), name)...)
-	for _, other := range d.other {
-		// The place itself, a node above it, or something below it.
-		if other == address || strings.HasPrefix(address, other+"\x00") || strings.HasPrefix(other, address+"\x00") {
-			return value, false, documentError(CodeMalformedXCU, path+"/"+name, fmt.Errorf("the value has an unsupported shape"))
+	at := &d.root
+	for _, step := range append(strings.Split(path[1:], "/"), name) {
+		if at = at.below[step]; at == nil {
+			return value, false, nil
+		}
+		if at.other {
+			break
 		}
 	}
-	value, found = d.values[address]
-	if value.spelledAsMember {
-		return xcuValue{}, false, documentError(CodeMalformedXCU, path+"/"+name, fmt.Errorf("the path has an unsupported spelling"))
+	// The place itself, a node above it, or something below it.
+	if at.other || at.holds {
+		return value, false, documentError(CodeMalformedXCU, path+"/"+name, fmt.Errorf("the value has an unsupported shape"))
 	}
-	return value, found, nil
+	if at.value == nil {
+		return value, false, nil
+	}
+	return *at.value, true, nil
 }
 
 // Replace sets the text at an address, or removes its item when text is nil.
@@ -162,7 +210,7 @@ func lineEnd(data []byte) string {
 
 // ParseXCU reads the whole file, or fails.
 func ParseXCU(data []byte) (*XCU, error) {
-	s := &xcuScanner{data: data, doc: &XCU{raw: data, values: map[string]xcuValue{}}, seen: map[string]bool{}}
+	s := &xcuScanner{data: data, doc: &XCU{raw: data}}
 	if err := s.document(); err != nil {
 		return nil, documentError(CodeMalformedXCU, "", fmt.Errorf("byte %d: %w", s.at, err))
 	}
@@ -175,7 +223,9 @@ type xcuScanner struct {
 	items int
 	xsi   bool // the root declares the prefix xsi
 	doc   *XCU
-	seen  map[string]bool // the properties that items name
+	// compared counts the values that were looked up among others of their
+	// property. A test holds it to the number of values.
+	compared int
 }
 
 type xcuTag struct {
@@ -265,26 +315,28 @@ func (s *xcuScanner) record(item *xcuElement) error {
 	if err != nil {
 		return err
 	}
+	at := &s.doc.root
+	for _, name := range path {
+		at = at.step(name)
+	}
 	if len(item.children) == 0 {
-		s.doc.other = append(s.doc.other, xcuAddress(path...))
+		at.refuse()
 	}
 	for _, child := range item.children {
-		if child.name == "prop" {
-			address := xcuAddress(append(slices.Clone(path), child.attributes["oor:name"])...)
-			if s.seen[address] {
-				return fmt.Errorf("a property stands twice")
-			}
-			s.seen[address] = true
-			if len(item.children) == 1 && plainProperty(child) {
-				value := child.children[0]
-				s.doc.values[address] = xcuValue{
-					text: value.text, start: value.start, end: value.end,
-					itemStart: item.xcuTag.start, itemEnd: s.at, spelledAsMember: spelled,
-				}
-				continue
-			}
+		if child.name == "value" { // it speaks of the path that holds it
+			at.refuse()
+			continue
 		}
-		s.keepOther(path, child)
+		place := at.step(child.attributes["oor:name"])
+		if err := place.keep(child); err != nil {
+			return err
+		}
+		if len(item.children) > 1 || spelled || !plainProperty(child) {
+			place.refuse()
+			continue
+		}
+		value := child.children[0]
+		place.value = &xcuValue{text: value.text, start: value.start, end: value.end, itemStart: item.xcuTag.start, itemEnd: s.at}
 	}
 	return nil
 }
@@ -296,19 +348,6 @@ func plainProperty(prop *xcuElement) bool {
 	}
 	value := prop.children[0]
 	return !value.empty && len(value.attributes) == 0 && len(value.children) == 0
-}
-
-// keepOther notes every place that an element in another shape speaks of.
-func (s *xcuScanner) keepOther(path []string, element *xcuElement) {
-	if element.name != "value" { // a value speaks of the path that holds it
-		path = append(slices.Clone(path), element.attributes["oor:name"])
-	}
-	s.doc.other = append(s.doc.other, xcuAddress(path...))
-	if element.name == "node" {
-		for _, child := range element.children {
-			s.keepOther(path, child)
-		}
-	}
 }
 
 // xcuNames splits a path into its names. A segment is Name, or the member
@@ -360,13 +399,15 @@ func (s *xcuScanner) element(tag xcuTag, depth int) (*xcuElement, error) {
 		return element, nil
 	}
 	holdsText := tag.name == "value" || tag.name == "it"
+	var text strings.Builder
+	languages := map[string]bool{} // of the values in a property
 	for {
 		if holdsText {
-			text, err := s.text()
+			part, err := s.text()
 			if err != nil {
 				return nil, err
 			}
-			element.text += text
+			text.WriteString(part)
 			if bytes.HasPrefix(s.data[s.at:], []byte("<!--")) {
 				// A text with a comment in it is not plain.
 				if err := s.comment(); err != nil {
@@ -386,16 +427,19 @@ func (s *xcuScanner) element(tag xcuTag, depth int) (*xcuElement, error) {
 			if next.name != tag.name {
 				return nil, fmt.Errorf("a wrong end tag")
 			}
-			element.end = next.start
+			element.text, element.end = text.String(), next.start
 			return element, nil
 		}
 		if !slices.Contains(xcuElements[tag.name].children, next.name) {
 			return nil, fmt.Errorf("an unknown element")
 		}
-		if tag.name == "prop" && next.name == "value" && slices.ContainsFunc(element.children, func(other *xcuElement) bool {
-			return other.attributes["xml:lang"] == next.attributes["xml:lang"]
-		}) {
-			return nil, fmt.Errorf("a value stands twice")
+		if tag.name == "prop" { // each value has a language, or none
+			s.compared++
+			language := next.attributes["xml:lang"]
+			if languages[language] {
+				return nil, fmt.Errorf("a value stands twice")
+			}
+			languages[language] = true
 		}
 		child, err := s.element(next, depth+1)
 		if err != nil {
