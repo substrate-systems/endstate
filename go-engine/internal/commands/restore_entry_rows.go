@@ -45,10 +45,11 @@ type RestoreEntryRow struct {
 	// CaptureID and ConfigSetID identify a config set in configResolutions too.
 	CaptureID   string `json:"captureId,omitempty"`
 	ConfigSetID string `json:"configSetId,omitempty"`
-	// Module is the module whose catalogue definition decides what is written.
+	// Module is the module that the entry or the config set belongs to: this engine's
+	// catalogue has it, with the target of the entry.
 	Module string `json:"module,omitempty"`
-	// ClaimedModule is the module that the setup names for the entry. The
-	// catalogue has not confirmed it.
+	// ClaimedModule is the module that the setup names, when the catalogue does not
+	// confirm it.
 	ClaimedModule string `json:"claimedModule,omitempty"`
 	// An activation of the homeManager configuration runs a program that the
 	// configuration builds, and replaces the active one. Only a build shows its contents.
@@ -64,11 +65,12 @@ type RestoreEntryRow struct {
 // no filter.
 type restoreSelection struct {
 	captures map[string]bool // config sets and lanes, by capture ID
+	entries  *restoreEntrySelection
 	home     bool
 }
 
 func newRestoreSelection(inputs configRestoreInputs, home bool) *restoreSelection {
-	selection := &restoreSelection{captures: map[string]bool{}, home: home}
+	selection := &restoreSelection{captures: map[string]bool{}, entries: inputs.selection, home: home}
 	for _, source := range inputs.generationSources {
 		selection.captures[source.source.CaptureID] = source.selected
 	}
@@ -78,13 +80,21 @@ func newRestoreSelection(inputs configRestoreInputs, home bool) *restoreSelectio
 	return selection
 }
 
-// capture reports a config set or a lane. An entry without a lane always runs.
 func (s *restoreSelection) capture(id string) *bool {
 	if s == nil {
 		return nil
 	}
-	selected, inLane := s.captures[id]
-	selected = selected || !inLane
+	selected := s.captures[id]
+	return &selected
+}
+
+// entry reports a restore entry. Its lane decides too, because --only leaves out lanes.
+func (s *restoreSelection) entry(entry manifest.RestoreEntry, lane string) *bool {
+	if s == nil {
+		return nil
+	}
+	laneSelected, inLane := s.captures[lane]
+	selected := (laneSelected || !inLane) && s.entries.selects(entry)
 	return &selected
 }
 
@@ -97,21 +107,21 @@ func (s *restoreSelection) homeManager() *bool {
 }
 
 // restoreEntryRows returns the rows of a manifest that is not yet projected for this
-// system. It reads only the manifest and the catalogue, and looks up neither a source
-// nor a target.
-func restoreEntryRows(mf *manifest.Manifest, catalog map[string]*modules.Module) []RestoreEntryRow {
+// system. It changes nothing, and reads no content of a source or a target.
+func restoreEntryRows(mf *manifest.Manifest, manifestPath string, catalog map[string]*modules.Module) []RestoreEntryRow {
 	host := *mf
 	projectHostConfig(&host, catalog)
-	return hostRestoreRows(&host, catalog, nil)
+	return hostRestoreRows(&host, newRestoreEntryOwners(catalog, manifestPath, ""), nil)
 }
 
 // hostRestoreRows returns a row for each restore entry that the manifest has for this
 // system, the entries of schema 2 legacy lanes included, for each config set and for
 // the homeManager configuration, whether or not the run selects it.
-func hostRestoreRows(mf *manifest.Manifest, catalog map[string]*modules.Module, selection *restoreSelection) []RestoreEntryRow {
+func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selection *restoreSelection) []RestoreEntryRow {
 	home, _ := os.UserHomeDir()
+	catalog := owners.catalog
 	var rows []RestoreEntryRow
-	for i, action := range convertToActions(mf.Restore, "") {
+	for i, action := range convertToActions(mf.Restore) {
 		entry := mf.Restore[i]
 		lane := entry.LegacyCaptureID
 		if lane == "" && entry.FromModule != "" {
@@ -120,7 +130,10 @@ func hostRestoreRows(mf *manifest.Manifest, catalog map[string]*modules.Module, 
 		row := RestoreEntryRow{
 			Type: action.Type, Target: restore.DescribeTarget(action), Source: action.Source, Pattern: action.Pattern,
 			Key: action.Key, ValueName: action.ValueName, ValueType: action.ValueType, Data: action.Data,
-			ClaimedModule: resolveRestoreEntryModule(entry, catalog), Selected: selection.capture(lane),
+			Module: owners.owner(entry), Selected: selection.entry(entry, lane),
+		}
+		if row.Module == "" {
+			row.ClaimedModule = resolveRestoreEntryModule(entry, catalog)
 		}
 		if row.Type == "" {
 			row.Type = "copy"

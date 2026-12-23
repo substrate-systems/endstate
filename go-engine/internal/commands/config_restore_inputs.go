@@ -27,6 +27,10 @@ type configRestoreBuildRequest struct {
 	RepoRoot       string
 	RestoreFilter  string
 	RestoreTargets []string
+	// Export is the folder that a restore reads a source from first. It is "" without one.
+	Export string
+	// Catalog is the unfiltered catalogue when the command has it already.
+	Catalog map[string]*modules.Module
 }
 
 // configRestoreInputs is an immutable command-scoped view of all restore
@@ -39,6 +43,9 @@ type configRestoreInputs struct {
 	legacyLanes       []configRestoreLegacyLane
 	ordinaryRestores  []manifest.RestoreEntry
 	targetMappings    map[string]string
+	// selection holds the restore filter and what it needs to select an entry. It is nil
+	// without a filter, because only a filter asks which module owns an entry.
+	selection *restoreEntrySelection
 }
 
 type configRestoreSource struct {
@@ -75,7 +82,8 @@ func emptyConfigRestoreInputs() configRestoreInputs {
 }
 
 // buildConfigRestoreInputs snapshots manifest-owned restore facts without
-// reading bundled module snapshots or current catalog files. Explicit target
+// reading bundled module snapshots. It reads the current catalog only to apply a
+// restore filter to the restore entries. Explicit target
 // mappings are validated against every generation-aware capture before module
 // filtering, then mappings for filtered captures are discarded.
 func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreInputs, *envelope.Error) {
@@ -103,14 +111,17 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 		if len(request.Manifest.ConfigCaptures) != 0 || len(request.Manifest.LegacyConfigLanes) != 0 {
 			return inputs, invalidConfigRestoreInput("version", "1", "manifest v1 cannot contain v2 config lanes")
 		}
-		if envErr := buildV1ConfigRestoreInputs(&inputs, request.Manifest.Restore, filter); envErr != nil {
+		if envErr := buildV1ConfigRestoreInputs(&inputs, request.Manifest.Restore); envErr != nil {
 			return emptyConfigRestoreInputs(), envErr
 		}
-		return inputs, nil
-	}
-
-	if envErr := buildV2ConfigRestoreInputs(&inputs, request, mappings, filter); envErr != nil {
+	} else if envErr := buildV2ConfigRestoreInputs(&inputs, request, mappings, filter); envErr != nil {
 		return emptyConfigRestoreInputs(), envErr
+	}
+	if len(filter) > 0 && len(request.Manifest.Restore) > 0 {
+		inputs.selection = &restoreEntrySelection{
+			filter: filter, owners: newRestoreEntryOwners(hostCatalog(request.Catalog, request.RepoRoot), request.ManifestPath, request.Export),
+		}
+		inputs.selection.apply(&inputs)
 	}
 	return inputs, nil
 }
@@ -118,7 +129,6 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 func buildV1ConfigRestoreInputs(
 	inputs *configRestoreInputs,
 	restores []manifest.RestoreEntry,
-	filter map[string]struct{},
 ) *envelope.Error {
 	grouped := make(map[string][]manifest.RestoreEntry)
 	for index, entry := range restores {
@@ -147,7 +157,7 @@ func buildV1ConfigRestoreInputs(
 			moduleID:       moduleID,
 			configSetID:    "legacy",
 			restoreEntries: cloneConfigRestoreEntries(grouped[moduleID]),
-			selected:       configRestoreFilterIncludes(filter, moduleID),
+			selected:       true,
 		})
 	}
 	return nil
@@ -267,7 +277,7 @@ func buildV2ConfigRestoreInputs(
 		return allLanes[left].moduleID < allLanes[right].moduleID
 	})
 	for index := range allLanes {
-		allLanes[index].selected = configRestoreFilterIncludes(filter, allLanes[index].moduleID)
+		allLanes[index].selected = true
 		inputs.legacyLanes = append(inputs.legacyLanes, allLanes[index])
 	}
 	return nil

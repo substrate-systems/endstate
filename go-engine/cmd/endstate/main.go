@@ -80,7 +80,7 @@ Per-command flags:
   --bootstrap-backends Authorize setup of selected absent backends (apply, rebuild)
   --no-bootstrap       Skip selected absent backend lanes (apply, rebuild)
   --export <path>      Export directory path (restore, export-config, validate-export)
-  --restore-filter <e> Filter restore entries by module ID (restore, apply, rebuild, verify)
+  --restore-filter <e> Restore only these modules; _manifest selects what belongs to none (restore, apply, rebuild, verify)
   --restore-target <m> Map capture ID to target instance; repeatable (restore, apply, rebuild)
   --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild)
   --from <source>      External package-list source to import (import; e.g. unigetui)

@@ -552,15 +552,16 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`).
 
-`data.restoreEntries` has a row for everything that `apply --enable-restore` can write on this system: each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. It is absent when there is nothing. The list comes from the manifest and the catalogue alone; the engine looks up neither a source nor a target for it, and evaluates no configuration.
+`data.restoreEntries` has a row for everything that `apply --enable-restore` can write on this system: each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. It is absent when there is nothing. The list comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer; it reads no content of them, and evaluates no configuration.
 
 `apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
 
 ```json
 {
   "restoreEntries": [
-    { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "claimedModule": "apps.demo" },
-    { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "claimedModule": "apps.player" },
+    { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "module": "apps.demo" },
+    { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "module": "apps.player" },
+    { "type": "copy", "target": "/home/user/.config/demo/old.json", "source": "./configs/demo/old.json", "claimedModule": "apps.demo" },
     { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
     { "type": "registry-set", "target": "HKCU\\Software\\Demo\\Theme", "key": "HKCU\\Software\\Demo", "valueName": "Theme", "valueType": "REG_SZ", "data": "dark" },
     { "type": "config-set", "source": "./configs/capture-1", "captureId": "capture-1", "configSetId": "settings", "module": "apps.example" },
@@ -579,10 +580,25 @@ Shows what `apply` would do, and changes nothing. `data.actions` has a row for e
 | `pattern` | `delete-glob` only: the files that it deletes inside `target`. |
 | `key`, `valueName`, `valueType`, `data` | `registry-set` only: the value that it writes. |
 | `captureId`, `configSetId` | `config-set` only: the identity of the set, as in `configResolutions[]`. |
-| `module` | `config-set` only: the module, when the engine's catalogue has it. Its definition decides what is written. |
-| `claimedModule` | The module that the manifest names. For an entry, the engine has not confirmed that the entry belongs to it; for a config set, the catalogue does not have it. |
+| `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*. |
+| `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. |
 | `runsPrograms`, `replacesActive`, `contentsUnknown` | `home-manager` only, always `true`: an activation runs a program that the configuration builds and replaces the active configuration, and only a build shows its contents. |
 | `selected` | `apply`, `restore` and `rebuild` only: whether `--restore-filter` and `--only` select the row. It does not say that this run restores. |
+
+### Which restore entries a filter selects
+
+`--restore-filter` of `apply`, `restore`, `rebuild` and `verify` limits everything that a restore writes. It names config modules, as `apps.demo` or `demo`, and with the reserved word `_manifest` everything that belongs to no module.
+
+A restore entry names a module in `fromModule`, else by the folder of its `source` (`configs/<module>/`). It belongs to that module when the module in the engine's catalogue has, on this system, an entry with
+
+- the same kind: a file that is written, `delete-glob` with the same `pattern`, a registry key, or a registry value;
+- the same target after expansion, not one inside or above it;
+
+and when its `source` stays inside the setup, after the links in its parent folders are followed. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
+
+The check is for each entry. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries that name no module.
+
+Without a filter the engine does not ask which module owns an entry: every entry runs.
 
 ---
 

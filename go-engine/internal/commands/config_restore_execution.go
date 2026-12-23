@@ -1092,7 +1092,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		}
 		laneClaims := []ownedConfigRestoreClaim{}
 		valid := true
-		for _, action := range convertToActions(lane.restoreEntries, "") {
+		for _, action := range convertToActions(lane.restoreEntries) {
 			claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 			if err != nil {
 				state.legacyCaptures[lane.captureID] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed}
@@ -1107,7 +1107,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			claims = append(claims, laneClaims...)
 		}
 	}
-	ordinary := convertToActions(inputs.ordinaryRestores, "")
+	ordinary := convertToActions(inputs.ordinaryRestores)
 	for index, action := range ordinary {
 		claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
 		if err != nil {
@@ -1511,7 +1511,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 			ModuleID: lane.moduleID, CaptureID: lane.captureID, ConfigSetID: lane.configSetID,
 		}
 		results := []restore.RestoreResult{}
-		for _, action := range convertToActions(lane.restoreEntries, "") {
+		for _, action := range convertToActions(lane.restoreEntries) {
 			descriptor := restore.DescribeAction(action, restoreOptions)
 			emitRestoreActionStarts(options.Emitter, []restore.RestoreAction{action}, restoreOptions, lineage)
 			actionResults, err := restore.RunRestore([]restore.RestoreAction{action}, restoreOptions, nil)
@@ -1532,7 +1532,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 	}
 	ordinary := []restore.RestoreResult{}
 	if len(inputs.ordinaryRestores) > 0 {
-		for actionIndex, action := range convertToActions(inputs.ordinaryRestores, "") {
+		for actionIndex, action := range convertToActions(inputs.ordinaryRestores) {
 			descriptor := restore.DescribeAction(action, restoreOptions)
 			emitRestoreActionStarts(options.Emitter, []restore.RestoreAction{action}, restoreOptions, configRestoreEventLineage{})
 			if block, blocked := collisions.ordinaryActions[actionIndex]; blocked {

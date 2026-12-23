@@ -253,7 +253,7 @@ The GUI and automation may rely on the following behaviors.
 
 Behavior must conform to this contract regardless of CLI help formatting.
 
-`--restore-target` is repeatable on apply, standalone restore, and rebuild. Module-level `--restore-filter` runs first; it selects the manifest's `homeManager` configuration only by the word `_manifest`. Malformed mappings, duplicate mappings for one capture ID, and unknown capture IDs are input errors before installation or configuration mutation. A well-formed mapped target that is absent or incompatible after final post-install detection skips only that config set; successful installation remains intact.
+`--restore-target` is repeatable on apply, standalone restore, and rebuild. Module-level `--restore-filter` runs first; it selects the manifest's `homeManager` configuration, and restore entries that belong to no module of the catalogue, only by the word `_manifest`. Malformed mappings, duplicate mappings for one capture ID, and unknown capture IDs are input errors before installation or configuration mutation. A well-formed mapped target that is absent or incompatible after final post-install detection skips only that config set; successful installation remains intact.
 
 ---
 

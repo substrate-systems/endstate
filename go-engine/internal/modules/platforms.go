@@ -6,6 +6,7 @@ package modules
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -97,6 +98,26 @@ func (m *Module) PlatformEntries(goos string) ([]RestoreDef, []VerifyDef) {
 		}
 	}
 	return restores, verifies
+}
+
+// HostRestores returns every restore entry that the module declares for goos: those of
+// PlatformEntries and those of its config sets.
+func (m *Module) HostRestores(goos string) []RestoreDef {
+	if m == nil {
+		return nil
+	}
+	restores, _ := m.PlatformEntries(goos)
+	host := FilterCatalogForPlatform(map[string]*Module{m.ID: m}, goos)[m.ID]
+	if host == nil || host.Config == nil {
+		return restores
+	}
+	restores = slices.Clone(restores)
+	for _, set := range host.Config.Sets {
+		for _, generation := range set.Generations {
+			restores = append(restores, generation.Restore...)
+		}
+	}
+	return restores
 }
 
 // The registry entry types run on Windows only. Both sets are closed: the

@@ -27,7 +27,8 @@ func TestRestoreRowsOfConfigSets(t *testing.T) {
 		{Type: "config-set", Source: "configs/capture-b", CaptureID: "capture-b", ConfigSetID: "settings", ClaimedModule: "apps.beta", Selected: &no},
 	}
 	selection := &restoreSelection{captures: map[string]bool{"capture-a": true, "capture-b": false}}
-	if got := hostRestoreRows(mf, map[string]*modules.Module{"apps.alpha": {ID: "apps.alpha"}}, selection); !reflect.DeepEqual(got, want) {
+	owners := newRestoreEntryOwners(map[string]*modules.Module{"apps.alpha": {ID: "apps.alpha"}}, "manifest.jsonc", "")
+	if got := hostRestoreRows(mf, owners, selection); !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %+v\nwant   %+v", got, want)
 	}
 }
@@ -96,9 +97,18 @@ func TestPreviewListsWhatTheFilterLeavesOut(t *testing.T) {
 	}
 }
 
-// Apply, restore and rebuild give the rows of the plan, with the selection.
+// Apply, restore and rebuild give the rows of the plan, with the selection. The catalogue
+// confirms the target of one entry, so only that one has a module.
 func TestRestoreListInApplyRestoreAndRebuild(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{
+			"apps.alpha": {ID: "apps.alpha", Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/alpha/a", Target: "$ENDSTATE_TEST_CONFIG/a"}}},
+			"apps.beta":  {ID: "apps.beta"},
+		}, nil
+	}
 	config := t.TempDir()
 	t.Setenv("ENDSTATE_TEST_CONFIG", config)
 	path := writeTempManifest(t, `{
@@ -120,9 +130,9 @@ func TestRestoreListInApplyRestoreAndRebuild(t *testing.T) {
 	}
 	yes, no := true, false
 	want := []RestoreEntryRow{
-		{Type: "copy", Target: filepath.Join(config, "a"), Source: "./configs/alpha/a", ClaimedModule: "apps.alpha", Selected: &yes},
+		{Type: "copy", Target: filepath.Join(config, "a"), Source: "./configs/alpha/a", Module: "apps.alpha", Selected: &yes},
 		{Type: "copy", Target: filepath.Join(config, "b"), Source: "./configs/beta/b", ClaimedModule: "apps.beta", Selected: &no},
-		{Type: "copy", Target: filepath.Join(config, "c"), Source: "./own/c", Selected: &yes},
+		{Type: "copy", Target: filepath.Join(config, "c"), Source: "./own/c", Selected: &no},
 	}
 	const filter = "apps.alpha"
 	for name, run := range map[string]func() ([]RestoreEntryRow, *envelope.Error){

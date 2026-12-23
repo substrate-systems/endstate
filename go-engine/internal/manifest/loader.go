@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ErrValidation distinguishes a syntactically valid manifest that violates
@@ -193,6 +195,13 @@ func exactValidationCaptureApp(actual, expected App) bool {
 	return actual.ID == expected.ID && strings.EqualFold(actual.Driver, "validation") && strings.EqualFold(expected.Driver, "validation") &&
 		actual.Refs["windows"] == expected.Refs["windows"] && actual.Source == expected.Source && actual.Version == expected.Version &&
 		actual.DisplayName == expected.DisplayName && actual.Manual == nil && len(actual.Refs) == 1
+}
+
+// onAnotherShare reports whether include names a network share that basePath
+// does not lie on.
+func onAnotherShare(basePath, include string) bool {
+	share := safepath.NetworkShare(include)
+	return share != "" && share != safepath.NetworkShare(basePath)
 }
 
 // resolveIncludes iterates over manifest.Includes, loads each included file

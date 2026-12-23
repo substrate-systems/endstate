@@ -170,12 +170,16 @@ func TestBuildConfigRestoreInputsGroupsV1ModulesAndLeavesAnonymousActionsOrdinar
 
 func TestBuildConfigRestoreInputsRetainsFilteredV1LaneForSkippedProjection(t *testing.T) {
 	mf := &manifest.Manifest{Version: 1, Restore: []manifest.RestoreEntry{
-		{Type: "copy", Source: "beta", Target: "beta-target", FromModule: "apps.beta"},
-		{Type: "copy", Source: "alpha", Target: "alpha-target", FromModule: "apps.alpha"},
+		{Type: "copy", Source: "beta", Target: "~/beta-target", FromModule: "apps.beta"},
+		{Type: "copy", Source: "alpha", Target: "~/alpha-target", FromModule: "apps.alpha"},
 	}}
+	module := func(id string) *modules.Module {
+		return &modules.Module{ID: "apps." + id, Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/" + id + "/" + id, Target: "~/" + id + "-target"}}}
+	}
 
 	inputs, envErr := buildConfigRestoreInputs(configRestoreBuildRequest{
 		Manifest: mf, ManifestPath: filepath.Join(t.TempDir(), "manifest.jsonc"), RestoreFilter: "alpha",
+		Catalog: map[string]*modules.Module{"apps.alpha": module("alpha"), "apps.beta": module("beta")},
 	})
 	if envErr != nil {
 		t.Fatalf("buildConfigRestoreInputs: %+v", envErr)

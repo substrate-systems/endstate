@@ -509,6 +509,8 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		RepoRoot:       repoRoot,
 		RestoreFilter:  flags.RestoreFilter,
 		RestoreTargets: flags.RestoreTargets,
+		Export:         flags.Export,
+		Catalog:        placementCatalog,
 	})
 	if configInputErr != nil {
 		return nil, configInputErr
@@ -629,7 +631,8 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if listCatalog == nil {
 		listCatalog = catalog
 	}
-	restoreRows := hostRestoreRows(&listed, listCatalog, newRestoreSelection(configRuntime.inputs, !flags.homeLeftOut))
+	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(listCatalog, flags.Manifest, flags.Export),
+		newRestoreSelection(configRuntime.inputs, !flags.homeLeftOut))
 	defer func() {
 		if v, ok := result.(*ApplyResult); ok && v != nil {
 			v.RestoreEntries = restoreRows

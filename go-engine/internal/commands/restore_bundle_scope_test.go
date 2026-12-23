@@ -40,11 +40,9 @@ func bundleShapedManifest(withProvenance bool) *manifest.Manifest {
 // bundle-provenance fix.
 //
 // Restore input building sends an entry with an empty FromModule to
-// `ordinaryRestores`, which is converted with an empty filter and is never
-// touched by --only scoping. Entries carrying provenance instead group into
-// legacy lanes keyed by module, which both --restore-filter and --only can
-// scope. Without provenance a shared bundle restores every module's config
-// regardless of what the recipient selected.
+// `ordinaryRestores`, which --only scoping never touches. Entries carrying
+// provenance instead group into legacy lanes keyed by module, which --only can
+// scope.
 func TestBundleRestoreEntries_RouteToScopableLanes(t *testing.T) {
 	t.Run("with provenance: scopable lanes", func(t *testing.T) {
 		runtime, err := newConfigRestoreRuntime(configRestoreBuildRequest{

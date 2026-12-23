@@ -70,14 +70,14 @@ func TestRestoreEntryRows_EachEntryOfALegacyLane(t *testing.T) {
 		mf.Restore = append(mf.Restore, manifest.RestoreEntry{Source: source, Target: target, FromModule: "apps.alpha", LegacyCaptureID: "legacy-alpha"})
 		want = append(want, RestoreEntryRow{Type: "copy", Target: target, Source: source, ClaimedModule: "apps.alpha"})
 	}
-	if got := restoreEntryRows(mf, nil); !reflect.DeepEqual(got, want) {
+	if got := restoreEntryRows(mf, "manifest.jsonc", nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %+v\nwant   %+v", got, want)
 	}
 }
 
 // The rows are those of the entries that apply runs on this system, also when
 // the setup was saved on another one. An older save names its module only by
-// the folder of its source.
+// the folder of its source, and the catalogue has another target for it here.
 func TestRunPlan_RowsFollowTheHostAndTheSourceFolder(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("ENDSTATE_TEST_CONFIG", config)
@@ -103,11 +103,11 @@ func TestRunPlan_RowsFollowTheHostAndTheSourceFolder(t *testing.T) {
 }`).RestoreEntries
 		rows := map[string]string{}
 		for _, row := range got {
-			rows[row.Target] = row.ClaimedModule
+			rows[row.Target] = row.Module + "|" + row.ClaimedModule
 		}
 		want := map[string]string{
-			filepath.Join(config, "alpha", "a.json"): "apps.alpha",
-			filepath.Join(config, "beta", "b.json"):  "apps.beta",
+			filepath.Join(config, "alpha", "a.json"): "apps.alpha|",
+			filepath.Join(config, "beta", "b.json"):  "|apps.beta",
 		}
 		if len(got) != 2 || !reflect.DeepEqual(rows, want) {
 			t.Errorf("rows = %+v, want targets %v", got, want)

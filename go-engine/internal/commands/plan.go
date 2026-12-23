@@ -67,9 +67,9 @@ func RunPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	var catalog map[string]*modules.Module
 	defer func() {
 		if p, ok := result.(*PlanResult); ok && p != nil && len(mf.Restore)+len(mf.ConfigCaptures) > 0 {
-			p.RestoreEntries = restoreEntryRows(mf, hostCatalog(catalog, resolveRepoRootFn()))
+			p.RestoreEntries = restoreEntryRows(mf, flags.Manifest, hostCatalog(catalog, resolveRepoRootFn()))
 		} else if ok && p != nil { // the homeManager configuration needs no catalogue
-			p.RestoreEntries = restoreEntryRows(mf, nil)
+			p.RestoreEntries = restoreEntryRows(mf, flags.Manifest, nil)
 		}
 	}()
 	defer func() { // after the preferences below are in the result
