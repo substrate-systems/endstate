@@ -14,14 +14,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
-type entryRecorderFunc func(JournalEntry) error
-
-func (entryRecorderFunc) ID() string { return "run" }
-
-func (f entryRecorderFunc) Begin(entry JournalEntry) (int, func(), error) {
-	return 1, func() {}, f(entry)
-}
-
 // TestTheRegistryWaitsForItsRecord catches a registry write before the record of the earlier
 // value, or without one: a restore that stops there could not be undone.
 func TestTheRegistryWaitsForItsRecord(t *testing.T) {

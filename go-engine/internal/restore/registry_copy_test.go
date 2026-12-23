@@ -18,6 +18,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 const (
@@ -152,6 +153,14 @@ func registryExportOfImport(file string) string {
 	})
 }
 
+type entryRecorderFunc func(JournalEntry) error
+
+func (entryRecorderFunc) ID() string { return "run" }
+
+func (f entryRecorderFunc) Begin(entry JournalEntry) (int, func(), error) {
+	return 1, func() {}, f(entry)
+}
+
 func registryTestFile(text string) []byte {
 	data := []byte{0xff, 0xfe}
 	for _, unit := range utf16.Encode([]rune(text)) {
@@ -211,6 +220,38 @@ func TestARegistryImportImportsWhatWasRead(t *testing.T) {
 	}
 	if _, err := os.Stat(backups); !os.IsNotExist(err) {
 		t.Errorf("the restore left the folder of the imported file: %v", err)
+	}
+}
+
+// The run that stops in an import leaves the file that Windows imports. Its record is on the disk before
+// the file, and the name of the file carries the run, so that the next command removes it.
+func TestTheFileToImportHasARecordAndTheNameOfItsRun(t *testing.T) {
+	fake, folder := newFakeRegistry(t), t.TempDir()
+	files := func() []string {
+		found, _ := filepath.Glob(filepath.Join(folder, "*.reg"))
+		return found
+	}
+	fake.refuse = func(step, _ string) error {
+		if step != "import" {
+			return nil
+		}
+		if found := files(); len(found) != 1 || !strings.HasPrefix(filepath.Base(found[0]), safepath.OwnedTemporaryPrefix("run")) {
+			t.Errorf("files during the import = %q", found)
+		}
+		return errors.New("denied")
+	}
+	recorded := false
+	result := importTestSource(t, registryTestHeader+registryTestKey+"\"Mode\"=\"after\"\r\n", RestoreOptions{
+		BackupDir: folder, Recorder: entryRecorderFunc(func(JournalEntry) error {
+			recorded = true
+			if found := files(); len(found) != 0 {
+				t.Errorf("files before the record = %q", found)
+			}
+			return nil
+		}),
+	})
+	if _, err := os.Stat(folder); !recorded || result.Status != "failed" || !os.IsNotExist(err) {
+		t.Errorf("recorded %v, result = %+v, folder: %v, want nothing left", recorded, result, err)
 	}
 }
 

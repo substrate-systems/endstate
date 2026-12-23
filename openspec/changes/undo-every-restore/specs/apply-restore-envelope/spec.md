@@ -257,12 +257,16 @@ A `revert` SHALL NOT change a desktop setting after it reported that setting as 
 - **AND** the other targets of the older restore are undone
 
 ### Requirement: Endstate Removes Only Its Own Temporary Files
-A temporary file that a restore creates beside a target SHALL carry the ID of its run or transaction in its name. After a stop, the next live command that restores or reverts SHALL remove the regular files with that ID, and SHALL leave every other file.
+A temporary file that a restore creates beside a target, or for Windows to import, SHALL carry the ID of its run or transaction in its name. After a stop, the next live command that restores or reverts SHALL remove the regular files with that ID, and SHALL leave every other file.
 
 #### Scenario: Stopped with a temporary file in a folder
 - **WHEN** the engine is killed before it moved a temporary file to its place in a target folder
 - **THEN** the next live command that restores or reverts removes that file
 - **AND** the file does not make the recovery of a config set fail
+
+#### Scenario: Stopped while Windows imports a file
+- **WHEN** the engine is killed while Windows imports the file of a `registry-import`
+- **THEN** the next live command that restores or reverts removes that file from the folder of the copies
 
 #### Scenario: A temporary file of another origin
 - **WHEN** a file beside the target has a similar name without that ID

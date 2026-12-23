@@ -175,6 +175,10 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		result.Status = "restored"
 		return result, nil
 	}
+	finished, ok := recordWrite(entry, result, opts)
+	if !ok {
+		return result, nil
+	}
 	importPath, removeImport, err := writeRegistryImportFile(imported, opts)
 	if err != nil {
 		result.Status = "failed"
@@ -182,10 +186,6 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		return result, nil
 	}
 	defer removeImport()
-	finished, ok := recordWrite(entry, result, opts)
-	if !ok {
-		return result, nil
-	}
 
 	if err := registryImportApplyNative(importPath); err != nil {
 		result.Status = "failed"
@@ -253,13 +253,18 @@ func proveRegistryKeyCopy(target, backup, workRoot string, boundary legacyValida
 }
 
 // writeRegistryImportFile writes the file to import into the folder for the copies of this run, where
-// only the engine writes, and gives a function that removes it.
+// only the engine writes, and gives a function that removes it. After a stop, the next command removes
+// it by its name.
 func writeRegistryImportFile(data []byte, opts RestoreOptions) (string, func(), error) {
 	directory := restoreBackupDirectory(opts)
 	if err := (legacyValidationBoundary{}).mkdirAllDurable("registry-import-temporary-directory-mkdir", directory, 0o755); err != nil {
 		return "", nil, err
 	}
-	file, err := os.CreateTemp(directory, ".registry-import-*.reg")
+	prefix := safepath.TemporaryPrefix
+	if opts.Recorder != nil {
+		prefix = safepath.OwnedTemporaryPrefix(opts.Recorder.ID())
+	}
+	file, err := os.CreateTemp(directory, prefix+"*.reg")
 	if err != nil {
 		return "", nil, err
 	}
