@@ -56,12 +56,18 @@ After a restore copied the key that it replaces, and before it writes, it SHALL 
 
 ### Requirement: The target of a registry file names one key
 
-A `registry-import` entry SHALL name a key below `HKEY_CURRENT_USER`. A slash separates two names as a backslash does, backslashes at the end do not count, and the hive has its long or short name in any case. The entry and its preview SHALL fail before anything is written when a name in the target is empty or has a blank at an end, or when the target is `HKCU\Software\Classes` itself, which `revert` could not put back.
+A `registry-import` entry SHALL name a key below `HKEY_CURRENT_USER`: `HKCU` or the long name in any case, a backslash, and the path, in which a slash separates names too and backslashes at the end do not count. The entry and its preview SHALL fail before anything is written for any other target, for an empty name or one with a blank at an end, and for `HKCU\Software` or `HKCU\Software\Classes` as a whole, which `revert` could not put back.
 
 #### Scenario: Key directly below the hive
 
 - **WHEN** an entry replaces the key `HKCU\Environment`, and `revert` runs
 - **THEN** the key is the earlier one, and no other key stays beside it
+
+#### Scenario: Slash or colon directly after the hive
+
+- **WHEN** the target of an entry is `HKCU/Software/Vendor/App` or `HKCU:\Software\Vendor\App`
+- **THEN** the restore and its preview fail with an error that names the target
+- **AND** nothing is written
 
 #### Scenario: Blank at the end of a name
 

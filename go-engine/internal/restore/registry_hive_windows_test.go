@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 // disposableKeyName gives a name that no other key has. After the test, no key with it is left directly
@@ -127,6 +129,30 @@ func TestWindowsPutsAKeyBackWhereverItLies(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// A target that a restore refuses is refused before Windows has any part of it.
+func TestWindowsHasNothingOfARefusedTarget(t *testing.T) {
+	name := disposableKeyName(t)
+	for _, target := range []string{
+		`HKCU:\Software\` + name, `HKCU:/Software/` + name, `HKCU/Software/` + name, `HKCU/Software\` + name,
+		`HKEY_CURRENT_USER/Software/` + name, `HKEY_CURRENT_USER:\Software\` + name, `HKCU/` + name, `HKCU:\` + name,
+	} {
+		_, key, _ := registryfile.SplitKey(target)
+		for _, preview := range []bool{true, false} {
+			if result := restoreKey(t, target, key, "after", preview); result.Status != "failed" {
+				t.Errorf("%s, preview %v: %+v", target, preview, result)
+			}
+		}
+		if found := keysWithName(t, name); len(found) != 0 {
+			t.Fatalf("%s: Windows has %q", target, found)
+		}
+	}
+	for _, target := range []string{`HKCU\Software`, `HKCU\Software\Classes`} {
+		if result := restoreKey(t, target, strings.TrimPrefix(target, `HKCU\`), "after", true); result.Status != "failed" {
+			t.Errorf("%s: %+v", target, result)
 		}
 	}
 }

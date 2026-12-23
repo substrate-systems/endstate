@@ -125,10 +125,12 @@ The engine takes:
 - text in quotes with any character in it. A quote and a backslash in it have a backslash before
   them.
 
-The target names one key below `HKEY_CURRENT_USER`, directly below it too. A slash separates two
-names as a backslash does, backslashes at the end do not count, and the hive is `HKCU` or
-`HKEY_CURRENT_USER` in any case. A target fails when one of its names is empty or has a blank at an
-end, and so does `HKCU\Software\Classes` itself, which Windows keeps as a hive of its own.
+The target names one key below `HKEY_CURRENT_USER`, directly below it too. The hive is `HKCU` or
+`HKEY_CURRENT_USER` in any case, and directly after it there is a backslash: a target with a slash or
+a colon there fails. Later in the path a slash separates two names as a backslash does, and
+backslashes at the end do not count. A target fails when one of its names is empty or has a blank at
+an end. `HKCU\Software` and `HKCU\Software\Classes` fail as a whole, because Windows keeps `Classes` as
+a hive of its own.
 
 The restore keeps the export of the key that it replaces. Before it writes, it takes the steps of
 `revert` with that copy, up to the state that the copy gives back, which must be the state that the

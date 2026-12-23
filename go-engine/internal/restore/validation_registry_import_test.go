@@ -495,8 +495,8 @@ func TestValidationDurableRegistryRejectsHKLMBeforeNativeCallbacks(t *testing.T)
 		TargetPath: `HKLM\Software\Vendor\Injected`, TargetExistedBefore: false,
 		Action: "restored", RestoreType: "registry-import",
 	}}}
-	if _, err := RunRevertDurableWithValidation(journal, "", workRoot, context, testRevertBackup(t, context)); err == nil {
-		t.Fatal("tampered HKLM durable journal was accepted")
+	if results, err := RunRevertDurableWithValidation(journal, "", workRoot, context, testRevertBackup(t, context)); err != nil || len(results) != 1 || results[0].Action != "kept" {
+		t.Fatalf("revert of a tampered HKLM durable journal = %+v, %v", results, err)
 	}
 	entries, err := os.ReadDir(workRoot)
 	if err != nil {

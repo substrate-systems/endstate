@@ -153,9 +153,6 @@ var putBackRegistryCopy = registryfile.PutBackFile
 // restore created the key. A restore asks here before it writes, and the revert and its preview ask
 // here too, so none of them takes a target or a copy that another refuses.
 func legacyRegistryKeyCopy(entry JournalEntry, boundary legacyValidationBoundary) (place registryfile.Place, data []byte, exists bool, _ error) {
-	if err := ValidateRegistryTarget(entry.TargetPath); err != nil {
-		return place, nil, false, err // no restore writes such a journal
-	}
 	data, exists, err := readLegacyRevertCopy(entry, boundary)
 	if err != nil {
 		return place, nil, false, err

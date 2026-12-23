@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 // stoppedRegistryRevert is a key that a restore wrote, and what a revert needs to undo that.
@@ -207,19 +209,20 @@ func TestAnImportRevertThat2370LeftDirectlyUnderTheHive(t *testing.T) {
 	s.requireKey(t, "before")
 }
 
-// A journal of 2.37.0 can have a target that no restore writes now. Its key stays as it is, the result
-// names the copy, and nothing of a stopped revert stays beside it.
+// A journal can have a target that no restore writes now: an engine up to 2.37.0 wrote some of them, and
+// a journal can come from anywhere. Its key stays as it is, the result names the copy, and nothing of a
+// stopped revert stays beside it.
 func TestAJournalOf2370WithATargetThatIsRefusedNow(t *testing.T) {
 	for target, key := range registryTargets() {
 		tooLong := strings.HasSuffix(target, strings.Repeat("n", 216))
-		if key != "" && !tooLong || !isHKCUKey(target) || target == `HKCU\` {
+		if _, path, _ := registryfile.SplitKey(target); key != "" && !tooLong || path == "" {
 			continue
 		}
 		records := []string{"no record", "a stage", "a held key"}
-		if tooLong || strings.Contains(target, `\\`) { // Windows has no key with such a name
-			records = []string{"no record", "a record alone"}
-		} else if strings.HasSuffix(target, `\`) { // 2.37.0 made no record for it
+		if !isHKCUKey(target) || strings.HasSuffix(target, `\`) { // 2.37.0 made no record for it
 			records = records[:1]
+		} else if tooLong || strings.Contains(target, `\\`) { // Windows has no key with such a name
+			records = []string{"no record", "a record alone"}
 		}
 		for _, record := range records {
 			t.Run(target+", "+record, func(t *testing.T) {

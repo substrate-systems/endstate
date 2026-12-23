@@ -23,7 +23,7 @@ func TestAJournalOf2370NamesAKeyThatNoRevertPutsBack(t *testing.T) {
 	journal := restore.Journal{RunID: "restore-old", Timestamp: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
 	copies := map[string]string{}
 	for index, target := range []string{
-		`HKCU\Software\App `, `HKCU\Software \App`, `HKCU\Software\\App`, `HKCU\Software\Classes`,
+		`HKCU\Software\App `, `HKCU\Software \App`, `HKCU\Software\\App`, `HKCU\Software\Classes`, `HKCU\Software`,
 		`HKCU\Software\` + strings.Repeat("n", 216),
 	} {
 		copied := filepath.Join(folder, string(rune('a'+index))+".reg")

@@ -6,47 +6,25 @@
 package restore
 
 import (
-	"golang.org/x/sys/windows/registry"
-
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
 func describeRegistryTargetExists(action RestoreAction) bool {
-	hive, subkey, err := splitHKCUKey(action.Key)
 	if action.Type == "registry-import" {
-		hive, subkey, err = splitHKCUKey(action.Target)
+		return describeValidationRegistryImportTargetExists(nil, action)
 	}
-	if err != nil {
-		return false
-	}
-	if action.Type == "registry-set" {
-		// The descriptor only reports targetExisted; an unreadable value shows as false.
-		_, existed, _, _ := registryvalue.Read(action.Key, action.ValueName)
-		return existed
-	}
-	key, err := registry.OpenKey(hive, subkey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	_ = key.Close()
-	return true
+	// The descriptor only reports targetExisted; an unreadable value shows as false.
+	_, existed, _, _ := registryvalue.Read(action.Key, action.ValueName)
+	return existed
 }
 
 func describeValidationRegistryImportTargetExists(context *validationmode.Context, action RestoreAction) bool {
-	semanticKey, err := validationmode.NormalizeHKCU(action.Target)
+	place, err := registryfile.ImportPlace(action.Target)
 	if err != nil {
 		return false
 	}
-	mappedKey, err := context.MapHKCU(semanticKey)
-	if err != nil {
-		return false
-	}
-	place, err := registryfile.ImportPlace(mappedKey)
-	if err != nil {
-		return false
-	}
-	exists, err := registryImportQueryNative(place)
+	_, exists, err := nativeRegistryKey(place, legacyValidationBoundary{context: context})
 	return err == nil && exists
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 )
 
 // registryTargets has each way to write the target of a registry-import entry, with the key that it
@@ -30,6 +32,15 @@ func registryTargets() map[string]string {
 		`HKCU\` + long:                          long,
 		`HKCU\Software\` + long:                 `Software\` + long,
 		`HKCU\Software\` + longest:              `Software\` + longest,
+		`HKCU\Software`:                         "",
+		`HKEY_CURRENT_USER\software\`:           "",
+		`HKCU:\Software\Vendor\App`:             "",
+		`HKCU:/Software/Vendor/App`:             "",
+		`HKCU/Software/Vendor/App`:              "",
+		`HKCU/Software\Vendor\App`:              "",
+		`hkcu:\Software/Vendor/App`:             "",
+		`HKEY_CURRENT_USER/Software/Vendor/App`: "",
+		`HKEY_CURRENT_USER:\Software\Vendor`:    "",
 		`HKCU\Software\Classes`:                 "",
 		`HKCU\software/CLASSES\`:                "",
 		`HKCU\Software\\App`:                    "",
@@ -77,7 +88,7 @@ func TestEachTargetIsPutBackOrNothingIsWritten(t *testing.T) {
 				fake := newFakeRegistry(t)
 				written := key
 				if key == "" {
-					written = strings.TrimPrefix(strings.TrimPrefix(target, `HKCU`), `\`)
+					_, written, _ = registryfile.SplitKey(target) // the key that a wider reading of target names
 				}
 				before := registryTestExport(written, "before")
 				if existed {

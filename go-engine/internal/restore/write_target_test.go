@@ -39,6 +39,8 @@ func TestWriteTargetsAreComparedAfterExpansion(t *testing.T) {
 		"another value":        {value, RestoreAction{Type: "registry-set", Key: `HKCU\Software\Demo`, ValueName: "Font"}, false},
 		"value of a subkey":    {value, RestoreAction{Type: "registry-set", Key: `HKCU\Software`, ValueName: `Demo\Theme`}, false},
 		"key, other case":      {key, RestoreAction{Type: "registry-import", Target: `HKCU\SOFTWARE\demo`}, true},
+		"key, other spelling":  {key, RestoreAction{Type: "registry-import", Target: `HKEY_CURRENT_USER\Software/Demo\\`}, true},
+		"key, refused target":  {key, RestoreAction{Type: "registry-import", Target: `HKCU:\Software\Demo`}, false},
 		"key below":            {key, RestoreAction{Type: "registry-import", Target: `HKCU\Software\Demo\More`}, false},
 		"whole key, not value": {value, RestoreAction{Type: "registry-import", Target: `HKCU\Software\Demo`}, false},
 	} {

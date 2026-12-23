@@ -199,7 +199,11 @@ func TestImportFileTakesOnlyKeysInTheTarget(t *testing.T) {
 			t.Errorf("[%s]: error = %v, want inside = %v", key, err, inside)
 		}
 	}
-	for _, target := range []string{`HKLM\Software\Vendor\App`, `HKCU`, `HKCU\`, ``} {
+	for _, target := range []string{
+		`HKLM\Software\Vendor\App`, `HKCU`, `HKCU\`, ``, `HKCU\Software`, `HKEY_CURRENT_USER\software/`, `HKCU\Software\Classes`,
+		`HKCU:\Software\Vendor\App`, `HKCU/Software/Vendor/App`, `HKCU/Software\Vendor\App`, `HKEY_CURRENT_USER/Software/Vendor/App`,
+		` HKCU\Software\Vendor\App`,
+	} {
 		if _, err := ImportFile([]byte(testHeader+testKey), target, testTarget); err == nil {
 			t.Errorf("target %q: want an error", target)
 		}

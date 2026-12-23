@@ -23,14 +23,15 @@ type WriteTarget struct {
 }
 
 // WriteTargetOf expands the target as RunRestore does. It reports false for a target that
-// is not absolute after the expansion, or whose place on this computer cannot be read:
-// such a target equals no other one.
+// is not absolute after the expansion, whose place on this computer cannot be read, or that
+// a registry-import refuses: such a target equals no other one.
 func WriteTargetOf(action RestoreAction) (WriteTarget, bool) {
 	switch action.Type {
 	case "registry-set":
 		return WriteTarget{kind: action.Type, key: action.Key, valueName: action.ValueName}, action.Key != ""
 	case "registry-import":
-		return WriteTarget{kind: action.Type, key: action.Target}, action.Target != ""
+		place, err := registryfile.ImportPlace(action.Target)
+		return WriteTarget{kind: action.Type, key: place.Key()}, err == nil
 	}
 	target := WriteTarget{kind: "file"}
 	if action.Type == "delete-glob" {

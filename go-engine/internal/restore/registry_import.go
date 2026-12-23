@@ -30,10 +30,9 @@ var (
 	}
 )
 
-// ValidateRegistryTarget validates that target is an HKCU (current user) registry
-// key path. Returns a non-nil error if the key is not under HKCU or
-// HKEY_CURRENT_USER. This function is exported so that it can be tested on any
-// platform independently of the GOOS guard in RestoreRegistryImport.
+// ValidateRegistryTarget validates that the key of a registry-set is an HKCU (current
+// user) registry key path. Returns a non-nil error if the key is not under HKCU or
+// HKEY_CURRENT_USER. For a registry-import, registryfile.ImportPlace is the only check.
 func ValidateRegistryTarget(target string) error {
 	if !isHKCUKey(target) {
 		return fmt.Errorf("registry-import only supports HKCU keys: %s", target)
@@ -91,13 +90,6 @@ func ValidateRegistryImportActionScope(action RestoreAction, opts RestoreOptions
 	return ValidateRegistryImportScope(source, action.Target)
 }
 
-func normalizeRegistryImportKey(value string) string {
-	value = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), "/", `\`))
-	value = strings.TrimPrefix(value, `hkey_current_user\`)
-	value = strings.TrimPrefix(value, `hkcu\`)
-	return strings.Trim(value, `\`)
-}
-
 // RestoreRegistryImport implements the registry-import restore strategy.
 // source is the resolved path to a .reg file on disk.
 // entry.Target is the raw Windows registry key path (e.g. HKCU\Software\...).
@@ -120,7 +112,7 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		return result, nil
 	}
 	if opts.ValidationContext != nil {
-		return restoreRegistryImportValidation(result, entry, source, opts)
+		return restoreRegistryImportValidation(result, place, entry, source, opts)
 	}
 
 	// Check whether the source .reg file exists.
@@ -215,7 +207,7 @@ func copyRegistryKey(entry RestoreAction, place registryfile.Place, opts Restore
 	if err := (legacyValidationBoundary{}).mkdirAllDurable("registry-import-backup-directory-mkdir", backupDir, 0755); err != nil {
 		return "", fmt.Errorf("cannot create backup directory: %w", err)
 	}
-	backupPath, cleanup, err := reserveRegistryImportBackup(legacyValidationBoundary{}, backupDir, normalizeRegistryImportKey(entry.Target))
+	backupPath, cleanup, err := reserveRegistryImportBackup(legacyValidationBoundary{}, backupDir, place.Key())
 	if err != nil {
 		return "", fmt.Errorf("reserve destination: %w", err)
 	}
@@ -280,10 +272,10 @@ func writeRegistryImportFile(data []byte, opts RestoreOptions) (string, func(), 
 	return file.Name(), remove, nil
 }
 
-func restoreRegistryImportValidation(result *RestoreResult, entry RestoreAction, source string, opts RestoreOptions) (*RestoreResult, error) {
+func restoreRegistryImportValidation(result *RestoreResult, place registryfile.Place, entry RestoreAction, source string, opts RestoreOptions) (*RestoreResult, error) {
 	context := opts.ValidationContext
 	boundary := legacyValidationBoundary{context: context, backupDir: restoreBackupDirectory(opts)}
-	semanticKey, err := validationmode.NormalizeHKCU(entry.Target)
+	semanticKey, err := validationmode.NormalizeHKCU(place.Key())
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()

@@ -23,13 +23,16 @@ type Place struct {
 	Name   string
 }
 
-// ImportPlace gives the place that target names. A slash separates names as a backslash does, and
-// backslashes at the end say nothing. It refuses what a revert could not put back: a name that is
-// empty, that begins or ends with a blank or that is too long, and the key that is a hive of its own.
+// ImportPlace gives the place that target names, and is the one check of a target: a restore, its
+// preview and a revert ask nothing else. A backslash follows the name of the hive. After it a slash
+// separates names as a backslash does, and backslashes at the end say nothing. It refuses what a revert
+// could not put back: a name that is empty, that begins or ends with a blank or that is too long, and
+// the key of the user's classes, which is a hive of its own, with the key that holds it.
 func ImportPlace(target string) (Place, error) {
-	hive, path, _ := SplitKey(target)
-	path = strings.TrimRight(path, `\`)
-	if hive != "HKCU" || path == "" {
+	hive, path, _ := strings.Cut(target, `\`)
+	hive = strings.ToUpper(hive)
+	path = strings.TrimRight(strings.ReplaceAll(path, "/", `\`), `\`)
+	if hive != "HKCU" && hive != currentUser || path == "" {
 		return Place{}, fmt.Errorf("registry-import only supports HKCU keys: %s", target)
 	}
 	for _, name := range strings.Split(path, `\`) {
@@ -42,8 +45,8 @@ func ImportPlace(target string) (Place, error) {
 			return Place{}, fmt.Errorf("registry key %q has a name with more than %d characters", target, maxNameLength)
 		}
 	}
-	if strings.EqualFold(path, `Software\Classes`) {
-		return Place{}, fmt.Errorf("registry key %q is a hive of its own, which cannot be put back as a whole", target)
+	if strings.EqualFold(path, "Software") || strings.EqualFold(path, `Software\Classes`) {
+		return Place{}, fmt.Errorf(`registry key %q cannot be put back as a whole, because HKCU\Software\Classes is a hive of its own`, target)
 	}
 	return RecordedPlace(`HKCU\` + path), nil
 }

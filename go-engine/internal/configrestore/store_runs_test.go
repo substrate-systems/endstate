@@ -597,6 +597,7 @@ func TestBeginLiveBindsRegistryImportStageAndState(t *testing.T) {
 		`HKCU\Software\Endstate\Target\`:      {own},
 		`HKCU\Software\Endstate\Target `:      {earlier}, // from here on, a restore refuses the target now
 		`HKCU\Software\\Target`:               {earlier},
+		`HKCU\Software`:                       {earlier},
 		`HKCU\Software\Classes`:               {earlier},
 		`HKCU\` + strings.Repeat("n", 216):    {earlier},
 	} {
