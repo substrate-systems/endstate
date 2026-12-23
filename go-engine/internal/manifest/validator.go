@@ -184,6 +184,11 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 				Message: fmt.Sprintf(`app %q: "manual.verifyPath" is required when "manual" is present`, app.ID),
 			})
 		}
+		for _, ref := range app.Refs {
+			if RefStartsWithDash(ref) {
+				errs = append(errs, ValidationError{Code: "INVALID_PACKAGE_REF", Message: fmt.Sprintf(`app %q: package reference %q must not start with "-"`, app.ID, ref)})
+			}
+		}
 		errs = append(errs, validateBrewApp(app)...)
 		errs = append(errs, validateChocolateyApp(app)...)
 		errs = append(errs, validateFlatpakApp(app)...)
@@ -218,6 +223,16 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 		errs = append(errs, validateHomeManagerSecrets(m.HomeManager)...)
 	}
 	return errs
+}
+
+// RefStartsWithDash reports a package reference, or the cask name in it, that starts
+// with "-". No driver has a package with such a name.
+func RefStartsWithDash(ref string) bool {
+	ref = strings.TrimSpace(ref)
+	if kind, rest, found := strings.Cut(ref, ":"); found && strings.EqualFold(kind, "cask") {
+		ref = strings.TrimSpace(rest)
+	}
+	return strings.HasPrefix(ref, "-")
 }
 
 // normalizeAppDriver canonicalizes the stable package-backend names while

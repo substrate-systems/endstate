@@ -34,6 +34,7 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 		"unknown driver":     `{"linux": {"class": "exact", "install": {"ref": "ripgrep", "driver": "snap"}}}`,
 		"unknown manager":    `{"linux": {"class": "exact", "equivalents": {"yum": ["ripgrep"]}}}`,
 		"nix flake ref":      `{"linux": {"class": "exact", "install": {"ref": "nixpkgs#ripgrep"}}}`,
+		"ref with a dash":    `{"linux": {"class": "exact", "install": {"ref": "-ripgrep"}}}`,
 		"unknown target OS":  `{"freebsd": {"class": "exact", "install": {"ref": "ripgrep"}}}`,
 		"flatpak off linux":  `{"darwin": {"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"}}}`,
 		"winget off windows": `{"linux": {"class": "exact", "install": {"ref": "X.X", "driver": "winget"}}}`,

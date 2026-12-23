@@ -149,7 +149,7 @@ Each entry in the `apps` array must have:
 | `id` | string | Yes | Stable cross-platform app identifier |
 | `driver` | string | No | Package driver selector: `winget`, `chocolatey`, or `brew` (case-insensitive) |
 | `source` | string | No | For WinGet apps only: `winget` or `msstore` (case-insensitive; normalized lowercase) |
-| `refs` | object | No | Platform-specific package references |
+| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid |
 | `refs.windows` | string | No | Windows package ID interpreted by the selected Windows driver |
 
 **Note:** For backward compatibility, app entries with missing `id` are accepted but flagged as warnings.
@@ -213,6 +213,7 @@ Test-ProfileManifest -Path <path>
 | `MISSING_APPS` | No `apps` field present |
 | `INVALID_APPS_TYPE` | `apps` is not an array |
 | `INVALID_APP_ENTRY` | App entry missing required `id` field (warning) |
+| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:` |
 
 ---
 

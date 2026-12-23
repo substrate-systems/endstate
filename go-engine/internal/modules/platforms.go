@@ -155,6 +155,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			if strings.TrimSpace(p.Install.Ref) == "" {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref is required", goos)
 			}
+			if manifest.RefStartsWithDash(p.Install.Ref) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref %q must not start with \"-\"", goos, p.Install.Ref)
+			}
 			// A mapping to a driver its OS cannot run could only ever skip.
 			canonical, known := manifest.NormalizeAppDriver(p.Install.Driver)
 			// Only installed catalogue entries can request a native transaction.
