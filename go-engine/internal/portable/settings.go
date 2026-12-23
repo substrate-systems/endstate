@@ -227,7 +227,7 @@ func (p placement) capture(home, version string, def modules.PortableSettingDef)
 	if p.target.File != "" && !present(home, p.target.File) {
 		return nil, ReasonNoFile
 	}
-	d, err := read(home, p.target, def)
+	d, err := p.read(home, def)
 	if err == nil && d.route != nil {
 		d.value = nil
 		if d.route.direct(p.target) {
@@ -359,7 +359,7 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 		return r, nil
 	}
 	waits := false
-	d, err := read(home, target, def)
+	d, err := at.read(home, def)
 	if err == nil && d.data == nil {
 		waits, err = at.waits(home)
 	}
@@ -512,7 +512,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if undo {
 		from, to = to, from
 	}
-	d, err := read(home, target, def)
+	d, err := at.read(home, def)
 	if err != nil {
 		return err
 	}
@@ -520,8 +520,9 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if !done && !bytes.Equal(d.value, from) {
 		return errConflict
 	}
-	// A key that is already gone can leave behind the section that apply added.
-	leftover := undo && d.data != nil && (c.Created || c.SectionAdded) && (d.route != nil || d.ini != nil && to == nil)
+	// A key that is already gone can leave behind the section or the file that
+	// apply added.
+	leftover := undo && d.data != nil && (c.Created || c.SectionAdded) && (d.route != nil || (d.ini != nil || d.xcu != nil) && to == nil)
 	if done && !leftover || preview {
 		return nil
 	}
@@ -537,7 +538,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if err = d.update(home, target, text, undoing); err != nil {
 		return err
 	}
-	after, err := read(home, target, def)
+	after, err := at.read(home, def)
 	if err == nil && !undo && target.Format == "xdg-default" {
 		_, err = explicitDefault(after, target)
 	}

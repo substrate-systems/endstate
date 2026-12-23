@@ -107,6 +107,8 @@ func (m *Module) validatePortableSettings() error {
 				valid = fileErr == nil && target.Section == "" && target.RegistryKey == ""
 			case "ini":
 				valid = fileErr == nil && target.RegistryKey == "" && configdoc.ValidateINIAddress(target.Section, target.Key) == nil
+			case FormatLibreOffice:
+				valid = libreOfficeTarget(os, def.Type, target) && m.PortableSettingsRequireAppClosed
 			case "registry-string", "registry-dword":
 				key = [4]string{os, strings.ToLower(target.RegistryKey), "", strings.ToLower(target.Key)}
 				valid = os == PlatformWindows && target.File == "" && target.Section == "" && strings.HasPrefix(key[1], `hkcu\software\`) && len(key[1]) > len(`hkcu\software\`) && !strings.ContainsAny(target.Key, "\\\x00") && (target.Format == "registry-string" || def.Type == "integer")
@@ -115,8 +117,9 @@ func (m *Module) validatePortableSettings() error {
 				return fmt.Errorf("%s has an invalid device binding", id)
 			}
 			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
-			// JSONC stores a choice as a quoted string and INI as a bare word.
-			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || target.Format == "ini" && bareWords(def.Values))
+			// JSONC stores a choice as a quoted string, and the others as a bare word.
+			bare := target.Format == "ini" || target.Format == FormatLibreOffice
+			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || bare && bareWords(def.Values))
 			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
 				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
 			}
@@ -141,6 +144,46 @@ func (m *Module) validatePortableSettings() error {
 		}
 	}
 	return nil
+}
+
+// FormatLibreOffice is the format of registrymodifications.xcu: Section is the
+// path of a group and Key is a property in it.
+const FormatLibreOffice = "libreoffice-xcu"
+
+// libreOfficeGroups lists what a module can name in the file. The list decides,
+// not what a module says of itself: the same file holds macro security, trusted
+// places, passwords, accounts and paths. A new group needs a review of all that
+// LibreOffice keeps in it.
+var libreOfficeGroups = map[string]bool{
+	"/org.openoffice.Office.Calc/Input":                          true,
+	"/org.openoffice.Office.Common/AutoCorrect":                  true,
+	"/org.openoffice.Office.Common/Help":                         true,
+	"/org.openoffice.Office.Common/Misc":                         true,
+	"/org.openoffice.Office.Common/Save/Document":                true,
+	"/org.openoffice.Office.Impress/Misc/NewDoc":                 true,
+	"/org.openoffice.Office.Recovery/AutoSave":                   true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter": true,
+	"/org.openoffice.Office.Writer/Layout/Window":                true,
+}
+
+// A listed group can hold such a property too: Common/Misc has the switch of the
+// macro recorder, of plug-ins and of Java, and addresses of servers.
+var libreOfficeRefused = regexp.MustCompile(`(?i)macro|script|basic|plugin|java|jvm|secur|passw|trust|certificate|credential|master|url|service|userdata|persona`)
+
+// libreOfficeProfiles is the normal user profile, below the home directory.
+var libreOfficeProfiles = map[string][]string{
+	PlatformWindows: {"AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"},
+	PlatformLinux: {
+		".config/libreoffice/4/user/registrymodifications.xcu",
+		".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu",
+	},
+}
+
+func libreOfficeTarget(os, kind string, target SettingTarget) bool {
+	return slices.Contains([]string{"boolean", "integer", "choice"}, kind) && target.RegistryKey == "" &&
+		slices.Contains(libreOfficeProfiles[os], target.File) &&
+		configdoc.ValidateXCUAddress(target.Section, target.Key) == nil &&
+		libreOfficeGroups[target.Section] && !libreOfficeRefused.MatchString(target.Key)
 }
 
 // hasSettingsFile reports whether a preference of the module lives in file.

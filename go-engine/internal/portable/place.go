@@ -34,6 +34,7 @@ type placement struct {
 	target modules.SettingTarget
 	older  modules.OlderSettingsFile
 	since  string // the first version of the app that reads the file
+	module *modules.Module
 }
 
 // placements lists where the copies of an app keep target: as the module
@@ -41,7 +42,7 @@ type placement struct {
 // the person's. Flatpak gives an app its own directory as XDG_CONFIG_HOME, so
 // the path below it is the same for every copy.
 func placements(m *modules.Module, platform string, target modules.SettingTarget) []placement {
-	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince}
+	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince, module: m}
 	if target.Format == "xdg-default" {
 		declared.target.File = xdgConfig + "mimeapps.list"
 	}

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -75,6 +76,7 @@ func holdsNoSettings(data []byte) bool {
 type document struct {
 	route        *playbackRoute
 	ini          *configdoc.INIEntry
+	xcu          *configdoc.XCU
 	marked       bool // the INI file starts with a byte order mark
 	registryType string
 	data         []byte
@@ -112,7 +114,8 @@ func readFile(home, file string) ([]byte, os.FileMode, error) {
 	return data, mode, replacedFile(err)
 }
 
-func read(home string, target modules.SettingTarget, def modules.PortableSettingDef) (*document, error) {
+func (p placement) read(home string, def modules.PortableSettingDef) (*document, error) {
+	target := p.target
 	if target.Format == "url-choice" {
 		return readURLChoice(target)
 	}
@@ -138,6 +141,9 @@ func read(home string, target modules.SettingTarget, def modules.PortableSetting
 	data, mode, err := readFile(home, target.File)
 	if err != nil {
 		return nil, err
+	}
+	if target.Format == modules.FormatLibreOffice {
+		return p.readLibreOffice(data, mode, def)
 	}
 	if target.Format == "xdg-default" {
 		target.Section = defaultApplications
@@ -341,6 +347,21 @@ func wholeNumber(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
+// bareText is the text of a value in a file that holds a word without quotes, or
+// nil for no value.
+func bareText(value json.RawMessage) (*string, error) {
+	if value == nil {
+		return nil, nil
+	}
+	text := string(value)
+	if strings.HasPrefix(text, `"`) {
+		if err := json.Unmarshal(value, &text); err != nil {
+			return nil, err
+		}
+	}
+	return &text, nil
+}
+
 // update writes value, or removes the key when value is nil. undoing is the
 // change that an undo takes back, and nil for an apply.
 func (d *document) update(home string, target modules.SettingTarget, value json.RawMessage, undoing *Change) error {
@@ -362,17 +383,18 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 			return err
 		}
 		data = edited
+	} else if d.xcu != nil {
+		text, err := bareText(value)
+		if err != nil {
+			return err
+		}
+		if data, err = d.xcu.Replace(target.Section, target.Key, text); err != nil {
+			return err
+		}
 	} else if d.ini != nil {
-		var text *string
-		if value != nil {
-			v := string(value)
-			// A string value goes into the file as the bare word.
-			if len(value) > 0 && value[0] == '"' {
-				if err := json.Unmarshal(value, &v); err != nil {
-					return err
-				}
-			}
-			text = &v
+		text, err := bareText(value)
+		if err != nil {
+			return err
 		}
 		edited, err := d.ini.Replace(text, dropSection, openEnd)
 		if err != nil {
@@ -407,14 +429,15 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	} else if err != nil || !bytes.Equal(d.data, now) {
 		return errConflict
 	}
-	if d.ini == nil && d.route == nil {
+	if d.ini == nil && d.route == nil && d.xcu == nil {
 		data = d.tree.Pack()
 	}
 	// A file that apply created goes once nothing is left in it: blank lines in
-	// an INI file, or an empty object in this layout or the one-line layout that
-	// earlier releases wrote.
+	// an INI file, no item in LibreOffice's, or an empty object in this layout or
+	// the one-line layout that earlier releases wrote.
 	blank := d.ini != nil || d.route != nil
 	blank = blank && len(bytes.TrimSpace(bytes.TrimPrefix(data, byteOrderMark))) == 0
+	blank = blank || d.xcu != nil && bytes.Equal(data, configdoc.NewXCU())
 	if created && (blank || len(data) == 0 || bytes.Equal(data, []byte("{\n}\n")) || bytes.Equal(data, []byte("{}\n"))) {
 		return os.Remove(path)
 	}
