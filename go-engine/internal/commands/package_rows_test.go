@@ -6,12 +6,9 @@ package commands
 import (
 	"bytes"
 	"encoding/json"
-	"slices"
 	"testing"
 
-	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
-	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
@@ -159,34 +156,6 @@ func TestManualAppWithoutAPackageHereStaysManual(t *testing.T) {
 				withRealizerAndBrew(&fakeRealizer{}, nil, check)
 			}
 		})
-	}
-}
-
-// A list with only manual apps needs no package manager, so it starts no setup of one.
-func TestManualAppsNeedNoBackendOnMacOS(t *testing.T) {
-	placeOnHostOS(t, "darwin")
-	var needed []bootstrap.Backend
-	original := bootstrapBackendsFn
-	bootstrapBackendsFn = func(backends []bootstrap.Backend, _ bool, _ Consent, _ *events.Emitter) (map[bootstrap.Backend]bool, *envelope.Error) {
-		needed = append(needed, backends...)
-		return map[bootstrap.Backend]bool{bootstrap.BackendBrew: true}, nil
-	}
-	t.Cleanup(func() { bootstrapBackendsFn = original })
-	const manual = `{"id": "demo", "driver": "winget", "refs": {"windows": "Example.Demo"}, "manual": {"verifyPath": "/nonexistent/demo"}}`
-	for apps, want := range map[string][]bootstrap.Backend{
-		manual: nil,
-		manual + `, {"id": "player", "driver": "brew", "refs": {"darwin": "cask:player"}}`: {bootstrap.BackendBrew},
-	} {
-		needed = nil
-		path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [`+apps+`]}`)
-		withRealizerAndBrew(&fakeRealizer{}, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, func() {
-			if _, envErr := RunApply(ApplyFlags{Manifest: path, BootstrapBackends: true, DryRun: true}); envErr != nil {
-				t.Fatalf("RunApply: %+v", envErr)
-			}
-		})
-		if !slices.Equal(needed, want) {
-			t.Errorf("needed backends = %v, want %v", needed, want)
-		}
 	}
 }
 

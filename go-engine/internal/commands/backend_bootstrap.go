@@ -6,6 +6,7 @@ package commands
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -30,6 +31,9 @@ type Consent struct {
 	// NixPrograms is the number of selected programs that Nix provides, for the
 	// setup warnings.
 	NixPrograms int
+	// NixIfPresent uses Nix when it works and never asks for its setup, for a run
+	// that can do its work without it.
+	NixIfPresent bool
 	// Warn receives the setup warnings of a Linux host. Nil drops them.
 	Warn func(CommandWarning)
 }
@@ -135,6 +139,18 @@ func nixProgramCount(apps []manifest.App) int {
 	return count
 }
 
+// needsRealizerRoute reports an app that takes the Nix route when Nix works. A
+// manual app that names a package manager of another system does not.
+func needsRealizerRoute(restApps []manifest.App) bool {
+	return slices.ContainsFunc(restApps, func(app manifest.App) bool {
+		return !isManualHere(app) || strings.TrimSpace(app.Driver) == ""
+	})
+}
+
+func onlyManual(apps []manifest.App) bool {
+	return !slices.ContainsFunc(apps, func(app manifest.App) bool { return !isManualHere(app) })
+}
+
 // readOnlyNixUnavailable probes Nix for plan and verify on Linux, where a system
 // without a working Nix is common. It never installs and never asks. It reports
 // true with the setup warning when programs need Nix and it does not work.
@@ -187,6 +203,9 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 	absent, present := bs.Probe(relevant)
 	for _, b := range present {
 		available[b] = true // present and working → use directly, never re-install
+	}
+	if consent.NixIfPresent {
+		absent = slices.DeleteFunc(absent, func(b bootstrap.Backend) bool { return b == bootstrap.BackendNix })
 	}
 	if len(absent) == 0 {
 		return available, nil

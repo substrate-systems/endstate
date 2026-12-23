@@ -64,7 +64,9 @@ Without a filter a restore writes the same as before, also for older saves.
   similar character, because `revert` could not put that key back.
 - `rebuild` refuses an archive in which two entries are extracted to one manifest or one
   metadata file. The last of them used to win.
-- On macOS a list with only manual apps no longer asks for Nix.
+- On a Mac without Nix, a list with only manual apps, or manual and Homebrew apps, no longer asks
+  for the setup of Nix. It still does when the run activates a Home Manager configuration or has
+  `--prune`. Where Nix works, nothing changes.
 - Output for people shows a replacement character for each control character. JSON is the same
   as before.
 - An entry without `backup: true` now fails when the content that it replaces cannot be

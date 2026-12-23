@@ -19,5 +19,13 @@ Package-reference resolution SHALL prefer the `App.Refs` entry keyed by the host
 #### Scenario: Manual app without a package on this host
 - **WHEN** an app has `manual` and only a ref for another operating system
 - **THEN** `plan`, a preview, `apply` and `verify` SHALL treat it as a manual app, on every host
-- **AND** a list with only such apps SHALL start no setup of a package manager
 - **AND** no package manager is asked about it, also when the app names a `driver`
+
+#### Scenario: Manual apps and a Nix that is not set up
+- **WHEN** Nix does not work on a Mac, and the list holds only manual apps, or manual and Homebrew apps
+- **THEN** `apply` SHALL not ask for the setup of Nix
+- **AND** it SHALL ask for it when the run activates a Home Manager configuration or has `--prune`
+
+#### Scenario: Manual apps and a Nix that works
+- **WHEN** Nix works, and the list has a manual app that names no `driver`
+- **THEN** `apply` SHALL take the Nix route, so `--prune` and the saved settings of that app work
