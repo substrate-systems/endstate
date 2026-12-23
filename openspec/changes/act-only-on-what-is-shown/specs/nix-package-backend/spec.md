@@ -2,7 +2,7 @@
 
 ### Requirement: The package check evaluates purely
 
-The engine SHALL check Nix packages in a pure evaluation of the reference itself, with the engine's own value for the system, once for each source, and SHALL write no lock file. A source that does not answer SHALL fail only its own apps, with its own reason. `plan` and a preview SHALL look up a package only when its row has no `otherSource`, and SHALL NOT build anything for it.
+The engine SHALL check Nix packages in a pure evaluation of the reference itself, with the engine's own value for the system, once for each source, and SHALL write no lock file. A source that does not answer SHALL fail only its own apps, with its own reason.
 
 #### Scenario: Bare attribute
 
@@ -40,8 +40,3 @@ The engine SHALL check Nix packages in a pure evaluation of the reference itself
 
 - **WHEN** Nix cannot open its store, or its output is not an answer to the check
 - **THEN** no app is called unavailable, a warning says that the check failed, and the install reports the cause
-
-#### Scenario: Plan offline
-
-- **WHEN** `plan` cannot look up a package
-- **THEN** it answers that the package was not checked, and succeeds

@@ -319,9 +319,10 @@ release is reported by the command that needs it. Consumers MUST treat an absent
 as unsupported.
 
 `features.restoreFilter` is an additive object. When it is present, `--restore-filter`
-limits everything that a restore writes, and `plan` and a preview list all of it.
-`manifestEntries` is the word that selects what belongs to no module. Consumers MUST read
-the word from there, and MUST treat an absent object as an engine without this limit.
+limits everything that a restore writes, and `plan` and a preview list it in
+`restoreEntries` and `settings[]` (see *Command: `plan`*). `manifestEntries` is the word
+that selects what belongs to no module. Consumers MUST read the word from there, and MUST
+treat an absent object as an engine without this limit.
 
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
@@ -560,9 +561,13 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`).
 
-`data.restoreEntries` has a row for everything that `apply --enable-restore` can write on this system: each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. It is absent when there is nothing. The list comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration.
+Two lists together hold what `apply --enable-restore` can write on this system. `data.restoreEntries` has a row for each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. `data.settings[]` is the second list: the app preferences of the manifest (see *Cross-OS Bundles*). They have no row in `restoreEntries`. Each list is absent when it has nothing.
+
+`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the folders of its source and target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration.
 
 `apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
+
+`settings[]` keeps nothing that is left out: preferences that `--restore-filter` or `--only` leaves out are absent from it. `restore` writes no preferences and has no `settings[]`; `rebuild` has it in its `apply` result.
 
 ```json
 {
@@ -620,7 +625,7 @@ and when its `source` stays inside the setup, after the links in its parent fold
 
 A filter that names nothing, because its value is missing, empty or has only separators, fails with `MANIFEST_VALIDATION_ERROR` before anything changes. The value can also follow an equals sign, as in `--restore-filter=apps.demo`. No module can take a reserved word as its name: the catalogue refuses a module whose `id`, or its part after `apps.`, starts with `_`.
 
-The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries that name no module.
+The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` does not limit entries without `fromModule`, also when the folder of their `source` names a module.
 
 Without a filter the engine does not ask which module owns an entry: every entry runs.
 
@@ -1112,7 +1117,7 @@ The engine automatically maps only one viable target or one unique exact-version
 
 ### App-Subset Selection (`--only`)
 
-`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. Omitting `--only` leaves behaviour unchanged.
+`apply --only <id[,id,...]>` limits the run to manifest apps whose `id` is in the comma-separated list. Filtering happens at the manifest level before planning, so every downstream stage (plan generation, driver execution, config-module expansion, restore scoping, verification, event emission, warning generation, and summary counts) behaves as if the manifest contained only the selected apps. The exception is a restore entry without `fromModule`: `--only` does not limit it, and `--restore-filter` does (see *Which restore entries a filter selects*). Omitting `--only` leaves behaviour unchanged.
 
 | Flag | Behavior |
 |------|----------|

@@ -48,6 +48,9 @@ that an activation runs a program that the configuration builds and replaces the
 configuration. Its `source` is the flake or the file. The files that `settings` declares get
 rows of their own.
 
+App `settings` are not rows of this list. `settings[]` is the second list of what a restore
+writes; preferences that the filter leaves out are absent from it.
+
 Package rows always hold `ref` and `version`, because `displayName` is text of the setup.
 
 ### 2. Standard package sources
@@ -93,10 +96,6 @@ answer shows only when a package needs it, as `eval_failed`.
 A default package (`github:owner/repo` without an attribute) is always checked by itself.
 The engine's pin is no exception. Only when Nix itself does not work, by `nix store info`, or
 gives no usable answer is the check an error, and the install reports it, as now.
-
-A pure evaluation still fetches what a flake declares. So `plan` and a preview may look up
-a package only when its row has no `otherSource`, with import-from-derivation off, and
-answer "not checked" for the others. Being offline or without Nix does not fail them.
 
 ### 4. The word `_manifest`
 
@@ -145,8 +144,10 @@ configuration has files that the new one lacks. It mentions `_manifest` only whe
 a `homeManager` that the filter left out; otherwise the word would not keep the files. Without a
 filter an activation does what it did before.
 
-A client that shows a setup calls `plan` first, and a preview only with the filter that the
-person chose. A preview without a filter evaluates the configuration, as now.
+A client that shows a setup from someone else calls `plan` first, and starts a preview only
+with the filter that the person chose: a preview with restore on can fetch and evaluate the
+configuration. The word is one switch for `homeManager` and all entries without a module, so a
+client offers one choice for them. A person's own save runs without a filter.
 
 ### 7. Network shares
 

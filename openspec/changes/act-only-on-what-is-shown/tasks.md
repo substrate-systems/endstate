@@ -21,7 +21,16 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [ ] 3.3 `_manifest`, the empty filter, the warning, ids that start with `_`
 - [ ] 3.4 `homeManager` in apply, preview, rebuild and verify; refuse config sets that would drop files
 
-## 4. Release
+## 4. Corrections after the design review
 
-- [ ] 4.1 With `undo-every-restore`: an entry without a module and with `backup: false` is undone
-- [ ] 4.2 `features.restoreFilter`, as the last commit
+- [ ] 4.1 A filter without `_manifest` leaves `verify` entries on a network share unchecked, in `verify` and `rebuild`; `plan` names their paths
+- [ ] 4.2 `folder` on rows of `restoreEntries`; the rows of `homeManager` say what they do by their type alone
+- [ ] 4.3 `--restore-filter=<value>` and `--only=<value>`
+- [ ] 4.4 Contract: `settings[]` as the second list, what `target` and `module` confirm, and `--only` with entries without `fromModule`
+- [ ] 4.5 Client contract: `plan` before a preview of someone else's setup, one choice for `_manifest`, no filter for the person's own save
+- [ ] 4.6 Proposal, design and specs without the package lookup in `plan`, with every change on purpose
+
+## 5. Release
+
+- [ ] 5.1 With `undo-every-restore`: an entry without a module and with `backup: false` is undone
+- [ ] 5.2 `features.restoreFilter`, as the last commit

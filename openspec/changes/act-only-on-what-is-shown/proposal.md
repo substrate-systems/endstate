@@ -6,7 +6,8 @@ name everything that the setup can change, and a filter has to limit all of it.
 ## What Changes
 
 - `plan`, `apply`, `restore` and `rebuild` return `restoreEntries`: one row for each
-  thing that the command can write, with what it does, where, and for which module.
+  thing that the command can write, with what it does, where, and for which module. App
+  preferences stay in `settings[]`, the second list.
 - `--restore-filter` limits everything that a restore writes. The word `_manifest`
   selects what belongs to no module, the Home Manager configuration included.
 - With a filter, an entry counts for a module only when this engine's catalogue gives
@@ -15,6 +16,7 @@ name everything that the setup can change, and a filter has to limit all of it.
   when the package does not come from the standard collection of its driver.
 - The Nix package check evaluates purely.
 - A manifest cannot include a file from a network share that it does not lie on.
+- `--restore-filter=<value>` and `--only=<value>` are accepted. They used to be ignored.
 - `capabilities` gives the word in `features.restoreFilter`.
 
 Without a filter a restore writes the same as before, also for older saves.
@@ -25,6 +27,12 @@ Without a filter a restore writes the same as before, also for older saves.
   no longer has their target in the catalogue. Add `_manifest` to the filter to keep them.
 - A filter that names nothing is an error. It used to select everything.
 - A manifest that includes a file from another network share no longer loads.
+- `verify` and `rebuild` with a filter without `_manifest` no longer check the manifest's own
+  `verify` entries on a network share. They report them as not checked.
+- A package reference that starts with `-` fails the load.
+- An entry without `backup: true` now fails when the content that it replaces cannot be
+  copied. Its row in the result now has `backupCreated` and `backupPath`. Both come from the
+  change `undo-every-restore`.
 
 ## Capabilities
 

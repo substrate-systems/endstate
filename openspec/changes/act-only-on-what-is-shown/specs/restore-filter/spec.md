@@ -102,7 +102,7 @@ With a filter, a restore entry SHALL count for the module that it names only whe
 
 ### Requirement: Results list everything that a restore can write
 
-The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL build the list without evaluating a package or a configuration.
+The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The list of plan, apply and rebuild SHALL also have the Home Manager configuration. `restore` never activates that configuration, so its list SHALL NOT name it. `plan` SHALL build the list without evaluating a package or a configuration. App preferences SHALL have no row there: `settings[]` is the second list of what a restore writes, and preferences that the filter leaves out are absent from it.
 
 #### Scenario: Manifest with only inline entries
 
@@ -113,6 +113,7 @@ The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with
 
 - **WHEN** a preview runs with `--restore-filter apps.vscode`
 - **THEN** rows that the filter leaves out are present with `selected: false`
+- **AND** `settings[]` holds only the preferences of apps.vscode
 
 #### Scenario: Home Manager configuration
 
