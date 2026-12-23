@@ -19,7 +19,10 @@ security and stored passwords.
   `integer` and `choice`, and a module that requires its app to be closed. Macro
   security, trusted places and passwords cannot be declared.
 - The `libreoffice` module declares preferences of saving, help, AutoCorrect,
-  Writer, Calc and Impress, and names the distribution packages of the app.
+  Writer, Calc and Impress, and names the distribution packages of the app. So
+  does the package catalogue, so that a capture knows them.
+- The engine creates a missing file only for a distribution package. On Windows
+  and for the Flatpak the preferences wait for the first start of LibreOffice.
 
 ## Capabilities
 

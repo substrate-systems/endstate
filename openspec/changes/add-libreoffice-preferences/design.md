@@ -70,10 +70,22 @@ without a line end in a file on one line. LibreOffice reads the items in any
 order and sorts them when it writes. Undo of an added item removes the item and
 its line end, so an unchanged file comes back byte for byte.
 
-A missing file is created with the head that LibreOffice writes. LibreOffice
+A missing file is created only for a distribution package on Linux, with the head
+that LibreOffice writes. LibreOffice
 24.2 from the Ubuntu archive accepts such a file on its first start and writes
 the items again as they were. Undo removes a file that apply created once no item is left in it, and
 otherwise takes back only its own items.
+
+### Where the first start comes first
+
+No run has shown that LibreOffice takes over a created file on Windows or in the
+Flatpak. There the engine creates nothing. The preferences wait with the reason
+that already says that an app has to make its settings file,
+`app_migration_pending`, and the warning says to start LibreOffice once, close it
+and apply again. A closed first start leaves the file behind, even when nothing
+was chosen. Capture has nothing to read then and stays silent, as for every app
+that was never set up. When the file goes away between the check and the write,
+nothing is written on any system.
 
 ### Finalized and managed values
 
@@ -88,7 +100,9 @@ file unreadable, so it is neither read nor written. The engine does not see:
 
 There LibreOffice ignores the item in the person's file and can drop it at the
 next write. `apply` then reports `applied` and a later `verify` reports the
-difference. A run with LibreOffice 24.2 and a finalized value in
+difference. Its message says that LibreOffice dropped a value that Endstate wrote
+because the app or an administrator has its own, and that the engine cannot see
+that other value. It never says that a lock was found. A run with LibreOffice 24.2 and a finalized value in
 `/etc/libreoffice/registry` showed this.
 
 ### Validation
@@ -110,6 +124,14 @@ LibreOffice writes from memory, so validation requires
 themes and the desktop. The measurement unit has no default and depends on the
 locale. User data, paths, printers, fonts, recent files, security and macros are
 out of scope.
+
+### Package names
+
+The module and `catalog/packages/libreoffice.jsonc` name only packages found at
+their source: the index of the Ubuntu archive for `apt`, the package recipe of
+CentOS Stream 9 for `dnf`, and the recipes of Arch Linux for `pacman`. A capture
+that finds one of them reads the preferences. The name `libreoffice` for `zypper`
+in the module comes without such a source, as do the names in Fedora itself.
 
 ## Risks
 

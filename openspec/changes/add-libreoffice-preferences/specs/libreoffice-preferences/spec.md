@@ -45,10 +45,19 @@ Apply SHALL change only the text of the named value, or add one item before the 
 - **WHEN** LibreOffice started and closed between apply and undo
 - **THEN** undo SHALL give back the earlier value or remove the item, and SHALL keep what LibreOffice wrote
 
-#### Scenario: No profile yet
-- **WHEN** the file does not exist
+#### Scenario: No profile yet for a distribution package
+- **WHEN** a distribution package on Linux provides LibreOffice and the file does not exist
 - **THEN** apply SHALL create it in the form that LibreOffice writes and accepts on its first start
 - **AND** undo SHALL remove it when no item is left in it
+
+#### Scenario: No profile yet on Windows or for the Flatpak
+- **WHEN** LibreOffice is installed on Windows or as a Flatpak and the file does not exist
+- **THEN** apply SHALL NOT create it
+- **AND** each preference SHALL report `skipped` with `app_migration_pending`, and one warning SHALL say to start LibreOffice once, close it and apply again
+
+#### Scenario: The file goes away before the write
+- **WHEN** the file is there at the check and gone at the write
+- **THEN** apply SHALL NOT create it
 
 #### Scenario: LibreOffice runs
 - **WHEN** LibreOffice runs during apply or undo
@@ -73,6 +82,7 @@ The engine SHALL look only at the person's file. It SHALL NOT look for a moved p
 #### Scenario: The installation finalizes a value
 - **WHEN** the installation finalizes a declared preference and LibreOffice drops the written item at its next write
 - **THEN** a later `verify` SHALL report the preference as different
+- **AND** its message SHALL say that the app or an administrator has its own value, and SHALL NOT say that the engine saw it
 
 ### Requirement: The LibreOffice module carries chosen preferences
 
@@ -81,3 +91,7 @@ The `libreoffice` module SHALL declare only preferences that a person sees and c
 #### Scenario: A person moves from Windows to Linux
 - **WHEN** a transfer holds LibreOffice preferences from Windows
 - **THEN** apply SHALL write them to the profile of the Flatpak, or of the distribution package that the module names
+
+#### Scenario: A capture from a distribution package
+- **WHEN** the package catalogue names an installed package of LibreOffice
+- **THEN** capture SHALL list LibreOffice and read its preferences
