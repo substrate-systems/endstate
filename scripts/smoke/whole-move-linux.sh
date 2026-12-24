@@ -170,6 +170,8 @@ warnings='[.data.warnings[]? | "\(.code): \(.message)"] | join("; ")'
 settings='[.data.settings[]? | "\(.id): \(.status)\(if (.reason // "") != "" then " (" + .reason + ")" else "" end)"] | join("; ")'
 checks='"\(.data.summary | tostring) " + ([.data.results[]? | select(.status != "pass") | "\(.id // .ref // .type): \(.status) \(.reason // "") \(.message // "")"] | join("; "))'
 
+setup_named='if [.data.warnings[]?.code] | any(startswith("backend_setup_")) then "yes" else "no" end'
+
 digest() { if [ -f "$1" ]; then sha256sum "$1" | cut -d ' ' -f 1; else echo none; fi; }
 
 # --- The program, as a person gets it --------------------------------------------
@@ -212,7 +214,7 @@ get_endstate() {
   # The readme says what to do when a terminal does not find it, so that breaks no contract.
   # shellcheck disable=SC2016
   new_terminal finds 'command -v endstate || { echo "not found in $PATH"; exit 1; }'
-  held "$(yes_if test "$status" -eq 0)" breaks 'a new terminal after a new sign-in finds endstate' "$(words finds)"
+  held "$(yes_if test "$status" -eq 0)" breaks 'a new terminal after a new sign-in finds endstate' "$(cat "$said/finds.out")"
   say added env "PATH=$HOME/.local/bin:$PATH" bash -c 'endstate capabilities --json'
   held "$(yes_if succeeded added)" 'breaks a contract' 'with ~/.local/bin in PATH, as the readme says, it is found' "$(answer added '.cliVersion // .success')"
   ask capabilities capabilities --json
@@ -323,10 +325,10 @@ look_into() {
   else
     row works "$2: the invented login is not in the save" "$(wc -l < "$said/$2.files" | tr -d ' ') files searched"
   fi
-  # A save has a setting as a value, or as the whole file of the app.
-  found="$(grep -Eo '"(editor.fontSize|editor.wordWrap|editor.tabSize|draw.thickness|capture.help)": *[^,}]*' "$folder/manifest.jsonc" | sort -u | tr '\n' ';')"
-  found="$found $(grep -E 'settings.json$|flameshot.ini$|ripgreprc$' "$said/$2.files" | tr '\n' ';')"
-  held "$(yes_if grep -q '[a-z]' <<< "$found")" breaks "$2: it has settings of the editor, the screenshot program or the search program" "$found"
+  sed 's/^[[:space:]]*\/\/.*$//' "$folder/manifest.jsonc" > "$said/$2-manifest.out"
+  found="$(answer "$2-manifest" '[.settings[]? | "\(.id)=\(.value)"] | sort | join("; ")')"
+  held "$(yes_if test "$found" = 'capture.help=false; draw.thickness=7; editor.fontSize=18; editor.tabSize=3; editor.wordWrap=on')" \
+    'breaks a contract' "$2: it has the settings of the editor and of the screenshot program" "$found"
 }
 
 # --- The first computers ---------------------------------------------------------
@@ -401,6 +403,12 @@ first_linux() {
   held "$(yes_if test "$source" = not_available)" 'breaks a contract' 'capture says that Nix is not there' "$source"
   [ -s "$saves/from-$SYSTEM.endstate" ] || return 1
   look_into "$saves/from-$SYSTEM.endstate" "from-$SYSTEM"
+  if grep -q ripgreprc "$said/from-$SYSTEM.files"; then
+    row works 'the save has the settings file of the search program' "$(grep ripgreprc "$said/from-$SYSTEM.files")"
+  else
+    source="$(answer capture '[.data.discovery.warnings[]? | "\(.itemId // ""): \(.message)"] | join("; ")')"
+    held "$(yes_if grep -q ripgrep <<< "$source")" breaks 'the save leaves out the settings file of the search program, and capture says so' "$source"
+  fi
   packages_in_the_save
   what_no_run_shows
 }
@@ -410,18 +418,19 @@ source_state() {
   answer capture '[.data.discovery.sources[]? | select(.id == $id) | .state] | first // "not asked"' --arg id "$1"
 }
 
-# The three packages were installed by name, so the save must have them.
+# The three packages were installed by name, so the save must have them: a package that the
+# catalogue knows is an app with its name on each system, any other one is in the inventory.
 packages_in_the_save() {
-  local open="$work/open-from-$SYSTEM/manifest.jsonc" package kept
-  [ -f "$open" ] || return
-  sed 's/^[[:space:]]*\/\/.*$//' "$open" > "$said/saved-manifest.out"
+  local saved="from-$SYSTEM-manifest" package kept
+  [ -f "$said/$saved.out" ] || return
   for package in git ripgrep flameshot; do
     # shellcheck disable=SC2016
-    kept="$(answer saved-manifest '(.sourceInventory[$m] // []) | if index($p) then "yes" else "no" end' --arg m "$(manager)" --arg p "$package")"
-    held "$kept" 'breaks a contract' "the save names the package $package of $(manager)" "$kept"
+    kept="$(answer "$saved" 'if (.sourceInventory[$m] // []) | index($p) then "in the inventory"
+      elif [.apps[]?.equivalents[$m] // [] | index($p)] | any(. != null) then "as an app" else "no" end' --arg m "$(manager)" --arg p "$package")"
+    held "$(yes_unless test "$kept" = no)" 'breaks a contract' "the save names the package $package of $(manager)" "$kept"
   done
   if here editor; then
-    kept="$(answer saved-manifest '[.apps[]? | select(.driver == "flatpak") | .refs.linux] | join(", ")')"
+    kept="$(answer "$saved" '[.apps[]? | select(.driver == "flatpak") | .refs.linux] | join(", ")')"
     held "$(yes_if grep -qF "$editor" <<< "$kept")" 'breaks a contract' 'the save names the app from Flathub' "${kept:-none}"
   fi
 }
@@ -474,6 +483,7 @@ verified() {
   state="$(claim "$2" results "$3")"
   if here "$3"; then now='it is here'; else now='it is not here'; fi
   case "${state%%|*} $now" in
+    'skip it is here') row breaks "$1: verify is right about $3" "$state; $now" ;;
     'pass it is not here' | 'fail it is here') row 'breaks a contract' "$1: verify is right about $3" "$state; $now" ;;
     'no row '*) row breaks "$1: verify names $3" "$now" ;;
     *) row works "$1: verify is right about $3" "$state; $now" ;;
@@ -498,9 +508,10 @@ second_linux() {
     else
       ask bare-person plan --manifest "$windows"
       row look 'bare system: plan, for a person' "exit $status; $(words bare-person)"
-      ask bare apply --manifest "$windows" --no-bootstrap --enable-restore --json
+      # Nobody agreed to the setup of Nix and nobody can, because there is no terminal.
+      ask bare apply --manifest "$windows" --enable-restore --json
       judge bare 'breaks a contract' 'bare system: apply without Flatpak and Nix' "$per_app"
-      row look 'bare system: its warnings' "$(answer bare "$warnings")"
+      held "$(answer bare "$setup_named")" 'breaks a contract' 'bare system: it names the setup that is missing' "$(answer bare "$warnings")"
       agrees 'bare system' bare editor skipped
       held "$(yes_if test -n "$(claim bare actions editor | cut -d '|' -f 3)")" 'breaks a contract' \
         'bare system: it says how to install Flatpak' "$(claim bare actions editor)"
@@ -518,7 +529,7 @@ second_linux() {
   if [ -s "$windows" ]; then
     ask consent apply --manifest "$windows" --dry-run --json
     judge consent 'breaks a contract' 'from Windows: preview before anyone agreed to Nix' "$per_app"
-    held "$(answer consent 'if [.data.warnings[]?.code] | any(startswith("backend_setup_")) then "yes" else "no" end')" \
+    held "$(answer consent "$setup_named")" \
       'breaks a contract' 'from Windows: the preview names the setup that is missing' "$(answer consent "$warnings")"
     receive "$windows" 'from Windows' windows --bootstrap-backends installed
     agrees 'from Windows' windows-apply notes skipped
@@ -527,15 +538,29 @@ second_linux() {
     row 'cannot be known' 'from Windows: the whole move' 'the save did not arrive'
   fi
 
+  nix_of_the_system
+
   # 4. The save from another Linux system.
   if [ -s "$other" ]; then
-    receive "$other" "from ${FROM:-Linux}" linux --no-bootstrap "$(if [ -x /nix/var/nix/profiles/default/bin/nix ] || command -v nix > /dev/null; then echo installed; else echo skipped; fi)"
-    held "$(yes_if grep -q -- '--max-columns=150' "$search_file")" breaks "from ${FROM:-Linux}: the settings file of the search program arrived" "$(cat "$search_file" 2>&1)"
+    receive "$other" "from ${FROM:-Linux}" linux --no-bootstrap "$(if has_nix; then echo installed; else echo skipped; fi)"
+    held "$(yes_if grep -q -- '--max-columns=150' "$search_file")" look "from ${FROM:-Linux}: the settings file of the search program is there" "$(cat "$search_file" 2>&1)"
     undo "from ${FROM:-Linux}" linux
   else
     row 'cannot be known' "from ${FROM:-Linux}: the whole move" 'the save did not arrive'
   fi
   what_no_run_shows
+}
+
+has_nix() { [ -x /nix/var/nix/profiles/default/bin/nix ] || command -v nix > /dev/null; }
+
+# When the setup of Nix failed, a person can still take the package of the system, if it has one.
+nix_of_the_system() {
+  has_nix && return
+  if install_packages nix; then
+    as_admin systemctl enable --now nix-daemon.service nix-daemon.socket > "$said/nix-daemon.out" 2>&1
+    say nix-of-the-system nix --extra-experimental-features nix-command store info --store daemon
+    held "$(yes_if test "$status" -eq 0)" 'cannot be known' "test: the person installs Nix from $(manager), after the setup failed" "$(words nix-of-the-system) $(tail -3 "$said/nix-daemon.out")"
+  fi
 }
 
 # The administrator transaction exists for APT and DNF5 only. A preview changes nothing.
@@ -551,7 +576,7 @@ native_preview() {
 receive() {
   local save="$1" label="$2" name="$3" before listed program counts own=look
   ask "$name-plan" plan --manifest "$save" --json
-  judge "$name-plan" 'breaks a contract' "$label: plan" '.data | {summary, warnings: [.warnings[]?.code]}'
+  judge "$name-plan" 'breaks a contract' "$label: plan" '.data | {plan, warnings: [.warnings[]?.code]}'
   cp "$picture_file" "$work/$name-picture.before"
   before="$(settings_now)"
   ask "$name-preview" apply --manifest "$save" --no-bootstrap --enable-restore --dry-run --json
@@ -563,7 +588,7 @@ receive() {
   limit=600
   judge "$name-apply" 'breaks a contract' "$label: apply, by app" "$per_app"
   row look "$label: apply, by setting" "$(answer "$name-apply" "$settings")"
-  row look "$label: apply, warnings" "$(answer "$name-apply" "$warnings")"
+  row look "$label: apply, outcome and warnings" "$(answer "$name-apply" '.data.outcome // "no outcome"'): $(answer "$name-apply" "$warnings")"
   agrees "$label" "$name-apply" editor installed
   agrees "$label" "$name-apply" rg "$5"
   agrees "$label" "$name-apply" git present
@@ -582,7 +607,7 @@ receive() {
     held "$(yes_if test "$status" -eq 0)" breaks "$label: the command line tool runs" "$(words "$name-rg")"
     # shellcheck disable=SC2016
     new_terminal "$name-finds-rg" 'command -v rg || { echo "not found in $PATH"; exit 1; }'
-    held "$(yes_if test "$status" -eq 0)" breaks "$label: a new terminal finds the command line tool" "$(words "$name-finds-rg")"
+    held "$(yes_if test "$status" -eq 0)" breaks "$label: a new terminal finds the command line tool" "$(cat "$said/$name-finds-rg.out")"
   fi
 
   ask "$name-verify" verify --manifest "$save" --json
@@ -638,7 +663,7 @@ undo() {
     held "$(yes_if here "$program")" 'breaks a contract' "$label: undo leaves $program, which was there before" "$(command -v "$program")"
   done
   held "$(yes_if test "$(value_of "$picture_file" drawThickness)" = drawThickness=3)" 'breaks a contract' "$label: undo brings the earlier value back" "$(value_of "$picture_file" drawThickness)"
-  held "$(yes_if cmp "$picture_file" "$work/$name-picture.before")" breaks "$label: undo gives the settings file its old bytes" "$(tr '\n' ' ' < "$picture_file")"
+  held "$(yes_if test "$(digest "$picture_file")" = "$(digest "$work/$name-picture.before")")" breaks "$label: undo gives the settings file its old bytes" "$(tr '\n' ' ' < "$picture_file")"
   held "$(yes_if test ! -e "$editor_file")" breaks "$label: undo takes the new settings file away" "$(ls -l "$editor_file" 2>&1; cat "$editor_file" 2> /dev/null)"
 }
 
