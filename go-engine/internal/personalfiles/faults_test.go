@@ -154,7 +154,7 @@ func TestAFlushOfTheSetupThatFails(t *testing.T) {
 			}
 		})
 		stop := checkpoint.FlushInstead(func(path string, _ bool) error {
-			if on {
+			if on && within(w.disk, path) { // the given setup lies on the computer, and says nothing about the disk
 				if count++; count == n {
 					return &os.PathError{Op: "sync", Path: path, Err: errors.New("broken")}
 				}

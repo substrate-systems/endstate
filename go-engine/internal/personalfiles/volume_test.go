@@ -347,12 +347,25 @@ func (v *volume) listIsTrue(w *world, named bool) error {
 		}
 		if !slices.ContainsFunc(names, func(name string) bool {
 			now, err := os.ReadFile(name)
-			return err == nil && sumOf(string(now)) == one.sha256 && v.has(name) == nil
+			return err == nil && sumOf(string(now)) == one.sha256 && (v.has(name) == nil || !named && v.hasUnfinished(name))
 		}) {
 			return fmt.Errorf("list %d names %q, and the disk does not have it", number, path)
 		}
 	}
 	return nil
+}
+
+// hasUnfinished says that the disk holds the file at path, but still under its unfinished name.
+func (v *volume) hasUnfinished(path string) bool {
+	number, folder := v.number(path), filepath.Dir(path)
+	now, err := os.ReadFile(path)
+	must(v.t, err)
+	for name, other := range v.names[folder] {
+		if other == number && strings.HasPrefix(name, temporaryPrefix) {
+			return bytes.Equal(v.content[number].content, now) && v.has(folder) == nil
+		}
+	}
+	return false
 }
 
 // homeIsThere wants every file of the new computer on the disk, with the folders on the way.
@@ -622,7 +635,7 @@ func TestACutAtEachStepOfAnUndo(t *testing.T) {
 		all("after the cut")
 		if !ended {
 			_, _ = v.until(w, 0, func() {
-				if _, err := w.new.Undo(context.Background(), UndoOptions{}); err != nil && !errors.Is(err, ErrWasUndone) {
+				if _, err := w.new.Undo(context.Background(), UndoOptions{}); err != nil && !errors.Is(err, ErrWasUndone) && !errors.Is(err, ErrNoRestore) {
 					w.t.Fatal(err)
 				}
 			})

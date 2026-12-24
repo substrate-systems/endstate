@@ -230,7 +230,7 @@ func (u *undoer) one(b *brought) (string, error) {
 			if u.dry {
 				return "", nil
 			}
-			return u.taken(b, u.sync.renamed(target))
+			return u.taken(b, errors.Join(u.sync.renamed(target), u.sync.left(b.path)))
 		}
 		if placeAway(b.root) {
 			return ReasonPlaceMissing, nil // its drive can be off
@@ -344,7 +344,13 @@ func (u *undoer) target(b *brought, create bool) (string, error) {
 	if err != nil || !filepath.IsLocal(relative) {
 		return "", errUnsafeEntry
 	}
-	volume, err := volumeOf(b.root)
+	root := b.root
+	volume, err := volumeOf(root)
+	for !create && gone(err) && filepath.Dir(root) != root {
+		// The attempt that took the file away can have removed its folders too.
+		root = filepath.Dir(root)
+		volume, err = volumeOf(root)
+	}
 	if err != nil {
 		return "", err
 	}

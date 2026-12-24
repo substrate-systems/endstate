@@ -52,10 +52,10 @@ func Flush(path string, flush func() error) error {
 	return flushError(checkpoint.Flush(path, flush))
 }
 
-// flushError marks the error of a flush. That a system has no such flush is an answer, and no
-// failure.
+// flushError marks the error of a flush. That a system has no such flush, or that this person has no
+// right to it, is an answer: nothing was tried, and so nothing can be hidden by another flush.
 func flushError(err error) error {
-	if err == nil || noSuchCall(err) || errors.Is(err, ErrNoVolumeSync) || errors.Is(err, ErrNoFolderSync) {
+	if err == nil || noSuchCall(err) || errors.Is(err, ErrNoVolumeSync) || errors.Is(err, ErrNoFolderSync) || errors.Is(err, os.ErrPermission) {
 		return err
 	}
 	return &FlushError{err}

@@ -73,6 +73,16 @@ func (f *flushes) all(path string) error {
 	return nil
 }
 
+// left brings to the disk that path has gone from its folder. That folder can be gone too.
+func (f *flushes) left(path string) error {
+	for {
+		path = filepath.Dir(path)
+		if err := f.folder(path); !gone(err) {
+			return err
+		}
+	}
+}
+
 // newFolder brings a folder that this run made to the disk. One driver of Linux for NTFS
 // leaves a folder that nobody can open when only its name is there, so the whole volume is
 // flushed where the system can do that.

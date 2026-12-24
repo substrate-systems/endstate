@@ -390,6 +390,9 @@ func TestAStopAtEachStepOfAnUndo(t *testing.T) {
 		if step == "" {
 			return
 		}
+		if step == "undone" {
+			continue // and nothing is left for another one
+		}
 		if result := w.undo(); result.Taken.Files != 3 || result.Kept != 0 {
 			t.Errorf("%s: %+v", step, result)
 		}
