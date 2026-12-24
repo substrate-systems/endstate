@@ -16,7 +16,19 @@ import (
 )
 
 // ntfs-3g is the driver outside of the system, through FUSE.
-var realFileSystems = []string{"exfat", "vfat", "ntfs3", "ntfs-3g", "ext4"}
+var realFileSystems = []string{"exfat", "vfat", "ntfs3", "ntfs-3g", "ext4", "btrfs", "xfs", "f2fs"}
+
+// homeFileSystems are the ones to which a restore brings files. It refuses a file system without
+// hard links.
+var homeFileSystems = []string{"ntfs3", "ntfs-3g", "ext4", "btrfs"}
+
+func systemVersion() string {
+	out, err := exec.Command("uname", "-sr").Output()
+	if err != nil {
+		return err.Error()
+	}
+	return strings.TrimSpace(string(out))
+}
 
 func flushVolume(folder string) error { return durable.SyncVolume(folder) }
 
@@ -25,6 +37,7 @@ type pulledDisk struct {
 	t                        testing.TB
 	path                     string
 	fileSystem, image, block string
+	driver                   string
 }
 
 func (d *pulledDisk) run(name string, arguments ...string) string {
@@ -41,7 +54,7 @@ func newPulledDisk(t testing.TB, fileSystem string) *pulledDisk {
 	d := &pulledDisk{t: t, path: filepath.Join(folder, "disk"), image: filepath.Join(folder, "image"), fileSystem: fileSystem}
 	must(t, os.Mkdir(d.path, 0o755))
 	must(t, os.WriteFile(d.image, nil, 0o600))
-	must(t, os.Truncate(d.image, 256<<20))
+	must(t, os.Truncate(d.image, 320<<20)) // xfs takes no smaller one
 	switch fileSystem {
 	case "exfat":
 		d.run("mkfs.exfat", d.image)
@@ -49,8 +62,8 @@ func newPulledDisk(t testing.TB, fileSystem string) *pulledDisk {
 		d.run("mkfs.vfat", "-F", "32", d.image)
 	case "ntfs3", "ntfs-3g":
 		d.run("mkfs.ntfs", "--fast", "--force", d.image)
-	case "ext4":
-		d.run("mkfs.ext4", "-q", d.image)
+	default:
+		d.run("mkfs."+fileSystem, "-q", d.image)
 	}
 	d.attach()
 	t.Cleanup(d.away)
@@ -60,8 +73,11 @@ func newPulledDisk(t testing.TB, fileSystem string) *pulledDisk {
 func (d *pulledDisk) attach() {
 	d.block = d.run("losetup", "--find", "--show", d.image)
 	options := "rw"
-	if d.fileSystem == "ntfs3" {
+	switch d.fileSystem {
+	case "ntfs3":
 		options = "rw,force" // a pulled disk has the mark of one that was not taken out
+	case "xfs":
+		options = "rw,nouuid" // the disk from before the cut can still be there
 	}
 	d.run("mount", "-t", d.fileSystem, "-o", options, d.block, d.path)
 }
@@ -72,20 +88,25 @@ func (d *pulledDisk) eject() {
 	d.run("losetup", "--detach", d.block)
 }
 
-// cut takes the disk away at this moment. What the system did not write to the device until now
-// is not in the copy of the image; then that copy is the disk.
-func (d *pulledDisk) cut() string {
-	after := d.image + " after"
-	d.run("cp", "--sparse=always", d.image, after)
-	driver := d.run("findmnt", "--noheadings", "--output", "FSTYPE", d.path)
+// remember keeps the disk as it is at this moment. What the system did not write to the device
+// until now is not in the copy of the image.
+func (d *pulledDisk) remember() {
+	d.driver = d.run("findmnt", "--noheadings", "--output", "FSTYPE", d.path)
+	d.run("cp", "--sparse=always", d.image, d.image+" after")
+}
+
+// replace takes the disk away, and connects the one that remember kept.
+func (d *pulledDisk) replace() string {
 	d.away()
-	must(d.t, os.Rename(after, d.image))
+	must(d.t, os.Rename(d.image+" after", d.image))
 	d.attach()
-	return "a copy of the device at that moment (driver " + driver + ")"
+	return "a copy of the device at that moment (driver " + d.driver + ")"
 }
 
 // away also works while the engine still holds a file open.
 func (d *pulledDisk) away() {
-	d.run("umount", "--lazy", d.path)
+	if exec.Command("umount", d.path).Run() != nil {
+		d.run("umount", "--lazy", d.path)
+	}
 	d.run("losetup", "--detach", d.block)
 }

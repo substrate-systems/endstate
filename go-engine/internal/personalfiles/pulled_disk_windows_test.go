@@ -6,6 +6,7 @@
 package personalfiles
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -21,6 +22,12 @@ import (
 )
 
 var realFileSystems = []string{"exfat", "fat32", "ntfs"}
+var homeFileSystems = realFileSystems // a restore needs no hard links on Windows
+
+func systemVersion() string {
+	major, minor, build := windows.RtlGetNtVersionNumbers()
+	return fmt.Sprintf("Windows %d.%d, build %d", major, minor, build)
+}
 
 const pulledLetter = "R"
 
@@ -93,9 +100,10 @@ func TestAPersonWithoutRights(t *testing.T) {
 
 // pulledDisk is a virtual disk in a file.
 type pulledDisk struct {
-	t     testing.TB
-	path  string
-	image string
+	t      testing.TB
+	path   string
+	image  string
+	copied error // why there is no copy of the disk
 }
 
 func (d *pulledDisk) diskpart(lines ...string) {
@@ -138,20 +146,22 @@ func (d *pulledDisk) wait() {
 
 func (d *pulledDisk) eject() { d.diskpart(d.chosen(), "detach vdisk") }
 
-// cut takes the disk away at this moment. A copy of the file behind it has only what Windows
-// wrote to the disk until now. When Windows does not let the test read that file, the disk is
-// only detached, and it is not known what Windows writes while it does so.
-func (d *pulledDisk) cut() string {
+// remember keeps the disk as it is at this moment. A copy of the file behind it has only what
+// Windows wrote to the disk until now. When Windows does not let the test read that file, the disk
+// is only detached, and it is not known what Windows writes while it does so.
+func (d *pulledDisk) remember() { d.copied = copyOpenFile(d.image, d.image+".after.vhd") }
+
+// replace takes the disk away, and connects the one that remember kept.
+func (d *pulledDisk) replace() string {
 	after := d.image + ".after.vhd"
-	copied := copyOpenFile(d.image, after)
 	d.eject()
 	how := "a copy of the disk at that moment"
-	if copied == nil {
+	if d.copied == nil {
 		must(d.t, os.Remove(d.image))
 		must(d.t, os.Rename(after, d.image))
 	} else {
 		_ = os.Remove(after)
-		how = "a detached disk (no copy: " + copied.Error() + ")"
+		how = "a detached disk (no copy: " + d.copied.Error() + ")"
 	}
 	d.attach()
 	return how

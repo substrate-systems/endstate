@@ -152,18 +152,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ntfs-3g exfatprogs dosfstools
+          sudo apt-get install -y --no-install-recommends ntfs-3g exfatprogs dosfstools btrfs-progs xfsprogs f2fs-tools
           # Some kernels of the runner have these drivers in a package of their own.
           extra="linux-modules-extra-$(uname -r)"
           if apt-cache show "$extra" >/dev/null 2>&1; then sudo apt-get install -y --no-install-recommends "$extra"; fi
-          for driver in exfat vfat ntfs3 ext4 fuse; do
+          for driver in exfat vfat ntfs3 ext4 btrfs xfs f2fs fuse; do
             if sudo modprobe "$driver"; then echo "The kernel has $driver"; else echo "::warning::The kernel has no $driver"; fi
           done
           # Without a driver of the kernel, a mount of exFAT goes through FUSE. A test of a format
           # that nothing can mount fails.
           if ! grep -qw exfat /proc/filesystems; then sudo apt-get install -y --no-install-recommends exfat-fuse; fi
           cat /proc/filesystems
-      - name: Pull disks out in the middle of a copy and right after it
+      - name: Pull disks out in the middle of a run and right after it
         working-directory: go-engine
         env:
           TESTS: ^(TestWhatBringsANameToTheDisk|TestADiskThatIsPulled.*|TestAPersonWithoutRights)$
