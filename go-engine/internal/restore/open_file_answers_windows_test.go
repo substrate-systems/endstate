@@ -32,6 +32,15 @@ func TestWhatWindowsAnswersForAnOpenFile(t *testing.T) {
 		writeAll(t, folder, map[string]string{"held": "own", "new": "saved"})
 		held, replacement := filepath.Join(folder, "held"), filepath.Join(folder, "new")
 		closeFiles := holdOpenSharing(t, sharing, held)
+		name, err := windows.UTF16PtrFromString(held)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, openErr := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
+		t.Logf("PROOF sharing %s, open for reading: %v", sharing, openErr)
+		if openErr == nil {
+			_ = windows.CloseHandle(file)
+		}
 		_, readErr := os.ReadFile(held)
 		for _, step := range []struct {
 			name string

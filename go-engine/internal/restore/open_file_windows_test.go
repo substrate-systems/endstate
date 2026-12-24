@@ -39,14 +39,15 @@ func TestHoldsFilesOpen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := windows.CreateFile(name, windows.GENERIC_READ, share, nil, windows.OPEN_EXISTING, 0, 0); err != nil {
+		file, err := windows.CreateFile(name, windows.GENERIC_READ, share, nil, windows.OPEN_EXISTING, 0, 0)
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if share == 0 {
-		// What this process shares also counts for itself.
-		if _, err := os.ReadFile(strings.Split(list, "|")[0]); err == nil {
-			t.Fatalf("%s can be read although it is not shared", list)
+		if share == 0 {
+			// A lock stops every read, also where the system lets another program open the file.
+			if err := windows.LockFileEx(file, windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, new(windows.Overlapped)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	fmt.Println("held")
