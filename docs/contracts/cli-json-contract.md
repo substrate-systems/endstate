@@ -2607,7 +2607,7 @@ Consumers MUST NOT say that an app is up to date because it has no row. They rea
 `sources[].status` is one of these:
 
 - `succeeded`: the package manager answered.
-- `failed`: it gave no usable answer, or only a part of one when `remotes` is there. `reason` says why.
+- `failed`: it gave no usable answer, or only a part of one. `reason` says why. The rows of the source in `updates` and `notChecked` are certain, and other apps can lack a row. For Flatpak, `remotes` names what is missing. For Winget, it is the apps that a pin holds, or an app whose ID Winget cut.
 - `not_available`: the package manager is not installed.
 - `not_checked`: nobody asked. This is so for the Microsoft Store, the distribution and the person's own Nix profile. It is no failure. App Installer does not belong here: it is an app of `winget`, in `scan` and in `updates`, also when the Store lists it too.
 - `with_endstate`: the apps that Endstate installed with Nix. A new release of Endstate brings their updates.

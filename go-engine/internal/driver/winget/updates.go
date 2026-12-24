@@ -28,45 +28,102 @@ func (w *WingetDriver) ListUpdates(ctx context.Context) (driver.UpdateList, erro
 // second one leaves them out, so the difference is what Winget holds back. The third one asks for the
 // version that an update brings: with details, Winget names the newest version of the source, also for
 // a pin that lets in only older ones. An older Winget already gives its plain table for the second.
+//
+// One answer that cannot be read costs only the apps with a pin:
+//   - Without the first, the second has every app that Winget would update. The error says that the list
+//     lacks the held ones.
+//   - Without the second or the third, the list of pins says which apps have none, and for these the first
+//     answer is the truth. An app with a pin has no offered version then, so no command starts its update.
 func listUpdates(ctx context.Context, winget func(args ...string) (string, int, error)) (driver.UpdateList, error) {
-	var list driver.UpdateList
-	all, err := upgrades(ctx, winget, "--include-pinned")
-	if err != nil || len(all.apps) == 0 {
-		return list, err
+	all, missing := upgrades(ctx, winget, "--include-pinned")
+	if missing != nil && !isUnclear(missing) || missing == nil && len(all.apps)+len(all.cut) == 0 {
+		return driver.UpdateList{}, missing
 	}
-	free, err := upgrades(ctx, winget)
-	if err != nil {
-		return list, err
+	free, freeMissing := upgrades(ctx, winget)
+	if freeMissing != nil && (missing != nil || !isUnclear(freeMissing)) {
+		return driver.UpdateList{}, freeMissing
 	}
-	notHeld := make(map[string]bool, len(free.apps))
-	for _, app := range free.apps {
-		notHeld[app.Ref] = true
-	}
+	unclear := freeMissing
 	if len(free.apps) > 0 && free.table == "" {
-		if free.table, err = plainUpgrades(ctx, winget); err != nil {
-			return list, err
+		if free.table, unclear = plainUpgrades(ctx, winget); errors.Is(unclear, driver.ErrUpdatesUnreachable) {
+			return driver.UpdateList{}, unclear
 		}
 	}
-	for _, app := range all.apps {
-		app.Held = !notHeld[app.Ref]
-		if app.Held && !free.pinsHidden {
-			return driver.UpdateList{}, unreadable("the two lists differ without a pin")
+	isPinned := func(string) bool { return false }
+	if unclear != nil {
+		var err error
+		isPinned, err = pins(ctx, winget)
+		switch {
+		case ctx.Err() != nil:
+			return driver.UpdateList{}, ctx.Err()
+		case err != nil && freeMissing != nil:
+			return driver.UpdateList{}, freeMissing
+		case err != nil:
+			isPinned = func(string) bool { return true }
 		}
-		if !app.Held {
+	}
+
+	// The two tables can have other widths, so one can cut an ID that the other one has whole.
+	apps := slices.Clone(all.apps)
+	for _, app := range free.apps {
+		if !slices.ContainsFunc(apps, func(known driver.Update) bool { return known.Ref == app.Ref }) {
+			apps = append(apps, app)
+		}
+	}
+	for _, row := range slices.Concat(all.cut, free.cut) {
+		if missing == nil && !slices.ContainsFunc(apps, func(app driver.Update) bool { return isRef(row.Ref, app.Ref) }) {
+			missing = unreadable("the ID of an app is cut")
+		}
+	}
+
+	var list driver.UpdateList
+	for _, app := range apps {
+		isFree := slices.ContainsFunc(free.apps, func(row driver.Update) bool { return row.Ref == app.Ref })
+		mayBeFree := slices.ContainsFunc(free.cut, func(row driver.Update) bool { return isRef(row.Ref, app.Ref) })
+		switch {
+		case freeMissing == nil && !isFree && !mayBeFree && free.pinsHidden:
+			app.Held = true
+		case unclear != nil:
+			if isPinned(app.Ref) {
+				app.Available = ""
+			}
+		case isFree:
 			app.Available = offered(free.table, app)
+		default: // the ID is cut, or something changed between the two calls
+			app.Available = ""
 		}
 		if err := list.Offer(app); err != nil {
 			return driver.UpdateList{}, err
 		}
 	}
+	if missing != nil {
+		return list, &driver.IncompleteUpdates{Err: missing}
+	}
 	return list, nil
+}
+
+// isUnclear says that Winget answered, and that nobody can read the answer.
+func isUnclear(err error) bool {
+	return errors.Is(err, driver.ErrUpdatesUnreadable) && !errors.Is(err, errNoInstalledApp)
+}
+
+func pins(ctx context.Context, winget func(args ...string) (string, int, error)) (isPinned func(ref string) bool, err error) {
+	out, code, err := winget("pin", "list", "--source", "winget", "--disable-interactivity")
+	if err == nil {
+		err = exitError(code)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parsePins(out)
 }
 
 var listUpgrades = []string{"--upgrade-available", "--include-unknown", "--source", "winget", "--disable-interactivity"}
 
-// upgradeList is one answer of Winget. table is its text when it was the plain table.
+// upgradeList is one answer of Winget. table is its text when it was the plain table, and cut has the rows
+// whose ID was too long for it.
 type upgradeList struct {
-	apps       []driver.Update
+	apps, cut  []driver.Update
 	pinsHidden bool
 	table      string
 }
@@ -81,7 +138,7 @@ func upgrades(ctx context.Context, winget func(args ...string) (string, int, err
 	case err != nil:
 	case isTable:
 		list.table = out
-		list.apps, list.pinsHidden, err = parseUpgradeTable(out)
+		list.apps, list.cut, list.pinsHidden, err = parseUpgradeTable(out)
 	default:
 		list.apps, list.pinsHidden, err = parseUpgrades(out)
 	}

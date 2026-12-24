@@ -61,15 +61,28 @@ func certain(version string) string {
 }
 
 // versionsInTable reads the plain `winget list`. Its headings are translated, so the reader looks for
-// the ref and takes the word after it. The table does not name the entry in the uninstall list.
+// the ref and takes the version after it. A version can have spaces, so it ends where the next column of
+// the heading starts. The table does not name the entry in the uninstall list.
 func versionsInTable(out, ref string) ([]string, error) {
 	var versions []string
+	var heading []int
+	before := ""
 	for _, line := range strings.Split(out, "\n") {
-		words := strings.Fields(line)
-		at := slices.IndexFunc(words, func(word string) bool { return strings.EqualFold(word, ref) })
-		if at >= 0 && at+1 < len(words) {
-			versions = append(versions, certain(words[at+1]))
+		line = withoutProgress(line)
+		if len(line) > 10 && strings.Trim(line, "-") == "" {
+			heading = wordColumns(before)
 		}
+		before = line
+		words := wordsOf(line)
+		at := slices.IndexFunc(words, func(word string) bool { return strings.EqualFold(word, ref) })
+		if at < 0 || at+1 >= len(words) {
+			continue
+		}
+		starts, end := wordColumns(line), at+2
+		for heading != nil && end < len(words) && !slices.Contains(heading, starts[end]) {
+			end++
+		}
+		versions = append(versions, certain(strings.Join(words[at+1:end], " ")))
 	}
 	if len(versions) == 0 { // Winget shortens a long ref
 		return nil, unreadable("the table does not name the app")

@@ -50,6 +50,24 @@ func ownAccount(t *testing.T, id string) {
 	before := ownAccountFn
 	ownAccountFn = func() string { return id }
 	t.Cleanup(func() { ownAccountFn = before })
+	byName := accountIDFn
+	accountIDFn = func(name string) string { return map[string]string{`PC\me`: id, "other": "S-1-5-21-2"}[name] }
+	t.Cleanup(func() { accountIDFn = byName })
+}
+
+// Windows gives the account of a task by its ID, or by the name that somebody made the task with.
+func TestTheAccountOfTheTask(t *testing.T) {
+	ownAccount(t, "S-1-5-21-1")
+	for account, isOther := range map[string]bool{
+		"S-1-5-21-1": false, " s-1-5-21-1 ": false, `PC\me`: false, "S-1-5-21-2": true, "other": true, " other ": true,
+		"gone": false, "": false, // nobody else can use the task of such an account
+	} {
+		_, err := parseTask(strings.Replace(task, "<Settings>", "<Principals><Principal><UserId>"+account+"</UserId></Principal></Principals><Settings>", 1))
+		var detail *RegistrationError
+		if errors.As(err, &detail) != isOther || isOther && detail.Reason != "OTHER_ACCOUNT" || !isOther && err != nil {
+			t.Errorf("%q: %v", account, err)
+		}
+	}
 }
 
 func TestTheDailyRunOnWindows(t *testing.T) {

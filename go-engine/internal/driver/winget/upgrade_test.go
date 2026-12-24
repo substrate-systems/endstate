@@ -113,6 +113,8 @@ func TestVersionsInTable(t *testing.T) {
 		"no version":  {"Notes Example.Notes Unknown 2.6.0\n", []string{""}},
 		"not certain": {"Notes Example.Notes < 2.0  2.6.0\n", []string{""}},
 		"shortened":   {"Notes Example.No… 2.5.0\n", nil},
+		"with spaces": {wingetTable(headings[6], []string{"例 Notes", "Example.Notes", "2.5 SP1 (x64)", "2.6 SP1", ""}, []string{"Notes", "Example.Notes", "2.4", "", ""}), []string{"2.5 SP1 (x64)", "2.4"}},
+		"no update":   {wingetTable(english, []string{"Notes", "Example.Notes", "2.5 SP1", "", ""}), []string{"2.5 SP1"}},
 	} {
 		got, err := versionsInTable(tc.out, "Example.Notes")
 		if !reflect.DeepEqual(got, tc.want) || (err != nil) != (tc.want == nil) {

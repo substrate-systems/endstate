@@ -267,7 +267,6 @@ func TestListUpdates_ADoubtfulListIsNoAnswer(t *testing.T) {
 		"cut inside an app":      {"Example Notes [Example.Notes]", "", driver.ErrUpdatesUnreadable},
 		"no version line":        {"Example Notes [Example.Notes]\n  winget [2.6.0]\n", "", driver.ErrUpdatesUnreadable},
 		"a broken ID":            {strings.ReplaceAll(oneApp, "[Example.Notes]", "[Example.No…]"), strings.ReplaceAll(oneApp, "[Example.Notes]", "[Example.No…]"), driver.ErrUpdatesUnreadable},
-		"an app gone, no pins":   {oneApp, nothingFound, driver.ErrUpdatesUnreadable},
 		"no app and no message":  {"\n1 upgrades available.\n\nSomething else.\n", "", driver.ErrUpdatesUnreadable},
 		"a message too many":     {pinsHidden + nothingFound + nothingFound, "", driver.ErrUpdatesUnreadable},
 	} {
@@ -281,13 +280,14 @@ func TestListUpdates_ADoubtfulListIsNoAnswer(t *testing.T) {
 	}
 }
 
-// Without the plain table, the list would name the newest version for an app that a pin holds below it.
-func TestListUpdates_AFailedThirdCallIsNoAnswer(t *testing.T) {
+// Somebody can update an app between the two calls. Then nobody knows its offered version, and no command
+// starts the update.
+func TestListUpdates_AnAppOfOnlyOneList(t *testing.T) {
 	list := "Example Notes [Example.Notes]\nVersion: 2.5.0\nAvailable Upgrades:\n  winget [2.6.0]\n1 upgrades available.\n"
-	var calls []string
-	got, err := scripted(t, map[string]answer{withPinsArgs: {stdout: list}, listArgs: {stdout: list}, tableArgs: {exitCode: 1}}, &calls).ListUpdates(context.Background())
-	if err == nil || len(got.Updates)+len(got.NotChecked) != 0 || len(calls) != 3 {
-		t.Fatalf("list = %+v, %v after %d calls; want an error after three", got, err, len(calls))
+	got, err := scripted(t, map[string]answer{withPinsArgs: {stdout: list}, listArgs: {stdout: nothingFound}}, new([]string)).ListUpdates(context.Background())
+	want := driver.UpdateList{Updates: []driver.Update{{Ref: "Example.Notes", Name: "Example Notes", Version: "2.5.0"}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("list = %+v, %v; want %+v", got, err, want)
 	}
 }
 
@@ -314,7 +314,7 @@ func TestListUpdates_AListWithAGapIsNoAnswer(t *testing.T) {
 // The numbers of a list can be right although its last app is cut.
 func TestListUpdates_AListThatEndsInAnAppIsNoAnswer(t *testing.T) {
 	cut := numbered("1/2") + "\n(2/2) Example Paint [Example.Paint]"
-	_, err := scripted(t, map[string]answer{withPinsArgs: {stdout: cut}}, new([]string)).ListUpdates(context.Background())
+	_, err := scripted(t, map[string]answer{withPinsArgs: {stdout: cut}, listArgs: {stdout: cut}}, new([]string)).ListUpdates(context.Background())
 	if !errors.Is(err, driver.ErrUpdatesUnreadable) {
 		t.Errorf("error = %v", err)
 	}

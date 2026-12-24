@@ -41,8 +41,8 @@ type UpdateLister interface {
 	ListUpdates(ctx context.Context) (UpdateList, error)
 }
 
-// IncompleteUpdates says that some remotes of a package manager gave no answer. Err is the reason of
-// the first one.
+// IncompleteUpdates says that some remotes of a package manager gave no answer, or that a part of the
+// list cannot be read. Err is the first reason.
 type IncompleteUpdates struct {
 	Remotes []string
 	Err     error

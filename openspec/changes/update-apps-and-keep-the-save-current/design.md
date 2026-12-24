@@ -81,7 +81,8 @@ What the code does today:
 
 A `*` marks a code that was not seen in the real runs of 2026-12-23 with Winget 1.11.510 and 1.30.320. It is mapped by its description in `returnCodes.md`.
 
-- **An older Winget:** `winget list --details` exists from version 1.28 on, and 1.11 ends with `0x8A150002`. Then the run reads the version from the plain table. That table does not name the entry in the uninstall list, so the entry is not known, which is not the same as unchanged.
+- **An older Winget:** `winget list --details` exists from version 1.28 on, and 1.11 ends with `0x8A150002`. Then the run reads the version from the plain table. That table does not name the entry in the uninstall list, so the entry is not known, which is not the same as unchanged. Winget names the source in it only when it asks more than one, so with `--source winget` the column is not there. The reader goes by the columns and compares the number of rows with the number that Winget writes below.
+- **An answer that nobody can read costs only the apps with a pin.** Without the list with the pins, the other one still has every app that Winget would update, and the source says that its answer is a part. Without the other one, `winget pin list` says which apps have no pin. When that is unclear too, there is no list, because an update could then go past a pin.
 - **`cancelled_by_user` is `skipped` here and `failed` in `apply`.** An app that was not updated still works. `apply` stays as it is.
 - **App Installer** brings Winget, and an update can end the Winget that installs it. The Microsoft Store updates it anyway. So its row in `updates` has `neededByEndstate`, and `count` leaves it out.
 

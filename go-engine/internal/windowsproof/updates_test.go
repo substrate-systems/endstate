@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,6 +32,7 @@ type app struct {
 	InSave           *bool  `json:"inSave"`
 	Change           string `json:"change"`
 	Direction        string `json:"direction"`
+	Held             bool   `json:"held"`
 	To               string `json:"to"`
 }
 
@@ -179,6 +181,23 @@ func realVersions(t *testing.T) (winget, chocolatey string) {
 	return version(found[0]), version(filepath.Join(os.Getenv("ChocolateyInstall"), "bin", chocolateyApp+".exe"))
 }
 
+// wingetSays writes what Winget answers to each call of the engine into the log of the job, with the signs
+// that nobody sees. The calls are those of listUpdates in internal/driver/winget.
+func wingetSays(t *testing.T, when string) {
+	t.Helper()
+	list := []string{"list", "--upgrade-available", "--include-unknown", "--source", "winget", "--disable-interactivity"}
+	for _, args := range [][]string{
+		append(slices.Clone(list), "--include-pinned", "--details"), append(slices.Clone(list), "--details"),
+		append(slices.Clone(list), "--include-pinned"), list, {"pin", "list", "--source", "winget", "--disable-interactivity"},
+	} {
+		out, err := exec.Command("winget", args...).Output()
+		t.Logf("%s, winget %s: %v", when, strings.Join(args, " "), err)
+		for line := range strings.Lines(string(out)) {
+			t.Logf("%q", line)
+		}
+	}
+}
+
 func TestOneRealUpdate(t *testing.T) {
 	proves(t, "one app of Winget and one of Chocolatey are found, updated and saved, and each version that Endstate names is the real one")
 	engine := installedEngine(t)
@@ -209,16 +228,27 @@ func TestOneRealUpdate(t *testing.T) {
 	}
 	compare(before, "same", "")
 
-	offer := run(t, engine, "updates")
-	var offered struct {
+	type offers struct {
 		Updates []app `json:"updates"`
+		Sources []struct{ Source, Status, Reason string }
 	}
+	tool(t, "winget", "pin", "add", "--id", wingetApp, "--exact", "--source", "winget", "--blocking", "--disable-interactivity")
+	wingetSays(t, "with a pin")
+	pinned := good[offers](t, engine, "updates")
+	if row := find(pinned.Updates, "winget", wingetApp); !row.Held || row.Version != wingetOld {
+		t.Errorf("the pin does not hold the app: %+v, %+v", row, pinned.Sources)
+	}
+	tool(t, "winget", "pin", "remove", "--id", wingetApp, "--exact", "--source", "winget", "--disable-interactivity")
+	wingetSays(t, "without a pin")
+
+	offer := run(t, engine, "updates")
+	var offered offers
 	if err := json.Unmarshal(offer.Data, &offered); err != nil || !offer.Success {
 		t.Fatalf("updates: %v %+v", err, offer.Error)
 	}
 	winget, chocolatey := find(offered.Updates, "winget", wingetApp), find(offered.Updates, "chocolatey", chocolateyApp)
 	if winget.Version != wingetOld || winget.Available == "" || chocolatey.Version != chocolateyOld || chocolatey.Available == "" {
-		t.Fatalf("the updates are not offered: %+v and %+v", winget, chocolatey)
+		t.Fatalf("the updates are not offered: %+v and %+v, %+v", winget, chocolatey, offered.Sources)
 	}
 	seen := write(t, filepath.Join(folder, "seen.json"), []byte(asText(t, map[string]any{"data": offer.Data})))
 	only := []string{"install-updates", "--from", seen, "--only", "winget:" + wingetApp + ",chocolatey:" + chocolateyApp}

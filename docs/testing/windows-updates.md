@@ -27,8 +27,8 @@ It is a job of `cross-os-transfer.yml` because GitHub [starts a workflow by hand
 | `TestTwoLocalLooksAgree` | Two looks without Winget give the same answer and start no program. |
 | `TestTheExitCodesOfChocolatey` | 1602 and 1223 count as a closed installer, 3010 as updated with a restart. `installer-running.json` is replaced while another program reads it. |
 | `TestTheListOfProcesses` | Start time, parent and path of a process are those of Windows. |
-| `TestTheTaskOfAnotherAccountStays` | The daily run of another account stays as it is, with the reason `OTHER_ACCOUNT`. |
-| `TestOneRealUpdate` | One app of Winget and one of Chocolatey go from an old version to the offered one. The offer, the result, the scan and the save name the versions that the two programs themselves say. |
+| `TestTheTaskOfAnotherAccountStays` | The daily run of another account stays as it is, with the reason `OTHER_ACCOUNT`, when Windows gives the account by its name and by its ID. |
+| `TestOneRealUpdate` | A pin holds an app, and the log has what Winget answers to each call with the pin and without it. One app of Winget and one of Chocolatey go from an old version to the offered one. The offer, the result, the scan and the save name the versions that the two programs themselves say. |
 
 ## What they cannot prove
 

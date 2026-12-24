@@ -38,9 +38,14 @@ func TestTheTaskOfAnotherAccountStays(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Windows keeps the account as /RU has it, so the task has its name and not its ID.
 	was := putTask(t, other.Uid, program(engine, schedule.RunArgs(rootOf(engine), "")...), "/RU", name, "/RP", otherPassword)
-	if !strings.Contains(was, other.Uid) {
+	if !strings.Contains(was, name+"</UserId>") && !strings.Contains(was, other.Uid+"</UserId>") {
 		t.Fatalf("Windows did not give the task to the other account:\n%s", was)
 	}
+	staysUntouched(t, was, "OTHER_ACCOUNT")
+
+	was = putTask(t, other.Uid, program(engine, schedule.RunArgs(rootOf(engine), "")...))
+	t.Logf("a task for the ID of the other account, without a password:\n%s", was)
 	staysUntouched(t, was, "OTHER_ACCOUNT")
 }

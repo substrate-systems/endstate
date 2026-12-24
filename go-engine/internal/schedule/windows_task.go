@@ -71,7 +71,11 @@ func parseTask(text string) (*DailyRun, error) {
 		return nil, foreignTask("it does not start the daily run of Endstate")
 	}
 	for _, account := range task.Account {
-		if me := ownAccountFn(); isAccountID(me) && isAccountID(account) && !strings.EqualFold(me, strings.TrimSpace(account)) {
+		account = strings.TrimSpace(account)
+		if !isAccountID(account) { // a task that somebody made with a name and a password has the name
+			account = accountIDFn(account)
+		}
+		if me := ownAccountFn(); isAccountID(me) && isAccountID(account) && !strings.EqualFold(me, account) {
 			return nil, &RegistrationError{Phase: "preflight", Reason: "OTHER_ACCOUNT", Detail: TaskName + " belongs to another account of this computer",
 				Remedy: "Endstate can save by itself for one account of a computer. Turn the daily run off in the other account first."}
 		}
@@ -167,8 +171,17 @@ var ownAccountFn = func() string {
 	return ""
 }
 
+// accountIDFn gives the ID of an account by its name, and nothing for a name that Windows does not know, as
+// after a new name for the account. It is a seam for tests.
+var accountIDFn = func(name string) string {
+	if account, err := user.Lookup(name); err == nil {
+		return account.Uid
+	}
+	return ""
+}
+
 // isAccountID says that Windows gave the ID of an account and not its name.
-func isAccountID(account string) bool { return strings.HasPrefix(strings.TrimSpace(account), "S-1-") }
+func isAccountID(account string) bool { return strings.HasPrefix(account, "S-1-") }
 
 // newTask is the XML of a daily run. The options of /Create would not start it on battery, and would let
 // a day pass on which the computer was off at that time.
