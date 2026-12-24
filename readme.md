@@ -247,7 +247,8 @@ endstate files undo                            # move what was brought into one 
 
 - The originals never change, and nothing on the new computer is replaced: if a name exists with other content, both files stay.
 - A run says `complete` only when every chosen file was read back and is equal to its original (SHA-256). It names the files that cannot come along, for example those that are only in the cloud.
-- `complete` also counts the files and places of earlier runs for the same copy: each run reads those files back too, and names what is not there any more. Run `copy` again with the named place to close it.
+- `complete` also counts the files and places of earlier runs for the same copy: each run reads those files back too, and names what is not there any more. Run `copy` again with the named place to close it. A usual folder that lies on another drive and is not there now is named too, already in the first run.
+- When the system cannot bring something to the disk, `copy`, `restore` and `undo` say `disk_not_flushed` and not `complete`.
 - Where the system cannot tell whether the bytes came from the disk, `copy` still compares every file but does not say `complete`. On Linux it can then ask to connect the disk again. On macOS it says `check_not_possible`. `restore` compares each file in any case.
 - When a cable is pulled or a run stops, the same command goes on.
 - `--dry-run` shows what `copy`, `restore` and `undo` would do. `--only documents,pictures` chooses places, `--add <folder>` adds one, and Downloads come along only when you name them.

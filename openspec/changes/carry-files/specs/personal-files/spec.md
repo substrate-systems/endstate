@@ -138,7 +138,7 @@ The first line of each list SHALL hold the places that the run selected. `comple
 
 ### Requirement: A chosen place that is not there is named
 
-`files copy` SHALL name each chosen place whose folder is not there. The state SHALL be `incomplete` with the reason `place_missing` when the person named the place or when an earlier run had it, until a run finds the folder again. A usual place that no run ever had SHALL only be named. `files restore` SHALL do the same for a place that the person names and that is not in the copy.
+`files copy` SHALL name each chosen place whose folder is not there. The state SHALL be `incomplete` with the reason `place_missing` when the person named the place or when an earlier run had it, until a run finds the folder again. A usual place in the home folder that no run ever had SHALL only be named. `files restore` SHALL do the same for a place that the person names and that is not in the copy.
 
 #### Scenario: The drive with the documents is off
 
@@ -149,6 +149,24 @@ The first line of each list SHALL hold the places that the run selected. `comple
 
 - **WHEN** a computer never had a Music folder, and the person copies without choosing places
 - **THEN** the result names Music as not there, and can be `complete`
+
+### Requirement: Files that cannot come along are named beside complete
+
+A link, a file on another volume below a place, a file that is only in the cloud, and an entry that is no file of the person SHALL NOT keep the state from `complete`. They are the only exception to "everything that was chosen". The result SHALL name them in `leftOut` with their reason, number and size, and an app SHALL name them in the same place where it says that the files are on the disk.
+
+#### Scenario: One link in Documents
+
+- **WHEN** Documents holds a link, and every other file was copied and read back equal
+- **THEN** the state is `complete`, and `leftOut` names one file with the reason `link`
+
+### Requirement: A place outside the home folder is not one that never existed
+
+When the path of a usual place leads out of the home folder, also through a link, and nothing is there, the state SHALL be `incomplete` with the reason `place_missing`. This holds for the first run too, and without a choice of places.
+
+#### Scenario: The first run without the drive
+
+- **WHEN** the person moved Documents to a second drive, that drive is off, and the first copy starts without a choice of places
+- **THEN** the result is `incomplete` with `place_missing` for Documents, on the new computer too, and a later run with the drive on can be `complete`
 
 ### Requirement: The newest run wins, not the clock
 
@@ -301,7 +319,7 @@ The engine SHALL give a file its real name on the disk only when it is complete 
 #### Scenario: The disk is pulled out after the end
 
 - **WHEN** the disk is pulled out at any step of a run, or right after a run said `complete`
-- **THEN** each file that a list on the disk names as finished is there with its whole content and all its folders, except the one that the run was working on, which is named
+- **THEN** each file that a list on the disk names as finished is there with its whole content and all its folders, except the one that the run was working on, which the next run copies again
 
 #### Scenario: A file is in use, changes or disappears
 
@@ -357,6 +375,24 @@ When the system refuses to bring the names in a folder to the disk, and has no o
 
 - **WHEN** the system refuses the flush of a folder on the disk, and all files read back equal
 - **THEN** the state is `incomplete` with `disk_not_flushed`, and every file is on the disk as far as the system says
+
+### Requirement: An error of a flush is never hidden
+
+After a flush that failed, `files copy`, `files restore` and `files undo` SHALL stop, or end with the state `incomplete` and the warning `disk_not_flushed`. They SHALL NOT take a later flush as proof for the same run, and SHALL NOT write in the list or the journal that the run finished.
+
+#### Scenario: A flush fails once
+
+- **WHEN** one flush of a file, a folder or the volume fails, and every later one succeeds
+- **THEN** the run does not say `complete`, and the next run finishes the work
+
+### Requirement: A restore and an undo that finished are on the disk
+
+Before `files restore` or `files undo` says `complete`, the engine SHALL bring the content, the name and all new folders of each file to the disk of this computer, in a way that works on its file system.
+
+#### Scenario: The power goes away right after the end
+
+- **WHEN** `files restore` or `files undo` said `complete`, and the power of the computer goes away at once
+- **THEN** each file is there under its new name with its whole content
 
 ### Requirement: Names survive the way between systems
 
@@ -499,6 +535,11 @@ Each list on the disk SHALL hold the state of the check of its run as `passed`, 
 
 - **WHEN** the person edited one of 100 files and takes the files back without the disk
 - **THEN** 99 files are in the one folder, and the edited one stays in its place and is named
+
+#### Scenario: Documents on a FAT32 drive
+
+- **WHEN** Documents lies on a drive with FAT32 or exFAT under Windows, which gives a file that moves a new identity, and the person takes the files back
+- **THEN** each file with unchanged content is in the one folder, and none is named as changed
 
 #### Scenario: Two photos with the same name
 

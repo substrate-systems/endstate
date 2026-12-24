@@ -240,11 +240,11 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 - The GUI says "are on the disk" or "are on this computer" only for `state: "complete"`, and names the files of `leftOut` in the same place. For `incomplete` and `stopped` it names what is missing, from `notCopied`, `notOnDisk`, `leftOut`, `notBrought`, `notFinished`, `olderVersions` and `stillOpen`. `success: true` alone is no such proof.
 - For an entry of `stillOpen` on the old computer, the GUI offers a run that includes that place, because only a later run over the place closes it. For an added folder it passes `path` to `--add`. For `place_missing` it first asks the person to turn the drive on, or to put the folder back. On the new computer it says that the old computer can finish the copy.
-- The GUI names `placesMissing` and `notInCopy` as places that this computer or the copy does not have, and not as a loss. A place that is also in `stillOpen` counts as missing.
+- The GUI names `placesMissing` and `notInCopy` as places that this computer or the copy does not have, and not as a loss. A place that is also in `stillOpen` counts as missing: the engine did not see it, and its files are not on the disk. For a place on a drive that is off, the GUI says for example: "Documents is in D:\Documents, and that drive is not connected. Nothing from it is on the disk."
 - For each file in `notOnDisk` the GUI says that the disk does not hold it any more. It never says that the file is safe elsewhere.
 - For the warning `check_not_possible` the GUI does not ask to connect the disk again. It says that this computer cannot prove that the files are on the disk, and that the new computer compares each one.
 - For `check_needs_reconnect` the GUI asks to take the disk out as usual, to connect it again and to start the same copy again.
-- For the warning `disk_not_flushed` the GUI asks to use "Safely remove" before the disk is pulled out.
+- For the warning `disk_not_flushed` of `copy`, the GUI asks to use "Safely remove" before the disk is pulled out. For `restore` and `undo` it offers to start the same command again.
 - A failed run can have `data`. The GUI shows it together with the error.
 - To stop a run, the GUI ends the engine process that it started. This is safe at any moment, and the same command goes on.
 - `files copy`, `files restore`, `files undo`, `apply` and `rollback` exclude each other. The GUI runs them one after another. When the setup also goes to Endstate Cloud, the upload runs after `files copy --setup`, because that command writes the record of the disk into the setup file.
