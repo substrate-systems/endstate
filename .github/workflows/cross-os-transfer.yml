@@ -137,18 +137,10 @@ jobs:
   open-files:
     if: github.event_name == 'workflow_dispatch' && inputs.run == 'open-files'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - *checkout
       - *setup
-      - name: Add the German texts of Windows
-        id: german
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: pwsh
-        run: |
-          Install-Language de-DE | Format-List | Out-String | Write-Host
-          Get-ChildItem C:\Windows\System32\de-DE\kernel*.mui | Select-Object Name, Length | Format-Table | Out-String | Write-Host
       - name: Restore while another program holds a file open
         shell: bash
         working-directory: go-engine
@@ -159,6 +151,22 @@ jobs:
           go test -count=1 -v -timeout 15m ./internal/restore 2>&1 | tee "$RUNNER_TEMP/open-files.log" || status=1
           go test -count=1 -v -timeout 15m -run '^TestARunWithAnOpenFileIsNotComplete$' ./internal/commands 2>&1 | tee -a "$RUNNER_TEMP/open-files.log" || status=1
           exit "$status"
+      - name: Add the German texts of Windows
+        id: german
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          Install-Language de-DE -ExcludeFeatures | Format-List | Out-String | Write-Host
+          Get-ChildItem C:\Windows\System32\de-DE\kernel*.mui | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+      - name: Compare with the German texts
+        if: always()
+        shell: bash
+        working-directory: go-engine
+        run: |
+          set -o pipefail
+          go test -count=1 -v -timeout 5m -run '^TestWhatWindowsAnswersForAnOpenFile$' ./internal/restore 2>&1 | tee -a "$RUNNER_TEMP/open-files.log"
       - name: Show the results on the page of the run
         if: always()
         shell: bash

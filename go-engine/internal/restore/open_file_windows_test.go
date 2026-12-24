@@ -43,6 +43,12 @@ func TestHoldsFilesOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if share == 0 {
+		// What this process shares also counts for itself.
+		if _, err := os.ReadFile(strings.Split(list, "|")[0]); err == nil {
+			t.Fatalf("%s can be read although it is not shared", list)
+		}
+	}
 	fmt.Println("held")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
@@ -57,6 +63,7 @@ func holdOpen(t *testing.T, paths ...string) (closeFiles func()) {
 func holdOpenSharing(t *testing.T, sharing string, paths ...string) (closeFiles func()) {
 	t.Helper()
 	process := exec.Command(os.Args[0], "-test.run=^TestHoldsFilesOpen$")
+	process.Stderr = os.Stderr
 	process.Env = append(os.Environ(), heldFiles+"="+strings.Join(paths, "|"), heldSharing+"="+sharing)
 	input, err := process.StdinPipe()
 	if err != nil {
@@ -79,8 +86,10 @@ func holdOpenSharing(t *testing.T, sharing string, paths ...string) (closeFiles 
 		}
 	}
 	t.Cleanup(closeFiles)
-	if line, err := bufio.NewReader(output).ReadString('\n'); strings.TrimSpace(line) != "held" {
-		t.Fatalf("the other program says %q, %v", line, err)
+	reader := bufio.NewReader(output)
+	if line, err := reader.ReadString('\n'); strings.TrimSpace(line) != "held" {
+		rest, _ := io.ReadAll(reader)
+		t.Fatalf("the other program says %q%s, %v", line, rest, err)
 	}
 	return closeFiles
 }
