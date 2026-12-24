@@ -85,7 +85,8 @@ func (v *volume) number(path string) int {
 	info, err := os.Lstat(path)
 	must(v.t, err)
 	for i, known := range v.files {
-		if os.SameFile(known, info) {
+		// Some systems give a file the number of a folder that is gone.
+		if known.IsDir() == info.IsDir() && os.SameFile(known, info) {
 			return i
 		}
 	}

@@ -133,10 +133,10 @@ func TestFilesFromTheOldToTheNewComputer(t *testing.T) {
 	restore := events.ActivateDefaultWriter(&stream)
 	copied := mustFiles[personalfiles.CopyResult](w, FilesFlags{Subcommand: "copy", Disk: w.disk, Events: "jsonl", EnvelopeID: "files-1"})
 	restore()
-	// No program can read past the memory of macOS, or on a file system that lives in memory.
 	want := []string{"files-scan", "files-copy", "files-check"}
+	// No program can read past the memory of macOS, or on a file system that lives in memory.
+	// The check still reads everything, but proves nothing.
 	if runtime.GOOS != "windows" && slices.Equal(copied.Warnings, []string{"check_not_possible"}) {
-		want = want[:2]
 		if copied.State != personalfiles.StateIncomplete || copied.Copied.Files != 2 || copied.Checked.Files != 0 {
 			t.Fatalf("copy = %+v", copied)
 		}
