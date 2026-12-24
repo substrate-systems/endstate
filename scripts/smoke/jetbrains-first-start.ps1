@@ -80,12 +80,27 @@ $settings = [ordered]@{
   </component>
 </application>
 '@
+    'options/code.style.schemes.xml' = @'
+<application>
+  <component name="CodeStyleSchemeSettings">
+    <option name="CURRENT_SCHEME_NAME" value="Example style" />
+  </component>
+</application>
+'@
+    'codestyles/Example style.xml' = @'
+<code_scheme name="Example style" version="173">
+  <option name="RIGHT_MARGIN" value="77" />
+</code_scheme>
+'@
 }
-# One value of each file. The IDE may write a file again in its own form, so the test looks for the value.
+# One value of each file. The IDE may write a file again in its own form, so the test looks for the
+# value. It may leave out FONT_SIZE or FONT_SIZE_2D and add decimals.
 $kept = @{
     'options/windows/keymap.xml' = 'active_keymap name="Example keys"'
     'keymaps/Example keys.xml'   = 'ctrl alt shift f12'
-    'options/editor-font.xml'    = 'name="FONT_SIZE" value="37"'
+    'options/editor-font.xml'    = 'name="FONT_SIZE(_2D)?" value="37(\.0+)?"'
+    'options/code.style.schemes.xml' = 'name="CURRENT_SCHEME_NAME" value="Example style"'
+    'codestyles/Example style.xml' = 'name="RIGHT_MARGIN" value="77"'
 }
 
 function Add-Settings($target) {
@@ -94,6 +109,15 @@ function Add-Settings($target) {
         New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
         [IO.File]::WriteAllText($path, $settings[$file])
     }
+}
+
+# The IDE looks at the age of options/other.xml, not at that of our files.
+function Add-Older($days) {
+    $older = Join-Path $roaming 'PyCharmCE2025.2'
+    Add-Settings $older
+    $used = Join-Path $older 'options/other.xml'
+    [IO.File]::WriteAllText($used, '<application />')
+    (Get-Item $used).LastWriteTime = (Get-Date).AddDays(-$days)
 }
 
 function Save-Screen($name) {
@@ -126,6 +150,9 @@ function Start-Ide($name, [string[]]$arguments) {
         $same = if ($now -and $now -eq $titles) { $same + 2 } else { 0 }
         $titles = $now
     }
+    # The console of the runner lies over the window.
+    if (!$process.HasExited) { $null = (New-Object -ComObject WScript.Shell).AppActivate($process.Id) }
+    Start-Sleep 2
     Save-Screen $name
     return @{ Process = $process; Titles = $titles }
 }
@@ -153,7 +180,20 @@ function Test-Log($pattern) { return (Test-Path $log) -and [bool](Select-String 
 
 function Test-Kept($file) {
     $path = Join-Path $folder $file
-    return (Test-Path $path) -and (Get-Content $path -Raw).Contains($kept[$file], [StringComparison]::OrdinalIgnoreCase)
+    return (Test-Path $path) -and (Get-Content $path -Raw) -match $kept[$file]
+}
+
+# Keeps our files as the IDE left them, and names those whose value is gone.
+function Save-Lost($name) {
+    foreach ($file in $kept.Keys) {
+        $path = Join-Path $folder $file
+        if (Test-Path $path) {
+            $copy = Join-Path $Evidence "$name/$file"
+            New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
+            Copy-Item $path $copy
+        }
+    }
+    return @($kept.Keys | Where-Object { !(Test-Kept $_) } | Sort-Object) -join ', '
 }
 
 $cases = [ordered]@{
@@ -172,6 +212,9 @@ $cases = [ordered]@{
         [IO.File]::WriteAllText((Join-Path $folder 'migrate.config'), 'merge-configs')
         Add-Settings (Join-Path $roaming 'WebStorm2026.3')
     }
+    # A restore into the folder of an older version, used last week and 200 days ago.
+    'older-in-use'       = { Add-Older 7 }
+    'older-unused'       = { Add-Older 200 }
 }
 
 $results = [ordered]@{}
@@ -194,6 +237,7 @@ foreach ($case in $cases.Keys) {
     $early = Join-Path $folder 'early-access-registry.txt'
     $result['New look switched on'] = (Test-Path $early) -and ((Get-Content $early -Raw) -match 'ide\.experimental\.ui\s+true')
     $result['Our values are in the files'] = @($kept.Keys | Where-Object { Test-Kept $_ }).Count
+    $result['Lost after the first start'] = Save-Lost "$case-1-settings"
     $files = Get-Files $folder
     Set-Content (Join-Path $Evidence "$case-files.txt") $files
     $result['Files in the folder'] = $files.Count
@@ -212,6 +256,7 @@ foreach ($case in $cases.Keys) {
     $null = Stop-Ide $second.Process
     if (Test-Path $log) { Copy-Item $log (Join-Path $Evidence "$case-2.log") }
     $result['Our values are in the files after the second start'] = @($kept.Keys | Where-Object { Test-Kept $_ }).Count
+    $result['Lost after the second start'] = Save-Lost "$case-2-settings"
     $results[$case] = $result
     $result.GetEnumerator() | ForEach-Object { Write-Host "$($_.Key): $($_.Value)" }
     Write-Host '::endgroup::'

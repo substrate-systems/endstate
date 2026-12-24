@@ -16,14 +16,18 @@ It downloads the open-source PyCharm that JetBrains publishes on GitHub and comp
 
 | Case | Before the first start |
 |---|---|
-| `folder-with-marker` | The folder has an invented keymap, a size of the editor font, and the marker `migrate.config` with the text `merge-configs`. |
+| `folder-with-marker` | The folder has an invented keymap, a code style, a size of the editor font, and the marker `migrate.config` with the text `merge-configs`. |
 | `folder-alone` | The same folder without the marker. |
 | `no-folder` | Nothing. |
 | `marker-and-another` | The first case, and also a settings folder of WebStorm. |
+| `older-in-use` | Only a folder of 2025.2, with the invented settings. It was used 7 days ago. |
+| `older-unused` | The same folder, used 200 days ago. |
 
 Each case has two starts. After the first one, the script closes the windows as a click on the cross does. The second one opens a text file, and the script presses a key that only the invented keymap has. The key ends the IDE, so an end shows that the IDE uses the keymap. The picture shows the size of the font. `no-folder` is the control: there the same key must do nothing.
 
-The job fails when the marker stays, a value of the files is lost, the first steps do not happen, the IDE offers an import in `folder-with-marker`, the key does nothing, or a control does not hold. The last case only reports: its line "Offered an import from another program" says whether the IDE asks when a restore brought the settings of two IDEs.
+The job fails when the marker stays, a value of the files is lost, the first steps do not happen, the IDE offers an import in `folder-with-marker`, the key does nothing, or a control does not hold. The artifact also has the setting files as each start left them.
+
+The last three cases only report. In `marker-and-another`, the line "Offered an import from another program" says whether the IDE asks when a restore brought the settings of two IDEs. In the two older cases, the lines with the lost files say whether the IDE took the settings over.
 
 ## The agreement at the first start
 
