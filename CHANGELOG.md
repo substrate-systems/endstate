@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.39.0](https://github.com/substrate-systems/endstate/compare/v2.38.1...v2.39.0) (2026-12-24)
+
+
+### Features
+
+* **engine:** carry more app settings, keep logins out of saves and show what a setup will do ([#295](https://github.com/substrate-systems/endstate/issues/295)) ([7a2bd84](https://github.com/substrate-systems/endstate/commit/7a2bd8474f0c40e72876cbf088067e55cb9aa5f7))
+
 ## [2.38.1](https://github.com/substrate-systems/endstate/compare/v2.38.0...v2.38.1) (2026-12-23)
 
 
