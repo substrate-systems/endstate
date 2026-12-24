@@ -258,12 +258,17 @@ func TestAMoveWithoutAnAnswer(t *testing.T) {
 		w.new.publish = func(temporary, target string) (durable.State, error) {
 			state, err := durable.PublishNoReplace(temporary, target)
 			if isB(target) {
-				return durable.Ambiguous, errors.Join(durable.ErrAmbiguous, unknown, err)
+				return durable.Ambiguous, errors.Join(durable.ErrAmbiguous, &durable.FlushError{Err: unknown}, err)
 			}
 			return state, err
 		}
-		if result := w.restore(); result.State != StateComplete || result.Brought.Files != 3 {
+		// The file is there, but Windows moves and flushes in one call, and one of the two failed.
+		if result := w.restore(); result.State != StateIncomplete || result.Brought.Files != 3 || !slices.Contains(result.Warnings, "disk_not_flushed") {
 			t.Errorf("result = %+v", result)
+		}
+		w.new.publish = nil
+		if result := w.restore(); result.State != StateComplete {
+			t.Errorf("the next run = %+v", result)
 		}
 		if result := w.undo(); result.Taken.Files != 3 {
 			t.Errorf("undo = %+v", result)

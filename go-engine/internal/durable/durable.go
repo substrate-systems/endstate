@@ -124,10 +124,11 @@ func whileHeld(move func() error, patience func(error) time.Duration, sleep func
 }
 
 // afterError says what is known after a move that failed: when the unfinished file still has
-// its name, nothing was moved.
+// its name, nothing was moved. When it has not, the file has its new name, and what failed is to
+// bring that to the disk: Windows does both in one call.
 func afterError(unfinishedIsThere bool, err error) (State, error) {
 	if unfinishedIsThere {
 		return NotDurable, err
 	}
-	return Ambiguous, errors.Join(ErrAmbiguous, err)
+	return Ambiguous, errors.Join(ErrAmbiguous, &FlushError{err})
 }

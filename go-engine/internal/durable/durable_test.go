@@ -43,10 +43,10 @@ func TestWhileHeld(t *testing.T) {
 
 func TestAfterError(t *testing.T) {
 	failed := errors.New("failed")
-	if state, err := afterError(true, failed); state != NotDurable || err != failed {
+	if state, err := afterError(true, failed); state != NotDurable || err != failed || FlushFailed(err) {
 		t.Errorf("the unfinished file is there: %v, %v", state, err)
 	}
-	if state, err := afterError(false, failed); state != Ambiguous || !errors.Is(err, ErrAmbiguous) || !errors.Is(err, failed) {
+	if state, err := afterError(false, failed); state != Ambiguous || !errors.Is(err, ErrAmbiguous) || !errors.Is(err, failed) || !FlushFailed(err) {
 		t.Errorf("the unfinished file is gone: %v, %v", state, err)
 	}
 }
