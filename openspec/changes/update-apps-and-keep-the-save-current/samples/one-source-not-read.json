@@ -1,0 +1,222 @@
+{
+  "about": "Chocolatey does not answer. Nothing says that its apps are up to date, and none of them leaves the save.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate updates --json --events jsonl",
+      "note": "`count` is only about the sources that answered.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "updates",
+        "runId": "updates-20310505-090000-120-c6067273-example-pc",
+        "timestampUtc": "2031-05-05T09:00:00Z",
+        "success": true,
+        "data": {
+          "checkedAt": "2031-05-05T09:00:00Z",
+          "count": 1,
+          "updates": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "version": "2.5.0",
+              "name": "Example Notes",
+              "listed": {
+                "id": "ARP\\User\\X64\\ExampleNotes",
+                "version": "2.5.0"
+              },
+              "available": "2.6.0"
+            }
+          ],
+          "notChecked": [],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "not_checked"
+            },
+            {
+              "source": "chocolatey",
+              "status": "failed",
+              "reason": "unreachable"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves refresh --json --events jsonl",
+      "note": "The new app of Winget is saved. The Chocolatey apps stay in the save as they were.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-090100-120-71dd8d01-example-pc",
+        "timestampUtc": "2031-05-05T09:01:00Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-05T09:01:00Z",
+          "localOnly": false,
+          "status": "saved",
+          "notSaved": [],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "failed",
+              "reason": "command_failed"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "not_checked"
+            }
+          ],
+          "save": {
+            "id": "20310505-090100-automatic-821e80a3",
+            "kind": "automatic",
+            "madeAt": "2031-05-05T09:01:00Z",
+            "basedOn": "20310501-182000-by-hand-e68b6939",
+            "apps": 43,
+            "changes": [
+              {
+                "source": "winget",
+                "ref": "Example.Player",
+                "name": "Example Player",
+                "change": "new",
+                "to": "8.0"
+              }
+            ],
+            "current": true,
+            "canUndo": true,
+            "canGoBack": false,
+            "places": [
+              {
+                "place": "this_computer",
+                "at": "2031-05-05T09:01:00Z",
+                "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090100-automatic-821e80a3.endstate"
+              }
+            ]
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The other source is not in the way of an update.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310505-090200-134-9c8e7d44",
+          "timestamp": "2031-05-05T09:02:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310505-090200-134-9c8e7d44",
+          "timestamp": "2031-05-05T09:02:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310505-090200-134-9c8e7d44",
+          "timestamp": "2031-05-05T09:02:03.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310505-090200-134-9c8e7d44",
+          "timestamp": "2031-05-05T09:02:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310505-090200-120-bc126c3d-example-pc",
+        "timestampUtc": "2031-05-05T09:02:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310505-090240-update-6064cdbb"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

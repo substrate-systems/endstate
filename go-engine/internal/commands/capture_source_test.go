@@ -4,11 +4,13 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,7 +34,7 @@ func TestEnumerateWingetSourceSerializesExportBeforeDetails(t *testing.T) {
 	exportStarted := make(chan struct{})
 	detailsAttempted := make(chan struct{})
 	var exporting atomic.Bool
-	snapshot.ExecCommandWithFile = func(outFile string, _ string, _ ...string) error {
+	snapshot.ExecCommandWithFile = func(_ context.Context, outFile string, _ string, _ ...string) (string, error) {
 		exporting.Store(true)
 		close(exportStarted)
 		select {
@@ -41,9 +43,9 @@ func TestEnumerateWingetSourceSerializesExportBeforeDetails(t *testing.T) {
 		}
 		err := os.WriteFile(outFile, []byte(`{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Vendor.App","Version":"1.0"}]}]}`), 0o600)
 		exporting.Store(false)
-		return err
+		return "", err
 	}
-	wingetDetailsSourceFn = func(string) (map[string]snapshot.SnapshotApp, error) {
+	wingetDetailsSourceFn = func(snapshot.Reader, string) (map[string]snapshot.SnapshotApp, error) {
 		<-exportStarted
 		close(detailsAttempted)
 		if exporting.Load() {
@@ -57,9 +59,9 @@ func TestEnumerateWingetSourceSerializesExportBeforeDetails(t *testing.T) {
 			},
 		}, nil
 	}
-	takeSnapshotSourceFn = func(string) ([]snapshot.SnapshotApp, error) { return nil, nil }
+	takeSnapshotSourceFn = func(snapshot.Reader, string) ([]snapshot.SnapshotApp, error) { return nil, nil }
 
-	packages, err := enumerateWingetSource("winget", false)
+	packages, err := enumerateWingetSource(snapshot.Reader{}, "winget")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,15 +76,126 @@ func TestEnumerateWingetSourcePropagatesDetailsFailure(t *testing.T) {
 		snapshot.ExecCommandWithFile = origExec
 		wingetDetailsSourceFn = origDetails
 	})
-	snapshot.ExecCommandWithFile = func(outFile string, _ string, _ ...string) error {
-		return os.WriteFile(outFile, []byte(`{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Vendor.App","Version":"1.0"}]}]}`), 0o600)
+	snapshot.ExecCommandWithFile = func(_ context.Context, outFile string, _ string, _ ...string) (string, error) {
+		return "", os.WriteFile(outFile, []byte(`{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Vendor.App","Version":"1.0"}]}]}`), 0o600)
 	}
-	wingetDetailsSourceFn = func(string) (map[string]snapshot.SnapshotApp, error) {
+	wingetDetailsSourceFn = func(snapshot.Reader, string) (map[string]snapshot.SnapshotApp, error) {
 		return nil, errors.New("details unavailable")
 	}
 
-	if _, err := enumerateWingetSource("winget", false); err == nil || !strings.Contains(err.Error(), "details unavailable") {
+	if _, err := enumerateWingetSource(snapshot.Reader{}, "winget"); err == nil || !strings.Contains(err.Error(), "details unavailable") {
 		t.Fatalf("err = %v, want details failure propagated for retry", err)
+	}
+}
+
+func TestEnumerateWingetSourceDoesNotTryAgainAfterItsTime(t *testing.T) {
+	orig, origDelay := enumerateWingetSourceFn, snapshotRetryDelay
+	t.Cleanup(func() { enumerateWingetSourceFn = orig; snapshotRetryDelay = origDelay })
+	snapshotRetryDelay = 0
+	ctx, stop := context.WithCancel(context.Background())
+	calls := 0
+	enumerateWingetSourceFn = func(snapshot.Reader, string) ([]driver.InstalledPackage, error) {
+		calls++
+		stop()
+		return nil, ctx.Err()
+	}
+	if _, err := enumerateWingetSourceWithRetry(ctx, snapshot.Reader{}, "winget"); !errors.Is(err, context.Canceled) || calls != 1 {
+		t.Fatalf("error %v after %d calls, want the end after one", err, calls)
+	}
+}
+
+func TestEnumerateWingetSourceKeepsTheBestAttempt(t *testing.T) {
+	orig, origDelay := enumerateWingetSourceFn, snapshotRetryDelay
+	t.Cleanup(func() { enumerateWingetSourceFn = orig; snapshotRetryDelay = origDelay })
+	snapshotRetryDelay = 0
+	for name, tc := range map[string]struct {
+		counts []int // of the packages of each attempt; the ones below zero end without an error
+		want   int
+		err    bool
+	}{
+		"the first":     {[]int{2, 1, 0}, 2, true},
+		"the second":    {[]int{1, 3, 2}, 3, true},
+		"without error": {[]int{3, -2}, 2, false},
+	} {
+		calls := 0
+		enumerateWingetSourceFn = func(snapshot.Reader, string) ([]driver.InstalledPackage, error) {
+			count := tc.counts[calls]
+			calls++
+			if count < 0 {
+				return make([]driver.InstalledPackage, -count), nil
+			}
+			return make([]driver.InstalledPackage, count), driver.ErrUpdatesUnreachable
+		}
+		packages, err := enumerateWingetSourceWithRetry(context.Background(), snapshot.Reader{}, "winget")
+		if len(packages) != tc.want || (err != nil) != tc.err {
+			t.Errorf("%s: %d packages, error %v", name, len(packages), err)
+		}
+	}
+}
+
+// A computer without the Store as a source of Winget is a normal one, so nothing is tried again and no
+// save warns about it.
+func TestSourceWingetCapture_WithoutTheStore(t *testing.T) {
+	orig, origDelay := enumerateWingetSourceFn, snapshotRetryDelay
+	t.Cleanup(func() { enumerateWingetSourceFn = orig; snapshotRetryDelay = origDelay })
+	snapshotRetryDelay = 0
+	for name, tc := range map[string]struct {
+		store error
+		calls int
+	}{
+		"no such source": {snapshot.ErrNoSource, 1},
+		"no app from it": {nil, 2},
+	} {
+		calls := 0
+		enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
+			if source == "winget" {
+				return []driver.InstalledPackage{{Ref: "Vendor.App", Source: source}}, nil
+			}
+			calls++
+			return nil, tc.store
+		}
+		flags := CaptureFlags{sources: captureSources{}, failures: map[string]string{}}
+		packages, warnings, err := (sourceWingetCaptureEnumerator{flags: flags}).EnumerateInstalledWithWarnings()
+		if err != nil || len(packages) != 1 || len(warnings) != 0 || calls != tc.calls {
+			t.Errorf("%s: %d packages, warnings %+v, error %v, %d calls", name, len(packages), warnings, err, calls)
+		}
+		if flags.sources["msstore"] != "not_available" || flags.sources["winget"] != "succeeded" {
+			t.Errorf("%s: sources %v", name, flags.sources)
+		}
+	}
+}
+
+// Winget can lose a part of a source and give the rest. What is there still belongs into a save, and the
+// source does not count as read.
+func TestEnumerateWingetSourceKeepsAPartOfTheList(t *testing.T) {
+	origExec, origDetails, origDelay := snapshot.ExecCommandWithFile, wingetDetailsSourceFn, snapshotRetryDelay
+	t.Cleanup(func() {
+		snapshot.ExecCommandWithFile, wingetDetailsSourceFn, snapshotRetryDelay = origExec, origDetails, origDelay
+	})
+	snapshotRetryDelay = 0
+	calls := 0
+	snapshot.ExecCommandWithFile = func(_ context.Context, outFile string, _ string, args ...string) (string, error) {
+		calls++
+		id := "Example.Editor"
+		if slices.Contains(args, "msstore") {
+			id = "9NBLGGH4NNS1"
+		}
+		return "Failed when searching source; results will not be included: msstore\n",
+			os.WriteFile(outFile, []byte(`{"Sources":[{"Packages":[{"PackageIdentifier":"`+id+`","Version":"1.0"}]}]}`), 0o600)
+	}
+	wingetDetailsSourceFn = func(snapshot.Reader, string) (map[string]snapshot.SnapshotApp, error) {
+		return map[string]snapshot.SnapshotApp{"9nblggh4nns1": {Name: "Example Notes"}, "example.editor": {Name: "Example Editor"}}, nil
+	}
+	flags := CaptureFlags{sources: captureSources{}, failures: map[string]string{}}
+	packages, warnings, err := (sourceWingetCaptureEnumerator{flags: flags}).EnumerateInstalledWithWarnings()
+	if err != nil || len(packages) != 2 || packages[0].DisplayName != "Example Notes" {
+		t.Errorf("packages = %+v, %v; want the part that Winget gave", packages, err)
+	}
+	if calls != 1+1+wingetSourceRetries || flags.failures["msstore"] != "unreachable" {
+		t.Errorf("%d calls, failures %v; want one for winget, three for msstore, and msstore unreachable", calls, flags.failures)
+	}
+	if len(warnings) != 1 || warnings[0].Code != "store_source_unavailable" {
+		t.Errorf("warnings = %+v", warnings)
 	}
 }
 
@@ -91,7 +204,7 @@ func TestSourceWingetCaptureSerializesSelectedSources(t *testing.T) {
 	t.Cleanup(func() { enumerateWingetSourceFn = orig })
 	var active atomic.Int32
 	var overlapped atomic.Bool
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		if active.Add(1) > 1 {
 			overlapped.Store(true)
 		}
@@ -118,7 +231,7 @@ func TestSourceWingetCapture_DefaultDualSourceAndPartialWarning(t *testing.T) {
 	snapshotRetryDelay = 0
 	var mu sync.Mutex
 	var sources []string
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		mu.Lock()
 		sources = append(sources, source)
 		mu.Unlock()
@@ -148,7 +261,7 @@ func TestSourceWingetCapture_ExcludeStoreAvoidsAccess(t *testing.T) {
 	orig := enumerateWingetSourceFn
 	t.Cleanup(func() { enumerateWingetSourceFn = orig })
 	var sources []string
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		sources = append(sources, source)
 		return []driver.InstalledPackage{{Ref: "Vendor.App", Source: source}}, nil
 	}
@@ -168,7 +281,7 @@ func TestSourceWingetCapture_RetriesOnlyWhenAggregateIsEmpty(t *testing.T) {
 	snapshotRetryDelay = 0
 	calls := map[string]int{}
 	var mu sync.Mutex
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		mu.Lock()
 		calls[source]++
 		n := calls[source]
@@ -190,7 +303,7 @@ func TestSourceWingetCapture_RetriesOnlyWhenAggregateIsEmpty(t *testing.T) {
 func TestSourceWingetCapture_SuccessfulEmptyStoreHasNoUnavailableWarning(t *testing.T) {
 	orig := enumerateWingetSourceFn
 	t.Cleanup(func() { enumerateWingetSourceFn = orig })
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		if source == "winget" {
 			return []driver.InstalledPackage{{Ref: "Vendor.App", Source: source}}, nil
 		}
@@ -206,7 +319,7 @@ func TestSourceWingetCapture_StoreOnlySuccessWarnsCommunityUnavailable(t *testin
 	orig, origDelay := enumerateWingetSourceFn, snapshotRetryDelay
 	t.Cleanup(func() { enumerateWingetSourceFn = orig; snapshotRetryDelay = origDelay })
 	snapshotRetryDelay = 0
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		if source == "winget" {
 			return nil, errors.New("community source blocked")
 		}
@@ -227,7 +340,7 @@ func TestSourceWingetCapture_RetriesTransientCommunityFailureThenSucceeds(t *tes
 	snapshotRetryDelay = 0
 	calls := map[string]int{}
 	var mu sync.Mutex
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		mu.Lock()
 		calls[source]++
 		n := calls[source]
@@ -269,7 +382,7 @@ func TestSourceWingetCapture_CommunityUnavailableWarnsOnceAfterExhaustingRetries
 	snapshotRetryDelay = 0
 	calls := map[string]int{}
 	var mu sync.Mutex
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		mu.Lock()
 		calls[source]++
 		mu.Unlock()
@@ -301,7 +414,7 @@ func TestSourceWingetCapture_DoesNotRetryWhenWingetMissing(t *testing.T) {
 	snapshotRetryDelay = 0
 	calls := map[string]int{}
 	var mu sync.Mutex
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		mu.Lock()
 		calls[source]++
 		mu.Unlock()
@@ -310,6 +423,10 @@ func TestSourceWingetCapture_DoesNotRetryWhenWingetMissing(t *testing.T) {
 	_, _, err := (sourceWingetCaptureEnumerator{}).EnumerateInstalledWithWarnings()
 	if err == nil {
 		t.Fatal("expected error when winget binary is missing")
+	}
+	// The answer of capture has a code of its own for it.
+	if !notInstalled(err) {
+		t.Errorf("err = %v does not say that Winget is missing", err)
 	}
 	if calls["winget"] != 1 || calls["msstore"] != 1 {
 		t.Fatalf("calls=%v, want a single attempt per source (no retry on missing binary)", calls)
@@ -322,7 +439,7 @@ func TestSourceWingetCapture_AllSourcesFailAfterRetry(t *testing.T) {
 	snapshotRetryDelay = 0
 	calls := 0
 	var mu sync.Mutex
-	enumerateWingetSourceFn = func(source string, _ bool) ([]driver.InstalledPackage, error) {
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 		mu.Lock()
 		calls++
 		mu.Unlock()
@@ -500,6 +617,7 @@ func TestRunCapture_RuntimeFilterAppliesAcrossWingetSources(t *testing.T) {
 }
 
 func TestRunCapture_PreservesStoreSourceAndOmitsStorePin(t *testing.T) {
+	withUninstallList(t)
 	origResolve := resolveCaptureEnumeratorFn
 	origRealizer := newRealizerFn
 	origGOOS := captureGOOSFn

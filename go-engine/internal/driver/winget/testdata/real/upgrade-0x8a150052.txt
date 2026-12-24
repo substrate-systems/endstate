@@ -1,0 +1,9 @@
+Found jq [jqlang.jq] Version 1.8.2
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe
+Successfully verified installer hash
+Starting package install...
+An unexpected error occurred while executing the command: 
+remove: Access is denied.: "C:\Users\person\AppData\Local\Microsoft\WinGet\Packages\jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe\jq.exe"
+Installer failed with exit code: 0x8a150003 : Executing command failed

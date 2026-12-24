@@ -22,6 +22,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver/dnf5"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/native"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -168,6 +169,13 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 		if err := native.CheckStateDir(nativeReceipts); err != nil {
 			return nil, envelope.NewError(failure, err.Error())
 		}
+	}
+	free, busy := usePackageManagers(events.NewEmitter("", false), "")
+	if busy != nil {
+		return nil, busy
+	}
+	defer free()
+	if !dry || undo {
 		unlock, e := lockStateDir(nativeReceipts)
 		if e != nil {
 			return nil, e

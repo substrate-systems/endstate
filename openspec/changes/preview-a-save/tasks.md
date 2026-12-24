@@ -24,6 +24,7 @@ Each slice ships alone, in this order. Each has a test for every scenario of its
 - [x] 3.4 Find the owners of a module with the one function of `apply --only`: by the package, else by the whole name. Take out a module when all its owners are left out, and warn when it stays.
 - [x] 3.6 Test over the whole catalogue on each system, with every kind of package and two copies of one app: a save with `--exclude` is the save without it, minus the left-out apps, minus the modules of which all owners are left out. Test that a restore on each system brings the same for the rest.
 - [x] 3.5 Add `configModules[].neverShared`, so that the app can say before sharing what a shared file never holds.
+- [x] 3.7 Add `appsIncluded[].names` and `keepsSettingIds`, and `features.captureNames`. Test that `--exclude` does with each app what `keepsSettingIds` says, on each system, and that a name of two apps is at neither.
 - [ ] 3.3 In the GUI repository: check the advertised flag, then capture again with `--exclude`. Test that the result starts no automatic upload and no question about it. Test that it cannot be saved over the file of the scheduled checks (the baseline), and that saving it elsewhere does not change the baseline. Test that the manual upload button is absent for this result.
 
 ## 4. GUI repository, before 2.6 (small)

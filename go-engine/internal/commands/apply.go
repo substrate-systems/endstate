@@ -159,6 +159,10 @@ type ApplyFlags struct {
 	// descriptor-bound validation manifest without widening ordinary apply or
 	// any other shared manifest consumer.
 	validationRebuild bool
+	// emitter and runID are set only by RunRebuild, which can already have sent the
+	// plan phase and the waiting event.
+	emitter *events.Emitter
+	runID   string
 
 	// Prepared command-scoped restore facts are carried into alternate backend
 	// paths without reloading or renormalizing the manifest/catalog.
@@ -472,8 +476,11 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 }
 
 func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
-	runID := buildRunID("apply")
-	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
+	runID, emitter := flags.runID, flags.emitter
+	if emitter == nil {
+		runID = buildRunID("apply")
+		emitter = newApplyEmitterFn(runID, flags.Events == "jsonl")
+	}
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
 		return nil, validationErr
 	}
@@ -510,6 +517,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	}
 	declaredHome := mf.HomeManager
 	flags.homeLeftOut = leaveOutHomeManager(mf, flags.RestoreFilter)
+	release, busy := usePackageManagers(emitter, "plan")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 	if !flags.DryRun && currentValidationMode == nil {
 		unlock, e := lockMachineState()
 		if e != nil {

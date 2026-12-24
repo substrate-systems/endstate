@@ -177,3 +177,27 @@ func TestReadRegularFileRejectsSourceSwappedToLinkAfterPreflight(t *testing.T) {
 		t.Fatalf("ReadRegularFile error = %v, want ErrLinkUnsupported", err)
 	}
 }
+
+func TestMakerOf(t *testing.T) {
+	folder := t.TempDir()
+	made, err := os.CreateTemp(folder, Mine("endstate-save-")+".txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = made.Close()
+	for name, want := range map[string]int{
+		filepath.Base(made.Name()):   os.Getpid(),
+		"endstate-save-12-345":       12,
+		".endstate-write-12-345":     12,
+		"endstate-save-12345":        0, // of an older engine
+		"endstate-save-+12-345":      0,
+		"endstate-save-012-345":      0,
+		"endstate-save-apply-12-345": 0,
+		"my-endstate-save-12-345":    0,
+		"endstate-saved-12-345":      0,
+	} {
+		if got := MakerOf(name, "endstate-save-", TemporaryPrefix); got != want {
+			t.Errorf("%s: %d, want %d", name, got, want)
+		}
+	}
+}

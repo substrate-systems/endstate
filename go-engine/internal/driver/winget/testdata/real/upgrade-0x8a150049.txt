@@ -1,0 +1,9 @@
+Found Notepad++ [Notepad++.Notepad++] Version 8.9.9.1
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.msi
+Successfully verified installer hash
+Starting package install...
+The installer will request to run as administrator. Expect a prompt.
+Installer failed with exit code: 1603
+Installer log is available at: C:\Users\person\AppData\Local\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir\Notepad++.Notepad++.8.9.9.1-26-12-23-15-36-41.log

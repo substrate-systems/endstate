@@ -186,10 +186,18 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	values, unread := catalog.Capture(home, platform, rows, prior)
 	out.Settings = values
 	for _, note := range unread {
-		if !flags.exclusion.modules[note.ModuleID] {
-			warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		if flags.exclusion.modules[note.ModuleID] {
+			continue
+		}
+		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		switch note.Reason {
+		case portable.ReasonUnreadable, portable.ReasonMigrationPending, portable.ReasonVersion, portable.ReasonCopyUnknown:
+			if !flags.Share && !flags.Portable && !flags.Sanitize && !slices.Contains(out.UnreadSettings, note.ModuleID) {
+				out.UnreadSettings = append(out.UnreadSettings, note.ModuleID)
+			}
 		}
 	}
+	slices.Sort(out.UnreadSettings)
 	return warnings
 }
 

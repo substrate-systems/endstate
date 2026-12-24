@@ -70,6 +70,8 @@ type CaptureBundleRequest struct {
 	// It makes restore entries merge-preferring and blanks the machine name.
 	Share           bool
 	OmitMachineName bool
+	// Keep, when set, takes over the settings of an earlier save that this run does not read.
+	Keep *KeptSettings
 	// Name is the human label for the bundle (--name), recorded in metadata.
 	Name string
 	// ValidationContext virtualizes capture-side host I/O only. Nil preserves
@@ -317,6 +319,12 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		return nil, fmt.Errorf("capture bundle: load source manifest: %w", err)
 	}
 
+	kept, err := openKept(request)
+	if err != nil {
+		return nil, err
+	}
+	defer kept.close()
+
 	stagingRoot, err := createCaptureWorkRoot(request.ValidationContext, "endstate-capture-bundle-")
 	if err != nil {
 		return nil, fmt.Errorf("capture bundle: create staging root: %w", err)
@@ -361,9 +369,16 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	sort.Slice(configCaptures, func(left, right int) bool { return configCaptures[left].CaptureID < configCaptures[right].CaptureID })
 	sortCaptureDiagnostics(diagnostics)
 
+	keptCaptures, err := kept.captures(stagingRoot, successfulGenerationModules, request.Modules)
+	if err != nil {
+		return nil, err
+	}
+	savedCaptures := slices.Concat(configCaptures, keptCaptures)
+	slices.SortFunc(savedCaptures, func(a, b manifest.ConfigCapture) int { return strings.Compare(a.CaptureID, b.CaptureID) })
+
 	manifestVersion := 1
 	bundleSchemaVersion := "1.0"
-	if len(configCaptures) > 0 {
+	if len(savedCaptures) > 0 {
 		manifestVersion = 2
 		bundleSchemaVersion = "2.0"
 	}
@@ -379,7 +394,10 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, err
 	}
-	if request.RequireUsefulPayload && !slices.ContainsFunc(successfulGenerationModules, func(module *modules.Module) bool { return !request.IncidentalModules[module.ID] }) {
+	if err := kept.flat(stagingRoot, manifestVersion == 2, legacy); err != nil {
+		return nil, err
+	}
+	if request.RequireUsefulPayload && !kept.any() && !slices.ContainsFunc(successfulGenerationModules, func(module *modules.Module) bool { return !request.IncidentalModules[module.ID] }) {
 		useful := false
 		for _, module := range legacy.modules {
 			useful = useful || module.Status == LegacyCaptureStatusCaptured && module.FilesCaptured > 0
@@ -395,10 +413,17 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, err
 	}
+	baseManifest.Verify = kept.verifies(baseManifest.Verify)
+	if err := kept.home(baseManifest.HomeManager, stagingRoot); err != nil {
+		return nil, err
+	}
 	for _, moduleID := range deniedModules {
 		legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{ModuleID: moduleID, Status: LegacyCaptureStatusSkipped, Reason: CaptureReasonAccountBound})
 	}
-	prepareCaptureManifest(baseManifest, manifestVersion, configCaptures, legacy)
+	prepareCaptureManifest(baseManifest, manifestVersion, savedCaptures, legacy)
+	if baseManifest.ComputerID != "" { // a file for others says nothing of this capture
+		baseManifest.UnreadSettings = unreadSettings(append(baseManifest.UnreadSettings, kept.unread(request.Modules)...), diagnostics, legacy.modules)
+	}
 	legacy.markByHand(successfulPlans, baseManifest.Restore)
 	var redaction RedactionReport
 	if request.Share {
@@ -446,8 +471,8 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		return nil, fmt.Errorf("capture bundle: strict final manifest validation: %w", strictErr)
 	}
 
-	captureIDs := make([]string, 0, len(configCaptures))
-	for _, capture := range configCaptures {
+	captureIDs := make([]string, 0, len(savedCaptures))
+	for _, capture := range savedCaptures {
 		captureIDs = append(captureIDs, capture.CaptureID)
 	}
 	captureWarnings := append([]string(nil), legacy.warnings...)
@@ -1332,11 +1357,11 @@ func prepareCaptureManifest(base *manifest.Manifest, version int, captures []man
 		base.Restore = append([]manifest.RestoreEntry(nil), legacy.restores...)
 		return
 	}
-	if len(legacy.included) > 0 {
+	if len(legacy.moduleIDs) > 0 {
 		base.ConfigModules = append([]string(nil), legacy.moduleIDs...)
-		if len(legacy.restores) > 0 {
-			base.Restore = append([]manifest.RestoreEntry(nil), legacy.restores...)
-		}
+	}
+	if len(legacy.restores) > 0 {
+		base.Restore = append([]manifest.RestoreEntry(nil), legacy.restores...)
 	}
 }
 
@@ -1365,6 +1390,23 @@ func writeCaptureZipAtomicallyUsing(stagingRoot, outputPath string, replace func
 		return fmt.Errorf("capture bundle: publish zip: %w", err)
 	}
 	return nil
+}
+
+// unreadSettings adds the modules with settings that could not be collected, also when only a part
+// could not.
+func unreadSettings(known []string, diagnostics []CaptureBundleDiagnostic, legacy []LegacyModuleCaptureResult) []string {
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Status == CaptureBundleStatusFailed {
+			known = append(known, diagnostic.ModuleID)
+		}
+	}
+	for _, module := range legacy {
+		if module.Status == LegacyCaptureStatusFailed || module.Reason == CaptureReasonNotReadable {
+			known = append(known, module.ModuleID)
+		}
+	}
+	slices.Sort(known)
+	return slices.Compact(known)
 }
 
 func capturePlanIdentity(plan ConfigSetCapturePlan) string {

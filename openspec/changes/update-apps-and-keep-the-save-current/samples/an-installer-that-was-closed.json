@@ -1,0 +1,185 @@
+{
+  "about": "Somebody closes the installers of two apps. One had the permission, and the other needs none.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The reason is `installer_closed`, and never `cancelled_by_user`: nobody refused a permission. The ask of the first app has the answer `given`.",
+      "from": {
+        "updates": [
+          {
+            "source": "chocolatey",
+            "ref": "example-tool",
+            "version": "1.4.0",
+            "name": "example-tool",
+            "available": "1.5.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0",
+            "name": "Example Mixer",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleMixer",
+              "version": "1.0"
+            },
+            "available": "1.1"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "example-tool",
+              "driver": "chocolatey"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:03.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "updating",
+          "reason": "",
+          "name": "example-tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:04.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "skipped",
+          "reason": "installer_closed",
+          "name": "example-tool",
+          "message": "example-tool was not updated: its installer was closed or stopped. The app is still on version 1.4.0."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:05.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:06.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "skipped",
+          "reason": "installer_closed",
+          "name": "Example Mixer",
+          "message": "Example Mixer was not updated: its installer was closed or stopped. The app is still on version 1.0."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-090000-134-1c5e02ab",
+          "timestamp": "2031-05-16T09:00:07.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 2,
+          "success": 0,
+          "skipped": 2,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310516-090000-120-77f0c3d9-example-pc",
+        "timestampUtc": "2031-05-16T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": true,
+                "apps": [
+                  {
+                    "source": "chocolatey",
+                    "ref": "example-tool"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 2,
+            "toUpdate": 0,
+            "updated": 0,
+            "present": 0,
+            "skipped": 2,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "chocolatey",
+              "ref": "example-tool",
+              "name": "example-tool",
+              "version": "1.4.0",
+              "available": "1.5.0",
+              "installedVersion": "1.4.0",
+              "status": "skipped",
+              "reason": "installer_closed",
+              "message": "example-tool was not updated: its installer was closed or stopped. The app is still on version 1.4.0.",
+              "permission": "needed",
+              "ask": 1,
+              "inSave": true,
+              "canRetry": true
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0",
+              "available": "1.1",
+              "installedVersion": "1.0",
+              "status": "skipped",
+              "reason": "installer_closed",
+              "message": "Example Mixer was not updated: its installer was closed or stopped. The app is still on version 1.0.",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": true
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "nothing_to_save"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

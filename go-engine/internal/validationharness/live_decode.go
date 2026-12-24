@@ -229,7 +229,7 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	if failure := decodeLiveEvents(output.Stderr, "capture", envelope.RunID); failure != nil {
 		return nil, failure
 	}
-	data, err := liveObjectAllowed(envelope.Data, []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "manifest"}, []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "warnings", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "bundleSchemaVersion", "manifestVersion", "captureWarnings", "configCapture", "manifest"})
+	data, err := liveObjectAllowed(envelope.Data, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "manifest"}, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "warnings", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "bundleSchemaVersion", "manifestVersion", "captureWarnings", "configCapture", "manifest"})
 	if err != nil {
 		return nil, liveDecodeFailure("capture", "data")
 	}
@@ -242,12 +242,13 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	if err != nil || modulesErr != nil || len(apps) != 1 || len(modules) != 1 {
 		return nil, liveDecodeFailure("capture", "modules")
 	}
-	app, err := liveObjectAllowed(apps[0], []string{"source", "id", "manifestId"}, []string{"source", "name", "id", "manifestId"})
+	app, err := liveObjectAllowed(apps[0], []string{"source", "id", "manifestId", "excludeId", "names", "moduleIds"}, []string{"source", "name", "id", "manifestId", "excludeId", "names", "moduleIds"})
 	if err != nil {
 		return nil, liveDecodeFailure("capture", "apps")
 	}
 	var appRef, appID string
-	if liveString(app["id"], &appRef) != nil || liveString(app["manifestId"], &appID) != nil || appRef != definition.WingetRef || appID != liveManifestAppID(definition.WingetRef) {
+	if liveString(app["id"], &appRef) != nil || liveString(app["manifestId"], &appID) != nil || appRef != definition.WingetRef || appID != liveManifestAppID(definition.WingetRef) ||
+		!liveExactStrings(app["moduleIds"], []string{definition.ModuleID}) || !liveEmptyArray(data["modulesWithoutApp"]) {
 		return nil, liveDecodeFailure("capture", "apps")
 	}
 	module, err := liveObjectAllowed(modules[0], captureContractModuleFields, append(slices.Clone(captureContractModuleFields), "byHand", "warnings", "errors"))

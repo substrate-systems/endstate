@@ -6,7 +6,8 @@
 package arp
 
 import (
-	"runtime"
+	"cmp"
+	"errors"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -16,6 +17,11 @@ const uninstallPath = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
 // Read returns the visible Add/Remove Programs inventory across the machine
 // 64-bit, machine 32-bit, and current-user uninstall hives.
 func Read() []Entry {
+	return ReadList().Entries
+}
+
+// ReadList returns that inventory and what of it could not be read.
+func ReadList() List {
 	return readHives([]hive{
 		{root: registryKey{registry.LOCAL_MACHINE}, path: uninstallPath, scope: "Machine\\" + nativeArchitecture()},
 		{root: registryKey{registry.LOCAL_MACHINE}, path: `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`, scope: "Machine\\X86"},
@@ -27,21 +33,6 @@ type hive struct {
 	root  registryValueKey
 	path  string
 	scope string
-}
-
-func nativeArchitecture() string {
-	return architectureForGOARCH(runtime.GOARCH)
-}
-
-func architectureForGOARCH(goarch string) string {
-	switch goarch {
-	case "386":
-		return "X86"
-	case "arm64":
-		return "ARM64"
-	default:
-		return "X64"
-	}
 }
 
 type registryValueKey interface {
@@ -62,28 +53,28 @@ func (key registryKey) OpenKey(path string) (registryValueKey, error) {
 	return registryKey{child}, nil
 }
 
-func readHives(hives []hive) []Entry {
-	var entries []Entry
+func readHives(hives []hive) (list List) {
 	for _, hive := range hives {
 		root, err := hive.root.OpenKey(hive.path)
-		if err != nil {
-			continue
+		if err == nil {
+			err = list.read(root, hive.scope)
+			root.Close()
 		}
-		entries = append(entries, readHive(root, hive.scope)...)
-		root.Close()
+		if !errors.Is(err, registry.ErrNotExist) {
+			list.Err = cmp.Or(list.Err, err)
+		}
 	}
-	return entries
+	return list
 }
 
-func readHive(root registryValueKey, scope string) []Entry {
+func (list *List) read(root registryValueKey, scope string) error {
 	names, err := root.ReadSubKeyNames(-1)
-	if err != nil {
-		return nil
-	}
-	entries := make([]Entry, 0, len(names))
 	for _, name := range names {
 		key, err := root.OpenKey(name)
 		if err != nil {
+			if !errors.Is(err, registry.ErrNotExist) {
+				list.Closed = append(list.Closed, name)
+			}
 			continue
 		}
 		displayName, _, _ := key.GetStringValue("DisplayName")
@@ -92,16 +83,18 @@ func readHive(root registryValueKey, scope string) []Entry {
 			publisher, _, _ := key.GetStringValue("Publisher")
 			version, _, _ := key.GetStringValue("DisplayVersion")
 			location, _, _ := key.GetStringValue("InstallLocation")
-			entries = append(entries, Entry{
+			icon, _, _ := key.GetStringValue("DisplayIcon")
+			list.Entries = append(list.Entries, Entry{
 				LocalIdentifier: "ARP\\" + scope + "\\" + name,
 				Key:             name,
 				DisplayName:     displayName,
 				DisplayVersion:  version,
 				Publisher:       publisher,
 				InstallLocation: location,
+				DisplayIcon:     icon,
 			})
 		}
 		key.Close()
 	}
-	return entries
+	return err
 }

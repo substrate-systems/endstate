@@ -46,7 +46,7 @@ Every event **MUST** include:
 | `version` | integer | Event schema version (always `1` for this contract) |
 | `runId` | string | Run identifier, unique per run (e.g., `"apply-20250101-120000-123-9f3a1c2e"`) |
 | `timestamp` | string | RFC3339 UTC timestamp (informational; NDJSON line order is authoritative) |
-| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"` |
+| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"`, `"waiting"` |
 
 ### Event Types
 
@@ -65,12 +65,53 @@ Signals transition between engine phases.
 ```
 
 **Fields:**
-- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"`
+- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"` | `"scan"` | `"updates"` | `"install-updates"` | `"saves"`
 
 **Guarantees:**
 - First event in stream is always a phase event
 - `catalog-plan` uses the existing `plan` phase and emits one non-skipped `item` event per resolved catalog module followed by the standard summary event; it never emits install, restore, or verification events.
 - Phase events are monotonic (no backward transitions)
+
+---
+
+#### Waiting Event
+
+The run waits: for another run of Endstate, for the person, or for an installer. `for` says which. This is a non-breaking addition (new event type, no version bump).
+
+**`package-managers`:** the run waits until another run of Endstate frees the package managers. [One run of the package managers at a time](cli-json-contract.md#one-run-of-the-package-managers-at-a-time) says which commands wait.
+
+```json
+{
+  "version": 1,
+  "runId": "verify-20250101-120000-MACHINE",
+  "timestamp": "2025-01-01T12:00:00.123Z",
+  "event": "waiting",
+  "for": "package-managers",
+  "since": "2025-01-01T11:58:00Z",
+  "items": [{ "id": "Example.Paint", "driver": "winget" }]
+}
+```
+
+`items` and `since` are there only when an app of `install-updates` is at work: which one, and since when. Such an installer can also run without its run. [After ten minutes](cli-json-contract.md#an-installer-that-does-not-end) the command fails.
+
+**Guarantees:**
+- A run that waits sends this event directly after its first `phase` event, and once more for each app that it then learns of. A run that does not wait does not send it.
+- There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run shows that the wait is over.
+- Until then the run changed nothing, so a client can end its process.
+- `rollback`, `scan`, `updates`, `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan`, `updates` or `saves`, and then this event. No summary follows.
+
+`install-updates` sends the event with two more meanings, while it changes the computer:
+
+```json
+{ "event": "waiting", "for": "permission", "ask": 1, "items": [{ "id": "Example.Paint", "driver": "winget" }] }
+{ "event": "waiting", "for": "installer", "since": "2025-01-01T12:00:04Z", "items": [{ "id": "Example.Paint", "driver": "winget" }] }
+```
+
+- **`permission`** comes directly before the work that can open the window with the number `ask`. The window can come later, often after a download, or not at all.
+- **`installer`** comes once for an app whose installer, or permission window, has been there for ten minutes. The run waits as long as it takes. The client names the app and `since`, and says that Windows can ask for permission or an installer can show a window.
+
+Consumers MUST accept an unknown value of `for`.
+- `schedule run` and `native` send no events, also when they wait.
 
 ---
 
@@ -105,8 +146,9 @@ After successful reconciliation, Linux capture emits `discovery-item` for every
 public row, including rows outside `--only`. The closed `kind` vocabulary is
 `resolved`, `settings`, or `unresolved`. Exactly one corresponding field contains
 the unchanged typed row from `discovery.resolved[]`, `discovery.settings[]`, or
-`discovery.unresolved[]`. Other row fields are absent. Rows follow array order:
-resolved first, then settings, then unresolved.
+`discovery.unresolved[]`, without the fields `package` and `inSave`, which a
+capture adds when the save is known. Other row fields are absent. Rows follow
+array order: resolved first, then settings, then unresolved.
 
 ```json
 {"version":1,"runId":"capture-...","timestamp":"2026-11-06T12:00:00Z","event":"discovery-item","kind":"settings","settings":{"id":"settings.editor","displayName":"Editor settings","portability":"config_only","actions":[]}}
@@ -166,6 +208,10 @@ Tracks progress of individual items (apps, configs, etc.).
 - `name` (string, optional): Human-readable display name (e.g., `"Visual Studio Code"`). When absent, consumers should format the `id` field for display.
 - `status` (string, required): One of:
   - `"to_install"` - Preview: will be installed
+  - `"to_update"` - Preview (`install-updates --dry-run`): will be updated
+  - `"updating"` - `install-updates`: in progress
+  - `"updated"` - `install-updates`: has its new version
+  - `"not_started"` - `install-updates`: the run was stopped before this app
   - `"would_revert"` - Preview (`revert --dry-run`): the item would be undone
   - `"installing"` - In progress
   - `"installed"` - Successfully installed
@@ -197,6 +243,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)
   - `null` (no specific reason)
+  - In `install-updates`, the reasons of [its rows](cli-json-contract.md#command-install-updates), for example `"app_open"`, `"installer_closed"`, `"closed_or_not_allowed"` and `"version_not_read"`. There `"cancelled_by_user"` has the status `skipped`
 
 **Note on `cancelled_by_user` (additive, schema v1):** Distinct from `user_denied`, this reason is derived from a **documented allowlist of Windows/MSI and winget exit codes**, not heuristic text matching. It is emitted with `status="failed"` (an install did not complete) so the `failed` status vocabulary is unchanged; the reason simply lets a consumer present a calm "you cancelled this" instead of a hard error. The current (winget) allowlist is:
 
@@ -213,10 +260,13 @@ Tracks progress of individual items (apps, configs, etc.).
 **Note on `user_denied`:** Detection is heuristic and unreliable. Winget provides no standardized exit code for user cancellation. Pattern matching on output text may misclassify some user cancellations as `install_failed`. It remains the weaker fallback for cancellations **not** covered by the `cancelled_by_user` allowlist.
 - `message` (string, optional): Human-readable message
 - `rebootRequired` (boolean, optional): `true` when a successful package operation requires a reboot; omitted otherwise. This is a success fact, not a warning or failure.
+- `newVersionPresent` (boolean, optional): only in `install-updates`. `true` when the row is not `updated` and a new version is there all the same; omitted otherwise. It is the field of the same name in the answer.
 
 **Guarantees:**
 - Same `id` may appear multiple times (status transitions)
-- Terminal statuses (`installed`, `present`, `skipped`, `failed`, `configured`, `action_required`) indicate no further transitions within the same phase
+- `install-updates --dry-run` emits one item for each app, in the order of a run, with `to_update`, `present`, `skipped` or `failed`. Its summary has the phase `install-updates`, and `success` counts `to_update` and `present`
+- `install-updates` ends each app with exactly one item that has the status, reason and message of its row in the answer. `updating` comes before it only for an app whose update starts. `success` of the summary counts `updated` and `present`, and `skipped` also counts `not_started`
+- Terminal statuses (`installed`, `updated`, `present`, `skipped`, `failed`, `configured`, `action_required`, `not_started`) indicate no further transitions within the same phase
 
 ---
 
@@ -579,7 +629,7 @@ Reports engine-owned progress for staging, each ordered migration edge, validati
 ### Ordering
 
 1. **First event:** Phase event
-2. **Last event:** Summary event (for final phase)
+2. **Last event:** Summary event (for final phase). A `rollback`, a `scan` or an `updates` that waits sends none, and neither does a run that waits and then ends with an error
 3. **Authoritative order:** NDJSON line order (timestamps are informational only)
 4. **Phase boundaries:** Summary event closes each phase
 5. **RunId consistency:** All events in a single file share the same `runId`
@@ -605,7 +655,7 @@ Reports engine-owned progress for staging, each ordered migration edge, validati
 
 ### Composed streams (`rebuild`)
 
-`endstate rebuild` does **not** define new event types. It composes the **existing** `apply` and `verify` event streams unchanged: apply's stream (opening with a `phase` event, closing with a `summary`) is followed by verify's stream (also opening `phase`, closing `summary`). Whenever events are emitted, the concatenation satisfies the ordering invariant — the first event is a phase and the last is a summary; an input error before planning (e.g. the extracted manifest fails to load) yields an empty stream plus the envelope error, the same as every other command. Schema stays **v1**. (Known cosmetic divergence: the streamed sub-run `runId`s are `apply-<ts>`/`verify-<ts>` while the `rebuild` JSON envelope carries its own `rebuild-<ts>` — unifying them is a deferred GUI-facing follow-up.)
+`endstate rebuild` does **not** define new event types. It composes the **existing** `apply` and `verify` event streams unchanged: apply's stream (opening with a `phase` event, closing with a `summary`) is followed by verify's stream (also opening `phase`, closing `summary`). Whenever events are emitted, the concatenation satisfies the ordering invariant — the first event is a phase and the last is a summary; an input error before planning (e.g. the extracted manifest fails to load) yields an empty stream plus the envelope error, the same as every other command. When the rebuild had to wait first, the stream has its `phase` and `waiting` events. Schema stays **v1**. (Known cosmetic divergence: the streamed sub-run `runId`s are `apply-<ts>`/`verify-<ts>` while the `rebuild` JSON envelope carries its own `rebuild-<ts>` — unifying them is a deferred GUI-facing follow-up.)
 
 ---
 

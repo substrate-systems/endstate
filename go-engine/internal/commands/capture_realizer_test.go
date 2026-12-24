@@ -86,9 +86,11 @@ type capturedManifestFile struct {
 	Name     string `json:"name"`
 	Captured string `json:"captured"`
 	Apps     []struct {
-		ID      string            `json:"id"`
-		Refs    map[string]string `json:"refs"`
-		Version string            `json:"version"`
+		ID          string            `json:"id"`
+		Refs        map[string]string `json:"refs"`
+		Version     string            `json:"version"`
+		SeenVersion string            `json:"seenVersion"`
+		SeenSource  string            `json:"seenSource"`
 	} `json:"apps"`
 	ConfigCaptures []struct {
 		ModuleID string `json:"moduleId"`
@@ -232,9 +234,9 @@ func TestRunCaptureRealizer_EmitsBareAttrHostKeyedRefs(t *testing.T) {
 		if len(a.Refs) != 1 {
 			t.Errorf("app %q: expected exactly the host ref, got %+v", a.ID, a.Refs)
 		}
-		// Version is now populated from the store path ("1.0.0" in the nixSet fixture).
-		if a.Version != "1.0.0" {
-			t.Errorf("app %q: version = %q, want 1.0.0 (parsed from store path)", a.ID, a.Version)
+		// The version comes from the store path ("1.0.0" in the nixSet fixture).
+		if a.Version != "" || a.SeenVersion != "1.0.0" {
+			t.Errorf("app %q: version = %q, seenVersion = %q, want 1.0.0 as seen only", a.ID, a.Version, a.SeenVersion)
 		}
 	}
 }
@@ -258,7 +260,7 @@ func TestRunCaptureRealizer_NamesAndVersionsAppsThatEndstateInstalled(t *testing
 		t.Fatalf("runCaptureRealizer: %+v", eerr)
 	}
 	apps := readCapturedManifest(t, out).Apps
-	if len(apps) != 1 || apps[0].ID != "search" || apps[0].Version != "14.1.1" {
+	if len(apps) != 1 || apps[0].ID != "search" || apps[0].SeenVersion != "14.1.1" {
 		t.Fatalf("captured apps = %+v, want search at 14.1.1", apps)
 	}
 	if strings.Contains(buf.String(), `"p0"`) || !strings.Contains(buf.String(), "Detected search") {
@@ -779,8 +781,7 @@ func nixSetNoStorePaths(name string) realizer.Set {
 	}
 }
 
-// Version is parsed from the store path and emitted into the captured manifest
-// App.Version field.
+// The version is parsed from the store path and recorded as seen, not as asked for.
 func TestRunCaptureRealizer_Version_PopulatedFromStorePath(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ver.jsonc")
 	fr := &fakeRealizer{currentSet: nixSetWithVersion("ripgrep", "14.1.0")}
@@ -794,12 +795,12 @@ func TestRunCaptureRealizer_Version_PopulatedFromStorePath(t *testing.T) {
 	if len(mf.Apps) != 1 {
 		t.Fatalf("expected 1 app, got %d", len(mf.Apps))
 	}
-	if mf.Apps[0].Version != "14.1.0" {
-		t.Errorf("app version = %q, want 14.1.0", mf.Apps[0].Version)
+	if mf.Apps[0].Version != "" || mf.Apps[0].SeenVersion != "14.1.0" {
+		t.Errorf("app = %+v, want 14.1.0 as seen only", mf.Apps[0])
 	}
 }
 
-// When the element has no store paths, the captured App.Version is empty and
+// When the element has no store paths, the app has no version at all and
 // the run does NOT fail.
 func TestRunCaptureRealizer_Version_EmptyWhenNoStorePaths(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "nover.jsonc")
@@ -818,7 +819,7 @@ func TestRunCaptureRealizer_Version_EmptyWhenNoStorePaths(t *testing.T) {
 	if len(mf.Apps) != 1 {
 		t.Fatalf("expected 1 app, got %d", len(mf.Apps))
 	}
-	if mf.Apps[0].Version != "" {
-		t.Errorf("app version = %q, want empty when no store paths", mf.Apps[0].Version)
+	if mf.Apps[0].Version != "" || mf.Apps[0].SeenVersion != "" || mf.Apps[0].SeenSource != "nix" {
+		t.Errorf("app = %+v, want the source without a version", mf.Apps[0])
 	}
 }

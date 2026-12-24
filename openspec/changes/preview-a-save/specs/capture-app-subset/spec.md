@@ -76,3 +76,31 @@ When a module of a left-out app stays because another app owns it too, the resul
 
 - **WHEN** `capture --update --exclude apps.example-editor` runs and the earlier capture holds the app and preferences of that module
 - **THEN** the result holds the app and none of these preferences
+
+### Requirement: An exclusion can name exactly one app
+
+`--exclude` SHALL take `<source>:<ref>`, the package of an app on this computer, and SHALL then leave out only the app with this package. Every `appsIncluded[]` row SHALL have this name in `excludeId`, written so that the option takes it unchanged. In every value `%2C` SHALL stand for a comma and `%25` for a percent sign.
+
+#### Scenario: An ID with a comma
+
+- **WHEN** the save holds an app with the ID "Mail, Notes", and `capture --exclude` gets the `excludeId` of its row
+- **THEN** the save holds everything except this app
+
+#### Scenario: Two packages share an ID
+
+- **WHEN** an app is installed twice under one ID, and `capture --exclude` gets the `excludeId` of one copy
+- **THEN** the save holds the other copy and the settings of the app
+
+### Requirement: The answer names the modules that left
+
+With `--exclude`, the result SHALL list in `leftOutModules[]` every module that the option names and every module that left with its app, each with its ID and display name. Without the option the field SHALL be absent.
+
+#### Scenario: An app and its settings
+
+- **WHEN** `capture --exclude` names an app that alone owns a module, and another module by its ID
+- **THEN** `leftOutModules[]` holds both modules
+
+#### Scenario: The settings stay
+
+- **WHEN** the module of the left-out app stays, because another app owns it too
+- **THEN** `leftOutModules[]` is empty

@@ -1,0 +1,317 @@
+{
+  "about": "An installer runs for a long time. After ten minutes every command says so at once and starts nothing. Then the person finishes the installer in its window.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves refresh --json --events jsonl",
+      "note": "Four minutes after the start, this command waits like today, and `waiting` names the app. After ten minutes it ends. A screen can say: Example Paint is still being updated, since 13:00. A large app can take long. If Windows asks for permission or an installer shows a window, answer it there.",
+      "events": [
+        {
+          "version": 1,
+          "runId": "saves-20310504-130400-134-b3b3e8c9",
+          "timestamp": "2031-05-04T13:04:01.000Z",
+          "event": "phase",
+          "phase": "saves"
+        },
+        {
+          "version": 1,
+          "runId": "saves-20310504-130400-134-b3b3e8c9",
+          "timestamp": "2031-05-04T13:04:02.000Z",
+          "event": "waiting",
+          "for": "package-managers",
+          "since": "2031-05-04T13:00:03Z",
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310504-131003-120-16961085-example-pc",
+        "timestampUtc": "2031-05-04T13:10:03Z",
+        "success": false,
+        "data": {},
+        "error": {
+          "code": "INSTALLER_RUNNING",
+          "message": "Example Paint is still being updated.",
+          "remediation": "A large app can take long. If Windows asks for permission or an installer shows a window, answer it there.",
+          "detail": {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "name": "Example Paint",
+            "since": "2031-05-04T13:00:03Z"
+          }
+        }
+      }
+    },
+    {
+      "command": "endstate updates --json --events jsonl",
+      "note": "A command that starts later ends at once.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "updates",
+        "runId": "updates-20310504-131200-120-c9117349-example-pc",
+        "timestampUtc": "2031-05-04T13:12:00Z",
+        "success": false,
+        "data": {},
+        "error": {
+          "code": "INSTALLER_RUNNING",
+          "message": "Example Paint is still being updated.",
+          "remediation": "A large app can take long. If Windows asks for permission or an installer shows a window, answer it there.",
+          "detail": {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "name": "Example Paint",
+            "since": "2031-05-04T13:00:03Z"
+          }
+        }
+      }
+    },
+    {
+      "command": "endstate scan --json --events jsonl",
+      "note": "`scan` starts no package manager meanwhile, and says why three sources have no answer. The rows are cut to one here.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "scan",
+        "runId": "scan-20310504-131205-120-25efcb89-example-pc",
+        "timestampUtc": "2031-05-04T13:12:05Z",
+        "success": true,
+        "data": {
+          "apps": [
+            {
+              "source": "uninstall_list",
+              "ref": "Example Studio",
+              "name": "Example Studio",
+              "group": "manual",
+              "maker": "Example Software",
+              "version": "20.0",
+              "installed": true
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "failed",
+              "reason": "installer_running"
+            },
+            {
+              "source": "msstore",
+              "status": "failed",
+              "reason": "installer_running"
+            },
+            {
+              "source": "chocolatey",
+              "status": "failed",
+              "reason": "installer_running"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The run that started the installer waits as long as it takes. The person closes the window, and the run goes on. After a restart of the computer there is no answer, and the next look finds the app as `moved`.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:00:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:00:03.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:10:03.000Z",
+          "event": "waiting",
+          "for": "installer",
+          "since": "2031-05-04T13:00:03Z",
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:25:04.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:25:05.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:25:06.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-130000-134-835fa266",
+          "timestamp": "2031-05-04T13:25:07.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 2,
+          "success": 2,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-130000-120-5d538351-example-pc",
+        "timestampUtc": "2031-05-04T13:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 2,
+            "toUpdate": 0,
+            "updated": 2,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "installedVersion": "3.2",
+              "status": "updated",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-132540-update-b66f9137"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

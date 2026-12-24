@@ -34,14 +34,18 @@ func TestDesktopAdapterHonorsPrecedenceVisibilityAndDesktopIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []InventoryItem{
-		{Source: "desktop", Kind: EvidenceDesktop, Ref: "code.desktop", DisplayName: "Visual Studio Code", UserFacing: true},
-		{Source: "desktop", Kind: EvidenceDesktop, Ref: "nested-firefox.desktop", DisplayName: "Firefox", UserFacing: true},
+		{Source: "desktop", Kind: EvidenceDesktop, Ref: "code.desktop", DisplayName: "Visual Studio Code", UserFacing: true, Path: filepath.Join(user, "code.desktop")},
+		{Source: "desktop", Kind: EvidenceDesktop, Ref: "nested-firefox.desktop", DisplayName: "Firefox", UserFacing: true, Path: filepath.Join(system, "nested", "firefox.desktop")},
 	}
 	if !reflect.DeepEqual(inventory.Items, want) {
 		t.Fatalf("items = %#v, want %#v", inventory.Items, want)
 	}
 	if inventory.Ignored != 4 {
 		t.Fatalf("ignored = %d, want 4", inventory.Ignored)
+	}
+	found, err := (Orchestrator{Adapters: []Adapter{DesktopAdapter{Roots: []string{system}}}}).Discover(context.Background(), Request{})
+	if err != nil || len(found.Unresolved) != 2 || found.Unresolved[1].Path != want[1].Path {
+		t.Errorf("unresolved = %+v %v, want the file of each menu entry", found.Unresolved, err)
 	}
 }
 

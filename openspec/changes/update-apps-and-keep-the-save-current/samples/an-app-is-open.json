@@ -1,0 +1,313 @@
+{
+  "about": "An open app is not updated on Windows.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "The engine does not know the program of every app. `open` is then absent, as for the first row, and `message` says so. The screen shows that text before the start, because some installers close an open app.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0.4",
+            "name": "Example Mixer",
+            "available": "1.1.0",
+            "listed": {
+              "id": "ARP\\Machine\\X86\\Example Mixer",
+              "version": "1.0.4"
+            }
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120000-134-2b6a2ffd",
+          "timestamp": "2031-05-04T12:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120000-134-2b6a2ffd",
+          "timestamp": "2031-05-04T12:00:02.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Mixer",
+          "message": "Endstate cannot tell whether Example Mixer is open. Save your work and close it first."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120000-134-2b6a2ffd",
+          "timestamp": "2031-05-04T12:00:03.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "skipped",
+          "reason": "app_open",
+          "name": "Example Notes",
+          "message": "Example Notes is open. Close it, then try again."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120000-134-2b6a2ffd",
+          "timestamp": "2031-05-04T12:00:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 2,
+          "success": 1,
+          "skipped": 1,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-120000-120-92b8265d-example-pc",
+        "timestampUtc": "2031-05-04T12:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Mixer"
+                  }
+                ]
+              }
+            ]
+          },
+          "summary": {
+            "total": 2,
+            "toUpdate": 1,
+            "updated": 0,
+            "present": 0,
+            "skipped": 1,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0.4",
+              "available": "1.1.0",
+              "status": "to_update",
+              "message": "Endstate cannot tell whether Example Mixer is open. Save your work and close it first.",
+              "permission": "needed",
+              "ask": 1,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "status": "skipped",
+              "reason": "app_open",
+              "message": "Example Notes is open. Close it, then try again.",
+              "permission": "not_needed",
+              "open": true,
+              "canRetry": true
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The engine looks again directly before each app. An app that the person closed in between is updated.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0.4",
+            "name": "Example Mixer",
+            "available": "1.1.0",
+            "listed": {
+              "id": "ARP\\Machine\\X86\\Example Mixer",
+              "version": "1.0.4"
+            }
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120100-134-0034b2c9",
+          "timestamp": "2031-05-04T12:01:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120100-134-0034b2c9",
+          "timestamp": "2031-05-04T12:01:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Mixer",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120100-134-0034b2c9",
+          "timestamp": "2031-05-04T12:01:03.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120100-134-0034b2c9",
+          "timestamp": "2031-05-04T12:01:04.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120100-134-0034b2c9",
+          "timestamp": "2031-05-04T12:01:05.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "skipped",
+          "reason": "app_open",
+          "name": "Example Notes",
+          "message": "Example Notes is open. Close it, then try again."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-120100-134-0034b2c9",
+          "timestamp": "2031-05-04T12:01:06.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 2,
+          "success": 1,
+          "skipped": 1,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-120100-120-7c55140c-example-pc",
+        "timestampUtc": "2031-05-04T12:01:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Mixer"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 2,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 1,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0.4",
+              "available": "1.1.0",
+              "installedVersion": "1.1.0",
+              "status": "updated",
+              "permission": "needed",
+              "ask": 1,
+              "inSave": true,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.5.0",
+              "status": "skipped",
+              "reason": "app_open",
+              "message": "Example Notes is open. Close it, then try again.",
+              "permission": "not_needed",
+              "open": true,
+              "inSave": true,
+              "canRetry": true
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-120200-update-69f4782c"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

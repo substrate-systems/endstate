@@ -4,20 +4,45 @@
 package chocolatey
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 )
 
 var _ driver.InstalledEnumerator = (*ChocolateyDriver)(nil)
 
 // EnumerateInstalled returns every entry in Chocolatey's local package ledger,
-// including dependency and meta-packages, with versions as reported.
+// including dependency and meta-packages, with versions as reported and the
+// uninstall entries that Chocolatey recorded for each. Chocolatey leaves out a package that it
+// cannot read and still succeeds, so its folder names that one.
 func (c *ChocolateyDriver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
-	return c.enumerate("")
+	packages, err := c.enumerate("")
+	for i := range packages {
+		pkg := &packages[i]
+		pkg.InventoryLocalIdentifiers, pkg.InventoryRelationshipKnown = c.uninstallEntries(pkg.Ref, pkg.Version)
+	}
+	if len(packages) > 0 {
+		folders, _ := c.packages()
+		for _, folder := range folders {
+			if !slices.ContainsFunc(packages, func(pkg driver.InstalledPackage) bool { return strings.EqualFold(pkg.Ref, folder) }) {
+				packages = append(packages, driver.InstalledPackage{Ref: folder, DisplayName: folder, Unreadable: true})
+			}
+		}
+	}
+	return packages, err
+}
+
+// EnumerateInstalledWithin satisfies driver.TimedEnumerator.
+func (c *ChocolateyDriver) EnumerateInstalledWithin(ctx context.Context) ([]driver.InstalledPackage, error) {
+	limited := *c
+	limited.ExecCommand = query.Within(ctx, c.ExecCommand)
+	return limited.EnumerateInstalled()
 }
 
 func (c *ChocolateyDriver) enumerate(filter string) ([]driver.InstalledPackage, error) {
@@ -80,7 +105,7 @@ func parseLimitOutput(output string) []driver.InstalledPackage {
 		ref, version, found := strings.Cut(line, "|")
 		ref = strings.TrimSpace(ref)
 		version = strings.TrimSpace(version)
-		if !found || ref == "" || strings.Contains(version, "|") {
+		if !found || ref == "" || strings.Contains(version, "|") || line == "Id|Version" { // the person can switch on the row of headings
 			continue
 		}
 		packages = append(packages, driver.InstalledPackage{

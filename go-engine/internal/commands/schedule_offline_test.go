@@ -63,7 +63,7 @@ func (q scheduledQueue) config() *schedule.Config {
 // except the files in the state directory.
 func (q scheduledQueue) run(want string) {
 	q.t.Helper()
-	if got := commands.RunScheduleAutoPush(q.stateDir, q.config(), false); got.Outcome != want {
+	if got := commands.RunScheduleAutoPush(q.stateDir, q.config(), false, func() {}); got.Outcome != want {
 		q.t.Fatalf("outcome = %q, want %q (queue %#v)", got.Outcome, want, q.config().PendingUploads)
 	}
 }

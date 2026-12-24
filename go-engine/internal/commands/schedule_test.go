@@ -60,6 +60,9 @@ func (f *fakeScheduleRegistrar) Disable(_ context.Context, cfg *schedule.Config,
 	f.unregisterCalls++
 	return f.unregisterErr
 }
+func (f *fakeScheduleRegistrar) Registered(context.Context) (*schedule.DailyRun, error) {
+	return nil, nil
+}
 func (f *fakeScheduleRegistrar) Inspect(context.Context, *schedule.Config) schedule.Observation {
 	return schedule.Observation{Availability: schedule.Availability{Supported: true, Backend: "windows-task-scheduler"}}
 }
@@ -79,9 +82,8 @@ func withFakeRegistrar(t *testing.T, reg schedule.Registrar) {
 // withStateRoot points ENDSTATE_ROOT at a temp dir for the duration of the test.
 func withStateRoot(t *testing.T, dir string) {
 	t.Helper()
-	orig := os.Getenv("ENDSTATE_ROOT")
-	os.Setenv("ENDSTATE_ROOT", dir)
-	t.Cleanup(func() { os.Setenv("ENDSTATE_ROOT", orig) })
+	t.Setenv("ENDSTATE_ROOT", dir)
+	t.Setenv("ENDSTATE_STATE_ROOT", "") // the caller of the tests can have one
 }
 
 // ---------------------------------------------------------------------------
@@ -736,7 +738,7 @@ func TestScheduleAutoPush_PersistsExactCaptureUntilCloudSuccess(t *testing.T) {
 		return nil, envelope.NewError(envelope.ErrAuthRequired, "sign in")
 	}
 	cfg := &schedule.Config{SchemaVersion: "1.0", AutoPush: true, Manifest: "prior.endstate"}
-	got := runScheduleAutoPush(stateDir, cfg, true)
+	got := runScheduleAutoPush(stateDir, cfg, true, func() {})
 	if got.Outcome != "auth_required" {
 		t.Fatalf("outcome = %q, want auth_required", got.Outcome)
 	}
@@ -754,7 +756,7 @@ func TestScheduleAutoPush_PersistsExactCaptureUntilCloudSuccess(t *testing.T) {
 		}
 		return nil, nil
 	}
-	got = runScheduleAutoPush(stateDir, cfg, false)
+	got = runScheduleAutoPush(stateDir, cfg, false, func() {})
 	if got.Outcome != "pushed" {
 		t.Fatalf("outcome = %q, want pushed", got.Outcome)
 	}
@@ -805,7 +807,7 @@ func TestScheduleAutoPush_DrainClearsCompatibilityFieldsAfterReload(t *testing.T
 		return &PushResult{VersionID: "v-1"}, nil
 	}
 
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "pushed" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "pushed" {
 		t.Fatalf("outcome = %q, want pushed", got.Outcome)
 	}
 	if backupCalls != 1 {
@@ -973,7 +975,7 @@ func TestScheduleAutoPush_StalePendingCaptureDoesNotBlockFreshDrift(t *testing.T
 	if err := prepareScheduledPending(stateDir, cfg); err != nil {
 		t.Fatal(err)
 	}
-	got := runScheduleAutoPush(stateDir, cfg, true)
+	got := runScheduleAutoPush(stateDir, cfg, true, func() {})
 	if got.Outcome != "auth_required" {
 		t.Fatalf("outcome = %q, want auth_required", got.Outcome)
 	}
@@ -1058,7 +1060,7 @@ func TestScheduleAutoPush_RecordsOfflinePendingOutcome(t *testing.T) {
 		return nil, envelope.NewError(envelope.ErrBackendUnreachable, "offline")
 	}
 	cfg := &schedule.Config{SchemaVersion: "1.0", PendingArtifact: artifact, PendingSHA256: hex.EncodeToString(sum[:])}
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "offline" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "offline" {
 		t.Fatalf("outcome = %q, want offline", got.Outcome)
 	}
 }
@@ -1083,7 +1085,7 @@ func TestScheduleAutoPush_RecordsSubscriptionRequiredPendingOutcome(t *testing.T
 		return nil, envelope.NewError(envelope.ErrSubscriptionRequired, "subscription inactive")
 	}
 	cfg := &schedule.Config{SchemaVersion: "1.0", PendingArtifact: artifact, PendingSHA256: hex.EncodeToString(sum[:])}
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "subscription_required" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "subscription_required" {
 		t.Fatalf("outcome = %q, want subscription_required", got.Outcome)
 	}
 }
@@ -1207,7 +1209,7 @@ func TestScheduleAutoPush_RetriesQueueOldestFirstThenAppendsFreshDrift(t *testin
 		pushed = append(pushed, flags.Profile)
 		return &PushResult{}, nil
 	}
-	if got := runScheduleAutoPush(stateDir, cfg, true); got.Outcome != "pushed" {
+	if got := runScheduleAutoPush(stateDir, cfg, true, func() {}); got.Outcome != "pushed" {
 		t.Fatalf("outcome = %q", got.Outcome)
 	}
 	if len(pushed) != 3 || pushed[0] != oldest || pushed[1] != newer || pushed[2] == oldest || pushed[2] == newer {
@@ -1311,7 +1313,7 @@ func TestRunScheduleAutoPush_FirstBackupNeedsManualSetup(t *testing.T) {
 	scheduleBackupFn = func(BackupFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrBackupSetupRequired, "manual setup")
 	}
-	if got := runScheduleAutoPush(dir, cfg, false); got.Outcome != "setup_required" {
+	if got := runScheduleAutoPush(dir, cfg, false, func() {}); got.Outcome != "setup_required" {
 		t.Fatalf("outcome = %q, want setup_required", got.Outcome)
 	}
 	if len(cfg.PendingUploads) != 1 {
@@ -1350,7 +1352,7 @@ func TestRunScheduleAutoPush_PersistsDrainBeforeSpoolCleanup(t *testing.T) {
 		}
 		return os.Remove(path)
 	}
-	if got := runScheduleAutoPush(dir, cfg, false); got.Outcome != "pushed" {
+	if got := runScheduleAutoPush(dir, cfg, false, func() {}); got.Outcome != "pushed" {
 		t.Fatalf("outcome = %q", got.Outcome)
 	}
 }

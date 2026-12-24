@@ -30,8 +30,8 @@ func (adapter RPMAdapter) Inventory(ctx context.Context) (AdapterInventory, erro
 	// The formats hold real tab and newline characters: dnf5 before 5.4.9
 	// expands \n but prints \t literally. dnf4 adds its own row end; the parser skips the blank row.
 	queries := []Command{
-		{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", "--queryformat=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
-		{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", "--qf=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
+		{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", "--queryformat=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes, NamesErrors: true},
+		{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", "--qf=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes, NamesErrors: true},
 	}
 	var failures []error
 	inventory := AdapterInventory{}
@@ -52,7 +52,7 @@ func (adapter RPMAdapter) Inventory(ctx context.Context) (AdapterInventory, erro
 		if errors.Is(err, ErrNotAvailable) {
 			continue
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrIncomplete) {
 			failures = append(failures, fmt.Errorf("%s user-installed query: %w", query.Path, err))
 			continue
 		}
@@ -61,7 +61,7 @@ func (adapter RPMAdapter) Inventory(ctx context.Context) (AdapterInventory, erro
 			return inventory, parseErr
 		}
 		inventory.Items, inventory.Ignored = items, ignored
-		return inventory, nil
+		return inventory, err
 	}
 	if len(failures) > 0 {
 		return inventory, errors.Join(failures...)
@@ -91,6 +91,9 @@ func parseRPMExplicit(output []byte) ([]InventoryItem, int, error) {
 			}
 		}
 		byName[name] = candidate
+	}
+	if len(byName) == 0 {
+		return nil, 0, ErrEmptyList
 	}
 	names := make([]string, 0, len(byName))
 	for name := range byName {

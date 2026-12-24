@@ -4,47 +4,63 @@
 package brew
 
 import (
+	"cmp"
+	"context"
 	"errors"
+	"maps"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 )
 
 var _ driver.InstalledEnumerator = (*BrewDriver)(nil)
 
+// ErrListIncomplete comes with the packages that brew named before it failed.
+var ErrListIncomplete = errors.New("brew did not finish its list of packages")
+
+// onRequest are the calls that name the formulae which the person asked for. An older
+// Homebrew knows only the second one. It leaves out those that another formula needs too.
+var onRequest = [][]string{{"list", "--installed-on-request", "--full-name"}, {"leaves", "--installed-on-request"}}
+
 // EnumerateInstalled lists the brew packages to record in a captured manifest:
-// top-level formulae (`brew leaves` — excludes dependency-only formulae) and
-// installed Casks (`brew list --cask`). Versions come from `brew list --versions`
-// (formulae) and `brew list --cask --versions` (Casks), matched by name; a
-// package with no exposed version is recorded with an empty Version rather than
-// failing the capture.
+// the formulae that the person asked for and installed Casks (`brew list --cask`).
+// Every other installed formula comes too, as a Dependency. Versions come from
+// `brew list --versions` (formulae) and `brew list --cask --versions` (Casks),
+// matched by name; a package with no exposed version is recorded with an empty
+// Version rather than failing the capture.
 //
 // REAL-OUTPUT ANCHORS ARE ASSUMPTIONS (the winget lesson — see brew.go header):
-//   - `brew leaves` prints one top-level formula per line.
+//   - both calls of onRequest print one formula per line.
 //   - `brew list --cask` prints one installed Cask token per line.
 //   - both `--versions` variants follow the `<name> <version> ...` shape parsed
 //     by parseVersions.
 //
 // These are validated ONLY by the real-macOS smoke; the hermetic tests lock the
 // assumed shapes. A missing brew binary surfaces as ErrBrewNotAvailable so the
-// caller treats it as backend-unavailable rather than per-package.
+// caller treats it as backend-unavailable rather than per-package. When brew fails
+// after it started, the packages that it named come with ErrListIncomplete.
 func (b *BrewDriver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
-	formulae, err := b.listLines("leaves")
-	if err != nil {
-		return nil, err
+	formulae, incomplete := b.listLines(onRequest[0]...)
+	if len(formulae) == 0 && errors.Is(incomplete, ErrListIncomplete) {
+		formulae, incomplete = b.listLines(onRequest[1]...)
+	}
+	if incomplete != nil && !errors.Is(incomplete, ErrListIncomplete) {
+		return nil, incomplete
 	}
 	casks, err := b.listLines("list", "--cask")
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrListIncomplete) {
 		return nil, err
 	}
+	incomplete = cmp.Or(incomplete, err)
 
 	// Versions, best-effort: a non-fatal parse, keyed case-insensitively by name.
-	var formulaVersions, caskVersions map[string]string
-	if len(formulae) > 0 {
-		formulaVersions, _ = b.listVersions(false)
-	}
+	var caskVersions map[string]string
+	formulaVersions, err := b.listVersions(false)
+	incomplete = cmp.Or(incomplete, err)
 	if len(casks) > 0 {
 		caskVersions, _ = b.listVersions(true)
 	}
@@ -53,11 +69,17 @@ func (b *BrewDriver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
 	sort.Strings(casks)
 	apps := make([]driver.InstalledPackage, 0, len(formulae)+len(casks))
 	for _, name := range formulae {
+		// The versions have the name without its tap, and no two installed formulae share it.
+		installed := strings.ToLower(name[strings.LastIndexByte(name, '/')+1:])
 		apps = append(apps, driver.InstalledPackage{
 			DisplayName: name,
 			Ref:         name,
-			Version:     formulaVersions[strings.ToLower(name)],
+			Version:     formulaVersions[installed],
 		})
+		delete(formulaVersions, installed)
+	}
+	for _, name := range slices.Sorted(maps.Keys(formulaVersions)) {
+		apps = append(apps, driver.InstalledPackage{DisplayName: name, Ref: name, Version: formulaVersions[name], Dependency: true})
 	}
 	for _, name := range casks {
 		apps = append(apps, driver.InstalledPackage{
@@ -66,24 +88,32 @@ func (b *BrewDriver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
 			Version:     caskVersions[strings.ToLower(name)],
 		})
 	}
-	return apps, nil
+	return apps, incomplete
+}
+
+// EnumerateInstalledWithin satisfies driver.TimedEnumerator.
+func (b *BrewDriver) EnumerateInstalledWithin(ctx context.Context) ([]driver.InstalledPackage, error) {
+	limited := *b
+	limited.ExecCommand = query.Within(ctx, b.ExecCommand)
+	return limited.EnumerateInstalled()
 }
 
 // listLines runs `brew <args...>` and returns the non-empty, trimmed stdout
 // lines (each a package token). A missing brew binary surfaces as
-// ErrBrewNotAvailable; a non-zero exit with usable output is parsed best-effort
-// (mirroring listVersions), and no output yields an empty slice.
+// ErrBrewNotAvailable. A non-zero exit gives the lines that were printed, with
+// ErrListIncomplete.
 func (b *BrewDriver) listLines(args ...string) ([]string, error) {
-	cmd := b.ExecCommand("brew", args...)
+	cmd := b.reads(args...)
 	var stdout strings.Builder
 	cmd.Stdout = &stdout
 
+	var incomplete error
 	if err := cmd.Run(); err != nil {
 		var execErr *exec.Error
 		if errors.As(err, &execErr) && execErr.Err == exec.ErrNotFound {
 			return nil, ErrBrewNotAvailable
 		}
-		// Non-zero exit (not a missing binary): parse whatever was emitted.
+		incomplete = ErrListIncomplete
 	}
 
 	var out []string
@@ -92,9 +122,16 @@ func (b *BrewDriver) listLines(args ...string) ([]string, error) {
 		if line == "" {
 			continue
 		}
-		// `brew leaves`/`brew list --cask` print a bare token per line, but guard
+		// These calls print a bare token per line, but guard
 		// against any trailing columns by taking the first field.
 		out = append(out, strings.Fields(line)[0])
 	}
-	return out, nil
+	return out, incomplete
+}
+
+// reads makes a brew command that only reads, and that does not update Homebrew first.
+func (b *BrewDriver) reads(args ...string) *exec.Cmd {
+	cmd := b.ExecCommand("brew", args...)
+	cmd.Env = append(cmd.Environ(), "HOMEBREW_NO_AUTO_UPDATE=1")
+	return cmd
 }

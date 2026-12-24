@@ -1,0 +1,355 @@
+{
+  "about": "Chocolatey does not answer during a save by hand. Its app stays in the save, and is marked as not checked. Then the person goes back to the save before.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate capture --out \"C:\\Users\\user\\Documents\\Endstate\\My PC.endstate\" --json --events jsonl",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "capture",
+        "runId": "capture-20310508-190000-120-fd525e68-example-pc",
+        "timestampUtc": "2031-05-08T19:00:00Z",
+        "success": true,
+        "data": {
+          "outputPath": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate",
+          "outputFormat": "zip",
+          "bundleSchemaVersion": "2.0",
+          "manifestVersion": 2,
+          "sanitized": false,
+          "isExample": false,
+          "counts": {
+            "totalFound": 1,
+            "included": 1,
+            "skipped": 0,
+            "filteredRuntimes": 0,
+            "filteredStoreApps": 0,
+            "sensitiveExcludedCount": 0
+          },
+          "appsIncluded": [
+            {
+              "id": "Example.Notes",
+              "source": "winget",
+              "name": "Example Notes"
+            }
+          ],
+          "configModules": [
+            {
+              "id": "apps.example-notes",
+              "appId": "example-notes",
+              "displayName": "Example Notes",
+              "status": "captured",
+              "filesCaptured": 2,
+              "wingetRefs": [
+                "Example.Notes"
+              ],
+              "chocolateyRefs": [],
+              "neverShared": false
+            }
+          ],
+          "configsIncluded": [
+            "apps.example-notes"
+          ],
+          "configsSkipped": [],
+          "configsCaptureErrors": [],
+          "configModuleMap": {
+            "Example.Notes": "apps.example-notes"
+          },
+          "packageModuleMap": {
+            "winget:Example.Notes": [
+              "apps.example-notes"
+            ]
+          },
+          "captureWarnings": [
+            "Chocolatey packages could not be read."
+          ],
+          "warnings": []
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves keep --from \"C:\\Users\\user\\Documents\\Endstate\\My PC.endstate\" --json --events jsonl",
+      "note": "The file of the person has one app. The save of the computer has both: `notChecked` names the one that comes from the save before, and the settings that could not be read. `savedIn` allows the sentence that the save before this one still has them.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310508-190003-120-5b7ab2fb-example-pc",
+        "timestampUtc": "2031-05-08T19:00:03Z",
+        "success": true,
+        "data": {
+          "kept": {
+            "status": "saved",
+            "id": "20310508-190000-by-hand-d3fc3000",
+            "newest": true,
+            "notChecked": {
+              "sources": [
+                {
+                  "source": "chocolatey"
+                }
+              ],
+              "apps": [
+                {
+                  "source": "chocolatey",
+                  "ref": "example-tool",
+                  "name": "Example Tool",
+                  "version": "1.4.0"
+                }
+              ],
+              "settings": [
+                {
+                  "module": "apps.example-tool",
+                  "name": "Example Tool",
+                  "savedIn": "20310501-182000-by-hand-e68b6939"
+                }
+              ]
+            }
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310508-190005-120-e1203cf3-example-pc",
+        "timestampUtc": "2031-05-08T19:00:05Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310508-190000-by-hand-d3fc3000",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310508-190000-by-hand-d3fc3000.endstate",
+            "madeAt": "2031-05-08T19:00:00Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310508-190000-by-hand-d3fc3000.endstate",
+            "answeredAt": "2031-05-08T19:00:00Z"
+          },
+          "unanswered": [],
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310508-190000-by-hand-d3fc3000",
+              "kind": "by_hand",
+              "madeAt": "2031-05-08T19:00:00Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 2,
+              "changes": [],
+              "notChecked": {
+                "sources": [
+                  {
+                    "source": "chocolatey"
+                  }
+                ],
+                "apps": [
+                  {
+                    "source": "chocolatey",
+                    "ref": "example-tool",
+                    "name": "Example Tool",
+                    "version": "1.4.0"
+                  }
+                ],
+                "settings": [
+                  {
+                    "module": "apps.example-tool",
+                    "name": "Example Tool",
+                    "savedIn": "20310501-182000-by-hand-e68b6939"
+                  }
+                ]
+              },
+              "current": true,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-08T19:00:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310508-190000-by-hand-d3fc3000.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-08T19:00:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 2,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves undo --id 20310508-190000-by-hand-d3fc3000 --to 20310501-182000-by-hand-e68b6939 --dry-run --json",
+      "note": "A save by hand cannot be taken back with `undo` alone: `canUndo` is `false`. The person chooses an earlier save by hand by its date, and first sees what changes in the save. Here only the settings of one app come back.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310508-190400-120-8388a106-example-pc",
+        "timestampUtc": "2031-05-08T19:04:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "undone": {
+            "id": "20310508-190000-by-hand-d3fc3000",
+            "kind": "by_hand",
+            "madeAt": "2031-05-08T19:00:00Z",
+            "basedOn": "20310501-182000-by-hand-e68b6939",
+            "apps": 2,
+            "changes": [],
+            "notChecked": {
+              "sources": [
+                {
+                  "source": "chocolatey"
+                }
+              ],
+              "apps": [
+                {
+                  "source": "chocolatey",
+                  "ref": "example-tool",
+                  "name": "Example Tool",
+                  "version": "1.4.0"
+                }
+              ],
+              "settings": [
+                {
+                  "module": "apps.example-tool",
+                  "name": "Example Tool",
+                  "savedIn": "20310501-182000-by-hand-e68b6939"
+                }
+              ]
+            },
+            "current": false,
+            "canUndo": false,
+            "canGoBack": false,
+            "places": [
+              {
+                "place": "this_computer",
+                "at": "2031-05-08T19:00:00Z",
+                "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310508-190000-by-hand-d3fc3000.endstate"
+              },
+              {
+                "place": "file",
+                "at": "2031-05-08T19:00:00Z",
+                "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+              }
+            ]
+          },
+          "newest": {
+            "id": "20310501-182000-by-hand-e68b6939",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "madeAt": "2031-05-01T18:20:00Z"
+          },
+          "changes": [],
+          "settings": [
+            {
+              "module": "apps.example-tool",
+              "name": "Example Tool"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves undo --id 20310508-190000-by-hand-d3fc3000 --to 20310501-182000-by-hand-e68b6939 --json",
+      "note": "The person confirmed. The save that was the newest has `canGoBack`, so the same step leads to it again.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310508-190500-120-ef18b89e-example-pc",
+        "timestampUtc": "2031-05-08T19:05:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "undone": {
+            "id": "20310508-190000-by-hand-d3fc3000",
+            "kind": "by_hand",
+            "madeAt": "2031-05-08T19:00:00Z",
+            "basedOn": "20310501-182000-by-hand-e68b6939",
+            "apps": 2,
+            "changes": [],
+            "notChecked": {
+              "sources": [
+                {
+                  "source": "chocolatey"
+                }
+              ],
+              "apps": [
+                {
+                  "source": "chocolatey",
+                  "ref": "example-tool",
+                  "name": "Example Tool",
+                  "version": "1.4.0"
+                }
+              ],
+              "settings": [
+                {
+                  "module": "apps.example-tool",
+                  "name": "Example Tool",
+                  "savedIn": "20310501-182000-by-hand-e68b6939"
+                }
+              ]
+            },
+            "current": false,
+            "canUndo": false,
+            "canGoBack": true,
+            "places": [
+              {
+                "place": "this_computer",
+                "at": "2031-05-08T19:00:00Z",
+                "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310508-190000-by-hand-d3fc3000.endstate"
+              },
+              {
+                "place": "file",
+                "at": "2031-05-08T19:00:00Z",
+                "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+              }
+            ],
+            "undoneAt": "2031-05-08T19:05:00Z"
+          },
+          "newest": {
+            "id": "20310501-182000-by-hand-e68b6939",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "madeAt": "2031-05-01T18:20:00Z"
+          },
+          "changes": [],
+          "settings": [
+            {
+              "module": "apps.example-tool",
+              "name": "Example Tool"
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
@@ -48,8 +49,8 @@ type RollbackFlags struct {
 	// `apply --enable-restore`. Without it, rollback is package-only. Config
 	// rollback requires an explicit --to <generation>.
 	EnableRestore bool
-	// Events controls streaming event output. Accepted for parity; rollback does
-	// not stream a per-item sequence (it is a single whole-set operation).
+	// Events controls streaming event output. Rollback sends events only when it
+	// waits for another run, because it is a single whole-set operation.
 	Events string
 }
 
@@ -128,6 +129,11 @@ func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelo
 	if flags.RunID != "" && flags.To != "" {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Choose either a run or a generation.")
 	}
+	release, busy := usePackageManagers(events.NewEmitter(buildRunID("rollback"), flags.Events == "jsonl"), "restore")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 	if !flags.DryRun && flags.Confirm && currentValidationMode == nil {
 		unlock, e := lockMachineState()
 		if e != nil {

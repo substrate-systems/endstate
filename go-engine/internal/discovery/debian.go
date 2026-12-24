@@ -50,6 +50,9 @@ func (adapter DebianAdapter) Inventory(ctx context.Context) (AdapterInventory, e
 	if err != nil {
 		return AdapterInventory{}, err
 	}
+	if len(manual) == 0 || len(installed) == 0 {
+		return AdapterInventory{}, ErrEmptyList
+	}
 
 	manualRefs := make([]string, 0, len(manual))
 	for ref := range manual {
@@ -125,7 +128,7 @@ func parseDpkgInstalled(output []byte) (map[string]debianInstalledPackage, error
 		if !debianPackageName.MatchString(name) || version == "" {
 			return nil, fmt.Errorf("invalid name or version in Debian installed-package inventory row %d", lineNumber+1)
 		}
-		if status != "ii" {
+		if len(status) < 2 || status[1] != 'i' { // the first letter is what the person wants, h for a held package
 			continue
 		}
 		base := debianBasePackage(name)

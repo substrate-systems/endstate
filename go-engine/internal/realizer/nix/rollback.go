@@ -34,7 +34,7 @@ func (b *Backend) Rollback(to int) error {
 	}
 	args = append(args, "--log-format", "internal-json")
 
-	_, stderr, exit, err := b.Run(args...)
+	_, stderr, exit, err := b.run(args...)
 	p := parseInternalJSON(stderr)
 	if err != nil { // spawn failure (binary missing/unrunnable)
 		return classify(-1, p, false)

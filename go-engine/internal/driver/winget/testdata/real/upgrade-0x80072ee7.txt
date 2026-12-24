@@ -1,0 +1,2 @@
+InternetOpenUrl() failed.
+0x80072ee7 : unknown error

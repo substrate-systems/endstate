@@ -66,6 +66,26 @@ func TestDebianAdapterDiscoversExplicitPackagesAndCountsDependencies(t *testing.
 	}
 }
 
+// The first letter is what the person wants, and the second what is there.
+func TestAHeldDebianPackageKeepsItsVersion(t *testing.T) {
+	runner := &fixtureRunner{outputs: map[string][]byte{
+		"apt-mark": []byte("notes\npaint\nold\n"),
+		"dpkg-query": []byte("notes\t2.1\thi \tno\toptional\teditors\npaint\t3.0\tii \tno\toptional\tgraphics\n" +
+			"old\t1.0\trc \tno\toptional\tutils\n"),
+	}}
+	inventory, err := (DebianAdapter{Runner: runner}).Inventory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, item := range inventory.Items {
+		got[item.Ref] = item.Version
+	}
+	if want := map[string]string{"notes": "2.1", "paint": "3.0", "old": ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("versions = %v, want %v", got, want)
+	}
+}
+
 func TestDebianAdapterMissingOrFailedSourceIsExplicit(t *testing.T) {
 	for name, testCase := range map[string]struct {
 		err          error

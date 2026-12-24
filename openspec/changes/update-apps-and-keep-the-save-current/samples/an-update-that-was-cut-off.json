@@ -1,0 +1,233 @@
+{
+  "about": "The computer switched off while an app was updated. Manage opens again.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate scan --json",
+      "note": "Nobody saw how the update ended. A screen can say: The update of Example Paint was interrupted. Check that it works, and look for updates again. The rows are cut to one here.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "scan",
+        "runId": "scan-20310516-080000-120-162f8c59-example-pc",
+        "timestampUtc": "2031-05-16T08:00:00Z",
+        "success": true,
+        "data": {
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "maker": "Example Software",
+              "version": "3.1",
+              "installed": true
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "not_available"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "restartDue": [],
+          "interrupted": {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "name": "Example Paint",
+            "since": "2031-05-15T21:14:09Z"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The person updates the app again.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-080500-134-ef1f9521",
+          "timestamp": "2031-05-16T08:05:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-080500-134-ef1f9521",
+          "timestamp": "2031-05-16T08:05:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-080500-134-ef1f9521",
+          "timestamp": "2031-05-16T08:05:03.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-080500-134-ef1f9521",
+          "timestamp": "2031-05-16T08:05:04.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310516-080500-134-ef1f9521",
+          "timestamp": "2031-05-16T08:05:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310516-080500-120-6b7287d4-example-pc",
+        "timestampUtc": "2031-05-16T08:05:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "installedVersion": "3.2",
+              "status": "updated",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310516-080550-update-d460bba7"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate scan --json",
+      "note": "The next update that starts ends the message.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "scan",
+        "runId": "scan-20310516-080600-120-41800e84-example-pc",
+        "timestampUtc": "2031-05-16T08:06:00Z",
+        "success": true,
+        "data": {
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "maker": "Example Software",
+              "version": "3.2",
+              "installed": true
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "not_available"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "restartDue": []
+        },
+        "error": null
+      }
+    }
+  ]
+}

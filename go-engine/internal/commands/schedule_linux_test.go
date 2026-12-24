@@ -848,3 +848,227 @@ func TestRunCapabilitiesReportsScheduleRegistrationUnsupportedInsideAppImageMoun
 		t.Fatalf("registration from an installed executable with APPDIR set = %+v, want supported", registration)
 	}
 }
+
+// unitManager is a user manager that works by the unit files on the disk, as systemd does.
+type unitManager struct {
+	dir     string
+	loaded  map[string]string
+	enabled bool
+	active  bool
+	stopAt  string // the command that fails
+}
+
+func init() {
+	schedulers["systemd"] = func(t *testing.T) scheduler {
+		dir := filepath.Join(t.TempDir(), "systemd", "user")
+		manager := &unitManager{dir: dir, loaded: map[string]string{}}
+		return &unitScheduler{&schedule.SystemdRegistrar{Manager: manager, UnitDir: dir}, manager}
+	}
+}
+
+type unitScheduler struct {
+	*schedule.SystemdRegistrar
+	manager *unitManager
+}
+
+func (s *unitScheduler) command() []string {
+	if run, _ := s.Registered(context.Background()); run != nil {
+		return run.Command
+	}
+	return nil
+}
+
+func (s *unitScheduler) remove() {
+	s.manager.enabled, s.manager.active = false, false
+	_ = os.Remove(filepath.Join(s.manager.dir, schedule.ServiceName))
+	_ = os.Remove(filepath.Join(s.manager.dir, schedule.TimerName))
+	_ = s.manager.Command(context.Background(), "daemon-reload")
+}
+
+func (s *unitScheduler) turnOff() { s.manager.active = false }
+
+func (m *unitManager) UnitPaths(context.Context) ([]string, error) {
+	return []string{filepath.Join(filepath.Dir(m.dir), "control"), m.dir}, nil
+}
+
+func (m *unitManager) Command(_ context.Context, args ...string) error {
+	if args[0] == m.stopAt {
+		return errors.New("the test stops here")
+	}
+	switch args[0] {
+	case "daemon-reload":
+		for _, name := range []string{schedule.ServiceName, schedule.TimerName} {
+			text, _ := os.ReadFile(filepath.Join(m.dir, name))
+			m.loaded[name] = string(text)
+		}
+	case "enable":
+		m.enabled, m.active = true, true
+	case "stop":
+		m.active = false
+	case "disable":
+		m.enabled = false
+	}
+	return nil
+}
+
+func (m *unitManager) line(unit, name string) string {
+	_, rest, _ := strings.Cut(m.loaded[unit], "\n"+name+"=")
+	line, _, _ := strings.Cut(rest, "\n")
+	return line
+}
+
+func (m *unitManager) Properties(ctx context.Context, name, kind string) (map[string]dbus.Variant, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	fake := &isolatedScheduleManager{dir: m.dir, enabled: m.enabled, active: m.active, loadedFragments: map[string]bool{name: m.loaded[name] != ""}}
+	command := strings.Split(strings.Trim(m.line(schedule.ServiceName, "ExecStart"), `:"`), `" "`)
+	fake.overrides = map[string]dbus.Variant{
+		"ExecStartEx":    dbus.MakeVariant([]schedule.ExecCommandEx{{Path: command[0], Args: command, Flags: []string{"no-env-expand"}}}),
+		"TimersCalendar": dbus.MakeVariant([]schedule.Calendar{{Base: "OnCalendar", Expression: m.line(schedule.TimerName, "OnCalendar")}}),
+	}
+	return fake.Properties(ctx, name, kind)
+}
+
+// A stop between the steps of systemd leaves the check as it was, and the next try goes on.
+func TestTheSwitchAfterAStop(t *testing.T) {
+	before := schedulers
+	defer func() { schedulers = before }()
+	schedulers = map[string]func(*testing.T) scheduler{"systemd": before["systemd"]}
+	for _, step := range []string{"daemon-reload", "enable"} {
+		onEachScheduler(t, func(c *dailyPC) {
+			manager := c.scheduler.(*unitScheduler).manager
+			manager.stopAt = step
+			if daily := c.set("on"); daily.Registered || daily.Reason == "" {
+				c.Errorf("%s fails, and the answer is %+v", step, daily)
+			}
+			if cfg := c.config(c.folder); cfg.Enabled {
+				c.Errorf("%s fails, and the check is on: %+v", step, cfg)
+			}
+			manager.stopAt = ""
+			if daily := c.set("on"); !daily.Registered {
+				c.Errorf("the next try: %+v", daily)
+			}
+			if cfg := c.config(c.folder); cfg.Enabled {
+				c.Errorf("the check is on: %+v", cfg)
+			}
+			c.wantRun(c.own, c.folder)
+			manager.stopAt = "disable"
+			if daily := c.set("off"); daily.Reason == "" {
+				c.Errorf("disable fails, and the answer is %+v", daily)
+			}
+			manager.stopAt = ""
+			if c.set("off"); c.command() != nil || manager.enabled {
+				c.Errorf("the daily run comes back: %q, %v", c.command(), manager.enabled)
+			}
+		})
+	}
+}
+
+// Somebody wrote units with the names of Endstate. Nobody starts their program to ask what it knows.
+func TestUnitsOfSomebodyElse(t *testing.T) {
+	before := schedulers
+	defer func() { schedulers = before }()
+	schedulers = map[string]func(*testing.T) scheduler{"systemd": before["systemd"]}
+	onEachScheduler(t, func(c *dailyPC) {
+		c.set("on")
+		manager := c.scheduler.(*unitScheduler).manager
+		manager.loaded[schedule.ServiceName] = strings.Replace(manager.loaded[schedule.ServiceName], `"run"`, `"sync"`, 1)
+		c.own = c.program("another engine")
+		if daily := c.status().Daily; daily.Registered || daily.Reason != "OWNERSHIP_CONFLICT" {
+			c.Errorf("the status = %+v", daily)
+		}
+		if daily := c.set("on"); daily.Registered || daily.Reason != "OWNERSHIP_CONFLICT" {
+			c.Errorf("on = %+v", daily)
+		}
+	})
+}
+
+// The check of another client is not lost through an enable of this one, as before.
+func TestTheCheckOfAnotherClientStays(t *testing.T) {
+	before := schedulers
+	defer func() { schedulers = before }()
+	schedulers = map[string]func(*testing.T) scheduler{"systemd": before["systemd"]}
+	onEachScheduler(t, func(c *dailyPC) {
+		c.app()
+		c.check("weekly", false)
+		app, command := c.folder, c.command()
+		c.terminal()
+		_, err := RunSchedule(ScheduleFlags{Subcommand: "enable", Manifest: filepath.Join(c.root, "example.jsonc")})
+		if err == nil || err.Code != envelope.ErrTaskRegistrationFailed {
+			c.Errorf("%+v", err)
+		}
+		if !reflect.DeepEqual(c.command(), command) || c.stored() != app {
+			c.Errorf("the system has %q, stored %q", c.command(), c.stored())
+		}
+	})
+}
+
+// The settings of a daily run are gone with their folder. Endstate knows its units again only by each byte.
+func TestUnitsWithoutTheirSettings(t *testing.T) {
+	before := schedulers
+	defer func() { schedulers = before }()
+	schedulers = map[string]func(*testing.T) scheduler{"systemd": before["systemd"]}
+	for _, changed := range []string{"", schedule.ServiceName, schedule.TimerName} {
+		onEachScheduler(t, func(c *dailyPC) {
+			c.app()
+			c.check("weekly", false)
+			manager := c.scheduler.(*unitScheduler).manager
+			if changed != "" {
+				path := filepath.Join(manager.dir, changed)
+				unit, err := os.ReadFile(path)
+				if err = errors.Join(err, os.WriteFile(path, append(unit, "# of the person\n"...), 0o600), manager.Command(context.Background(), "daemon-reload")); err != nil {
+					c.Fatal(err)
+				}
+			}
+			if err := os.RemoveAll(c.folder); err != nil {
+				c.Fatal(err)
+			}
+			c.terminal()
+			command := c.command()
+			for _, flags := range []ScheduleFlags{{Subcommand: "disable"}, {Subcommand: "enable", Manifest: filepath.Join(c.root, "example.jsonc")}} {
+				if _, err := RunSchedule(flags); (err != nil) != (changed != "") {
+					c.Errorf("%q changed: %s = %+v", changed, flags.Subcommand, err)
+				}
+			}
+			if changed == "" {
+				c.wantRun(c.own, c.folder)
+				return
+			}
+			if daily := c.set("off"); !daily.Registered || daily.Reason != "OWNERSHIP_CONFLICT" {
+				c.Errorf("%s changed: off = %+v", changed, daily)
+			}
+			if !reflect.DeepEqual(c.command(), command) || !manager.active {
+				c.Errorf("%s changed: the system has %q", changed, c.command())
+			}
+		})
+	}
+}
+
+// The program of an AppImage is gone when the app closes, so no daily run can start it.
+func TestTheSwitchInAnAppImage(t *testing.T) {
+	onEachScheduler(t, func(c *dailyPC) {
+		installed := c.own
+		c.own = c.program("mount")
+		c.Setenv("APPDIR", filepath.Dir(c.own))
+		daily := c.set("on")
+		if daily.Registered || daily.Reason != "EPHEMERAL_EXECUTABLE" || !strings.Contains(daily.Remedy, "deb package") {
+			c.Errorf("on = %+v", daily)
+		}
+		if status := c.status().Daily; status != daily {
+			c.Errorf("the status says %+v", status)
+		}
+		c.wantRun("", "")
+		c.set("off")
+
+		// The CLI registered it before, and it goes on.
+		mount := c.own
+		c.own = installed
+		c.set("on")
+		c.own = mount
+		if daily := c.set("on"); !daily.Registered {
+			c.Errorf("on beside the CLI = %+v", daily)
+		}
+		c.wantRun(installed, c.folder)
+	})
+}

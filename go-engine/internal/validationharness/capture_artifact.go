@@ -19,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmatrix"
+	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
 func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (captureContractEvidence, *Failure) {
@@ -128,15 +129,15 @@ func validateCaptureContractManifest(runtime *scenarioRuntime, raw []byte) *Fail
 		return fail(CodeArtifactContract, "capture", "manifest", "capture contract manifest timestamp is invalid")
 	}
 	var apps []map[string]json.RawMessage
-	if json.Unmarshal(fields["apps"], &apps) != nil || len(apps) != 1 || !exactRawFields(apps[0], "id", "refs", "displayName") {
+	if json.Unmarshal(fields["apps"], &apps) != nil || len(apps) != 1 || !exactRawFields(apps[0], capturedAppFields(runtime.Inventory)...) {
 		return fail(CodeArtifactContract, "capture", "manifest.apps", "capture contract app projection is not an exact singleton")
 	}
 	var app struct {
-		ID, DisplayName string
-		Refs            map[string]string
+		ID, DisplayName, SeenVersion, SeenSource string
+		Refs                                     map[string]string
 	}
 	appRaw, _ := json.Marshal(apps[0])
-	if json.Unmarshal(appRaw, &app) != nil || app.ID != runtime.Inventory.AppID || app.DisplayName != runtime.Inventory.DisplayName ||
+	if json.Unmarshal(appRaw, &app) != nil || app.SeenVersion != runtime.Inventory.Version || app.SeenSource != capturedAppSource(runtime.Inventory) || app.ID != runtime.Inventory.AppID || app.DisplayName != runtime.Inventory.DisplayName ||
 		len(app.Refs) != 1 || app.Refs["windows"] != runtime.Inventory.Ref {
 		return fail(CodeArtifactContract, "capture", "manifest.apps", "capture contract app identity differs from validation inventory")
 	}
@@ -164,6 +165,23 @@ func captureContractVerifies(runtime *scenarioRuntime) []manifest.VerifyEntry {
 		want = append(want, manifest.VerifyEntry{Type: verifier.Type, Command: verifier.Command, Path: verifier.Path, ValueName: verifier.ValueName, ValueType: verifier.ValueType, Data: verifier.Data})
 	}
 	return want
+}
+
+// capturedAppFields are the fields of the app that an own save holds. It also
+// records what was installed, and leaves out a version that nothing reported.
+func capturedAppFields(inventory validationmode.Inventory) []string {
+	fields := []string{"id", "refs", "displayName", "seenSource"}
+	if inventory.Version != "" {
+		fields = append(fields, "seenVersion")
+	}
+	return fields
+}
+
+func capturedAppSource(inventory validationmode.Inventory) string {
+	if inventory.Source != "" {
+		return inventory.Source
+	}
+	return inventory.Driver
 }
 
 func captureContractVerifierProjectionExact(raw json.RawMessage, runtime *scenarioRuntime) bool {

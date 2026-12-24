@@ -1,0 +1,504 @@
+{
+  "about": "Four runs. The save cannot be written, a later run heals that, an app was left out of the save, and one source does not answer at the end.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-090000-134-61989b7d",
+          "timestamp": "2031-05-13T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-090000-134-61989b7d",
+          "timestamp": "2031-05-13T09:00:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-090000-134-61989b7d",
+          "timestamp": "2031-05-13T09:00:03.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-090000-134-61989b7d",
+          "timestamp": "2031-05-13T09:00:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310513-090000-120-ba2dfc0d-example-pc",
+        "timestampUtc": "2031-05-13T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": false,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "failed",
+            "reason": "write_failed"
+          }
+        },
+        "error": null
+      },
+      "note": "The save cannot be written, for example because the disk is full. The app is updated, and the old save is whole."
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Viewer",
+            "version": "1.0",
+            "name": "Example Viewer",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleViewer",
+              "version": "1.0"
+            },
+            "available": "1.1"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-100000-134-264fdf7e",
+          "timestamp": "2031-05-13T10:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-100000-134-264fdf7e",
+          "timestamp": "2031-05-13T10:00:02.000Z",
+          "event": "item",
+          "id": "Example.Viewer",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Viewer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-100000-134-264fdf7e",
+          "timestamp": "2031-05-13T10:00:03.000Z",
+          "event": "item",
+          "id": "Example.Viewer",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Viewer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-100000-134-264fdf7e",
+          "timestamp": "2031-05-13T10:00:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310513-100000-120-7e1b754b-example-pc",
+        "timestampUtc": "2031-05-13T10:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Viewer",
+              "name": "Example Viewer",
+              "version": "1.0",
+              "available": "1.1",
+              "installedVersion": "1.1",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "from": "2.5.0",
+              "to": "2.6.0"
+            }
+          ],
+          "save": {
+            "status": "saved",
+            "id": "20310513-100040-update-9aae54f2"
+          }
+        },
+        "error": null
+      },
+      "note": "A later run of another app reads all apps again. It also saves the version that the earlier run could not save, and names it in `alsoChanged`."
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Studio",
+            "version": "5.2",
+            "name": "Example Studio",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleStudio",
+              "version": "5.2"
+            },
+            "available": "5.3"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-110000-134-a360d8e5",
+          "timestamp": "2031-05-13T11:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-110000-134-a360d8e5",
+          "timestamp": "2031-05-13T11:00:02.000Z",
+          "event": "item",
+          "id": "Example.Studio",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Studio"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-110000-134-a360d8e5",
+          "timestamp": "2031-05-13T11:00:03.000Z",
+          "event": "item",
+          "id": "Example.Studio",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Studio"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-110000-134-a360d8e5",
+          "timestamp": "2031-05-13T11:00:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310513-110000-120-961e0ade-example-pc",
+        "timestampUtc": "2031-05-13T11:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Studio",
+              "name": "Example Studio",
+              "version": "5.2",
+              "available": "5.3",
+              "installedVersion": "5.3",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": false,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "nothing_to_save"
+          }
+        },
+        "error": null
+      },
+      "note": "The person had left this app out of the save. It is updated, and it stays out."
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "Both apps are updated. Chocolatey gave no answer when the run read all apps at its end, so the save still has the old version of its app. `save.status` is `saved`, and only `inSave` tells the two apart.",
+      "from": {
+        "updates": [
+          {
+            "source": "chocolatey",
+            "ref": "example-tool",
+            "version": "1.4.0",
+            "available": "1.5.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.6.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.6.0"
+            },
+            "available": "2.7.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "example-tool",
+              "driver": "chocolatey"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:03.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:04.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:05.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:06.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310513-120000-134-30e85bc9",
+          "timestamp": "2031-05-13T12:00:07.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 2,
+          "success": 2,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310513-120000-120-a455e126-example-pc",
+        "timestampUtc": "2031-05-13T12:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": true,
+                "apps": [
+                  {
+                    "source": "chocolatey",
+                    "ref": "example-tool"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 2,
+            "toUpdate": 0,
+            "updated": 2,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "chocolatey",
+              "ref": "example-tool",
+              "name": "Example Tool",
+              "version": "1.4.0",
+              "available": "1.5.0",
+              "installedVersion": "1.5.0",
+              "status": "updated",
+              "permission": "needed",
+              "ask": 1,
+              "inSave": false,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.6.0",
+              "available": "2.7.0",
+              "installedVersion": "2.7.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310513-120130-update-03d1506e"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		return fail(CodeEnvelopeContract, "capture", "data", "capture contract runtime authority is absent")
 	}
 	var data map[string]json.RawMessage
-	fields := []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
+	fields := []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
 		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "warnings", "configCapture", "manifest"}
 	if runtime.CapturePlan.generationPlan != nil {
 		fields = append(fields, "bundleSchemaVersion", "manifestVersion")
@@ -35,7 +35,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		return failure
 	}
 	wantArtifact := "$ENDSTATE_ROOT/manifests/" + artifactBase
-	if failure := validateCaptureContractApp(data["appsIncluded"], runtime); failure != nil {
+	if failure := validateCaptureContractApp(data["appsIncluded"], data["modulesWithoutApp"], runtime); failure != nil {
 		return failure
 	}
 	if failure := validateCaptureContractModule(data["configModules"], runtime); failure != nil {
@@ -120,20 +120,26 @@ func validateCaptureContractWarnings(raw json.RawMessage) *Failure {
 	return nil
 }
 
-func validateCaptureContractApp(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
+func validateCaptureContractApp(raw, withoutApp json.RawMessage, runtime *scenarioRuntime) *Failure {
 	var values []map[string]json.RawMessage
-	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "source", "name", "id", "manifestId") {
+	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "source", "name", "id", "manifestId", "excludeId", "names", "moduleIds") {
 		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app evidence is not an exact singleton")
 	}
-	var app struct{ Source, Name, ID, ManifestID string }
+	var app struct {
+		Source, Name, ID, ManifestID, ExcludeID string
+		Names, ModuleIDs                        []string
+	}
 	value, _ := json.Marshal(values[0])
 	source := runtime.Inventory.Source
 	if source == "" {
 		source = runtime.Inventory.Driver
 	}
 	if json.Unmarshal(value, &app) != nil || app.Source != source || app.Name != runtime.Inventory.DisplayName ||
-		app.ID != runtime.Inventory.Ref || app.ManifestID != runtime.Inventory.AppID {
+		app.ID != runtime.Inventory.Ref || app.ManifestID != runtime.Inventory.AppID || app.ExcludeID != source+":"+runtime.Inventory.Ref || !slices.Contains(app.Names, app.ExcludeID) {
 		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app identity differs from validation inventory")
+	}
+	if !exactStrings(app.ModuleIDs, []string{runtime.Module.ID}) || string(withoutApp) != "[]" {
+		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app does not own exactly its module")
 	}
 	return nil
 }

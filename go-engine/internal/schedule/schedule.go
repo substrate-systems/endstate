@@ -77,6 +77,7 @@ type LastRun struct {
 	Status        string         `json:"status,omitempty"`
 	Verify        *LastRunVerify `json:"verify,omitempty"`
 	AutoBackup    *LastRunBackup `json:"autoBackup,omitempty"`
+	Save          *LastRunSave   `json:"save,omitempty"`
 	Error         *LastRunError  `json:"error,omitempty"`
 }
 
@@ -106,6 +107,13 @@ type LastRunBackup struct {
 	Outcome   string `json:"outcome"` // "pushed", "skipped", "auth_required", "subscription_required", "offline", "error"
 	BackupID  string `json:"backupId,omitempty"`
 	VersionID string `json:"versionId,omitempty"`
+}
+
+// LastRunSave says what "Save what changed" did. Status is one of saves refresh, or failed with a Reason.
+type LastRunSave struct {
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+	ID     string `json:"id,omitempty"` // of the new save
 }
 
 // LastRunError records a hard failure that prevented the run from completing.

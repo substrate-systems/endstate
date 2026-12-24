@@ -5,6 +5,8 @@
 // portable Endstate package and settings intent.
 package discovery
 
+import "time"
+
 // SchemaVersion is the additive capture-envelope discovery schema emitted by
 // this engine release.
 const SchemaVersion = "1.0"
@@ -62,6 +64,8 @@ type Request struct {
 	// SkipSettingsCapture keeps public settings evidence but omits collection
 	// and selection accounting for sanitized capture.
 	SkipSettingsCapture bool `json:"-"`
+	// SourceTimeout is the time that each source gets for its whole answer. Zero sets no limit.
+	SourceTimeout time.Duration `json:"-"`
 }
 
 // SourceDiagnostic contains only recognized bounded technical facts. Command
@@ -109,6 +113,8 @@ type InventoryItem struct {
 	// Section is the section the distribution files a native package under, when
 	// it records one.
 	Section string `json:"section,omitempty"`
+	// Path is the file of a menu entry.
+	Path string `json:"-"`
 }
 
 // ResolvedIntent keeps desired Nix realization separate from the native
@@ -122,6 +128,7 @@ type ResolvedIntent struct {
 	Installable     string              `json:"installable"`
 	MappingRevision string              `json:"mappingRevision"`
 	Evidence        []Evidence          `json:"evidence"`
+	StorePaths      []string            `json:"-"` // of a package in a Nix profile
 }
 
 // UnresolvedItem is user-facing inventory for which no safe package intent was
@@ -132,6 +139,11 @@ type UnresolvedItem struct {
 	Reason      string     `json:"reason"`
 	Message     string     `json:"message"`
 	Evidence    []Evidence `json:"evidence"`
+	// Package is the package that the entry belongs to, in the form of the name that --exclude
+	// takes, and InSave says whether the save holds it. A capture fills both, or none of them.
+	Package string `json:"package,omitempty"`
+	InSave  *bool  `json:"inSave,omitempty"`
+	Path    string `json:"-"` // see InventoryItem
 }
 
 // SettingsCandidate describes a trusted settings lane independently from
@@ -185,6 +197,10 @@ type Counts struct {
 
 // Result is the deterministic additive discovery object returned by capture.
 type Result struct {
+	// UnreadSettings are the modules, among the selected ones, with a settings file that is there
+	// and that Endstate could not take. A module can be there twice.
+	UnreadSettings []string `json:"-"`
+
 	// Preserve only explicit packages not already represented by portable intents.
 	NativeInventory map[string][]string `json:"-"`
 	// NativeSections names, per manager and package, the section the distribution

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
@@ -34,7 +35,9 @@ type AdapterInventory struct {
 	Settings      []SettingsCandidate
 	SettingsFiles []SettingsFilePlan
 	Warnings      []Warning
-	Ignored       int
+	// UnreadSettings are the candidates with a file that Endstate would save and could not take.
+	UnreadSettings []SettingsCandidate
+	Ignored        int
 	// Retries counts additional source-specific fallback queries attempted.
 	Retries int
 }
@@ -75,6 +78,7 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 	settings := make(map[string]SettingsCandidate)
 	settingsFiles := make(map[string][]SettingsFilePlan)
 	var unresolved []UnresolvedItem
+	var unread []SettingsCandidate
 	succeeded := 0
 	selectedAdapters := 0
 
@@ -89,31 +93,39 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
-		inventory, err := adapter.Inventory(ctx)
+		inventory, err := inventoryWithin(ctx, request.SourceTimeout, adapter)
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
 		status := SourceStatus{ID: adapter.ID(), Retries: inventory.Retries}
+		if err != nil && !errors.Is(err, ErrNotAvailable) {
+			status.State = SourceFailed
+			status.Reason = "source_failed"
+			status.Diagnostic = sourceDiagnostic(err)
+			status.Message = "This application source could not be read."
+			if errors.Is(err, ErrIncomplete) {
+				status.Message = "This application source could be read only in part."
+			}
+			result.Warnings = append(result.Warnings, Warning{
+				Code: "source_failed", Source: adapter.ID(), Message: status.Message,
+			})
+		}
 		switch {
 		case errors.Is(err, ErrNotAvailable):
 			status.State = SourceNotAvailable
 			status.Reason = "source_not_available"
 			status.Message = "This application source is not installed or available on this machine."
-		case err != nil:
-			status.State = SourceFailed
-			status.Reason = "source_failed"
-			status.Diagnostic = sourceDiagnostic(err)
-			status.Message = "This application source could not be read."
-			result.Warnings = append(result.Warnings, Warning{
-				Code: "source_failed", Source: adapter.ID(), Message: status.Message,
-			})
+		case err != nil && !errors.Is(err, ErrIncomplete):
 		default:
 			succeeded++
-			status.State = SourceSucceeded
+			if err == nil {
+				status.State = SourceSucceeded
+			}
 			status.Discovered = len(inventory.Items) + len(inventory.Resolved) + len(inventory.Settings)
 			status.Ignored = inventory.Ignored
 			result.Counts.Ignored += inventory.Ignored
 			result.Warnings = append(result.Warnings, inventory.Warnings...)
+			unread = append(unread, inventory.UnreadSettings...)
 			for _, candidate := range inventory.Settings {
 				mergeSettingsCandidate(settings, candidate)
 			}
@@ -179,6 +191,11 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 	}
 
 	only := stringSet(request.Only)
+	for _, candidate := range unread {
+		if !request.SkipSettingsCapture && settingsCandidateSelected(candidate, only) {
+			result.UnreadSettings = append(result.UnreadSettings, candidate.ModuleID)
+		}
+	}
 	resolvedIDs := make([]string, 0, len(resolved))
 	for id := range resolved {
 		resolvedIDs = append(resolvedIDs, id)
@@ -267,8 +284,29 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 	return result, nil
 }
 
+// inventoryWithin gives adapter the time limit, if there is one. What an adapter returns after
+// that can lack a part, also without an error.
+func inventoryWithin(ctx context.Context, limit time.Duration, adapter Adapter) (AdapterInventory, error) {
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
+	inventory, err := adapter.Inventory(ctx)
+	if ctx.Err() != nil {
+		return AdapterInventory{Retries: inventory.Retries}, ctx.Err()
+	}
+	return inventory, err
+}
+
 // sourceDiagnostic reads typed failures only; unknown errors disclose no text.
 func sourceDiagnostic(err error) *SourceDiagnostic {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &SourceDiagnostic{Code: "timed_out"}
+	}
+	if errors.Is(err, ErrEmptyList) {
+		return &SourceDiagnostic{Code: "empty_list"}
+	}
 	var outputLimit *OutputLimitError
 	if errors.As(err, &outputLimit) {
 		return &SourceDiagnostic{Code: "output_limit_exceeded", Limit: outputLimit.Limit}
@@ -408,7 +446,7 @@ func unresolvedFromItem(item InventoryItem) UnresolvedItem {
 	return UnresolvedItem{
 		ID: item.Source + ":" + item.Ref, DisplayName: name, Reason: "mapping_missing",
 		Message:  "No reviewed portable package mapping exists for this installed application.",
-		Evidence: []Evidence{evidenceFromItem(item)},
+		Evidence: []Evidence{evidenceFromItem(item)}, Path: item.Path,
 	}
 }
 

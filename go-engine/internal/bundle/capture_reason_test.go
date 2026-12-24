@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -30,7 +31,20 @@ func fakeRegistry(t *testing.T, answer func(valueName string) (data string, foun
 
 func captureResults(t *testing.T, mods ...*modules.Module) map[string]LegacyModuleCaptureResult {
 	t.Helper()
-	result, err := CreateCaptureBundle(testCaptureBundleRequest(t, t.TempDir(), mods, nil))
+	results, _ := captureResultsAndUnread(t, "", mods...)
+	return results
+}
+
+// captureResultsAndUnread also gives what the save of a computer says about settings that were not read.
+func captureResultsAndUnread(t *testing.T, computer string, mods ...*modules.Module) (map[string]LegacyModuleCaptureResult, []string) {
+	t.Helper()
+	request := testCaptureBundleRequest(t, t.TempDir(), mods, nil)
+	writeCaptureFile(t, request.ManifestPath, []byte(`{"version":1,"name":"capture","apps":[],"computerId":"`+computer+`"}`))
+	result, err := CreateCaptureBundle(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save, err := manifest.LoadManifestOrBundle(request.OutputPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +52,7 @@ func captureResults(t *testing.T, mods ...*modules.Module) map[string]LegacyModu
 	for _, module := range result.LegacyModules {
 		results[module.ModuleID] = module
 	}
-	return results
+	return results, save.UnreadSettings
 }
 
 func registryModule(id string, optional bool, names ...string) *modules.Module {
@@ -74,10 +88,17 @@ func TestCaptureNamesWhyRegistrySettingsWereNotSaved(t *testing.T) {
 	private.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Example`}}
 	export := &modules.Module{ID: "apps.example-export", Capture: &modules.CaptureDef{RegistryKeys: []modules.CaptureRegistryKey{{Key: `HKCU\Software\Example`, Dest: "apps/example-export/keys.reg"}}}}
 
-	results := captureResults(t, part, private, export,
+	mods := []*modules.Module{part, private, export,
 		registryModule("apps.example-locked", false, "Locked"),
 		registryModule("apps.example-gone", false, "Absent"),
-		registryModule("apps.example-unset", true, "Absent"))
+		registryModule("apps.example-unset", true, "Absent")}
+	results, unread := captureResultsAndUnread(t, "0123456789abcdef0123456789abcdef", mods...)
+	if want := []string{"apps.example-export", "apps.example-gone", "apps.example-locked", "apps.example-part"}; !slices.Equal(unread, want) {
+		t.Errorf("unreadSettings = %q, want %q", unread, want)
+	}
+	if _, unread := captureResultsAndUnread(t, "", mods...); unread != nil {
+		t.Errorf("a file for others names %q", unread)
+	}
 	for id, want := range map[string][2]string{
 		"apps.example-part":    {LegacyCaptureStatusCaptured, CaptureReasonNotReadable},
 		"apps.example-private": {LegacyCaptureStatusCaptured, CaptureReasonWithheld},

@@ -127,8 +127,8 @@ func TestCapturePlatformRegressionMatrix(t *testing.T) {
 	for _, app := range mf.Apps {
 		switch app.ID {
 		case "ripgrep":
-			if app.Version != "14.1.0" {
-				t.Errorf("managed Nix version = %q, want observed 14.1.0", app.Version)
+			if app.Version != "" || app.SeenVersion != "14.1.0" {
+				t.Errorf("managed Nix app = %+v, want 14.1.0 as seen only", app)
 			}
 		case "jq":
 			if app.Version != "" || app.Refs["linux"] != "github:NixOS/nixpkgs/1111111111111111111111111111111111111111#jq" {

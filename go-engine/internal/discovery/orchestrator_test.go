@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 )
@@ -49,6 +50,38 @@ func TestDiscoveryCancellationDoesNotPublishPartialInventory(t *testing.T) {
 	result, err := orchestrator.Discover(ctx, Request{})
 	if !errors.Is(err, context.Canceled) || len(result.Resolved) != 0 {
 		t.Fatalf("cancellation published partial inventory: result=%+v error=%v", result, err)
+	}
+}
+
+// slowAdapter answers only when its time is over. It has read a part by then, as an adapter
+// that ignores one failed command of several.
+type slowAdapter struct{ id string }
+
+func (adapter slowAdapter) ID() string { return adapter.id }
+func (adapter slowAdapter) Inventory(ctx context.Context) (AdapterInventory, error) {
+	<-ctx.Done()
+	return AdapterInventory{Items: []InventoryItem{{Source: "debian", Ref: "part", Explicit: true}}}, nil
+}
+
+// One package manager that does not answer must cost neither the others nor the whole run.
+func TestDiscovery_ASourceThatDoesNotAnswerInTimeFailsAlone(t *testing.T) {
+	native := InventoryItem{Source: "debian", Kind: EvidencePackage, Ref: "ripgrep", Version: "14.1", Explicit: true}
+	orchestrator := Orchestrator{
+		Catalog: testPackageCatalog(t), NixpkgsInput: "github:NixOS/nixpkgs/release",
+		Adapters: []Adapter{slowAdapter{"a-slow"}, fakeAdapter{id: "b-native", result: AdapterInventory{Items: []InventoryItem{native}}}, slowAdapter{"c-slow"}},
+	}
+	result, err := orchestrator.Discover(context.Background(), Request{SourceTimeout: 10 * time.Millisecond})
+	if err != nil || len(result.Resolved) != 1 || len(result.Unresolved) != 0 {
+		t.Fatalf("resolved = %+v, unresolved = %+v, error = %v; want only the app of the source that answered", result.Resolved, result.Unresolved, err)
+	}
+	for i, want := range []string{"failed timed_out", "succeeded", "failed timed_out"} {
+		got := string(result.Sources[i].State)
+		if diagnostic := result.Sources[i].Diagnostic; diagnostic != nil {
+			got += " " + diagnostic.Code
+		}
+		if got != want {
+			t.Errorf("source %s = %s, want %s", result.Sources[i].ID, got, want)
+		}
 	}
 }
 

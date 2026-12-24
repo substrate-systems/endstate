@@ -37,6 +37,15 @@ type captureExclusion struct {
 	catalog       map[string]*modules.Module
 }
 
+// active says that this run leaves something out.
+func (e captureExclusion) active() bool { return e.catalog != nil }
+
+// names says that the run leaves out app, as this computer has it.
+func (e captureExclusion) names(app capturedApp) bool {
+	return slices.ContainsFunc(e.apps, func(out capturedApp) bool { return out.detectedID != "" && out.detectedID == app.detectedID }) ||
+		slices.ContainsFunc(e.leaves, func(out placedApp) bool { return out.app.ID == app.detectedID })
+}
+
 // partial says that the save lists less than the computer has, so that another
 // computer never removes an app because of it.
 func (e captureExclusion) partial() bool {
@@ -66,10 +75,7 @@ func (e captureExclusion) settle(out *captureManifestOutput) {
 			continue
 		}
 		if slices.ContainsFunc(e.leaves, func(a placedApp) bool { return a.app.ID == s.AppID }) {
-			m := e.catalog[s.ModuleID]
-			i := slices.IndexFunc(e.stays, func(a placedApp) bool {
-				return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) || slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
-			})
+			i := slices.IndexFunc(e.stays, func(a placedApp) bool { return a.keepsPreferences(e.catalog[s.ModuleID]) })
 			if i < 0 {
 				e.preferences[s.ModuleID] = true
 				continue
@@ -95,6 +101,12 @@ func (e captureExclusion) settle(out *captureManifestOutput) {
 	}
 }
 
+// keepsPreferences says that a preference of m stays in the save with a when the app that
+// it was read from leaves: a restore can bring it back for a.
+func (a placedApp) keepsPreferences(m *modules.Module) bool {
+	return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) || slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
+}
+
 // asDetected notes the ID that this computer gives each app, which the merge of
 // --update can replace, and returns the list as it is now.
 func asDetected(apps []capturedApp) []capturedApp {
@@ -105,13 +117,12 @@ func asDetected(apps []capturedApp) []capturedApp {
 }
 
 // reported are the detected apps that the save holds.
-func (e captureExclusion) reported(detected []capturedApp) []capturedApp {
-	if len(e.apps) == 0 {
-		return detected
+func reported(detected, saved []capturedApp) []capturedApp {
+	ids := map[string]bool{}
+	for _, app := range saved {
+		ids[app.detectedID] = true
 	}
-	return slices.DeleteFunc(slices.Clone(detected), func(app capturedApp) bool {
-		return slices.ContainsFunc(e.apps, func(out capturedApp) bool { return out.detectedID == app.detectedID })
-	})
+	return matching(detected, func(app capturedApp) bool { return ids[app.detectedID] })
 }
 
 // leaveOut applies --exclude to saved, the apps that this capture would save, and to the
@@ -119,8 +130,11 @@ func (e captureExclusion) reported(detected []capturedApp) []capturedApp {
 // that --only already dropped is no error, and earlier is the capture that --update
 // reads. It returns the apps that stay, and records in flags.exclusion what leaves with
 // the others: the settings of each module of which all owners leave. It writes nothing.
-func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[string][]string, earlier *manifest.Manifest) ([]capturedApp, *envelope.Error) {
-	if flags.Exclude == "" {
+// update, if there is one, knows which apps the person left out of the earlier capture. They
+// leave this one in the same way.
+func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[string][]string, earlier *manifest.Manifest, update *saveUpdate) ([]capturedApp, *envelope.Error) {
+	left, absent := update.leftOut()
+	if flags.Exclude == "" && len(left)+len(absent) == 0 {
 		return saved, nil
 	}
 	tiers, err := captureCatalogTiersFn()
@@ -133,11 +147,17 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 	if err == nil && root != "" && captureGOOSFn() == "linux" {
 		programs, err = homePrograms(root)
 	}
+	if flags.Exclude == "" && len(left) == 0 { // the others matter only for their settings
+		users := newModuleUsers(catalog, nil)
+		if err != nil || !slices.ContainsFunc(absent, func(app manifest.App) bool { return len(users.of(app)) > 0 }) {
+			return saved, nil
+		}
+	}
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrCaptureFailed, fmt.Sprintf("Could not read the module catalog to interpret --exclude: %v", err))
+		return nil, envelope.NewError(envelope.ErrCaptureFailed, fmt.Sprintf("Could not read the module catalog to leave apps out: %v", err))
 	}
 	named := parseCaptureOnly(flags.Exclude, tiers)
-	if !named.active() {
+	if flags.Exclude != "" && !named.active() {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "--exclude requires at least one id; the provided value is empty after normalisation").
 			WithRemediation("Provide one or more comma-separated ids, e.g. --exclude git-git,apps.vscode.")
 	}
@@ -167,12 +187,6 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 	users := newModuleUsers(catalog, earlier.Settings)
 	place := func(apps []capturedApp) (placed []placedApp) {
 		for _, app := range buildModuleMatchApps(apps) {
-			if app.DisplayName == "" {
-				// The merge of --update keeps no name of an app that is not here.
-				if i := slices.IndexFunc(earlier.Apps, func(e manifest.App) bool { return e.ID == app.ID }); i >= 0 {
-					app.DisplayName = earlier.Apps[i].DisplayName
-				}
-			}
 			placed = append(placed, users.place(app))
 		}
 		return placed
@@ -188,8 +202,11 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 			packages = append(packages, users.place(app, identity))
 		}
 	}
+	out.apps, out.leaves = left, place(left)
+	leaving := map[string]bool{} // IDs of saved
 	for _, id := range named.appIDs {
-		withID := func(app capturedApp) bool { return app.ID == id }
+		id = excludeUnescapes.Replace(id)
+		withID := func(app capturedApp) bool { return update.entry(app.ID) == update.entry(id) || exactName(app) == id }
 		var its []placedApp
 		packages = slices.DeleteFunc(packages, func(a placedApp) bool {
 			named := a.app.ID == id || slices.Contains(a.packages, id)
@@ -203,10 +220,14 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 			// --update can keep an app under the ID of the earlier capture.
 			apps = matching(saved, func(app capturedApp) bool { return app.detectedID == id })
 		}
+		for _, app := range apps {
+			leaving[app.ID] = true
+		}
 		out.apps = append(out.apps, apps...)
 		if len(apps)+len(its) == 0 {
 			apps = matching(detected, withID)
 		}
+		update.decide(apps)
 		out.leaves = slices.Concat(out.leaves, place(apps), its)
 		switch {
 		case len(apps)+len(its) != 0:
@@ -214,20 +235,25 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 			out.leaves = append(out.leaves, users.place(manifest.App{ID: id}))
 		case earlierModules[id]: // without a catalogue no ID reads as a module
 			out.modules[id] = true
+		case update.names(id): // it stays out
 		default:
 			unknown = append(unknown, id)
 		}
 	}
 	if len(unknown) > 0 {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "--exclude references ids that are no detected app, no config module and not in the earlier capture: "+strings.Join(unknown, ", ")).
-			WithRemediation("Run capture without --exclude. appsIncluded[].manifestId and configModules[].id are the ids that it takes.")
+			WithRemediation("Run capture without --exclude. appsIncluded[].excludeId and configModules[].id are the ids that it takes.")
 	}
 
-	kept := slices.DeleteFunc(slices.Clone(saved), func(app capturedApp) bool {
-		return slices.ContainsFunc(out.apps, func(o capturedApp) bool { return o.ID == app.ID })
-	})
-	out.stays = append(place(kept), packages...)
-	for _, a := range out.leaves {
+	together := update.leaveTogether(leaving, saved)
+	out.apps, out.leaves = append(out.apps, together...), append(out.leaves, place(together)...)
+	kept := slices.DeleteFunc(slices.Clone(saved), func(app capturedApp) bool { return leaving[app.ID] })
+	out.stays = append(place(slices.Concat(kept, update.keptAside())), packages...)
+	leaves := slices.Clone(out.leaves)
+	for _, app := range absent {
+		leaves = append(leaves, users.place(app))
+	}
+	for _, a := range leaves {
 		for id := range a.uses {
 			if len(owners(out.stays, id)) == 0 {
 				out.modules[id] = true
@@ -236,7 +262,7 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 	}
 	for _, p := range programs {
 		its := func(a placedApp) bool { return a.app.ID == p.PackageID || a.app.ID == p.ID }
-		if out.modules[p.ModuleID] || slices.ContainsFunc(out.leaves, its) && len(owners(out.stays, p.ModuleID)) == 0 {
+		if out.modules[p.ModuleID] || slices.ContainsFunc(leaves, its) && len(owners(out.stays, p.ModuleID)) == 0 {
 			out.programs[p.ID] = true
 		}
 	}
@@ -282,7 +308,10 @@ func (e captureExclusion) warnings(results []CaptureModuleResult, settings []man
 	return warnings
 }
 
-func nothingLeft() *envelope.Error {
+func nothingLeft(flags CaptureFlags) *envelope.Error {
+	if flags.Exclude == "" {
+		return envelope.NewError(envelope.ErrCaptureFailed, "Nothing is left to save, because the earlier save left out every app of this computer.").WithRemediation("Name the apps to add with --only, then run capture again.")
+	}
 	return envelope.NewError(envelope.ErrCaptureFailed, "Nothing is left to save after --exclude.").WithRemediation("Leave out less, then run capture again.")
 }
 

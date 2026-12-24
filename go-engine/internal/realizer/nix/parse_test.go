@@ -40,13 +40,22 @@ func TestParseProfileList_LegacyArray(t *testing.T) {
 }
 
 func TestParseProfileList_Empty(t *testing.T) {
-	for _, data := range [][]byte{[]byte(`{"version":3,"elements":{}}`), []byte(""), nil} {
-		set, err := parseProfileList(data)
+	for _, data := range []string{`{"version":3,"elements":{}}`, `{"version":2,"elements":[]}`} {
+		set, err := parseProfileList([]byte(data))
 		if err != nil {
 			t.Fatalf("unexpected error for %q: %v", data, err)
 		}
 		if len(set.Elements) != 0 {
 			t.Errorf("want empty, got %d elements", len(set.Elements))
+		}
+	}
+}
+
+// An answer that names no elements says nothing about the profile. It is not an empty one.
+func TestParseProfileList_WithoutElementsIsNoAnswer(t *testing.T) {
+	for _, data := range []string{"", " \n", `{}`, `{"version":3}`, `{"version":3,"elements":null}`, `{"version":3,"elements":7}`, `{"version":3,"elements":"none"}`} {
+		if set, err := parseProfileList([]byte(data)); err == nil {
+			t.Errorf("%q gave %d elements and no error", data, len(set.Elements))
 		}
 	}
 }

@@ -4,11 +4,15 @@
 package snapshot
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
 
 // sampleWingetOutput is a realistic winget list output used across tests.
@@ -24,7 +28,7 @@ Google Chrome                    Google.Chrome                     120.0.6099.13
 // cleanup function is called.
 func withFakeExec(output []byte, err error) func() {
 	orig := ExecCommand
-	ExecCommand = func(name string, args ...string) ([]byte, error) {
+	ExecCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		return output, err
 	}
 	return func() { ExecCommand = orig }
@@ -37,7 +41,7 @@ func TestTakeSnapshotSource_UsesNonInteractiveFlags(t *testing.T) {
 	orig := ExecCommand
 	t.Cleanup(func() { ExecCommand = orig })
 	var gotArgs []string
-	ExecCommand = func(name string, args ...string) ([]byte, error) {
+	ExecCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		gotArgs = append([]string{name}, args...)
 		return []byte(sampleWingetOutput), nil
 	}
@@ -56,12 +60,12 @@ func TestWingetDetailsSourceParsesARPWithoutTreatingIndentedUpgradeAsHeading(t *
 	orig := ExecCommand
 	t.Cleanup(func() { ExecCommand = orig })
 	var gotArgs []string
-	ExecCommand = func(name string, args ...string) ([]byte, error) {
+	ExecCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		gotArgs = append([]string{name}, args...)
 		return []byte("Google Chrome [Google.Chrome]\n  ARP\\Machine\\X64\\Google Chrome\n  winget [17.14.23]\n"), nil
 	}
 
-	details, err := WingetDetailsSource("WINGET")
+	details, err := Reader{}.Details("WINGET")
 	if err != nil {
 		t.Fatalf("WingetDetailsSource: %v", err)
 	}
@@ -325,37 +329,6 @@ func TestTakeSnapshot_WingetNotFound_ReturnsError(t *testing.T) {
 	}
 }
 
-func TestGetDisplayNameMap_ReturnsCorrectMapping(t *testing.T) {
-	cleanup := withFakeExec([]byte(sampleWingetOutput), nil)
-	defer cleanup()
-
-	nameMap, err := GetDisplayNameMap()
-	if err != nil {
-		t.Fatalf("GetDisplayNameMap returned unexpected error: %v", err)
-	}
-
-	expected := map[string]string{
-		"Microsoft.VisualStudioCode": "Visual Studio Code",
-		"Git.Git":                    "Git",
-		"Google.Chrome":              "Google Chrome",
-	}
-
-	for id, expectedName := range expected {
-		got, ok := nameMap[id]
-		if !ok {
-			t.Errorf("expected key %q in map, not found", id)
-			continue
-		}
-		if got != expectedName {
-			t.Errorf("expected nameMap[%q]=%q, got %q", id, expectedName, got)
-		}
-	}
-
-	if len(nameMap) != len(expected) {
-		t.Errorf("expected %d entries, got %d", len(expected), len(nameMap))
-	}
-}
-
 func TestIsRuntimePackage(t *testing.T) {
 	tests := []struct {
 		id   string
@@ -442,13 +415,13 @@ const sampleWingetExportJSON = `{
 // error.  The original is restored when the returned cleanup function is called.
 func withFakeExecWithFile(fileContent []byte, cmdErr error) func() {
 	orig := ExecCommandWithFile
-	ExecCommandWithFile = func(outFile string, name string, args ...string) error {
+	ExecCommandWithFile = func(_ context.Context, outFile string, name string, args ...string) (string, error) {
 		if fileContent != nil {
 			if writeErr := os.WriteFile(outFile, fileContent, 0600); writeErr != nil {
-				return writeErr
+				return "", writeErr
 			}
 		}
-		return cmdErr
+		return "", cmdErr
 	}
 	return func() { ExecCommandWithFile = orig }
 }
@@ -571,7 +544,7 @@ func TestWingetExport_ParsesCorrectly(t *testing.T) {
 	cleanup := withFakeExecWithFile([]byte(sampleWingetExportJSON), nil)
 	defer cleanup()
 
-	apps, err := WingetExport()
+	apps, err := Reader{}.Export("winget")
 	if err != nil {
 		t.Fatalf("WingetExport returned unexpected error: %v", err)
 	}
@@ -595,7 +568,7 @@ func TestWingetExport_WingetNotFound_ReturnsError(t *testing.T) {
 	cleanup := withFakeExecWithFile(nil, &exec.Error{Name: "winget", Err: exec.ErrNotFound})
 	defer cleanup()
 
-	_, err := WingetExport()
+	_, err := Reader{}.Export("winget")
 	if err == nil {
 		t.Fatal("expected error when winget not found, got nil")
 	}
@@ -611,7 +584,7 @@ func TestWingetExport_NonZeroExitButFileWritten_StillParses(t *testing.T) {
 	cleanup := withFakeExecWithFile([]byte(sampleWingetExportJSON), errors.New("exit status 1"))
 	defer cleanup()
 
-	apps, err := WingetExport()
+	apps, err := Reader{}.Export("winget")
 	if err != nil {
 		t.Fatalf("WingetExport should parse output even with non-zero exit, got error: %v", err)
 	}
@@ -626,7 +599,7 @@ func TestWingetExport_NonZeroExitWithEmptyFile_ReturnsError(t *testing.T) {
 	cleanup := withFakeExecWithFile(nil, cmdErr)
 	defer cleanup()
 
-	apps, err := WingetExport()
+	apps, err := Reader{}.Export("winget")
 	if !errors.Is(err, cmdErr) {
 		t.Fatalf("WingetExport error = %v, want command error %v", err, cmdErr)
 	}
@@ -753,18 +726,181 @@ func TestParseWingetList_CRSpinnerCleanup(t *testing.T) {
 // Display name map edge case: empty output
 // ---------------------------------------------------------------------------
 
-func TestGetDisplayNameMap_EmptyOutput_ReturnsEmptyMap(t *testing.T) {
-	cleanup := withFakeExec([]byte(""), nil)
-	defer cleanup()
+// A look gives no agreement for the person, and it says which source waits for one.
+func TestLooking(t *testing.T) {
+	orig, save, saveFile := runLook, ExecCommand, ExecCommandWithFile
+	t.Cleanup(func() { runLook, ExecCommand, ExecCommandWithFile = orig, save, saveFile })
+	ExecCommand = func(context.Context, string, ...string) ([]byte, error) {
+		t.Error("the command of a save")
+		return nil, nil
+	}
+	ExecCommandWithFile = func(context.Context, string, string, ...string) (string, error) {
+		t.Error("the command of a save")
+		return "", nil
+	}
+	const exported = `{"Sources":[{"Packages":[{"PackageIdentifier":"Example.Notes","Version":"1.0"}]}]}`
+	const listed = "Name  Id            Version\n---------------------------\nNotes Example.Notes 1.0\n"
+	broken := errors.New("broken")
+	reads := map[string]func(Reader) (int, error){
+		"export":  func(r Reader) (int, error) { apps, err := r.Export("winget"); return len(apps), err },
+		"list":    func(r Reader) (int, error) { apps, err := r.List("winget"); return len(apps), err },
+		"details": func(r Reader) (int, error) { apps, err := r.Details("winget"); return len(apps), err },
+	}
+	for name, read := range reads {
+		for _, tc := range []struct {
+			name    string
+			code    uint32
+			err     error
+			written bool
+			want    error
+		}{
+			{"an answer", 0, nil, true, nil},
+			{"an answer with a warning", 0x8A150006, nil, true, nil},
+			{"waits for an agreement", 0x8A150046, nil, true, driver.ErrUpdatesNeedPersonalAnswer},
+			{"cannot start", 0, broken, false, broken},
+		} {
+			t.Run(name+" "+tc.name, func(t *testing.T) {
+				var asked []string
+				runLook = func(_ context.Context, cmd *exec.Cmd, _ ...string) (string, int, error) {
+					asked = cmd.Args
+					if at := slices.Index(cmd.Args, "-o"); at > 0 && tc.written {
+						if err := os.WriteFile(cmd.Args[at+1], []byte(exported), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					out := listed
+					if name == "details" {
+						out = "(1/1) Notes [Example.Notes]\nVersion: 1.0\n"
+					}
+					if tc.err != nil {
+						out = ""
+					}
+					return out, int(tc.code), tc.err
+				}
+				count, err := read(Looking(context.Background()))
+				if !errors.Is(err, tc.want) || (count == 1) != (tc.want == nil) {
+					t.Errorf("%d apps, error %v; want error %v", count, err, tc.want)
+				}
+				if slices.Contains(asked, "--accept-source-agreements") || !slices.Contains(asked, "--disable-interactivity") {
+					t.Errorf("asked %q", asked)
+				}
+			})
+		}
+		t.Run(name+" ends with its context", func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			runLook = func(_ context.Context, cmd *exec.Cmd, _ ...string) (string, int, error) {
+				if at := slices.Index(cmd.Args, "-o"); at > 0 {
+					_ = os.WriteFile(cmd.Args[at+1], []byte(exported), 0o600)
+				}
+				cancel()
+				return listed, -1, ctx.Err()
+			}
+			if count, err := read(Looking(ctx)); !errors.Is(err, context.Canceled) || count > 0 {
+				t.Errorf("%d apps, error %v; want no part of a list and the end of the context", count, err)
+			}
+		})
+	}
+}
 
-	nameMap, err := GetDisplayNameMap()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+// A computer can have Winget without one of its sources, for example without the Store.
+func TestASourceThatWingetDoesNotHave(t *testing.T) {
+	look, save, saveFile := runLook, ExecCommand, ExecCommandWithFile
+	t.Cleanup(func() { runLook, ExecCommand, ExecCommandWithFile = look, save, saveFile })
+	const text = "The source does not exist: msstore\n"
+	for _, code := range []uint32{0x8A150012, 0x8A15003A} {
+		runLook = func(context.Context, *exec.Cmd, ...string) (string, int, error) { return text, int(code), nil }
+		ExecCommand = func(context.Context, string, ...string) ([]byte, error) { return nil, exitCode(code) }
+		ExecCommandWithFile = func(context.Context, string, string, ...string) (string, error) { return text, exitCode(code) }
+		for name, winget := range map[string]Reader{"a look": Looking(context.Background()), "a save": Within(context.Background())} {
+			_, exported := winget.Export("msstore")
+			_, listed := winget.List("msstore")
+			_, details := winget.Details("msstore")
+			for _, err := range []error{exported, listed, details} {
+				if !errors.Is(err, ErrNoSource) {
+					t.Errorf("%s with %#x: error %v, want ErrNoSource", name, code, err)
+				}
+			}
+		}
 	}
-	if nameMap == nil {
-		t.Error("expected non-nil map for empty output")
+}
+
+// A save waits for Winget as long as a look does.
+func TestASaveEndsWithItsContext(t *testing.T) {
+	saveFile := ExecCommandWithFile
+	t.Cleanup(func() { ExecCommandWithFile = saveFile })
+	ctx, cancel := context.WithCancel(context.Background())
+	ExecCommandWithFile = func(asked context.Context, file, _ string, _ ...string) (string, error) {
+		if asked != ctx {
+			t.Error("Winget does not end with the context")
+		}
+		cancel()
+		return "", os.WriteFile(file, []byte(`{"Sources":[{"Packages":[{"PackageIdentifier":"Example.Notes","Version":"1.0"}]}]}`), 0o600)
 	}
-	if len(nameMap) != 0 {
-		t.Errorf("expected empty map, got %d entries", len(nameMap))
+	if apps, err := Within(ctx).Export("winget"); len(apps) != 0 || !errors.Is(err, context.Canceled) {
+		t.Errorf("%d apps, error %v; want no part of a list and the end of the context", len(apps), err)
+	}
+	if _, err := defaultExecCommand(ctx, "go", "version"); !errors.Is(err, context.Canceled) {
+		t.Errorf("error %v, want the end of the context", err)
+	}
+}
+
+func TestParseWingetDetailsWithAPublisherInBrackets(t *testing.T) {
+	const notes = "Notes [Example.Notes]\nVersion: 1.0\nPublisher: Example [Team]\nLocal Identifier: ARP\\Machine\\X64\\Notes\n"
+	for name, tc := range map[string]struct {
+		text string
+		want int
+	}{
+		"one app":  {notes, 1},
+		"two apps": {"(1/2) " + notes + "(2/2) Paint [Example.Paint]\nPublisher: Example [Team]\n", 2},
+	} {
+		details := parseWingetDetails([]byte(tc.text))
+		if len(details) != tc.want || len(details["example.notes"].InventoryLocalIdentifiers) != 1 {
+			t.Errorf("%s: %+v", name, details)
+		}
+	}
+}
+
+// Winget searches the source once for each installed app. When a part of the searches fails, it says so,
+// writes the other apps and ends with 0. The texts are those of its translations.
+func TestExport_AListThatLacksAPart(t *testing.T) {
+	look, save := runLook, ExecCommandWithFile
+	t.Cleanup(func() { runLook, ExecCommandWithFile = look, save })
+	for name, tc := range map[string]struct {
+		source, text string
+		want         error
+	}{
+		"English":              {"msstore", "Failed when searching source; results will not be included: msstore\r\n", driver.ErrUpdatesUnreachable},
+		"the source winget":    {"winget", "Failed when searching source; results will not be included: winget\n", driver.ErrUpdatesUnreachable},
+		"after a progress bar": {"msstore", "\r   - \r   \\ \r            \rFailed when searching source; results will not be included: msstore\r\nInstalled package is not available from any source: Paint\r\n", driver.ErrUpdatesUnreachable},
+		"French":               {"msstore", "Échec lors de la recherche de la source ; les résultats ne seront pas inclus\u00a0: msstore\n", driver.ErrUpdatesUnreachable},
+		"Italian":              {"msstore", "Errore durante la ricerca nell'origine; i risultati non verranno inclusi: 'msstore'\n", driver.ErrUpdatesUnreachable},
+		"Korean":               {"msstore", "원본을 검색하는 동안 실패했습니다. 결과가 포함되지 않습니다. msstore\n", driver.ErrUpdatesUnreachable},
+		"Chinese":              {"msstore", "搜索源时失败;结果将不包括在内： msstore\n", driver.ErrUpdatesUnreachable},
+		"without a network":    {"winget", "Failed in attempting to update the source: winget\r\n", nil},
+		"German, no network":   {"winget", "Fehler beim Versuch, die Quelle zu aktualisieren: winget\n", nil},
+		"Italian, no network":  {"winget", "\r   - \rNon è stato possibile aggiornare l'origine: winget\n", nil},
+		"Korean, no network":   {"winget", "원본을 업데이트하지 못했습니다. winget\n", nil},
+		"neither of the two":   {"winget", "Failed in attempting to update the source: winget\nFailed when searching source; results will not be included: winget\n", driver.ErrUpdatesUnreachable},
+		"a package":            {"winget", "Package license agreement is required: Example.winget\n", nil},
+		"no text":              {"msstore", "", nil},
+		"another source":       {"winget", "Failed when searching source; results will not be included: msstore\n", nil},
+		"an unknown app":       {"winget", "Installed package is not available from any source: Paint for winget\n", nil},
+		"an unknown version":   {"winget", "Installed version of package is not available from any source: Example.Paint 1.0 winget\n", nil},
+		"an agreement":         {"winget", "Package license agreement is required: Example.Paint\nThe source is winget\n", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			list := []byte(`{"Sources":[{"Packages":[{"PackageIdentifier":"Example.Notes","Version":"1.0"}]}]}`)
+			runLook = func(_ context.Context, cmd *exec.Cmd, _ ...string) (string, int, error) {
+				return tc.text, 0, os.WriteFile(cmd.Args[slices.Index(cmd.Args, "-o")+1], list, 0o600)
+			}
+			ExecCommandWithFile = func(_ context.Context, file, _ string, _ ...string) (string, error) {
+				return tc.text, os.WriteFile(file, list, 0o600)
+			}
+			for name, winget := range map[string]Reader{"a look": Looking(context.Background()), "a save": {}} {
+				if apps, err := winget.Export(tc.source); !errors.Is(err, tc.want) || len(apps) != 1 {
+					t.Errorf("%s: %d apps, error %v; want the one of the list and error %v", name, len(apps), err, tc.want)
+				}
+			}
+		})
 	}
 }

@@ -5,6 +5,8 @@
 // manager adapters (e.g. winget) in the Endstate engine.
 package driver
 
+import "context"
+
 // Status values for InstallResult. These match the item-event status values
 // defined in the Endstate event contract v1.
 const (
@@ -191,6 +193,11 @@ type InstalledPackage struct {
 	Source                     string
 	InventoryLocalIdentifiers  []string
 	InventoryRelationshipKnown bool
+	// Dependency is true for a package that is there only because another one needs it.
+	Dependency bool
+	// Unreadable is true for a package that is on the computer and that the manager could not read. Only
+	// its Ref is known then.
+	Unreadable bool
 }
 
 // InstalledEnumerator is an optional driver capability for capture. It reports
@@ -198,4 +205,24 @@ type InstalledPackage struct {
 // deduplication or changing the manager's configured sources.
 type InstalledEnumerator interface {
 	EnumerateInstalled() ([]InstalledPackage, error)
+}
+
+// TimedEnumerator is an optional capability of an InstalledEnumerator: reading the
+// ledger with an end. When ctx ends, it ends the package manager with everything
+// that this started. What it returns then can lack a part.
+type TimedEnumerator interface {
+	EnumerateInstalledWithin(ctx context.Context) ([]InstalledPackage, error)
+}
+
+// EnumerateInstalled reads the ledger of e, and only until the deadline of ctx if it has one.
+func EnumerateInstalled(ctx context.Context, e InstalledEnumerator) ([]InstalledPackage, error) {
+	timed, ok := e.(TimedEnumerator)
+	if _, limited := ctx.Deadline(); !ok || !limited {
+		return e.EnumerateInstalled()
+	}
+	installed, err := timed.EnumerateInstalledWithin(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return installed, err
 }

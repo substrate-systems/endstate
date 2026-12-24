@@ -12,6 +12,7 @@
 package realizer
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -245,6 +246,21 @@ type Realizer interface {
 	// Plan, because the underlying verb appends rather than reconciles). On any
 	// failure the prior generation is left intact.
 	Realize(toAdd []Installable) (Result, error)
+}
+
+// TimedReader is an OPTIONAL realizer capability: reading the installed set with
+// an end. When ctx ends, it ends the backend's processes and returns the error of ctx.
+type TimedReader interface {
+	CurrentWithin(ctx context.Context) (Set, error)
+}
+
+// Current reads the installed set of r, and only until the deadline of ctx if it has one.
+func Current(ctx context.Context, r Realizer) (Set, error) {
+	timed, ok := r.(TimedReader)
+	if _, limited := ctx.Deadline(); !ok || !limited {
+		return r.Current()
+	}
+	return timed.CurrentWithin(ctx)
 }
 
 // Pruner is an OPTIONAL realizer capability: whole-set convergence by removing

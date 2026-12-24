@@ -1,0 +1,506 @@
+{
+  "about": "Two changes were saved by themselves, and the person has not answered them. `Save them` answers them.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves list --json",
+      "note": "The save holds both changes already. They are still shown, because `unanswered` has them.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-180000-120-92103a08-example-pc",
+        "timestampUtc": "2031-05-05T18:00:00Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310505-090020-automatic-468933fd",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate",
+            "madeAt": "2031-05-05T09:00:20Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "answeredAt": "2031-05-01T18:20:00Z"
+          },
+          "unanswered": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "change": "moved",
+              "from": "2.6.0",
+              "to": "2.7.0"
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Studio",
+              "name": "Example Studio",
+              "change": "new",
+              "to": "5.2"
+            }
+          ],
+          "lastLook": {
+            "at": "2031-05-05T09:00:20Z",
+            "localOnly": false,
+            "status": "saved",
+            "notSaved": [
+              {
+                "source": "winget",
+                "ref": "Example.Mixer",
+                "name": "Example Mixer",
+                "change": "gone",
+                "from": "1.1.0",
+                "reason": "gone",
+                "since": "2031-05-05T09:00:20Z"
+              }
+            ],
+            "sources": [
+              {
+                "source": "winget",
+                "status": "succeeded"
+              },
+              {
+                "source": "msstore",
+                "status": "succeeded"
+              },
+              {
+                "source": "chocolatey",
+                "status": "succeeded"
+              },
+              {
+                "source": "uninstall_list",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310505-090020-automatic-468933fd",
+              "kind": "automatic",
+              "madeAt": "2031-05-05T09:00:20Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Notes",
+                  "name": "Example Notes",
+                  "change": "moved",
+                  "from": "2.6.0",
+                  "to": "2.7.0"
+                },
+                {
+                  "source": "winget",
+                  "ref": "Example.Studio",
+                  "name": "Example Studio",
+                  "change": "new",
+                  "to": "5.2"
+                }
+              ],
+              "current": true,
+              "canUndo": true,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T09:00:20Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 42,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves refresh --by-hand --json --events jsonl",
+      "note": "Nothing new had to be saved, so `changes` is empty. The status is still `saved`: `answers` has what the person accepted. An app that is gone waits on.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-181000-120-e48eee42-example-pc",
+        "timestampUtc": "2031-05-05T18:10:00Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-05T18:10:00Z",
+          "localOnly": false,
+          "status": "saved",
+          "notSaved": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "change": "gone",
+              "from": "1.1.0",
+              "reason": "gone",
+              "since": "2031-05-05T09:00:20Z"
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "save": {
+            "id": "20310505-181000-answer-249ab515",
+            "kind": "answer",
+            "madeAt": "2031-05-05T18:10:00Z",
+            "basedOn": "20310505-090020-automatic-468933fd",
+            "apps": 43,
+            "changes": [],
+            "answers": [
+              {
+                "source": "winget",
+                "ref": "Example.Notes",
+                "name": "Example Notes",
+                "change": "moved",
+                "from": "2.6.0",
+                "to": "2.7.0"
+              },
+              {
+                "source": "winget",
+                "ref": "Example.Studio",
+                "name": "Example Studio",
+                "change": "new",
+                "to": "5.2"
+              }
+            ],
+            "current": true,
+            "canUndo": true,
+            "canGoBack": false,
+            "places": [
+              {
+                "place": "this_computer",
+                "at": "2031-05-05T18:10:00Z",
+                "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+              }
+            ]
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "note": "`unanswered` is empty, and `compareWith` is the newest save. Both entries have the same file.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-181002-120-0b2e3176-example-pc",
+        "timestampUtc": "2031-05-05T18:10:02Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310505-181000-answer-249ab515",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate",
+            "madeAt": "2031-05-05T18:10:00Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate",
+            "answeredAt": "2031-05-05T18:10:00Z"
+          },
+          "unanswered": [],
+          "lastLook": {
+            "at": "2031-05-05T18:10:00Z",
+            "localOnly": false,
+            "status": "saved",
+            "notSaved": [
+              {
+                "source": "winget",
+                "ref": "Example.Mixer",
+                "name": "Example Mixer",
+                "change": "gone",
+                "from": "1.1.0",
+                "reason": "gone",
+                "since": "2031-05-05T09:00:20Z"
+              }
+            ],
+            "sources": [
+              {
+                "source": "winget",
+                "status": "succeeded"
+              },
+              {
+                "source": "msstore",
+                "status": "succeeded"
+              },
+              {
+                "source": "chocolatey",
+                "status": "succeeded"
+              },
+              {
+                "source": "uninstall_list",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310505-181000-answer-249ab515",
+              "kind": "answer",
+              "madeAt": "2031-05-05T18:10:00Z",
+              "basedOn": "20310505-090020-automatic-468933fd",
+              "apps": 43,
+              "changes": [],
+              "answers": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Notes",
+                  "name": "Example Notes",
+                  "change": "moved",
+                  "from": "2.6.0",
+                  "to": "2.7.0"
+                },
+                {
+                  "source": "winget",
+                  "ref": "Example.Studio",
+                  "name": "Example Studio",
+                  "change": "new",
+                  "to": "5.2"
+                }
+              ],
+              "current": true,
+              "canUndo": true,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T18:10:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310505-090020-automatic-468933fd",
+              "kind": "automatic",
+              "madeAt": "2031-05-05T09:00:20Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Notes",
+                  "name": "Example Notes",
+                  "change": "moved",
+                  "from": "2.6.0",
+                  "to": "2.7.0"
+                },
+                {
+                  "source": "winget",
+                  "ref": "Example.Studio",
+                  "name": "Example Studio",
+                  "change": "new",
+                  "to": "5.2"
+                }
+              ],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T09:00:20Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 42,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves refresh --by-hand --json --events jsonl",
+      "note": "A day later: a change that no look had saved yet is saved and answered in one step.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310506-181000-120-be2b142a-example-pc",
+        "timestampUtc": "2031-05-06T18:10:00Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-06T18:10:00Z",
+          "localOnly": false,
+          "status": "saved",
+          "notSaved": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "change": "gone",
+              "from": "1.1.0",
+              "reason": "gone",
+              "since": "2031-05-05T09:00:20Z"
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "save": {
+            "id": "20310506-181000-answer-701cc88b",
+            "kind": "answer",
+            "madeAt": "2031-05-06T18:10:00Z",
+            "basedOn": "20310505-181000-answer-249ab515",
+            "apps": 43,
+            "changes": [
+              {
+                "source": "winget",
+                "ref": "Example.Paint",
+                "name": "Example Paint",
+                "change": "moved",
+                "from": "3.1",
+                "to": "3.2"
+              }
+            ],
+            "answers": [
+              {
+                "source": "winget",
+                "ref": "Example.Paint",
+                "name": "Example Paint",
+                "change": "moved",
+                "from": "3.1",
+                "to": "3.2"
+              }
+            ],
+            "current": true,
+            "canUndo": true,
+            "canGoBack": false,
+            "places": [
+              {
+                "place": "this_computer",
+                "at": "2031-05-06T18:10:00Z",
+                "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310506-181000-answer-701cc88b.endstate"
+              }
+            ]
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves refresh --by-hand --json --events jsonl",
+      "note": "A second press finds nothing to answer.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310506-181100-120-a681c9f2-example-pc",
+        "timestampUtc": "2031-05-06T18:11:00Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-06T18:11:00Z",
+          "localOnly": false,
+          "status": "unchanged",
+          "notSaved": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "change": "gone",
+              "from": "1.1.0",
+              "reason": "gone",
+              "since": "2031-05-05T09:00:20Z"
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

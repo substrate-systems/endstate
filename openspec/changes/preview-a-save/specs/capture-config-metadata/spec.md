@@ -77,3 +77,127 @@ A `captured` entry SHALL list in `byHand` those of its `paths` that nothing rest
 
 - **WHEN** a module saves two files, and another saved module restores the place of one of them
 - **THEN** that file is not in `byHand`
+
+### Requirement: The answer says which settings belong to which app
+
+Every `appsIncluded[]` row SHALL list in `moduleIds` the modules of the answer that the app owns, saved or not, by the rule for owners that `--exclude` uses. `settingIdsByModule` SHALL give the module of each saved preference of the app. `modulesWithoutApp[]` SHALL list every other module of the answer, and no module SHALL be in both. A module that `--exclude` took out SHALL be in neither.
+
+#### Scenario: Another channel of the package
+
+- **WHEN** a module names the package `Example.Notes`, and the save holds the app `Example.Notes.Beta`
+- **THEN** `moduleIds` of this app holds the module
+
+#### Scenario: Only preferences
+
+- **WHEN** the save holds preferences of an app and none of its files
+- **THEN** `moduleIds` of the app holds the module, and `settingIdsByModule` gives it these preferences
+
+#### Scenario: Two apps with the same settings
+
+- **WHEN** two apps in the save own one module
+- **THEN** `moduleIds` of both holds it
+
+#### Scenario: Settings without an app
+
+- **WHEN** the save holds desktop settings, and settings of a program that only its folder shows
+- **THEN** `modulesWithoutApp[]` holds these modules with their names
+
+### Requirement: The answer says which preferences stay with another app
+
+`appsIncluded[].keepsSettingIds` SHALL list, by module, the saved preferences of other apps that `--exclude` leaves in the save with this app when it takes those apps out. The answer and `--exclude` SHALL use one rule.
+
+#### Scenario: A preference that another app keeps
+
+- **WHEN** `keepsSettingIds` of one app names a preference of another app, and a second capture leaves that other app out
+- **THEN** the save holds the preference for the app that named it
+- **AND** without such an app or a distribution package that the module names, the save does not hold the preference
+
+### Requirement: The answer says how to find an app again
+
+Every `appsIncluded[]` row SHALL list in `names` every exact name that the app has on this computer, in the form of `excludeId`: its packages, its entries in the list of installed software on Windows, and `other:<id>` for an app of the package catalogue on Linux. A name that two apps of the computer would have SHALL be at neither, also when one of them is not in the save. An ID or a name that is only a label SHALL NOT be a name.
+
+#### Scenario: A package manager fails
+
+- **WHEN** an app is there from Flatpak and from the distribution, and a second capture cannot read the list of Flatpak
+- **THEN** its `excludeId` differs between the two answers, and its `names` have at least one name in common
+
+#### Scenario: One entry of two apps
+
+- **WHEN** one entry in the list of installed software belongs to two apps
+- **THEN** `names` of neither holds the entry
+
+#### Scenario: Two apps with the same label
+
+- **WHEN** two Flatpaks that the catalogue does not know have the same name, and the first is removed
+- **THEN** no name of the first is in `names` of the other
+
+### Requirement: The capabilities say that the answer names the apps
+
+`capabilities` SHALL say with `features.captureNames` that the answer has `names`, `excludeId`, `moduleIds` and `modulesWithoutApp[]`.
+
+#### Scenario: A client asks before the capture
+
+- **WHEN** a client reads the capabilities of an engine with `names`
+- **THEN** `features.captureNames` is `true`
+
+### Requirement: The warnings name every source that failed
+
+A capture SHALL add to `warnings[]` one `capture_source_unavailable` for each source of installed apps that failed, and for a failed search for settings files, on every system. `driver` SHALL name the source with the word that `scan` uses, and `source` the row in `discovery.sources[]` on Linux. A source that is not installed SHALL give none. `optional_driver_unavailable` SHALL only say that a package manager is not installed.
+
+#### Scenario: Chocolatey cannot give its list
+
+- **WHEN** Chocolatey is installed, its list fails, and Winget answers
+- **THEN** the capture succeeds with the warning `capture_source_unavailable` and the `driver` `chocolatey`
+
+#### Scenario: Chocolatey is not installed
+
+- **WHEN** Chocolatey is not installed
+- **THEN** the only warning about it is `optional_driver_unavailable`
+
+#### Scenario: A distribution's package manager fails
+
+- **WHEN** a source of `discovery.sources[]` has the state `failed`
+- **THEN** `warnings[]` has one `capture_source_unavailable` with its `id` in `source`
+
+### Requirement: The warnings name every module that lost settings
+
+A capture SHALL add to `warnings[]` one `settings_not_saved` with the `moduleId` for each module whose settings are on the computer and were not saved, or only in part. A module SHALL have at most one, with or without a row in `configModules[]`. Settings that are not there, that a rule left out, that `--only` or `--exclude` left out, or that recorded Home Manager settings hold SHALL give none.
+
+#### Scenario: A linked settings file
+
+- **WHEN** the settings file of a module is a link, which Endstate does not follow
+- **THEN** `warnings[]` has one `settings_not_saved` for that module
+
+#### Scenario: The person left the module out
+
+- **WHEN** `--exclude` names that module or its only app
+- **THEN** no warning names the module
+
+#### Scenario: Nothing is lost
+
+- **WHEN** every source answers and the computer has no settings of a module
+- **THEN** `warnings[]` has no warning about a source or about that module
+
+### Requirement: An entry that could not be placed names its package
+
+On Linux, a capture SHALL give each entry of `discovery.unresolved[]` whose package it knows that package in `package`, in the form of `excludeId`, and SHALL say in `inSave` whether the save holds it as an app or in its list of distribution packages. It SHALL ask the package manager of the distribution who owns the file of a menu entry. When it does not know the package, both fields SHALL be absent.
+
+#### Scenario: The menu entry of a distribution package
+
+- **WHEN** the package `example-notes` owns a menu entry, and the save lists it as a distribution package
+- **THEN** `package` of the entry is `dnf:example-notes` on Fedora, and `inSave` is `true`
+
+#### Scenario: The save holds another copy
+
+- **WHEN** a program is there from the distribution and from Nix, and the save holds the copy from Nix
+- **THEN** `package` is the `excludeId` of the app from Nix, and `inSave` is `true`
+
+#### Scenario: The person left the package out
+
+- **WHEN** `--exclude` names the package of the entry
+- **THEN** `package` names it, and `inSave` is `false`
+
+#### Scenario: Nobody owns the menu entry
+
+- **WHEN** no package owns the file, or the package manager does not answer
+- **THEN** the entry has neither `package` nor `inSave`

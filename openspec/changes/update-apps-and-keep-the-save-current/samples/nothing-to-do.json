@@ -1,0 +1,149 @@
+{
+  "about": "Every app is up to date and the save already holds everything.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate updates --json --events jsonl",
+      "note": "There is nothing to press: `count` is 0 and each source that is asked has answered.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "updates",
+        "runId": "updates-20310504-090000-120-32e543a6-example-pc",
+        "timestampUtc": "2031-05-04T09:00:00Z",
+        "success": true,
+        "data": {
+          "checkedAt": "2031-05-04T09:00:00Z",
+          "count": 0,
+          "updates": [],
+          "notChecked": [],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "not_checked"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves refresh --json --events jsonl",
+      "note": "No file is written when nothing changed.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310504-090012-120-7514e670-example-pc",
+        "timestampUtc": "2031-05-04T09:00:12Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-04T09:00:12Z",
+          "localOnly": false,
+          "status": "unchanged",
+          "notSaved": [],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310504-090014-120-7278f7fb-example-pc",
+        "timestampUtc": "2031-05-04T09:00:14Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310501-182000-by-hand-e68b6939",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "madeAt": "2031-05-01T18:20:00Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "answeredAt": "2031-05-01T18:20:00Z"
+          },
+          "unanswered": [],
+          "lastLook": {
+            "at": "2031-05-04T09:00:12Z",
+            "localOnly": false,
+            "status": "unchanged",
+            "notSaved": [],
+            "sources": [
+              {
+                "source": "winget",
+                "status": "succeeded"
+              },
+              {
+                "source": "msstore",
+                "status": "succeeded"
+              },
+              {
+                "source": "chocolatey",
+                "status": "succeeded"
+              },
+              {
+                "source": "uninstall_list",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 42,
+              "changes": [],
+              "current": true,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

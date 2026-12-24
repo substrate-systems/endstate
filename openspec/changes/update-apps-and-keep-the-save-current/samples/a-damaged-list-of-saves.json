@@ -1,0 +1,126 @@
+{
+  "about": "The list of saves cannot be read. A new save by hand leads out of it.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves list --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310509-095900-120-9e95c027-example-pc",
+        "timestampUtc": "2031-05-09T09:59:00Z",
+        "success": false,
+        "data": {},
+        "error": {
+          "code": "MANIFEST_PARSE_ERROR",
+          "message": "The list of saves or a kept save is damaged.",
+          "remediation": "Save this computer again. Endstate puts a damaged list aside and deletes nothing."
+        }
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "The apps that the person holds in the save are not known, so nothing is updated. The exit code is 1.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310509-095930-120-b2cfdd70-example-pc",
+        "timestampUtc": "2031-05-09T09:59:30Z",
+        "success": false,
+        "data": {},
+        "error": {
+          "code": "MANIFEST_PARSE_ERROR",
+          "message": "The list of saves is damaged, so Endstate does not know which apps you keep on their version.",
+          "remediation": "Save this computer again. Endstate puts the damaged list aside and deletes nothing."
+        }
+      }
+    },
+    {
+      "command": "endstate saves keep --from \"C:\\Users\\user\\Documents\\Endstate\\My PC.endstate\" --json --events jsonl",
+      "note": "The damaged list and its files are put aside, and a new list starts. The answer is the same when only the list is gone and its files are still there.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310509-100003-120-f4792fb5-example-pc",
+        "timestampUtc": "2031-05-09T10:00:03Z",
+        "success": true,
+        "data": {
+          "kept": {
+            "status": "saved",
+            "id": "20310509-100000-by-hand-dbb6c30b",
+            "newest": true,
+            "startedOver": true
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310509-100005-120-b1a75c44-example-pc",
+        "timestampUtc": "2031-05-09T10:00:05Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310509-100000-by-hand-dbb6c30b",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310509-100000-by-hand-dbb6c30b.endstate",
+            "madeAt": "2031-05-09T10:00:00Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310509-100000-by-hand-dbb6c30b.endstate",
+            "answeredAt": "2031-05-09T10:00:00Z"
+          },
+          "unanswered": [],
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310509-100000-by-hand-dbb6c30b",
+              "kind": "by_hand",
+              "madeAt": "2031-05-09T10:00:00Z",
+              "apps": 2,
+              "changes": [],
+              "current": true,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-09T10:00:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310509-100000-by-hand-dbb6c30b.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-09T10:00:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -125,7 +126,7 @@ func ActivateValidationMode(context *validationmode.Context) (*ValidationModeSes
 		}
 		return result, nil, nil
 	}
-	resolveStoreDisplayNamesFn = func() map[string]string {
+	resolveStoreDisplayNamesFn = func(snapshot.Reader) map[string]string {
 		if !strings.EqualFold(descriptor.Inventory.Source, packagesource.MSStore) {
 			return nil
 		}

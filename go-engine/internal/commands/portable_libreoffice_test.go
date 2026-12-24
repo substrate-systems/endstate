@@ -75,7 +75,7 @@ func onLibreOfficeHost(t *testing.T, label string, body func(transfer, file stri
 	withRealizerOnly(nix, func() { body(mf, file) })
 }
 
-const notInstalled = "LibreOffice is not installed yet and makes its settings file at its first start, so its preferences are not written yet. Apply installs it and then says what to do."
+const libreOfficeWaits = "LibreOffice is not installed yet and makes its settings file at its first start, so its preferences are not written yet. Apply installs it and then says what to do."
 
 // Where no run has shown that LibreOffice takes a file that Endstate made, the
 // person starts it once and applies again.
@@ -97,7 +97,7 @@ func TestLibreOfficePreferencesWaitForItsFirstStart(t *testing.T) {
 						return
 					}
 					want := "The preferences of LibreOffice are not written, because " + name + " has not made its settings file yet. Start " + start + ", close it, then " + again + "."
-					if again == notInstalled {
+					if again == libreOfficeWaits {
 						want = again
 					}
 					if len(warnings) != 1 || warnings[0].Code != "app_migration_pending" || warnings[0].Message != want {
@@ -117,7 +117,7 @@ func TestLibreOfficePreferencesWaitForItsFirstStart(t *testing.T) {
 					plan, again = "apply", "apply again"
 				}
 				if label == "Flatpak" { // the run installs it
-					plan = notInstalled
+					plan = libreOfficeWaits
 				}
 				raw, e := RunPlan(PlanFlags{Manifest: transfer})
 				if e != nil {
@@ -276,7 +276,7 @@ func TestLibreOfficeBesideAnotherCopyDoesNotWaitForEver(t *testing.T) {
 				_, dry := apply(true)
 				there := tc.host != "Flatpak"
 				for step, said := range map[string]map[string]string{"plan": ofLibreOffice(raw.(*PlanResult).Warnings), "dry run": dry} {
-					if !strings.Contains(said["two_copies_installed"], tc.beside) || !there && said["app_migration_pending"] != notInstalled || there && !strings.Contains(said["app_migration_pending"], "Start the Flatpak of LibreOffice once") {
+					if !strings.Contains(said["two_copies_installed"], tc.beside) || !there && said["app_migration_pending"] != libreOfficeWaits || there && !strings.Contains(said["app_migration_pending"], "Start the Flatpak of LibreOffice once") {
 						t.Errorf("%s: %q", step, said)
 					}
 				}

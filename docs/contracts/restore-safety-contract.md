@@ -475,6 +475,7 @@ Config paths shown to users derive from:
 ## What This Contract Does NOT Cover
 
 - Capture flow (separate concern)
+- The copies that Endstate keeps of the saves of a computer. They hold what a person can set up again, and no backup of a target. `saves undo` changes which of them counts, and nothing on the computer (see [cli-json-contract.md](cli-json-contract.md#command-saves))
 - Export/bundle creation (see config-portability-contract.md)
 - Module curation and discovery (engine concern)
 - Selective capture (future: capture only specific paths)

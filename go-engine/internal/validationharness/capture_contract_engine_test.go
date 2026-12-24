@@ -199,7 +199,7 @@ func captureContractWithEngine(t *testing.T, runtime *scenarioRuntime, name stri
 	}
 	if err := os.WriteFile(manifestPath, mustV2JSON(t, manifest.Manifest{
 		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
-		Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}}},
+		Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}, SeenSource: capturedAppSource(runtime.Inventory)}},
 	}), 0o600); err != nil {
 		t.Fatal(err)
 	}

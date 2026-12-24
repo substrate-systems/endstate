@@ -6,6 +6,7 @@ package nix
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -140,12 +141,9 @@ func ParseProfileList(data []byte) (realizer.Set, error) { return parseProfileLi
 
 // parseProfileList parses `nix profile list --json`. The Nix 3.x shape is
 // {version, elements: {<name>: {...}}} (a name-keyed OBJECT); older Nix used an
-// array. Both are handled defensively. Empty/blank input yields an empty set.
+// array. An empty profile has no element in them. Without them it is no answer.
 func parseProfileList(data []byte) (realizer.Set, error) {
 	set := realizer.Set{Elements: map[string]realizer.Element{}}
-	if len(strings.TrimSpace(string(data))) == 0 {
-		return set, nil
-	}
 	var probe struct {
 		Version  int             `json:"version"`
 		Elements json.RawMessage `json:"elements"`
@@ -153,12 +151,8 @@ func parseProfileList(data []byte) (realizer.Set, error) {
 	if err := json.Unmarshal(data, &probe); err != nil {
 		return set, err
 	}
-	trimmed := strings.TrimSpace(string(probe.Elements))
-	if trimmed == "" || trimmed == "null" {
-		return set, nil
-	}
-	switch trimmed[0] {
-	case '{': // v3 name-keyed object
+	switch elements := strings.TrimSpace(string(probe.Elements)); {
+	case strings.HasPrefix(elements, "{"): // v3 name-keyed object
 		var obj map[string]profileElement
 		if err := json.Unmarshal(probe.Elements, &obj); err != nil {
 			return set, err
@@ -169,7 +163,7 @@ func parseProfileList(data []byte) (realizer.Set, error) {
 			}
 			set.Elements[name] = realizer.Element{Name: name, AttrPath: e.AttrPath, StorePaths: e.StorePaths, OriginalURL: e.OriginalURL, URL: e.URL}
 		}
-	case '[': // legacy array
+	case strings.HasPrefix(elements, "["): // legacy array
 		var arr []profileElement
 		if err := json.Unmarshal(probe.Elements, &arr); err != nil {
 			return set, err
@@ -190,6 +184,8 @@ func parseProfileList(data []byte) (realizer.Set, error) {
 			}
 			set.Elements[name] = realizer.Element{Name: name, AttrPath: e.AttrPath, StorePaths: e.StorePaths, OriginalURL: e.OriginalURL, URL: e.URL}
 		}
+	default:
+		return set, errors.New("the profile list of Nix has no elements")
 	}
 	return set, nil
 }

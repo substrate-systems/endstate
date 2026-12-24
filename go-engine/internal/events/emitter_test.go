@@ -209,6 +209,22 @@ func TestEmitPhaseIsNDJSON(t *testing.T) {
 	}
 }
 
+func TestEmitWaiting(t *testing.T) {
+	em, buf := captureEmitter("verify-20250101-120000-TEST")
+	em.EmitWaiting("package-managers")
+	ev := parseEvent(t, lastLine(buf))
+	assertBaseFields(t, ev, "verify-20250101-120000-TEST", "waiting")
+	if ev["for"] != "package-managers" || len(ev) != 5 {
+		t.Errorf("waiting event = %v, want only the base fields and for", ev)
+	}
+
+	var off strings.Builder
+	NewEmitterWithWriter("run", false, &off).EmitWaiting("package-managers")
+	if off.Len() != 0 {
+		t.Errorf("a run without events wrote %q", off.String())
+	}
+}
+
 func TestEmitPhaseIsIdempotentAcrossPreflightEvents(t *testing.T) {
 	em, buf := captureEmitter("test-run")
 	em.EmitPhase("plan")

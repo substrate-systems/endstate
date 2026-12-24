@@ -40,7 +40,7 @@ func (b *BrewDriver) Detect(ref string) (bool, string, error) {
 	}
 	args = append(args, name)
 
-	cmd := b.ExecCommand("brew", args...)
+	cmd := b.reads(args...)
 
 	// brew list writes the package contents to stdout; we only need the exit
 	// code, so we discard output but still must not let a missing binary slip
@@ -83,14 +83,14 @@ func (b *BrewDriver) DetectBatch(refs []string) (map[string]driver.DetectResult,
 
 	if needFormula {
 		m, err := b.listVersions(false)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrListIncomplete) {
 			return nil, err
 		}
 		formulaVersions = m
 	}
 	if needCask {
 		m, err := b.listVersions(true)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrListIncomplete) {
 			return nil, err
 		}
 		caskVersions = m
@@ -116,8 +116,8 @@ func (b *BrewDriver) DetectBatch(refs []string) (map[string]driver.DetectResult,
 // listVersions runs `brew list --versions` (or with `--cask`) and parses the
 // output into a case-insensitive name→version map. A missing brew binary
 // surfaces as ErrBrewNotAvailable; a non-zero exit with output is still parsed
-// best-effort (brew may exit non-zero yet emit a usable list), and an empty map
-// is returned when nothing parses.
+// best-effort (brew may exit non-zero yet emit a usable list) and comes with
+// ErrListIncomplete. An empty map is returned when nothing parses.
 func (b *BrewDriver) listVersions(cask bool) (map[string]string, error) {
 	args := []string{"list", "--versions"}
 	if cask {
@@ -126,7 +126,7 @@ func (b *BrewDriver) listVersions(cask bool) (map[string]string, error) {
 		args = []string{"list", "--cask", "--versions"}
 	}
 
-	cmd := b.ExecCommand("brew", args...)
+	cmd := b.reads(args...)
 
 	var stdout strings.Builder
 	cmd.Stdout = &stdout
@@ -138,9 +138,10 @@ func (b *BrewDriver) listVersions(cask bool) (map[string]string, error) {
 			return nil, ErrBrewNotAvailable
 		}
 		// Non-zero exit (not a missing binary): parse whatever was emitted.
+		err = ErrListIncomplete
 	}
 
-	return parseVersions(stdout.String()), nil
+	return parseVersions(stdout.String()), err
 }
 
 // parseVersions parses `brew list --versions` output into a case-insensitive

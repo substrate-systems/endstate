@@ -42,7 +42,11 @@ func resolveRepoRoot() (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	return rootOf(exe)
+}
 
+// rootOf is the root that the engine exe finds without ENDSTATE_ROOT.
+func rootOf(exe string) (root string, installed bool) {
 	start := filepath.Dir(exe)
 
 	if root := walkUpFor(start, func(dir string) bool {
@@ -61,7 +65,7 @@ func resolveRepoRoot() (string, bool) {
 	// still win and existing behaviour is unchanged. Without this step a
 	// PATH-invoked binary resolves no root at all, and capture silently emits an
 	// app-list-only manifest with none of the config modules that are the point.
-	root := walkUpFor(start, hasInstalledCatalog)
+	root = walkUpFor(start, hasInstalledCatalog)
 	return root, root != ""
 }
 
@@ -112,11 +116,31 @@ func DefaultStateRoot() string {
 	return resolveStateRoot("", "")
 }
 
+// StateRootOfRun is the state root of `exe schedule run --root <root>` as a native scheduler starts it. An
+// engine alone, without a catalog, has the root "".
+func StateRootOfRun(exe, root string) string {
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	if own, installed := rootOf(exe); root == "" || filepath.Clean(root) == own {
+		if state := stateRootOfEngine(own, installed, ""); state != "" {
+			return state
+		}
+	}
+	return filepath.Join(root, "state")
+}
+
 func resolveStateRoot(override, xdgStateHome string) string {
 	if override != "" {
 		return override
 	}
-	if root, installed := resolveRepoRoot(); root != "" && (!installed || runtime.GOOS == "windows") {
+	root, installed := resolveRepoRoot()
+	return stateRootOfEngine(root, installed, xdgStateHome)
+}
+
+// stateRootOfEngine is the state root of an engine that found root by itself, or found none.
+func stateRootOfEngine(root string, installed bool, xdgStateHome string) string {
+	if root != "" && (!installed || runtime.GOOS == "windows") {
 		return filepath.Join(root, "state")
 	}
 	home, err := os.UserHomeDir()
@@ -206,4 +230,28 @@ func expandEnvVarsFor(goos, s string) string {
 		return ExpandWindowsEnvVars(s)
 	}
 	return os.ExpandEnv(s)
+}
+
+// UserDir returns the folder for the few files that every run of one user must find:
+// a run from the terminal, from the app and from the scheduler. Their environments
+// differ, so no setting moves it, not ENDSTATE_STATE_ROOT and no XDG variable.
+//
+// Returns an empty string if the home folder is unknown.
+func UserDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return userDirFor(runtime.GOOS, home, os.Getenv("LOCALAPPDATA"))
+}
+
+// userDirFor writes separators for the target OS, as stateRootFor does.
+func userDirFor(goos, home, localAppData string) string {
+	if goos != "windows" {
+		return home + "/.local/share/endstate"
+	}
+	if localAppData == "" {
+		localAppData = home + `\AppData\Local`
+	}
+	return localAppData + `\Endstate`
 }

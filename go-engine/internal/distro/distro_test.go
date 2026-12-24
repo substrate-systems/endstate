@@ -114,3 +114,46 @@ func TestInstalledReportsAFailedQuery(t *testing.T) {
 		})
 	}
 }
+
+// Each tool names its packages beside the path, so an answer about one file is never taken for
+// another. Files that nobody owns have no answer, and a failed query keeps what it did say.
+func TestOwnersGivesThePackagesOfEachFile(t *testing.T) {
+	const menu = "/usr/share/applications/"
+	files := []string{menu + "example-notes.desktop", menu + "Example Two.desktop", menu + "nobody.desktop"}
+	want := map[string][]string{files[0]: {"example-notes"}, files[1]: {"example-common", "example-two"}}
+	for manager, query := range map[Manager]struct{ start, output, errors string }{
+		APT: {"dpkg-query -S -- ",
+			"diversion by example from: " + files[0] + "\n" + "example-notes:amd64: " + files[0] + "\n" + "example-two, example-common: " + files[1] + "\n" + "other: " + menu + "other.desktop\n",
+			"dpkg-query: no path found matching pattern " + files[2] + "\n"},
+		DNF: {"rpm -qf --qf [%{=NAME}\t%{FILENAMES}\n] -- ",
+			"example-notes\t" + files[0] + "\n" + "example-notes\t/usr/bin/example-notes\n" + "example-two\t" + files[1] + "\n" + "example-common\t" + files[1] + "\n" + "example-two\t" + files[1] + "\n" + "file " + files[2] + " is not owned by any package\n", ""},
+		Pacman: {"pacman -Qo -- ",
+			files[0] + " is owned by example-notes 2.1-1\n" + files[1] + " is owned by example-two 1-1\n" + files[1] + " is owned by example-common 1-1\n",
+			"error: No package owns " + files[2] + "\n"},
+	} {
+		managers := []Manager{manager}
+		if manager == DNF {
+			managers = append(managers, Zypper)
+		}
+		for _, manager := range managers {
+			var asked []string
+			got := tool(query.output, query.errors, "1", &asked).Owners(manager, files)
+			if !maps.EqualFunc(got, want, slices.Equal) {
+				t.Errorf("%s: %q, want %q", manager, got, want)
+			}
+			if command := query.start + strings.Join(files, " "); strings.Join(asked, " ") != command {
+				t.Errorf("%s asked %q, want %q", manager, asked, command)
+			}
+		}
+	}
+	var asked []string
+	if got := tool("", "", "0", &asked).Owners(APT, nil); len(got) != 0 || asked != nil {
+		t.Errorf("no file: %q asked %q", got, asked)
+	}
+	if got := tool("", "", "0", &asked).Owners("unknown", files); len(got) != 0 || asked != nil {
+		t.Errorf("an unknown manager: %q asked %q", got, asked)
+	}
+	if got := (&Host{ExecCommand: func(string, ...string) *exec.Cmd { return exec.Command("endstate-no-such-tool") }}).Owners(DNF, files); len(got) != 0 {
+		t.Errorf("without the tool: %q", got)
+	}
+}

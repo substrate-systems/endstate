@@ -1,0 +1,580 @@
+{
+  "about": "The person says no once. That app stays, the others update, and asking again works.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "Windows usually asks once for each app, here for two. For an app of Winget nobody knows for sure before the run.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0.4",
+            "name": "Example Mixer",
+            "available": "1.1.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100000-134-f757bd16",
+          "timestamp": "2031-05-04T10:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100000-134-f757bd16",
+          "timestamp": "2031-05-04T10:00:02.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100000-134-f757bd16",
+          "timestamp": "2031-05-04T10:00:03.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Mixer",
+          "message": "Endstate cannot tell whether Example Mixer is open. Save your work and close it first."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100000-134-f757bd16",
+          "timestamp": "2031-05-04T10:00:04.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100000-134-f757bd16",
+          "timestamp": "2031-05-04T10:00:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 3,
+          "success": 3,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-100000-120-4916b0ef-example-pc",
+        "timestampUtc": "2031-05-04T10:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ]
+              },
+              {
+                "number": 2,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Mixer"
+                  }
+                ]
+              }
+            ]
+          },
+          "summary": {
+            "total": 3,
+            "toUpdate": 3,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "status": "to_update",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0.4",
+              "available": "1.1.0",
+              "status": "to_update",
+              "message": "Endstate cannot tell whether Example Mixer is open. Save your work and close it first.",
+              "permission": "unknown",
+              "ask": 2,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "status": "to_update",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": false
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The engine cannot see whether Windows asked for the second app, so the answer is `unknown`.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0.4",
+            "name": "Example Mixer",
+            "available": "1.1.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:03.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:04.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "skipped",
+          "reason": "cancelled_by_user",
+          "name": "Example Paint",
+          "message": "Windows did not get your yes. The app stays on version 3.1."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:05.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 2,
+          "items": [
+            {
+              "id": "Example.Mixer",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:06.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:07.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:08.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:09.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100100-134-d43bf862",
+          "timestamp": "2031-05-04T10:01:10.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 3,
+          "success": 2,
+          "skipped": 1,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-100100-120-5d3ead87-example-pc",
+        "timestampUtc": "2031-05-04T10:01:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ],
+                "answer": "refused"
+              },
+              {
+                "number": 2,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Mixer"
+                  }
+                ],
+                "answer": "unknown"
+              }
+            ]
+          },
+          "summary": {
+            "total": 3,
+            "toUpdate": 0,
+            "updated": 2,
+            "present": 0,
+            "skipped": 1,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "installedVersion": "3.1",
+              "status": "skipped",
+              "reason": "cancelled_by_user",
+              "message": "Windows did not get your yes. The app stays on version 3.1.",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "inSave": true,
+              "canRetry": true
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0.4",
+              "available": "1.1.0",
+              "installedVersion": "1.1.0",
+              "status": "updated",
+              "permission": "unknown",
+              "ask": 2,
+              "inSave": true,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-100230-update-9e0b951f"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --only winget:Example.Paint --json --events jsonl",
+      "note": "`Ask again` is the same command for the apps with `canRetry`.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0.4",
+            "name": "Example Mixer",
+            "available": "1.1.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100400-134-10d02176",
+          "timestamp": "2031-05-04T10:04:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100400-134-10d02176",
+          "timestamp": "2031-05-04T10:04:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100400-134-10d02176",
+          "timestamp": "2031-05-04T10:04:03.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100400-134-10d02176",
+          "timestamp": "2031-05-04T10:04:04.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-100400-134-10d02176",
+          "timestamp": "2031-05-04T10:04:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-100400-120-d5221be3-example-pc",
+        "timestampUtc": "2031-05-04T10:04:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "installedVersion": "3.2",
+              "status": "updated",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-100440-update-32bc2264"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

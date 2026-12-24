@@ -11,6 +11,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 )
 
 // TestRunCapture_EnrichesStoreDisplayNamesFromWingetMetadata reproduces the
@@ -37,7 +38,7 @@ func TestRunCapture_EnrichesStoreDisplayNamesFromWingetMetadata(t *testing.T) {
 			{Ref: "XP9CSRSZ9PS7X0", Source: "msstore"},
 		}}, nil
 	}
-	resolveStoreDisplayNamesFn = func() map[string]string {
+	resolveStoreDisplayNamesFn = func(snapshot.Reader) map[string]string {
 		return map[string]string{
 			"xp89dcgq3k6vld": "PowerToys (Preview) x64",
 			"xp9csrsz9ps7x0": "Qobuz",
@@ -93,7 +94,7 @@ func TestRunCapture_EnrichesStoreDisplayNamesFromWingetMetadata(t *testing.T) {
 func TestEnrichStoreDisplayNames_FillsManifestDisplayFieldForStoreOnly(t *testing.T) {
 	orig := resolveStoreDisplayNamesFn
 	t.Cleanup(func() { resolveStoreDisplayNamesFn = orig })
-	resolveStoreDisplayNamesFn = func() map[string]string {
+	resolveStoreDisplayNamesFn = func(snapshot.Reader) map[string]string {
 		return map[string]string{"xp89dcgq3k6vld": "PowerToys (Preview) x64"}
 	}
 
@@ -105,7 +106,7 @@ func TestEnrichStoreDisplayNames_FillsManifestDisplayFieldForStoreOnly(t *testin
 		// Store with a real name already: must be untouched (no fabrication).
 		{ID: "xp9csrsz9ps7x0", Driver: "winget", Source: "msstore", Name: "Qobuz", Refs: map[string]string{"windows": "XP9CSRSZ9PS7X0"}},
 	}
-	enrichStoreDisplayNames(apps)
+	enrichStoreDisplayNames(apps, CaptureFlags{})
 
 	if apps[0].Name != "PowerToys (Preview) x64" {
 		t.Fatalf("store entry name = %q, want enriched name in the manifest display field", apps[0].Name)
@@ -137,7 +138,7 @@ func TestRunCapture_StoreNameEnrichmentStaysRawWhenMetadataAbsent(t *testing.T) 
 		}}, nil
 	}
 	called := false
-	resolveStoreDisplayNamesFn = func() map[string]string { called = true; return nil }
+	resolveStoreDisplayNamesFn = func(snapshot.Reader) map[string]string { called = true; return nil }
 
 	out := filepath.Join(t.TempDir(), "capture.jsonc")
 	var res *CaptureResult
@@ -180,7 +181,7 @@ func TestRunCapture_StoreNameEnrichmentSkippedForCommunityApps(t *testing.T) {
 		}}, nil
 	}
 	called := false
-	resolveStoreDisplayNamesFn = func() map[string]string { called = true; return nil }
+	resolveStoreDisplayNamesFn = func(snapshot.Reader) map[string]string { called = true; return nil }
 
 	out := filepath.Join(t.TempDir(), "capture.jsonc")
 	emptyCatalog(func() {

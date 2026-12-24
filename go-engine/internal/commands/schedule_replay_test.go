@@ -53,7 +53,7 @@ func TestScheduleReplay_RestartReusesPersistedOperationAndSpool(t *testing.T) {
 		}
 		return nil, envelope.NewError(envelope.ErrBackendUnreachable, "lost response")
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "offline" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "offline" {
 		t.Fatalf("first outcome = %q", got.Outcome)
 	}
 	withReplayScheduleSeams(t, func(flags BackupFlags) (interface{}, *envelope.Error) {
@@ -63,7 +63,7 @@ func TestScheduleReplay_RestartReusesPersistedOperationAndSpool(t *testing.T) {
 		}
 		return &PushResult{BackupID: "b-1", VersionID: "v-1"}, nil
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "pushed" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "pushed" {
 		t.Fatalf("restart outcome = %q", got.Outcome)
 	}
 }
@@ -79,7 +79,7 @@ func TestScheduleReplay_CommittedDrainHasNoPUTWork(t *testing.T) {
 		}
 		return &PushResult{BackupID: "b-1", VersionID: "v-1"}, nil // committed replay is terminal: no PUT callback runs.
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "pushed" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "pushed" {
 		t.Fatalf("outcome = %q", got.Outcome)
 	}
 	if puts != 0 || len(cfg.PendingUploads) != 0 {
@@ -95,7 +95,7 @@ func TestScheduleReplay_CapabilityLossFailsClosedWithoutCreate(t *testing.T) {
 		posts++
 		return nil, envelope.NewError(envelope.ErrBackendIncompatible, "capability disappeared")
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "error" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "error" {
 		t.Fatalf("outcome = %q", got.Outcome)
 	}
 	if posts != 1 || cfg.PendingUploads[0].OperationID != "op-1" {
@@ -117,7 +117,7 @@ func TestScheduleReplay_LegacyDefiniteFailureClearsThenRetries(t *testing.T) {
 		}
 		return nil, envelope.NewError(envelope.ErrSubscriptionRequired, "subscription")
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "subscription_required" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "subscription_required" {
 		t.Fatalf("outcome=%q", got.Outcome)
 	}
 	withReplayScheduleSeams(t, func(flags BackupFlags) (interface{}, *envelope.Error) {
@@ -126,7 +126,7 @@ func TestScheduleReplay_LegacyDefiniteFailureClearsThenRetries(t *testing.T) {
 		}
 		return &PushResult{BackupID: "b-1", VersionID: "v-1"}, nil
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "pushed" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "pushed" {
 		t.Fatalf("retry=%q", got.Outcome)
 	}
 }
@@ -143,7 +143,7 @@ func TestScheduleReplay_LegacyAmbiguityDoesNotPostTwice(t *testing.T) {
 		}
 		return nil, envelope.NewError(envelope.ErrBackendUnreachable, "transport ambiguous")
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "offline" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "offline" {
 		t.Fatalf("first=%q", got.Outcome)
 	}
 	withReplayScheduleSeams(t, func(flags BackupFlags) (interface{}, *envelope.Error) {
@@ -153,7 +153,7 @@ func TestScheduleReplay_LegacyAmbiguityDoesNotPostTwice(t *testing.T) {
 		posts++
 		return nil, nil
 	})
-	if got := runScheduleAutoPush(stateDir, cfg, false); got.Outcome != "upload_uncertain" {
+	if got := runScheduleAutoPush(stateDir, cfg, false, func() {}); got.Outcome != "upload_uncertain" {
 		t.Fatalf("outcome=%q", got.Outcome)
 	}
 	if posts != 1 {

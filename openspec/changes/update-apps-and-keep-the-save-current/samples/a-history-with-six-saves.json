@@ -1,0 +1,223 @@
+{
+  "about": "All kinds of saves, the newest first.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves list --json",
+      "note": "Only the newest save can be undone, and `basedOn` says where that leads. The two saves by hand have `canGoBack`. The undone one lies between two others, and undo never leads there. Its copy is gone, so it has no place.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310507-180000-120-062b4ed3-example-pc",
+        "timestampUtc": "2031-05-07T18:00:00Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310507-090020-automatic-a7381d77",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310507-090020-automatic-a7381d77.endstate",
+            "madeAt": "2031-05-07T09:00:20Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310506-193000-update-24318365.endstate",
+            "answeredAt": "2031-05-06T19:30:00Z"
+          },
+          "unanswered": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "change": "moved",
+              "from": "2.7.0",
+              "to": "2.8.0"
+            }
+          ],
+          "lastLook": {
+            "at": "2031-05-07T09:00:20Z",
+            "localOnly": true,
+            "status": "saved",
+            "notSaved": [],
+            "sources": [
+              {
+                "source": "uninstall_list",
+                "status": "succeeded"
+              },
+              {
+                "source": "chocolatey",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310507-090020-automatic-a7381d77",
+              "kind": "automatic",
+              "madeAt": "2031-05-07T09:00:20Z",
+              "basedOn": "20310506-193000-update-24318365",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Notes",
+                  "name": "Example Notes",
+                  "change": "moved",
+                  "from": "2.7.0",
+                  "to": "2.8.0"
+                }
+              ],
+              "current": true,
+              "canUndo": true,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-07T09:00:20Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310507-090020-automatic-a7381d77.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310506-193000-update-24318365",
+              "kind": "update",
+              "madeAt": "2031-05-06T19:30:00Z",
+              "basedOn": "20310505-190000-answer-4771e9fb",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Mixer",
+                  "name": "Example Mixer",
+                  "change": "moved",
+                  "from": "1.1.0",
+                  "to": "1.2.0"
+                },
+                {
+                  "source": "chocolatey",
+                  "ref": "example-tool",
+                  "name": "Example Tool",
+                  "change": "moved",
+                  "from": "1.4.0",
+                  "to": "1.5.0"
+                }
+              ],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-06T19:30:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310506-193000-update-24318365.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310506-090020-automatic-2c1b687b",
+              "kind": "automatic",
+              "madeAt": "2031-05-06T09:00:20Z",
+              "basedOn": "20310505-190000-answer-4771e9fb",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Paint",
+                  "name": "Example Paint",
+                  "change": "moved",
+                  "from": "3.1",
+                  "to": "3.2"
+                }
+              ],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": false,
+              "undoneAt": "2031-05-06T12:00:00Z",
+              "places": []
+            },
+            {
+              "id": "20310505-190000-answer-4771e9fb",
+              "kind": "answer",
+              "madeAt": "2031-05-05T19:00:00Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Studio",
+                  "name": "Example Studio",
+                  "change": "new",
+                  "to": "5.2"
+                }
+              ],
+              "answers": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Studio",
+                  "name": "Example Studio",
+                  "change": "new",
+                  "to": "5.2"
+                }
+              ],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T19:00:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-190000-answer-4771e9fb.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "basedOn": "20310312-080000-by-hand-c58d8fce",
+              "apps": 42,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310312-080000-by-hand-c58d8fce",
+              "kind": "by_hand",
+              "madeAt": "2031-03-12T08:00:00Z",
+              "apps": 39,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-03-12T08:00:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310312-080000-by-hand-c58d8fce.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-03-12T08:00:00Z",
+                  "file": "E:\\Old setup.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

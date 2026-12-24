@@ -1,0 +1,521 @@
+{
+  "about": "Three updates are offered. The person holds one, one works, and one fails.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate updates --json --events jsonl",
+      "note": "The button says `Update 2 apps`: `count` leaves the held app out.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "updates",
+        "runId": "updates-20310504-090900-120-e7978982-example-pc",
+        "timestampUtc": "2031-05-04T09:09:00Z",
+        "success": true,
+        "data": {
+          "checkedAt": "2031-05-04T09:09:00Z",
+          "count": 2,
+          "updates": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "version": "2.5.0",
+              "name": "Example Notes",
+              "listed": {
+                "id": "ARP\\User\\X64\\ExampleNotes",
+                "version": "2.5.0"
+              },
+              "available": "2.6.0"
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "version": "3.1",
+              "name": "Example Paint",
+              "listed": {
+                "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+                "version": "3.1"
+              },
+              "available": "3.2"
+            },
+            {
+              "source": "chocolatey",
+              "ref": "example-tool",
+              "version": "1.4.0",
+              "available": "1.5.0",
+              "held": true
+            }
+          ],
+          "notChecked": [],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "not_checked"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "The rows of the answer above go into the file as they are. The order is the order of the run.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          },
+          {
+            "source": "chocolatey",
+            "ref": "example-tool",
+            "version": "1.4.0",
+            "available": "1.5.0",
+            "held": true
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091000-134-a868f119",
+          "timestamp": "2031-05-04T09:10:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091000-134-a868f119",
+          "timestamp": "2031-05-04T09:10:02.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091000-134-a868f119",
+          "timestamp": "2031-05-04T09:10:03.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "skipped",
+          "reason": "held_by_package_manager",
+          "name": "Example Tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091000-134-a868f119",
+          "timestamp": "2031-05-04T09:10:04.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091000-134-a868f119",
+          "timestamp": "2031-05-04T09:10:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 3,
+          "success": 2,
+          "skipped": 1,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-091000-120-7e8e0e20-example-pc",
+        "timestampUtc": "2031-05-04T09:10:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ]
+              }
+            ]
+          },
+          "summary": {
+            "total": 3,
+            "toUpdate": 2,
+            "updated": 0,
+            "present": 0,
+            "skipped": 1,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "status": "to_update",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "canRetry": false
+            },
+            {
+              "source": "chocolatey",
+              "ref": "example-tool",
+              "name": "Example Tool",
+              "version": "1.4.0",
+              "available": "1.5.0",
+              "status": "skipped",
+              "reason": "held_by_package_manager",
+              "permission": "needed",
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "status": "to_update",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": false
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The held app and the app that failed stay in the save as they were.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          },
+          {
+            "source": "winget",
+            "ref": "Example.Paint",
+            "version": "3.1",
+            "name": "Example Paint",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExamplePaint_is1",
+              "version": "3.1"
+            },
+            "available": "3.2"
+          },
+          {
+            "source": "chocolatey",
+            "ref": "example-tool",
+            "version": "1.4.0",
+            "available": "1.5.0",
+            "held": true
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Paint",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:03.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Paint"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:04.000Z",
+          "event": "item",
+          "id": "Example.Paint",
+          "driver": "winget",
+          "status": "failed",
+          "reason": "update_failed",
+          "name": "Example Paint",
+          "message": "The update of Example Paint did not work. The app is still on version 3.1."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:05.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "skipped",
+          "reason": "held_by_package_manager",
+          "name": "Example Tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:06.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:07.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-091100-134-0264cfa3",
+          "timestamp": "2031-05-04T09:11:08.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 3,
+          "success": 1,
+          "skipped": 1,
+          "failed": 1
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-091100-120-16ee71de-example-pc",
+        "timestampUtc": "2031-05-04T09:11:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Paint"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 3,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 1,
+            "failed": 1,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "version": "3.1",
+              "available": "3.2",
+              "installedVersion": "3.1",
+              "status": "failed",
+              "reason": "update_failed",
+              "message": "The update of Example Paint did not work. The app is still on version 3.1.",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "inSave": true,
+              "canRetry": true
+            },
+            {
+              "source": "chocolatey",
+              "ref": "example-tool",
+              "name": "Example Tool",
+              "version": "1.4.0",
+              "available": "1.5.0",
+              "installedVersion": "1.4.0",
+              "status": "skipped",
+              "reason": "held_by_package_manager",
+              "permission": "needed",
+              "inSave": true,
+              "canRetry": false
+            },
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-091210-update-c8b9c418"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "note": "The update counts as answered, so the save to compare with is the new one.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310504-091220-120-9d5859aa-example-pc",
+        "timestampUtc": "2031-05-04T09:12:20Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310504-091210-update-c8b9c418",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310504-091210-update-c8b9c418.endstate",
+            "madeAt": "2031-05-04T09:12:10Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310504-091210-update-c8b9c418.endstate",
+            "answeredAt": "2031-05-04T09:12:10Z"
+          },
+          "unanswered": [],
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310504-091210-update-c8b9c418",
+              "kind": "update",
+              "madeAt": "2031-05-04T09:12:10Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 42,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Notes",
+                  "name": "Example Notes",
+                  "change": "moved",
+                  "from": "2.5.0",
+                  "to": "2.6.0"
+                }
+              ],
+              "current": true,
+              "canUndo": true,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-04T09:12:10Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310504-091210-update-c8b9c418.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 42,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

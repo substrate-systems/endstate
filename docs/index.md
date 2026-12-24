@@ -24,6 +24,7 @@ Navigation index for Endstate engine documentation.
 ## Reference
 
 - [Compatibility](COMPATIBILITY.md) — Platform support matrix (Windows / Linux / macOS) and version compatibility
+- [Updates on a real Windows](testing/windows-updates.md) — Tests on a runner and a check list for a person
 - [Warp](warp.md) — Quick reference and architecture overview
 - [Catalog Layout](catalog-layout.md) — Module catalog structure
 - [Config Portability Model](config-portability-model-b.md) — Portability design model

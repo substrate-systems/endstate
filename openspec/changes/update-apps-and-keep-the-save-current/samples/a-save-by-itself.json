@@ -1,0 +1,216 @@
+{
+  "about": "The daily run saves what changed. It starts no Winget and uses no network.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate schedule run --json",
+      "note": "The system starts this once a day. `verify` is absent, because the daily check is off.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "schedule",
+        "runId": "schedule-20310505-090000-120-0455462a-example-pc",
+        "timestampUtc": "2031-05-05T09:00:00Z",
+        "success": true,
+        "data": {
+          "runId": "schedule-20310505-090000-134-7fe2078a",
+          "timestampUtc": "2031-05-05T09:00:00Z",
+          "save": {
+            "status": "saved",
+            "id": "20310505-090020-automatic-468933fd"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate schedule status --json",
+      "note": "`enabled` is the daily check, and stays off. The switch is `saveChanges`. On Windows the engine knows whether the daily run is there, and not when it starts next.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "schedule",
+        "runId": "schedule-20310505-180000-120-69c81f7f-example-pc",
+        "timestampUtc": "2031-05-05T18:00:00Z",
+        "success": true,
+        "data": {
+          "enabled": false,
+          "interval": "daily",
+          "time": "09:00",
+          "autoPush": false,
+          "taskName": "Endstate\\DriftCheck",
+          "saveChanges": true,
+          "daily": {
+            "registered": true,
+            "interval": "daily"
+          },
+          "pendingUpload": {
+            "pending": false,
+            "count": 0
+          },
+          "registration": {
+            "supported": true,
+            "backend": "windows-task-scheduler",
+            "stateReason": "NATIVE_STATE_UNKNOWN"
+          },
+          "lastRun": {
+            "schemaVersion": "1.0",
+            "runId": "schedule-20310505-090000-134-7fe2078a",
+            "timestampUtc": "2031-05-05T09:00:00Z",
+            "status": "completed",
+            "save": {
+              "status": "saved",
+              "id": "20310505-090020-automatic-468933fd"
+            }
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "note": "Both changes are saved, and both still count as changes since the last save by hand. A look with Winget found on the day before that one app is gone, and it still waits. The new entry of the uninstall list waits for a look with Winget.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-180001-120-7410a4ad-example-pc",
+        "timestampUtc": "2031-05-05T18:00:01Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310505-090020-automatic-468933fd",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate",
+            "madeAt": "2031-05-05T09:00:20Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "answeredAt": "2031-05-01T18:20:00Z"
+          },
+          "unanswered": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "change": "moved",
+              "from": "2.6.0",
+              "to": "2.7.0"
+            },
+            {
+              "source": "chocolatey",
+              "ref": "example-viewer",
+              "name": "Example Viewer",
+              "change": "new",
+              "to": "1.0.2"
+            }
+          ],
+          "lastLook": {
+            "at": "2031-05-05T09:00:20Z",
+            "localOnly": true,
+            "status": "saved",
+            "notSaved": [
+              {
+                "source": "winget",
+                "ref": "Example.Mixer",
+                "name": "Example Mixer",
+                "change": "gone",
+                "from": "1.1.0",
+                "reason": "gone",
+                "since": "2031-05-04T09:00:12Z"
+              },
+              {
+                "source": "chocolatey",
+                "ref": "example-tool",
+                "name": "Example Tool",
+                "change": "moved",
+                "from": "1.4.0",
+                "to": "1.5.0",
+                "reason": "held",
+                "since": "2031-05-05T09:00:20Z"
+              },
+              {
+                "source": "uninstall_list",
+                "ref": "Example Studio",
+                "name": "Example Studio",
+                "change": "new",
+                "to": "5.2",
+                "reason": "needs_full_look",
+                "since": "2031-05-05T09:00:20Z"
+              }
+            ],
+            "sources": [
+              {
+                "source": "uninstall_list",
+                "status": "succeeded"
+              },
+              {
+                "source": "chocolatey",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310505-090020-automatic-468933fd",
+              "kind": "automatic",
+              "madeAt": "2031-05-05T09:00:20Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 43,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Notes",
+                  "name": "Example Notes",
+                  "change": "moved",
+                  "from": "2.6.0",
+                  "to": "2.7.0"
+                },
+                {
+                  "source": "chocolatey",
+                  "ref": "example-viewer",
+                  "name": "Example Viewer",
+                  "change": "new",
+                  "to": "1.0.2"
+                }
+              ],
+              "current": true,
+              "canUndo": true,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T09:00:20Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 42,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

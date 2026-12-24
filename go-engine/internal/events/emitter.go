@@ -23,6 +23,7 @@ type Emitter struct {
 	runID         string
 	enabled       bool
 	writer        io.Writer
+	closed        bool // a write failed
 	emittedPhases map[string]bool
 	// itemNotes appends a note to the message of every item event with that
 	// ID, so a fact decided before the lanes run (such as a lossy cross-OS
@@ -118,7 +119,9 @@ func (e *Emitter) emit(v interface{}) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	fmt.Fprintln(e.writer, string(b))
+	if _, err := fmt.Fprintln(e.writer, string(b)); err != nil {
+		e.closed = true
+	}
 }
 
 // base constructs a BaseEvent with the emitter's runID and a fresh timestamp.
@@ -132,7 +135,7 @@ func (e *Emitter) base(eventType string) BaseEvent {
 }
 
 // EmitPhase emits a phase event. Valid phase values are:
-// "plan" | "apply" | "verify" | "capture" | "restore"
+// "plan" | "apply" | "verify" | "capture" | "restore" | "updates" | "install-updates"
 func (e *Emitter) EmitPhase(phase string) {
 	if !e.enabled {
 		return
@@ -163,13 +166,39 @@ func (e *Emitter) EmitProgress(phase, stage string) {
 	})
 }
 
+// Enabled says whether somebody asked for the events of this run.
+func (e *Emitter) Enabled() bool { return e.enabled }
+
+// EmitWaiting says that the run now waits until another run frees what.
+func (e *Emitter) EmitWaiting(what string) {
+	if !e.enabled {
+		return
+	}
+	e.emit(WaitingEvent{BaseEvent: e.base("waiting"), For: what})
+}
+
+// EmitWaitingFor names the apps that the run waits for. ask is 0 and since is empty when they say nothing.
+func (e *Emitter) EmitWaitingFor(what string, ask int, since string, items ...WaitingItem) {
+	if !e.enabled {
+		return
+	}
+	e.emit(WaitingEvent{BaseEvent: e.base("waiting"), For: what, Ask: ask, Since: since, Items: items})
+}
+
+// Closed says that nobody reads the events any more: the last one could not be written.
+func (e *Emitter) Closed() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.closed
+}
+
 // EmitItem emits an item progress event. reason and message may be empty
 // strings; reason is always serialised (including as "") to satisfy the
 // contract requirement that the field is present (set to null in PS engine
 // when no reason is available — here we use empty string). name is the
 // optional human-readable display name; when empty it is omitted from JSON.
 func (e *Emitter) EmitItem(id, driver, status, reason, message, name string) {
-	e.emitItem(id, driver, "", status, reason, message, name, false)
+	e.emitItem(id, driver, "", status, reason, message, name, false, false)
 }
 
 // EmitPackage is EmitItem for a package that its reference identifies. The event
@@ -182,10 +211,16 @@ func (e *Emitter) EmitPackage(ref, driver, status, reason, message, name string)
 // reboot fact when one was reported. False is omitted from the wire shape for
 // backwards compatibility.
 func (e *Emitter) EmitItemWithReboot(ref, driver, status, reason, message, name string, rebootRequired bool) {
-	e.emitItem(ref, driver, packagesource.Other(driver, ref), status, reason, message, name, rebootRequired)
+	e.EmitUpdate(ref, driver, status, reason, message, name, rebootRequired, false)
 }
 
-func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, name string, rebootRequired bool) {
+// EmitUpdate is EmitItemWithReboot for the result of an update. newVersionPresent says that the new version is
+// there although the status is another one than updated.
+func (e *Emitter) EmitUpdate(ref, driver, status, reason, message, name string, rebootRequired, newVersionPresent bool) {
+	e.emitItem(ref, driver, packagesource.Other(driver, ref), status, reason, message, name, rebootRequired, newVersionPresent)
+}
+
+func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, name string, rebootRequired, newVersionPresent bool) {
 	if !e.enabled {
 		return
 	}
@@ -206,6 +241,8 @@ func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, nam
 		Reason:         reason,
 		Message:        message,
 		RebootRequired: rebootRequired,
+
+		NewVersionPresent: newVersionPresent,
 	})
 }
 

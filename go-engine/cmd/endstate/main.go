@@ -36,6 +36,10 @@ Commands:
   import          Import an external package list into a manifest (--from unigetui)
   verify          Verify machine state against manifest
   capture         Capture current machine state
+  scan            List the installed apps, or what changed since a save (changes nothing)
+  updates         List the updates that the package managers offer now (changes nothing)
+  install-updates Install the updates that you saw, one app after the other
+  saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
   plan            Generate execution plan
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
@@ -50,7 +54,7 @@ Commands:
   bootstrap       Bootstrap Endstate installation
   backup          Endstate Cloud commands (login, logout, status, ...)
   account         Endstate Cloud account management (delete)
-  schedule        Scheduled drift-check commands (enable, disable, status, run, discard-upload)
+  schedule        Scheduled drift-check commands (set, enable, disable, status, run, discard-upload)
 
 Global flags:
   --json               Output result as a single-line JSON envelope to stdout
@@ -59,7 +63,7 @@ Global flags:
   --help, -h           Show this help message
 
 Per-command flags:
-  --manifest <path>    Path to manifest file (apply, verify, plan, capture, restore)
+  --manifest <path>    Path to manifest file (apply, verify, plan, capture, restore, scan)
                        Alias: --profile <path> (apply, verify, plan)
   --target <system>    Answer for a new computer with windows, linux or darwin (plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
@@ -80,7 +84,7 @@ Per-command flags:
   --exclude-store-apps Exclude Microsoft Store apps without accessing that source (capture)
   --exclude <ids>      Save everything except these app or module ids; repeatable (capture)
   --minimize           Minimize manifest format (capture)
-  --pin                Record installed versions into the manifest (capture)
+  --pin                Hold the installed versions, so apply installs them again (capture on Windows)
   --share              Produce a bundle to hand to someone else (capture; needs --only)
   --driver <name>      Limit capture to a package driver; repeatable (capture)
   --bootstrap-backends Authorize setup of selected absent backends (apply, rebuild)
@@ -99,6 +103,7 @@ Per-command flags:
   --confirm            Acknowledge a state-changing operation (apply --prune, rollback, backup/account delete)
 
 Subcommands:
+  schedule set         Turn "Save what changed" on or off (--save-changes on|off)
   schedule enable      Register drift-check task (--manifest, --interval, --time, --auto-push, --backup-id)
   schedule disable     Remove drift-check task
   schedule status      Report schedule config and last run outcome
@@ -141,6 +146,8 @@ type parsedArgs struct {
 	bundle             string
 	bundleMissingValue bool
 	dryRun             bool
+	byHand             bool // saves refresh --by-hand
+	localOnly          bool // saves refresh --local-only
 	skipPending        bool
 	enableRestore      bool
 	export             string   // --export <path>
@@ -150,7 +157,8 @@ type parsedArgs struct {
 	restoreTargets     []string // repeatable --restore-target <captureId>=<targetInstanceId>
 
 	// Rebuild flags
-	from      string // rebuild --from <bundle.endstate|bundle.zip|manifest.jsonc>; import --from <source>
+	stopFile  string // install-updates --stop-file <path>
+	from      string // rebuild --from <bundle.endstate|bundle.zip|manifest.jsonc>; import --from <source>; saves keep --from <file>
 	noRestore bool   // rebuild --no-restore: install without restoring configuration
 
 	// Import flags
@@ -177,6 +185,10 @@ type parsedArgs struct {
 	latest bool
 	last   int
 	runID  string
+
+	// Saves flags
+	id           string // undo --id: the newest save that the person saw
+	missingValue string // a flag of saves or install-updates without its value, which would do something else
 
 	// Backup / account flags
 	email             string
@@ -213,6 +225,7 @@ type parsedArgs struct {
 	// Schedule flags
 	scheduleInterval string // --interval daily|weekly
 	scheduleTime     string // --time HH:MM
+	saveChanges      string // --save-changes on|off
 	autoPush         bool   // --auto-push
 	root             string // --root <path> (engine root for schedule and nested operations)
 	stateRoot        string // --state-root <path> (user state directory for a scheduled run)
@@ -280,6 +293,13 @@ func parseArgs(args []string) parsedArgs {
 		} else if arg == "--approve" || arg == "--ref" {
 			p.nativeInvalid = true
 		}
+		needsValue := p.command == "saves" && slices.Contains([]string{"--from", "--id", "--to"}, arg) ||
+			p.command == "install-updates" && slices.Contains([]string{"--from", "--stop-file"}, arg)
+		if needsValue && (i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "--")) {
+			p.missingValue = arg
+			i++
+			continue
+		}
 		// These two also take their value after an equals sign. Such an argument would
 		// otherwise be ignored, and the run would select everything.
 		// A flag that limits what a command does also takes its value after an equals sign:
@@ -323,6 +343,10 @@ func parseArgs(args []string) parsedArgs {
 			p.helpRequested = true
 		case "--dry-run":
 			p.dryRun = true
+		case "--by-hand":
+			p.byHand = true
+		case "--local-only":
+			p.localOnly = true
 		case "--skip-pending":
 			p.skipPending = true
 		case "--enable-restore":
@@ -420,6 +444,11 @@ func parseArgs(args []string) parsedArgs {
 				p.scheduleInterval = args[i+1]
 				i++
 			}
+		case "--save-changes":
+			if i+1 < len(args) {
+				p.saveChanges = args[i+1]
+				i++
+			}
 		case "--time":
 			if i+1 < len(args) {
 				p.scheduleTime = args[i+1]
@@ -507,6 +536,16 @@ func parseArgs(args []string) parsedArgs {
 		case "--from":
 			if i+1 < len(args) {
 				p.from = args[i+1]
+				i++
+			}
+		case "--stop-file":
+			if i+1 < len(args) {
+				p.stopFile = args[i+1]
+				i++
+			}
+		case "--id":
+			if i+1 < len(args) {
+				p.id = args[i+1]
 				i++
 			}
 		case "--path":
@@ -626,7 +665,7 @@ func unusableFlag(p parsedArgs) string {
 		}
 	}
 	switch p.command {
-	case "apply", "capture", "rebuild", "restore", "revert", "export-config":
+	case "apply", "capture", "rebuild", "restore", "revert", "export-config", "install-updates", "saves":
 	default:
 		return ""
 	}
@@ -662,7 +701,7 @@ func commandUsage(cmd string) string {
 	case "verify":
 		return "Usage: endstate verify [--choices <path>] [--only <id[,id...]>] [--manifest <path>] [--no-restore] [--restore-filter <expr>] [--json] [--events jsonl]\n\nVerify machine state against manifest. After a setup that restored nothing, --no-restore skips a portable setting that differs (restore_disabled), each captured configuration and the Home Manager check (restore_not_enabled). After a setup that restored some modules, --restore-filter checks only those modules.\n"
 	case "capture":
-		return "Usage: endstate capture [--only <id[,id...]>] [--exclude <id[,id...]>]... [--share] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --exclude, save everything except the listed items; the ids read as for --only. An app id leaves out the app and the settings that no other saved app uses. A module id leaves out the settings of that module and keeps its app. --exclude applies after --only and after the merge of --update, so it also takes out what only the existing manifest holds. An id that names nothing is an error. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize.\n"
+		return "Usage: endstate capture [--only <id[,id...]>] [--exclude <id[,id...]>]... [--share] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --update, an app that the existing manifest left out stays out until --only names it. With --exclude, save everything except the listed items; the ids read as for --only. An app id leaves out the app and the settings that no other saved app uses. A module id leaves out the settings of that module and keeps its app. <source>:<ref>, which the JSON answer gives as excludeId, names exactly one app; in it, and in every id, %2C stands for a comma and %25 for a percent sign. --exclude applies after --only and after the merge of --update, so it also takes out what only the existing manifest holds. An id that names nothing is an error. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize. A save records the installed version of each app as information, except with --share, --portable or --sanitize. With --pin, a save on Windows also holds the version of each Winget and Chocolatey app, and apply installs that version. On Linux and macOS --pin holds nothing and gives a warning.\n"
 	case "plan":
 		return "Usage: endstate plan --manifest <path> [--choices <path>] [--only <id[,id...]>] [--restore-filter <expr>] [--show-left-out] [--target <windows|linux|darwin>] [--json] [--events jsonl]\n\nGenerate execution plan. With --only, plan just the rows with these ids; they are the ids of the rows that plan lists without it, or of modules with settings in the setup, such as desktop.clock. With --restore-filter, say which restore entries apply would write with the same filter; it cannot be combined with --target. With --show-left-out, list also what these two leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --target, answer for a computer with that system, on which the installers work and no app of the setup is installed. The answer uses only the setup, the choices and the catalogue. It reads nothing else of this computer and changes nothing.\n"
 	case "native":
@@ -683,22 +722,35 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Requires --confirm; use --dry-run to preview without changing anything.\n"
 	case "doctor":
 		return "Usage: endstate doctor [--json]\n\nRun system diagnostics.\n"
+	case "scan":
+		return "Usage: endstate scan [--manifest <path>] [--json] [--events jsonl]\n\nList the installed apps, as a capture would find them. Writes no save and changes nothing.\nWith --manifest, compare them with that save: which apps are gone, new or have another version.\n"
+	case "updates":
+		return "Usage: endstate updates [--json] [--events jsonl]\n\nAsk Winget, Chocolatey, Flatpak or Homebrew which updates they offer now.\nInstalls and changes nothing. A package manager that gives no answer within two minutes is named.\nAnother command that needs the package managers stops it.\n"
+	case "install-updates":
+		return "Usage: endstate install-updates --from <file> [--only <source:ref[,...]>] [--dry-run] [--stop-file <file>] [--json] [--events jsonl]\n\nInstall the updates of a file, one app after the other, with Winget, Chocolatey or Flatpak. An app gets the\nversion that the file names, or no update. A Flatpak app gets the newest one. An app that you keep on its\nversion in the save, and on Windows an open one, stays as it is. Windows can ask for permission for each app.\nA failure or a no ends only the update of that app.\n\nOptions:\n  --from <file>       The answer of 'endstate updates --json'\n  --only <list>       Only these apps of the file, for example winget:Example.Notes,chocolatey:example-tool\n  --dry-run           Say what would happen, and change nothing\n  --stop-file <file>  Start no further app as soon as this file exists\n"
 	case "profile":
 		return "Usage: endstate profile <subcommand> [args] [--json]\n\nSubcommands:\n  list              List discovered profiles\n  path <name>       Resolve profile path from name\n  validate <path>   Validate a profile manifest\n  inspect <manifest-path>  Inspect an extracted manifest read-only, without machine evaluation\n"
 	case "backup":
 		return "Usage: endstate backup <subcommand> [flags] [--json] [--events jsonl]\n\nSubcommands:\n  signup --email <addr> --save-recovery-to <path>\n                              Create account (passphrase + optional 24-word phrase via stdin)\n  claim --token <token> --save-recovery-to <path>\n                              Attach credentials to a pre-account using the bearer claim token\n                              from the buyer's purchase email (passphrase via stdin).\n                              Replaces any existing local session on success.\n  login --email <addr>          Sign in (passphrase via stdin)\n  logout                        Clear local session\n  status                        Report current session state\n  subscribe                     Start an Endstate Cloud subscription checkout (returns checkoutUrl for the GUI to open)\n  browser-session               Mint a 60s /account portal handoff token (returns sessionToken + accountUrl for the GUI to open)\n  push --profile <path> [--backup-id <id>] [--name <label>]\n                              Encrypt and upload a profile\n  pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]\n                              Download and restore a profile\n  list                          List backups\n  versions --backup-id <id>     List versions of a backup\n  delete --backup-id <id> --confirm\n                              Permanently delete a backup\n  delete-version --backup-id <id> --version-id <id> --confirm\n                              Soft-delete a backup version\n  recover --email <addr>        Reset passphrase using recovery phrase (stdin: phrase, then new passphrase)\n\nEnv vars:\n  ENDSTATE_OIDC_ISSUER_URL    Backend issuer URL (default: https://substratesystems.io)\n  ENDSTATE_OIDC_AUDIENCE      JWT audience (default: endstate-backup)\n  ENDSTATE_BACKUP_CONCURRENCY Worker pool size for chunk transfer (default 4, clamp 1..16)\n"
+	case "saves":
+		return "Usage: endstate saves <subcommand> [flags] [--json]\n\nEndstate keeps its own copies of the saves of this computer. Not on macOS.\n\nSubcommands:\n  keep --from <file> [--events jsonl]\n                    Keep a file that capture wrote on this computer. Your file stays as it is.\n  list              Show the saves that Endstate keeps, the newest first.\n  refresh [--local-only] [--by-hand] [--events jsonl]\n                    Put new apps and other versions into the save, when \"Save what changed\" is on. Settings\n                    stay as you saved them. With --local-only, read only the lists of this computer:\n                    no Winget, and nothing on the internet. With --by-hand, do it now, and accept what changed.\n  undo --id <id> [--to <id>] [--dry-run] [--events jsonl]\n                    Take back the newest change of the save. With --to, go back to a save that the list\n                    offers. This changes the save, and nothing on the computer.\n\nOptions:\n  --id <id>         The newest save, as the list shows it. The command fails when another one is newer.\n  --dry-run         Show which apps and settings would become others in the save.\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
 		return "Usage: endstate bootstrap\n\nBootstrap Endstate installation.\n"
 	case "schedule":
-		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     Remove the drift-check scheduled task\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>] [--state-root <path>]\n                              Execute drift-check now; write last-run.json; exit 0 on drift\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
+		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  set --save-changes on|off   Save new apps and versions once a day, without Winget and the internet, and with\n                              each saves refresh. The drift check stays as it is\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     End the drift check and its upload. The daily run stays while --save-changes is on\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>] [--state-root <path>]\n                              Save what changed, when that is on, and run the drift check, when that is on;\n                              write last-run.json; exit 0 on drift\n                              Waits at most one hour while another run uses the package managers\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
 	default:
 		return usageText
 	}
 }
 
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == "schedule" && os.Args[2] == "run" {
+		if code, done := commands.RunWithoutWindow(); done {
+			os.Exit(code)
+		}
+	}
 	os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -714,7 +766,7 @@ var knownCommands = map[string]struct{}{
 	"capabilities": {}, "apply": {}, "rebuild": {}, "import": {}, "verify": {},
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},
 	"catalog-plan": {}, "native": {},
-	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {},
+	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
 }
 
@@ -1028,6 +1080,11 @@ var (
 	runCaptureFn = commands.RunCapture
 	runRebuildFn = commands.RunRebuild
 	runProfileFn = commands.RunProfile
+	runScanFn    = commands.RunScan
+	runUpdatesFn = commands.RunUpdates
+
+	runInstallUpdatesFn = commands.RunInstallUpdates
+	runSavesFn          = commands.RunSaves
 )
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
@@ -1166,6 +1223,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Pin:              p.pin,
 			Drivers:          p.drivers,
 			Events:           p.events,
+			Icons:            p.jsonMode,
 			Only:             p.only,
 			Exclude:          p.exclude,
 			Share:            p.share,
@@ -1223,6 +1281,31 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			EnableRestore: p.enableRestore,
 			Events:        p.events,
 		})
+
+	case "scan":
+		return runScanFn(commands.ScanFlags{Manifest: p.manifest, Events: p.events, Icons: p.jsonMode})
+
+	case "updates":
+		return runUpdatesFn(commands.UpdatesFlags{Events: p.events})
+
+	case "install-updates":
+		if p.onlyMissingValue {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires a non-empty list of apps, each as source:ref.")
+		}
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
+		}
+		return runInstallUpdatesFn(commands.InstallUpdatesFlags{From: p.from, Only: p.only, DryRun: p.dryRun, StopFile: p.stopFile, Events: p.events})
+
+	case "saves":
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
+		}
+		flags := commands.SavesFlags{From: p.from, ID: p.id, To: p.to, DryRun: p.dryRun, LocalOnly: p.localOnly, ByHand: p.byHand, Events: p.events}
+		if len(p.positionalArgs) > 0 {
+			flags.Subcommand = p.positionalArgs[0]
+		}
+		return runSavesFn(flags)
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{
@@ -1325,6 +1408,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		}
 		return commands.RunSchedule(commands.ScheduleFlags{
 			Subcommand:     subcommand,
+			SaveChanges:    p.saveChanges,
 			Manifest:       p.manifest,
 			Interval:       p.scheduleInterval,
 			Time:           p.scheduleTime,

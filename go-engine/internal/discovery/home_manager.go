@@ -87,11 +87,17 @@ func (adapter HomeManagerAdapter) Inventory(ctx context.Context) (AdapterInvento
 		if candidateID == "" {
 			candidateID = "home-manager." + entry.ID
 		}
+		unread := func() {
+			if !adapter.MetadataOnly && authority.Supports(hmregistry.Capture) {
+				result.UnreadSettings = append(result.UnreadSettings, SettingsCandidate{ID: candidateID, ModuleID: entry.ModuleID, PackageID: entry.PackageID})
+			}
+		}
 		plans := make([]SettingsFilePlan, 0, len(entry.Targets))
 		evidence := make([]Evidence, 0, len(entry.Targets))
 		for _, target := range entry.Targets {
 			source, err := config.ResolveEnginePath(target.Coordinate, adapter.Environment)
 			if err != nil {
+				unread()
 				result.Warnings = append(result.Warnings, Warning{Code: "settings_path_unavailable", Source: HomeManagerSettingsSource, ItemID: entry.ID, Message: "A reviewed settings coordinate could not be resolved."})
 				continue
 			}
@@ -100,6 +106,7 @@ func (adapter HomeManagerAdapter) Inventory(ctx context.Context) (AdapterInvento
 				continue
 			}
 			if err != nil {
+				unread()
 				result.Ignored++
 				result.Warnings = append(result.Warnings, Warning{
 					Code: "settings_path_unreadable", Source: HomeManagerSettingsSource, ItemID: entry.ID,
@@ -108,6 +115,7 @@ func (adapter HomeManagerAdapter) Inventory(ctx context.Context) (AdapterInvento
 				continue
 			}
 			if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxHomeManagerSettingsFileSize {
+				unread()
 				result.Ignored++
 				result.Warnings = append(result.Warnings, Warning{
 					Code: "settings_path_unsafe", Source: HomeManagerSettingsSource, ItemID: entry.ID,
@@ -121,6 +129,7 @@ func (adapter HomeManagerAdapter) Inventory(ctx context.Context) (AdapterInvento
 			}
 			observedHash, err := observeHomeManagerSettingsFile(filesystem, source, info, entry.Codec)
 			if err != nil {
+				unread()
 				result.Ignored++
 				code := "settings_path_unreadable"
 				message := "A reviewed settings path exists but could not be read consistently."

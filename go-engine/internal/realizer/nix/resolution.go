@@ -26,7 +26,7 @@ func unresolved(err error) *realizer.Error {
 }
 
 func (b *Backend) native(args ...string) ([]byte, error) {
-	out, stderr, exit, err := b.Run(args...)
+	out, stderr, exit, err := b.run(args...)
 	if err != nil {
 		return nil, classify(-1, parsePlainLog(stderr), false)
 	}

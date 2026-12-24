@@ -4,6 +4,8 @@
 package flatpak
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
@@ -20,6 +23,8 @@ func TestHelperProcess(t *testing.T) {
 	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
 		return
 	}
+	sleep, _ := time.ParseDuration(os.Getenv("FAKE_SLEEP"))
+	time.Sleep(sleep)
 	fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
 	code, _ := strconv.Atoi(os.Getenv("FAKE_EXIT_CODE"))
 	os.Exit(code)
@@ -123,5 +128,30 @@ func TestAnAppInBothInstallationsIsTheUsersCopy(t *testing.T) {
 				t.Fatalf("EnumerateInstalled = %+v, %v; want %+v", apps, err, test.want)
 			}
 		})
+	}
+}
+
+func TestHangingProgram(t *testing.T) {
+	if os.Getenv("ES_HANGING_PROGRAM") == "1" {
+		time.Sleep(time.Minute)
+	}
+}
+
+// A command that only looks holds the lock of the package managers, so one that never answers must end.
+func TestEnumerateInstalledWithin_EndsAPackageManagerThatDoesNotAnswer(t *testing.T) {
+	hanging := func(string, ...string) *exec.Cmd {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHangingProgram$")
+		cmd.Env = append(os.Environ(), "ES_HANGING_PROGRAM=1")
+		return cmd
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	installed, err := driver.EnumerateInstalled(ctx, &Driver{ExecCommand: hanging})
+	if !errors.Is(err, context.DeadlineExceeded) || installed != nil {
+		t.Errorf("installed = %v, error = %v; want no list and context.DeadlineExceeded", installed, err)
+	}
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("it took %v", took)
 	}
 }

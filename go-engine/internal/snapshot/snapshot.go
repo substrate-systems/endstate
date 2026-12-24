@@ -3,20 +3,25 @@
 
 // Package snapshot captures the current system state by running winget list
 // and parsing the tabular output into structured SnapshotApp entries.
-// WingetExport uses winget export for authoritative package enumeration;
-// TakeSnapshot (winget list) is used only to build display-name lookup maps.
+// Reader.Export uses winget export for authoritative package enumeration;
+// TakeSnapshot (winget list) gives names and versions.
 package snapshot
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 )
 
 // SnapshotApp represents one installed application from winget list.
@@ -35,9 +40,14 @@ var ExecCommand = defaultExecCommand
 // defaultExecCommand runs the real OS command. It captures stdout only;
 // winget writes progress spinners to stderr which would corrupt the tabular
 // output if captured together.
-func defaultExecCommand(name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
-	out, err := cmd.Output()
+func defaultExecCommand(ctx context.Context, name string, args ...string) ([]byte, error) {
+	out, err := query.Within(ctx, exec.Command)(name, args...).Output()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(exitError(err), ErrNoSource) {
+		return nil, err
+	}
 	if err != nil && len(out) > 0 {
 		// winget may exit non-zero but still produce valid stdout.
 		return out, nil
@@ -105,11 +115,92 @@ func TakeSnapshot() ([]SnapshotApp, error) {
 	return TakeSnapshotSource("winget")
 }
 
+// Reader asks Winget for the installed packages. The zero value is for a run that the person
+// starts to save, install or check something. It accepts the agreements of the sources.
+type Reader struct {
+	ctx   context.Context
+	looks bool
+}
+
+// Looking returns the reader for a command that only looks. It accepts no agreement for the
+// person, so a source that waits for one gives driver.ErrUpdatesNeedPersonalAnswer. When ctx
+// ends, it ends Winget and returns the error of ctx.
+func Looking(ctx context.Context) Reader { return Reader{ctx: ctx, looks: true} }
+
+// Within returns the zero Reader with an end: it ends Winget with ctx, like Looking.
+func Within(ctx context.Context) Reader { return Reader{ctx: ctx} }
+
+func (r Reader) context() context.Context {
+	if r.ctx == nil {
+		return context.Background()
+	}
+	return r.ctx
+}
+
+// ErrNoSource means that Winget does not have a source, or that a policy forbids it.
+var ErrNoSource = errors.New("Winget does not have this source")
+
+// exitError is err, or ErrNoSource for a program that ended with one of its exit codes.
+func exitError(err error) error {
+	var ended interface{ ExitCode() int }
+	if errors.As(err, &ended) {
+		switch uint32(ended.ExitCode()) {
+		case 0x8A150012, 0x8A15003A: // no source has the name, or a policy blocks it
+			return ErrNoSource
+		}
+	}
+	return err
+}
+
+type exitCode int
+
+func (c exitCode) ExitCode() int { return int(c) }
+func (c exitCode) Error() string { return fmt.Sprintf("winget ended with exit code %#x", uint32(c)) }
+
+// runLook is a seam for tests.
+var runLook = query.Run
+
+// agreementsNotAccepted is the exit code of Winget for a source whose agreements nobody accepted.
+const agreementsNotAccepted = 0x8A150046
+
+func (r Reader) lookFor(args []string) (string, error) {
+	out, code, err := runLook(r.ctx, exec.Command("winget", append(args, "--disable-interactivity")...))
+	switch {
+	case err != nil:
+		return "", err
+	case uint32(code) == agreementsNotAccepted:
+		return "", driver.ErrUpdatesNeedPersonalAnswer
+	case code != 0:
+		return out, exitError(exitCode(code))
+	}
+	return out, nil
+}
+
+// list runs one form of winget list.
+func (r Reader) list(args ...string) ([]byte, error) {
+	args = append([]string{"list"}, args...)
+	if !r.looks {
+		out, err := ExecCommand(r.context(), "winget", append(args, "--accept-source-agreements", "--disable-interactivity")...)
+		return out, exitError(err)
+	}
+	out, err := r.lookFor(args)
+	if errors.Is(err, ErrNoSource) {
+		return nil, err
+	}
+	if err != nil && out != "" {
+		return []byte(out), nil // as in defaultExecCommand
+	}
+	return []byte(out), err
+}
+
 // TakeSnapshotSource lists installed packages from one explicit built-in
 // WinGet source. It never enumerates third-party or font sources.
-func TakeSnapshotSource(source string) ([]SnapshotApp, error) {
+func TakeSnapshotSource(source string) ([]SnapshotApp, error) { return Reader{}.List(source) }
+
+// List is TakeSnapshotSource with this reader.
+func (r Reader) List(source string) ([]SnapshotApp, error) {
 	source = strings.ToLower(strings.TrimSpace(source))
-	output, err := ExecCommand("winget", "list", "--source", source, "--accept-source-agreements", "--disable-interactivity")
+	output, err := r.list("--source", source)
 	if err != nil {
 		var execErr *exec.Error
 		if errors.As(err, &execErr) && errors.Is(execErr.Err, exec.ErrNotFound) {
@@ -123,21 +214,6 @@ func TakeSnapshotSource(source string) ([]SnapshotApp, error) {
 	}
 
 	return parseWingetList(output)
-}
-
-// GetDisplayNameMap builds a map from winget ID to display name by running
-// a snapshot and extracting the Name and ID fields.
-func GetDisplayNameMap() (map[string]string, error) {
-	apps, err := TakeSnapshot()
-	if err != nil {
-		return nil, err
-	}
-
-	nameMap := make(map[string]string, len(apps))
-	for _, app := range apps {
-		nameMap[app.ID] = app.Name
-	}
-	return nameMap, nil
 }
 
 // wingetExportJSON mirrors the top-level structure of the file produced by
@@ -164,30 +240,27 @@ type wingetExportPackage struct {
 // winget export command and supply a fake output file.  It receives the
 // desired output file path so tests can write fixture data there.
 //
-// Signature: func(outFile string, name string, args ...string) error
+// It returns what winget printed.
 var ExecCommandWithFile = defaultExecCommandWithFile
 
-func defaultExecCommandWithFile(outFile string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	// winget writes progress spinners to stderr; discard them.
-	cmd.Stderr = nil
-	return cmd.Run()
+func defaultExecCommandWithFile(ctx context.Context, outFile string, name string, args ...string) (string, error) {
+	out, err := query.Within(ctx, exec.Command)(name, args...).Output()
+	return string(out), err
 }
 
-// WingetExport runs `winget export --source winget --accept-source-agreements
-// -o <tempfile>`, reads the JSON output, and returns one SnapshotApp per
-// package listed in the export.  Only the ID field is populated; use
-// GetDisplayNameMap to resolve display names.
-//
-// The --source winget flag is critical: it restricts the export to
-// winget-sourced packages and excludes Microsoft Store apps, matching the
-// behaviour of the PowerShell reference implementation.
-func WingetExport() ([]SnapshotApp, error) {
-	return WingetExportSource("winget")
-}
+// notSearched is the sentence in which winget export says that it could not search a source for each
+// app. It then writes the other apps and ends with 0. The sentence is translated, but ends with the
+// name of the source in each language. Of the other sentences of this command, only notUpdated does.
+var notSearched = regexp.MustCompile(`(?m)[:：.][ \x{A0}]+'?(winget|msstore)'?[ \r]*$`)
 
-// WingetExportSource exports the installed ledger from one explicit source.
-func WingetExportSource(source string) ([]SnapshotApp, error) {
+// notUpdated is the sentence before the name of a source that Winget could not bring up to date, in its
+// languages. Without a network, Winget searches the index that it has, and then the list is complete.
+var notUpdated = regexp.MustCompile(`(?m)^.*(?:Failed in attempting to update the source|Fehler beim Versuch, die Quelle zu aktualisieren|Error al intentar actualizar el origen|Échec de la tentative de mise à jour de la source|Non è stato possibile aggiornare l'origine|ソースを更新できませんでした|원본을 업데이트하지 못했습니다|Falha ao tentar atualizar a origem|Не удалось обновить источник|尝试更新源失败|嘗試更新來源失敗).*$`)
+
+// Export runs `winget export` for one source and returns the packages with their IDs and versions. The
+// source keeps the Microsoft Store apps out of the list of winget. When Winget wrote only a part of the
+// list, Export returns that part and driver.ErrUpdatesUnreachable.
+func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	source = strings.ToLower(strings.TrimSpace(source))
 	// Create a temp file atomically so the path definitely exists before
 	// winget writes to it. Using os.CreateTemp avoids issues where
@@ -201,12 +274,24 @@ func WingetExportSource(source string) ([]SnapshotApp, error) {
 	f.Close()
 	defer os.Remove(tmpFile) //nolint:errcheck
 
-	err := ExecCommandWithFile(tmpFile, "winget", "export",
-		"--source", source,
-		"--accept-source-agreements",
-		"--disable-interactivity",
-		"--include-versions",
-		"-o", tmpFile)
+	var out string
+	var err error
+	if !r.looks {
+		out, err = ExecCommandWithFile(r.context(), tmpFile, "winget", "export",
+			"--source", source,
+			"--accept-source-agreements",
+			"--disable-interactivity",
+			"--include-versions",
+			"-o", tmpFile)
+	} else {
+		out, err = r.lookFor([]string{"export", "--source", source, "--include-versions", "-o", tmpFile})
+	}
+	if ended := r.context().Err(); ended != nil {
+		return nil, ended // the file can have a part of the list
+	}
+	if err = exitError(err); errors.Is(err, ErrNoSource) || errors.Is(err, driver.ErrUpdatesNeedPersonalAnswer) {
+		return nil, err
+	}
 	if err != nil {
 		var execErr *exec.Error
 		if errors.As(err, &execErr) && errors.Is(execErr.Err, exec.ErrNotFound) {
@@ -227,15 +312,19 @@ func WingetExportSource(source string) ([]SnapshotApp, error) {
 		return nil, err
 	}
 
-	return parseWingetExport(data)
+	apps, err := parseWingetExport(data)
+	if err == nil && slices.ContainsFunc(notSearched.FindAllStringSubmatch(notUpdated.ReplaceAllString(out, ""), -1), func(found []string) bool { return found[1] == source }) {
+		err = fmt.Errorf("winget could not search it for each app: %w", driver.ErrUpdatesUnreachable)
+	}
+	return apps, err
 }
 
-// WingetDetailsSource reads WinGet 1.29's per-package details blocks. The
+// Details reads WinGet 1.29's per-package details blocks. The
 // field labels are localized, so only the stable "Display Name [Package.ID]"
 // heading and the ARP identifier value itself are parsed.
-func WingetDetailsSource(source string) (map[string]SnapshotApp, error) {
+func (r Reader) Details(source string) (map[string]SnapshotApp, error) {
 	source = strings.ToLower(strings.TrimSpace(source))
-	out, err := ExecCommand("winget", "list", "--details", "--source", source, "--accept-source-agreements", "--disable-interactivity")
+	out, err := r.list("--details", "--source", source)
 	if err != nil {
 		return nil, err
 	}
@@ -247,14 +336,15 @@ var wingetDetailsOrdinal = regexp.MustCompile(`^\(\d+/\d+\)\s+`)
 
 func parseWingetDetails(output []byte) map[string]SnapshotApp {
 	result := map[string]SnapshotApp{}
-	currentID := ""
+	currentID, numbered := "", false
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	for scanner.Scan() {
 		line := cleanCR(scanner.Text())
-		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' {
+		// With several packages, each heading has its number. A field such as the publisher can end like a heading.
+		if number := wingetDetailsOrdinal.MatchString(line); len(line) > 0 && line[0] != ' ' && line[0] != '\t' && (number || !numbered && currentID == "") {
 			if start := strings.LastIndex(line, " ["); start > 0 && strings.HasSuffix(strings.TrimSpace(line), "]") {
 				id := strings.TrimSuffix(strings.TrimSpace(line[start+2:]), "]")
-				currentID = strings.TrimSpace(id)
+				currentID, numbered = strings.TrimSpace(id), numbered || number
 				key := strings.ToLower(currentID)
 				evidence := result[key]
 				evidence.Name = wingetDetailsOrdinal.ReplaceAllString(strings.TrimSpace(line[:start]), "")

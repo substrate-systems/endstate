@@ -4,10 +4,10 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"sort"
 	"strings"
 	"time"
@@ -24,27 +24,22 @@ import (
 // their entire community app list.
 var wingetSourceRetries = 2
 
-// isWingetMissing reports whether err means the winget executable itself could
-// not be found, as opposed to a transient runtime failure. A missing binary is
-// never retried: doing so would slow every capture on winget-less machines for
-// no benefit.
-func isWingetMissing(err error) bool {
-	var execErr *exec.Error
-	return errors.As(err, &execErr) && errors.Is(execErr.Err, exec.ErrNotFound)
-}
-
 // enumerateWingetSourceWithRetry enumerates a single winget source, retrying a
 // transient failure up to wingetSourceRetries times with an increasing backoff
-// (snapshotRetryDelay, then doubled) before giving up. A "winget not installed"
-// error returns immediately without retry.
-func enumerateWingetSourceWithRetry(source string, structuredEvents bool) ([]driver.InstalledPackage, error) {
-	packages, err := enumerateWingetSourceFn(source, structuredEvents)
-	for attempt := 0; err != nil && attempt < wingetSourceRetries; attempt++ {
-		if isWingetMissing(err) {
+// (snapshotRetryDelay, then doubled) before giving up. Of failed attempts, the one
+// with the most packages counts. Without retry it returns a Winget or a source that
+// is not there, agreements that wait for the person, and the end of ctx.
+func enumerateWingetSourceWithRetry(ctx context.Context, winget snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
+	packages, err := enumerateWingetSourceFn(winget, source)
+	for attempt := 0; err != nil && attempt < wingetSourceRetries && ctx.Err() == nil; attempt++ {
+		if notInstalled(err) || errors.Is(err, driver.ErrUpdatesNeedPersonalAnswer) {
 			return packages, err
 		}
 		time.Sleep(snapshotRetryDelay << attempt)
-		packages, err = enumerateWingetSourceFn(source, structuredEvents)
+		again, errAgain := enumerateWingetSourceFn(winget, source)
+		if errAgain == nil || len(again) >= len(packages) {
+			packages, err = again, errAgain
+		}
 	}
 	return packages, err
 }
@@ -52,6 +47,7 @@ func enumerateWingetSourceWithRetry(source string, structuredEvents bool) ([]dri
 type sourceWingetCaptureEnumerator struct {
 	excludeStore     bool
 	structuredEvents bool
+	flags            CaptureFlags
 }
 
 type captureEnumeratorWithWarnings interface {
@@ -59,15 +55,16 @@ type captureEnumeratorWithWarnings interface {
 }
 
 var enumerateWingetSourceFn = enumerateWingetSource
-var wingetDetailsSourceFn = snapshot.WingetDetailsSource
-var takeSnapshotSourceFn = snapshot.TakeSnapshotSource
+var wingetDetailsSourceFn = snapshot.Reader.Details
+var takeSnapshotSourceFn = snapshot.Reader.List
 
-func enumerateWingetSource(source string, structuredEvents bool) ([]driver.InstalledPackage, error) {
-	exported, err := snapshot.WingetExportSource(source)
-	if err != nil {
-		return nil, err
+// enumerateWingetSource lists the packages of one source. With an error, the list can have a part of them.
+func enumerateWingetSource(winget snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
+	exported, incomplete := winget.Export(source)
+	if incomplete != nil && len(exported) == 0 {
+		return nil, incomplete
 	}
-	details, err := wingetDetailsSourceFn(source)
+	details, err := wingetDetailsSourceFn(winget, source)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +81,7 @@ func enumerateWingetSource(source string, structuredEvents bool) ([]driver.Insta
 	}
 	evidence := map[string]snapshot.SnapshotApp{}
 	if needFallback {
-		listed, err := takeSnapshotSourceFn(source)
+		listed, err := takeSnapshotSourceFn(winget, source)
 		if err == nil {
 			for _, app := range listed {
 				evidence[strings.ToLower(app.ID)] = app
@@ -113,7 +110,7 @@ func enumerateWingetSource(source string, structuredEvents bool) ([]driver.Insta
 		}
 		packages = append(packages, driver.InstalledPackage{Ref: app.ID, DisplayName: name, Version: version, Source: source, InventoryLocalIdentifiers: detail.InventoryLocalIdentifiers, InventoryRelationshipKnown: known})
 	}
-	return packages, nil
+	return packages, incomplete
 }
 
 func (e sourceWingetCaptureEnumerator) EnumerateInstalled() ([]driver.InstalledPackage, error) {
@@ -126,43 +123,44 @@ func (e sourceWingetCaptureEnumerator) EnumerateInstalledWithWarnings() ([]drive
 	if !e.excludeStore {
 		sources = append(sources, packagesource.MSStore)
 	}
-	run := func() ([]driver.InstalledPackage, map[string]error) {
-		var packages []driver.InstalledPackage
-		failures := map[string]error{}
-		for _, source := range sources {
-			sourcePackages, err := enumerateWingetSourceWithRetry(source, e.structuredEvents)
-			if err != nil {
-				failures[source] = err
-				continue
+	var packages []driver.InstalledPackage
+	failures := map[string]error{}
+	for _, source := range sources {
+		ctx, cancel := e.flags.sourceContext()
+		sourcePackages, err := enumerateWingetSourceWithRetry(ctx, e.flags.winget(ctx), source)
+		if err == nil && len(sourcePackages) == 0 {
+			if !e.structuredEvents {
+				fmt.Fprintf(os.Stderr, "Warning: the winget source %s returned 0 packages, retrying after %v...\n", source, snapshotRetryDelay)
 			}
-			for i := range sourcePackages {
-				sourcePackages[i].Source = packagesource.ResolveWinget(sourcePackages[i].Ref, source)
+			time.Sleep(snapshotRetryDelay)
+			if again, errAgain := enumerateWingetSourceWithRetry(ctx, e.flags.winget(ctx), source); errAgain == nil || len(again) > 0 {
+				sourcePackages, err = again, errAgain
 			}
-			packages = append(packages, sourcePackages...)
 		}
-		return packages, failures
-	}
-	packages, failures := run()
-	// Per-source retries above already handle transient enumeration failures.
-	// Only retry the whole batch for a pure-empty result (every source returned
-	// zero packages without erroring), so we don't re-run sources that already
-	// exhausted their retry budget.
-	if len(packages) == 0 && len(failures) == 0 {
-		if !e.structuredEvents {
-			fmt.Fprintf(os.Stderr, "Warning: selected winget sources returned 0 packages, retrying after %v...\n", snapshotRetryDelay)
+		cancel()
+		if source == packagesource.MSStore && err == nil && len(sourcePackages) == 0 && len(packages) > 0 && failures[packagesource.Winget] == nil {
+			// Winget can list packages now, so this computer has no app from the Store.
+			e.flags.answered(source, snapshot.ErrNoSource)
+		} else {
+			e.flags.listed(source, len(sourcePackages), err)
 		}
-		time.Sleep(snapshotRetryDelay)
-		packages, failures = run()
+		if err != nil {
+			failures[source] = err
+		}
+		for i := range sourcePackages {
+			sourcePackages[i].Source = packagesource.ResolveWinget(sourcePackages[i].Ref, source)
+		}
+		packages = append(packages, sourcePackages...)
 	}
 	if len(packages) == 0 && len(failures) == len(sources) {
-		return nil, nil, fmt.Errorf("all selected winget sources failed")
+		return nil, nil, fmt.Errorf("all selected winget sources failed: %w", failures[sources[0]])
 	}
 	var warnings []CommandWarning
 	if len(packages) > 0 {
-		if err := failures[packagesource.MSStore]; err != nil {
+		if err := failures[packagesource.MSStore]; err != nil && !notInstalled(err) {
 			warnings = append(warnings, CommandWarning{Code: "store_source_unavailable", Message: "Microsoft Store source is unavailable: " + err.Error(), Driver: "winget", Source: packagesource.MSStore})
 		}
-		if err := failures[packagesource.Winget]; err != nil {
+		if err := failures[packagesource.Winget]; err != nil && !notInstalled(err) {
 			warnings = append(warnings, CommandWarning{Code: "winget_source_unavailable", Message: "WinGet community source is unavailable: " + err.Error(), Driver: "winget", Source: packagesource.Winget})
 		}
 	}

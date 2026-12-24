@@ -68,6 +68,7 @@ type hostPackages interface {
 	Manager() (distro.Manager, error)
 	Installed(m distro.Manager, names []string) (map[string]string, error)
 	ManualInstalls(m distro.Manager) ([]string, error)
+	Owners(m distro.Manager, files []string) map[string][]string
 }
 
 // newHostPackagesFn is the seam for the distribution manager.
@@ -606,7 +607,7 @@ func verifySideLanes(side sideLanes, emitter *events.Emitter) (items []VerifyIte
 		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		message := hostProvidedMessage(hp.via)
-		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Copy: hp.app.Copy, Name: name,
+		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Copy: hp.app.Copy, Version: hp.app.Copy.Version, Name: name,
 			Status: "pass", Reason: ReasonHostProvided, Message: message})
 		emitter.EmitItem(hostItemRef(hp.app), hp.via, driver.StatusPresent, ReasonHostProvided, message, name)
 		pass++

@@ -48,7 +48,29 @@ func TestMain(m *testing.M) {
 	_ = os.Unsetenv("RUNNER_WORKSPACE")
 	// A state root that the caller names would come before the one of a test.
 	_ = os.Unsetenv("ENDSTATE_STATE_ROOT")
-	os.Exit(m.Run())
+	os.Exit(runWithOwnHome(m))
+}
+
+// runWithOwnHome keeps every command of these tests away from the home folder of the
+// person, where the lock of the package managers is. The caches of go stay where they
+// are, because some tests build the engine.
+func runWithOwnHome(m *testing.M) int {
+	for _, name := range []string{"GOCACHE", "GOMODCACHE"} {
+		value, err := exec.Command("go", "env", name).Output()
+		if err != nil {
+			panic(err)
+		}
+		_ = os.Setenv(name, strings.TrimSpace(string(value)))
+	}
+	home, err := os.MkdirTemp("", "endstate-cli-home-")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(home)
+	for _, name := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA"} {
+		_ = os.Setenv(name, home)
+	}
+	return m.Run()
 }
 
 func cliValidationRootWithInventory(t *testing.T, inventory validationmode.Inventory) string {
@@ -663,13 +685,21 @@ func TestRestoreCapableCommandUsageAdvertisesRestoreTarget(t *testing.T) {
 
 func TestScheduleUsageAdvertisesBackupSelectionAndUncertainUploadResolution(t *testing.T) {
 	usage := commandUsage("schedule")
-	for _, want := range []string{"--backup-id <id>", "discard-upload --artifact-sha256 <sha> --confirm"} {
+	for _, want := range []string{"set --save-changes on|off", "--backup-id <id>", "discard-upload --artifact-sha256 <sha> --confirm"} {
 		if !strings.Contains(usage, want) {
 			t.Fatalf("schedule usage missing %q: %s", want, usage)
 		}
 	}
 	if !strings.Contains(usageText, "discard-upload") || !strings.Contains(usageText, "--backup-id") {
 		t.Fatalf("top-level usage omits schedule recovery: %s", usageText)
+	}
+	var out, problems bytes.Buffer
+	if set := parseArgs([]string{"schedule", "set", "--save-changes", "off"}); set.saveChanges != "off" {
+		t.Fatalf("schedule set args = %#v", set)
+	}
+	// A value that is none reaches neither the switch nor the scheduler.
+	if code := runCLI([]string{"schedule", "set", "--save-changes", "maybe", "--json"}, &out, &problems); schedule.ManualSupported() && (code == 0 || !strings.Contains(out.String(), "MANIFEST_VALIDATION_ERROR")) {
+		t.Fatalf("schedule set = %d %s %s", code, out.String(), problems.String())
 	}
 	parsed := parseArgs([]string{"schedule", "discard-upload", "--artifact-sha256", "capture-sha", "--confirm"})
 	if parsed.artifactSHA256 != "capture-sha" || !parsed.confirm {
@@ -1140,6 +1170,22 @@ func keepRealRunsOut(t *testing.T) {
 	t.Setenv("ENDSTATE_STATE_ROOT", t.TempDir())
 }
 
+// A person who reads text gets no icons, so the engine does not read them then.
+func TestCaptureShowsIconsOnlyInJSON(t *testing.T) {
+	orig := runCaptureFn
+	defer func() { runCaptureFn = orig }()
+	icons := false
+	runCaptureFn = func(flags commands.CaptureFlags) (interface{}, *envelope.Error) {
+		icons = flags.Icons
+		return struct{}{}, nil
+	}
+	for _, args := range [][]string{{"capture", "--json"}, {"capture"}} {
+		if _, eerr := dispatch(parseArgs(args)); eerr != nil || icons != (len(args) == 2) {
+			t.Errorf("%v: %+v, icons = %v", args, eerr, icons)
+		}
+	}
+}
+
 func TestCaptureOffersExclude(t *testing.T) {
 	orig := runCaptureFn
 	defer func() { runCaptureFn = orig }()
@@ -1234,6 +1280,99 @@ func TestDispatch_ForwardsRebuildBootstrapFlags(t *testing.T) {
 	}
 	if captured.From != "machine.zip" || !captured.BootstrapBackends || !captured.NoBootstrap || !captured.DryRun || captured.RestoreFilter != "apps.git" || !reflect.DeepEqual(captured.RestoreTargets, []string{"capture-a=instance-1"}) {
 		t.Fatalf("forwarded rebuild flags = %+v", captured)
+	}
+}
+
+// The desktop app reads the answer from the envelope, and a person finds the command in the help.
+func TestUpdatesReachesTheCommand(t *testing.T) {
+	orig := runUpdatesFn
+	defer func() { runUpdatesFn = orig }()
+	var got commands.UpdatesFlags
+	runUpdatesFn = func(flags commands.UpdatesFlags) (interface{}, *envelope.Error) {
+		got = flags
+		return commands.UpdatesResult{Count: 2}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"updates", "--json", "--events", "jsonl"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	var answer struct {
+		Command string
+		Success bool
+		Data    struct{ Count int }
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.Command != "updates" || !answer.Success || answer.Data.Count != 2 {
+		t.Fatalf("envelope = %q (%v)", stdout.String(), err)
+	}
+	if got.Events != "jsonl" {
+		t.Errorf("flags = %+v, want the events", got)
+	}
+	if !strings.Contains(usageText, "\n  updates ") || !strings.HasPrefix(commandUsage("updates"), "Usage: endstate updates [--json] [--events jsonl]") {
+		t.Errorf("the help does not name the command")
+	}
+}
+
+// The same for the list of apps, with the save to compare with.
+func TestScanReachesTheCommand(t *testing.T) {
+	orig := runScanFn
+	defer func() { runScanFn = orig }()
+	var got commands.ScanFlags
+	runScanFn = func(flags commands.ScanFlags) (interface{}, *envelope.Error) {
+		got = flags
+		return commands.ScanResult{Apps: []commands.ScanApp{{Name: "Example Notes"}}}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"scan", "--manifest", "saved.zip", "--json", "--events", "jsonl"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	var answer struct {
+		Command string
+		Success bool
+		Data    struct{ Apps []struct{ Name string } }
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.Command != "scan" || !answer.Success || len(answer.Data.Apps) != 1 {
+		t.Fatalf("envelope = %q (%v)", stdout.String(), err)
+	}
+	if want := (commands.ScanFlags{Manifest: "saved.zip", Events: "jsonl", Icons: true}); got != want {
+		t.Errorf("flags = %+v, want %+v", got, want)
+	}
+	// In a terminal, an icon is a page of letters.
+	if runCLI([]string{"scan"}, &stdout, &stderr); got != (commands.ScanFlags{}) {
+		t.Errorf("without --json: flags = %+v", got)
+	}
+	if !strings.Contains(usageText, "\n  scan ") || !strings.HasPrefix(commandUsage("scan"), "Usage: endstate scan [--manifest <path>] [--json] [--events jsonl]") {
+		t.Errorf("the help does not name the command")
+	}
+}
+
+func TestInstallUpdatesReachesTheCommand(t *testing.T) {
+	orig := runInstallUpdatesFn
+	defer func() { runInstallUpdatesFn = orig }()
+	var got []commands.InstallUpdatesFlags
+	runInstallUpdatesFn = func(flags commands.InstallUpdatesFlags) (interface{}, *envelope.Error) {
+		got = append(got, flags)
+		return commands.InstallUpdatesResult{DryRun: true}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"install-updates", "--from", "seen.json", "--only", "winget:Example.Notes", "--dry-run", "--stop-file", "stop", "--json", "--events", "jsonl"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	want := commands.InstallUpdatesFlags{From: "seen.json", Only: "winget:Example.Notes", DryRun: true, StopFile: "stop", Events: "jsonl"}
+	if len(got) != 1 || got[0] != want || !strings.Contains(stdout.String(), `"command":"install-updates"`) {
+		t.Errorf("flags = %+v, answer %s", got, stdout.String())
+	}
+	// A misspelt --dry-run must never become a run, an empty --only never all apps, and a run with a
+	// stop file that has no name could not be stopped.
+	for _, args := range [][]string{{"--dryrun"}, {"--stop-file", "--dry-run"}, {"--stop-file"}, {"--stop-file", ""}, {"--stop-file=x"}, {"--only"}, {"--only", ","}, {"--only", "", "--dry-run"}} {
+		if code := runCLI(append([]string{"install-updates", "--from", "seen.json", "--json"}, args...), &stdout, &stderr); code != 1 {
+			t.Errorf("%q ended with %d", args, code)
+		}
+	}
+	if len(got) != 1 {
+		t.Errorf("a wrong option reached the command: %+v", got)
+	}
+	if !strings.Contains(usageText, "\n  install-updates ") || !strings.HasPrefix(commandUsage("install-updates"), "Usage: endstate install-updates --from <file>") {
+		t.Error("the help does not name the command")
 	}
 }
 
@@ -1481,5 +1620,43 @@ func TestApplyTakesTheHashOfTheShownFile(t *testing.T) {
 				t.Errorf("%s %q: %+v, want a refusal that names the option", command, args, eerr)
 			}
 		}
+	}
+}
+
+func TestSavesReachesTheCommand(t *testing.T) {
+	orig := runSavesFn
+	defer func() { runSavesFn = orig }()
+	var got []commands.SavesFlags
+	runSavesFn = func(flags commands.SavesFlags) (interface{}, *envelope.Error) {
+		got = append(got, flags)
+		return commands.SavesList{}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	for _, args := range [][]string{
+		{"saves", "keep", "--from", "my.endstate", "--json", "--events", "jsonl"},
+		{"saves", "list", "--json"},
+		{"saves", "refresh", "--by-hand", "--json"},
+		{"saves", "refresh", "--local-only", "--json"},
+		{"saves", "undo", "--id", "b", "--to", "a", "--dry-run", "--json"},
+	} {
+		if code := runCLI(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%q: exit code %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
+		}
+	}
+	want := []commands.SavesFlags{{Subcommand: "keep", From: "my.endstate", Events: "jsonl"}, {Subcommand: "list"}, {Subcommand: "refresh", ByHand: true}, {Subcommand: "refresh", LocalOnly: true}, {Subcommand: "undo", ID: "b", To: "a", DryRun: true}}
+	if !slices.Equal(got, want) || !strings.Contains(stdout.String(), `"command":"saves"`) {
+		t.Errorf("flags = %+v, answer %s", got, stdout.String())
+	}
+	// Without its value, --to would undo something else, and a misspelt --dry-run would change the save.
+	for _, args := range [][]string{{"--to"}, {"--to", "--dry-run"}, {"--to", ""}, {"--dryrun"}} {
+		if code := runCLI(append([]string{"saves", "undo", "--id", "b", "--json"}, args...), &stdout, &stderr); code != 1 {
+			t.Errorf("%q ended with %d", args, code)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("a wrong option reached the command: %+v", got[len(want):])
+	}
+	if !strings.Contains(usageText, "\n  saves ") || !strings.HasPrefix(commandUsage("saves"), "Usage: endstate saves <subcommand>") {
+		t.Error("the help does not name the command")
 	}
 }

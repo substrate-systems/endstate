@@ -4,15 +4,16 @@
 package discovery
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 )
 
 // MaxCommandOutputBytes is the absolute ceiling for one adapter command. Each
@@ -22,6 +23,14 @@ const MaxCommandOutputBytes = 4 << 20
 // ErrNotAvailable marks a command/database absent from this host. It is not a
 // source failure and discovery continues without attempting installation.
 var ErrNotAvailable = errors.New("discovery source is not available")
+
+// ErrEmptyList is a list without any package from a source that certainly has one, such as the
+// packages that a person installed on a distribution. The source was not read.
+var ErrEmptyList = errors.New("the list has no package")
+
+// ErrIncomplete is a list from a command that succeeded and named an error all the same, such as a
+// damaged record of one package. The rest of the list is right.
+var ErrIncomplete = errors.New("the list can lack a package")
 
 var forbiddenShells = map[string]struct{}{
 	"sh": {}, "bash": {}, "dash": {}, "zsh": {}, "fish": {},
@@ -34,7 +43,13 @@ type Command struct {
 	Path           string
 	Args           []string
 	MaxOutputBytes int
+	// NamesErrors is for a program that skips what it cannot read, says so in a line "error: ...", and
+	// succeeds. Run then returns the output together with ErrIncomplete.
+	NamesErrors bool
 }
+
+// errorLine is how rpm and pacman start such a line. Only the plain language is known.
+var errorLine = regexp.MustCompile(`(?m)^error: `)
 
 // Validate rejects declarations that could evaluate a shell or retain
 // unbounded output.
@@ -90,31 +105,8 @@ func (err *CommandError) Error() string {
 	return fmt.Sprintf("inventory source %q exited with code %d", err.Path, err.ExitCode)
 }
 
-type boundedBuffer struct {
-	buffer   bytes.Buffer
-	limit    int
-	exceeded bool
-}
-
-func (buffer *boundedBuffer) Write(data []byte) (int, error) {
-	originalLength := len(data)
-	remaining := buffer.limit - buffer.buffer.Len()
-	if remaining <= 0 {
-		buffer.exceeded = buffer.exceeded || originalLength > 0
-		return originalLength, nil
-	}
-	if len(data) > remaining {
-		buffer.exceeded = true
-		data = data[:remaining]
-	}
-	_, _ = buffer.buffer.Write(data)
-	return originalLength, nil
-}
-
-func (buffer *boundedBuffer) Bytes() []byte { return buffer.buffer.Bytes() }
-
-// Run executes a command directly through os/exec. Both stdout and stderr are
-// memory-bounded; only stdout is returned to an adapter parser.
+// Run executes a command without a shell and without a terminal. Both stdout and
+// stderr are memory-bounded; only stdout is returned to an adapter parser.
 func (ExecRunner) Run(ctx context.Context, command Command) ([]byte, error) {
 	if err := command.Validate(); err != nil {
 		return nil, err
@@ -134,13 +126,16 @@ func (ExecRunner) Run(ctx context.Context, command Command) ([]byte, error) {
 	if err != nil {
 		return nil, ErrNotAvailable
 	}
-	stdout := &boundedBuffer{limit: command.MaxOutputBytes}
-	stderr := &boundedBuffer{limit: command.MaxOutputBytes}
-	cmd := exec.CommandContext(ctx, path, command.Args...)
+	stdout := &query.Buffer{Max: command.MaxOutputBytes}
+	stderr := &query.Buffer{Max: command.MaxOutputBytes}
+	cmd := query.Within(ctx, exec.Command)(path, command.Args...)
+	if command.NamesErrors {
+		cmd.Env = append(cmd.Environ(), "LC_ALL=C.UTF-8")
+	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	runErr := cmd.Run()
-	if stdout.exceeded || stderr.exceeded {
+	if stdout.Cut || stderr.Cut {
 		return nil, &OutputLimitError{Path: command.Path, Limit: command.MaxOutputBytes}
 	}
 	if runErr != nil {
@@ -156,5 +151,8 @@ func (ExecRunner) Run(ctx context.Context, command Command) ([]byte, error) {
 		}
 		return nil, fmt.Errorf("run inventory source %q: %w", command.Path, runErr)
 	}
-	return append([]byte(nil), stdout.Bytes()...), nil
+	if command.NamesErrors && errorLine.Match(stderr.Bytes()) {
+		return stdout.Bytes(), ErrIncomplete
+	}
+	return stdout.Bytes(), nil
 }

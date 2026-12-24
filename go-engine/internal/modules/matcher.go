@@ -6,6 +6,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -138,6 +139,17 @@ func moduleHasCaptureDeclarations(mod *Module) bool {
 		}
 	}
 	return false
+}
+
+// SavesSettings says whether a capture takes any setting for m.
+func (m *Module) SavesSettings() bool { return moduleHasCaptureDeclarations(m) }
+
+// ProgramOnHost says whether a program that m names in matches.pathExists is there. It
+// starts none. A settings file is no proof, because it stays when the app is removed.
+func (m *Module) ProgramOnHost() bool {
+	return slices.ContainsFunc(m.Matches.PathExists, func(path string) bool {
+		return strings.HasSuffix(strings.ToLower(path), ".exe") && pathExistsOnHost(path)
+	})
 }
 
 // pathExistsOnHost reports whether a matches.pathExists entry resolves to

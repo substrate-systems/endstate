@@ -118,6 +118,11 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	release, busy := usePackageManagers(emitter, "plan")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 	fileApps, outside := appIDs(mf.Apps), outsideIncludes(mf)
 	defer func() {
 		describePackages(result, mf.Apps, hostOSFn())

@@ -1,0 +1,31 @@
+(1/3) Example Paint 7.1.2-25 HDR (64-bit) (2031-05-04) [Example.Paint]
+バージョン: 7.1.2.1
+公開元: Example Ltd
+ローカル識別子: ARP\Machine\X86\Example Paint 7.1.2 HDR (64-bit)_is1
+製品コード: example paint 7.1.2 hdr (64-bit)_is1
+インストーラー カテゴリ: exe
+インストール スコープ: Machine
+インストール場所: C:\Program Files (x86)\Example Paint\
+利用可能なアップグレード:
+  winget [7.1.3.0]
+(2/3) Example Notes++ (ARM 64-bit) [Example.Notes++]
+バージョン: 2.5.0
+公開元: Example Notes++ Team
+ローカル識別子: ARP\Machine\Arm64\Example Notes++
+製品コード: example notes++
+インストーラー カテゴリ: exe
+インストール スコープ: Machine
+インストールされたアーキテクチャ: Arm64
+ソース提供元: winget
+利用可能なアップグレード:
+  winget [2.5.0.1]
+(3/3) Example Chat [Example.Chat]
+バージョン: 1.0.0.1
+ローカル識別子: MSIX\ExampleChat_1.0.0.1_arm64__abcdefghjkmnp
+パッケージ ファミリ名: examplechat_abcdefghjkmnp
+インストーラー カテゴリ: msix
+インストールされたアーキテクチャ: Arm64
+インストール場所: C:\Program Files\WindowsApps\ExampleChat_1.0.0.1_arm64__abcdefghjkmnp
+利用可能なアップグレード:
+  winget [31100.10.20.30]
+3 アップグレードを利用できます。

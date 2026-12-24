@@ -24,9 +24,9 @@ Windows capture includes both built-in WinGet community and Microsoft Store sour
 | Apply (packages) | ✅ | Nix generations, user Flatpaks and separate DNF5 transactions | ✅ atomic generation + best-effort brew lane |
 | Configuration (apply) | ✅ config modules | ✅ home-manager (`settings`/`config`/`flake`) | ✅ home-manager (`settings`/`config`/`flake`) |
 | Capture | ✅ | Native inventory, Flatpak, Nix and supported settings | ✅ packages, home-manager config, brew formulae/casks |
-| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (versions advisory) |
+| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version) |
 | Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
-| Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew advisory |
+| Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew not held |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |
 | Backend bootstrap | ✅ Winget ships with the OS; Chocolatey is consent-gated | ✅ consent-gated Nix install | ✅ consent-gated Nix / Homebrew install |
 

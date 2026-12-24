@@ -6,6 +6,8 @@ package commands
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
+	"slices"
 	"testing"
 )
 
@@ -105,8 +107,9 @@ func TestRunCapabilities_HostedBackupIfChangedAdvertised(t *testing.T) {
 	}
 }
 
-// A client reads the word for entries without a module from the capabilities.
-func TestCapabilitiesGiveTheWordForEntriesWithoutAModule(t *testing.T) {
+// A client reads from the capabilities the word for entries without a module, and before a
+// capture that its answer names each app.
+func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTheApps(t *testing.T) {
 	data, envErr := RunCapabilities()
 	if envErr != nil {
 		t.Fatal(envErr)
@@ -118,6 +121,7 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModule(t *testing.T) {
 	var got struct {
 		Features struct {
 			RestoreFilter map[string]any `json:"restoreFilter"`
+			CaptureNames  bool           `json:"captureNames"`
 		} `json:"features"`
 	}
 	if err := json.Unmarshal(encoded, &got); err != nil {
@@ -125,6 +129,9 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModule(t *testing.T) {
 	}
 	if filter := got.Features.RestoreFilter; len(filter) != 1 || filter["manifestEntries"] != "_manifest" {
 		t.Errorf("features.restoreFilter = %v", filter)
+	}
+	if !got.Features.CaptureNames {
+		t.Error("features.captureNames is not true")
 	}
 }
 
@@ -176,6 +183,20 @@ func TestRunCapabilities_MultiDriverCLIFlags(t *testing.T) {
 			if !got[want] {
 				t.Errorf("commands.%s.flags missing %q: %v", tc.command, want, data.Commands[tc.command].Flags)
 			}
+		}
+	}
+}
+
+// The desktop app shows its lists of apps and of updates only when the engine advertises
+// the commands.
+func TestRunCapabilities_AdvertisesScanAndUpdates(t *testing.T) {
+	result, _ := RunCapabilities()
+	if got := result.(CapabilitiesData).Commands["install-updates"]; got.Supported != (runtime.GOOS != "darwin") || !slices.Contains(got.Flags, "--stop-file") {
+		t.Errorf("commands.install-updates = %+v", got)
+	}
+	for name, flags := range map[string][]string{"scan": {"--manifest", "--json", "--events"}, "updates": {"--json", "--events"}} {
+		if got, want := result.(CapabilitiesData).Commands[name], (CommandInfo{Supported: true, Flags: flags}); !reflect.DeepEqual(got, want) {
+			t.Errorf("commands.%s = %+v, want %+v", name, got, want)
 		}
 	}
 }

@@ -13,6 +13,7 @@ The desktop app already captures into its cache folder, shows the result, and sa
 - A skipped app carries its reason code in `plan` too, and a distribution package gets a readable name.
 - `plan --target <windows|linux|darwin>` answers for a computer with that system. It says which apps install, which do not and why, and which settings arrive. The file can be new, earlier or received.
 - `capture --exclude <ids>` leaves out an app, or only its settings, and keeps everything else.
+- `appsIncluded[].names` says how to find an app again in a later answer, and `keepsSettingIds` which preferences of another app stay with this one. `features.captureNames` announces them.
 - `plan` without `--target` says more too: it warns about restore entries that belong to no module, lists distribution packages that nothing maps, and on Linux and macOS shows apps that the person installs, which raises its install count there.
 - The engine no longer advertises `--discover`, which no code reads.
 

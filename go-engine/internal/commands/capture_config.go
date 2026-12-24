@@ -128,6 +128,8 @@ type captureConfigFinalizeRequest struct {
 	// HasInventory marks a capture whose manifest lists distribution packages,
 	// so a capture with no configuration files is still worth publishing.
 	HasInventory bool
+	// Keep is set when --update --only takes over the settings of the other apps.
+	Keep *settingsToKeep
 	// MustHold refuses a save without settings, because --exclude left no app.
 	MustHold bool
 	// Prepared is populated only by active validation mode so command preflight
@@ -213,6 +215,7 @@ type captureConfigFinalization struct {
 	// Warnings are structured module warnings the caller appends to
 	// data.warnings.
 	Warnings          []CommandWarning
+	LostSettings      map[string]bool // see lostSettings
 	ConfigCapture     CaptureConfigSummary
 	SensitiveExcluded int
 	// CatalogUnavailable reports that no repo root resolved, so no config module
@@ -222,6 +225,9 @@ type captureConfigFinalization struct {
 	// an invisible downgrade. A catalog that loads and is merely empty is a wired
 	// install that matched nothing, not a misconfiguration, so it is not flagged.
 	CatalogUnavailable bool
+	// Catalog has every module that Endstate knows, also those that this capture did
+	// not use. It is nil when no module can be in the answer.
+	Catalog map[string]*modules.Module
 }
 
 // captureConfigPlanning pins every capture decision to one catalog snapshot.
@@ -250,6 +256,7 @@ type captureConfigCandidate struct {
 type captureConfigPreparation struct {
 	RepoRoot           string
 	Catalog            map[string]*modules.Module
+	Everything         map[string]*modules.Module // Catalog before the platform and the selection narrow it
 	Planning           captureConfigPlanning
 	OutputPath         string
 	CatalogUnavailable bool
@@ -270,7 +277,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		if err != nil {
 			return nil, err
 		}
-		return &captureConfigPreparation{RepoRoot: repoRoot, OutputPath: output, ValidationContext: request.ValidationContext}, nil
+		return &captureConfigPreparation{RepoRoot: repoRoot, Everything: hostCatalog(nil, repoRoot), OutputPath: output, ValidationContext: request.ValidationContext}, nil
 	}
 	catalog := map[string]*modules.Module{}
 	diagnostics := []modules.CatalogDiagnostic{}
@@ -312,6 +319,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		}
 		authorities = hmregistry.Join(registry, catalog, packages.Entries())
 	}
+	everything := catalog
 	catalog = modules.FilterCatalogForPlatform(catalog, platform)
 	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
@@ -356,7 +364,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		}
 	}
 	return &captureConfigPreparation{
-		RepoRoot: repoRoot, Catalog: catalog, Planning: planning,
+		RepoRoot: repoRoot, Catalog: catalog, Everything: everything, Planning: planning,
 		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext,
 	}, nil
 }
@@ -648,6 +656,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		OmitMachineName:        request.Flags.Portable,
 		Name:                   request.Flags.Name,
 		OnStage:                request.OnStage,
+		Keep:                   request.Keep.from(prepared, request.Flags.exclusion),
 		ValidationContext:      validationContext,
 	})
 	if err != nil {
@@ -689,6 +698,8 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,
+		Catalog:              prepared.Everything,
+		LostSettings:         lostSettings(moduleResults, bundleResult.Diagnostics),
 	}, nil
 }
 

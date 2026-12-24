@@ -1,0 +1,208 @@
+{
+  "about": "The person undoes a change that was saved by itself. The next day it is not saved again by itself.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves undo --id 20310505-090020-automatic-468933fd --json",
+      "note": "Undo changes the save and nothing on the computer.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-180500-120-e871e626-example-pc",
+        "timestampUtc": "2031-05-05T18:05:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "undone": {
+            "id": "20310505-090020-automatic-468933fd",
+            "kind": "automatic",
+            "madeAt": "2031-05-05T09:00:20Z",
+            "basedOn": "20310501-182000-by-hand-e68b6939",
+            "apps": 42,
+            "changes": [
+              {
+                "source": "winget",
+                "ref": "Example.Paint",
+                "name": "Example Paint",
+                "change": "moved",
+                "from": "3.1",
+                "to": "3.2"
+              }
+            ],
+            "current": false,
+            "canUndo": false,
+            "canGoBack": false,
+            "undoneAt": "2031-05-05T18:05:00Z",
+            "places": [
+              {
+                "place": "this_computer",
+                "at": "2031-05-05T09:00:20Z",
+                "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+              }
+            ]
+          },
+          "changes": [
+            {
+              "source": "winget",
+              "ref": "Example.Paint",
+              "name": "Example Paint",
+              "change": "moved",
+              "from": "3.2",
+              "to": "3.1"
+            }
+          ],
+          "settings": [],
+          "newest": {
+            "id": "20310501-182000-by-hand-e68b6939",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "madeAt": "2031-05-01T18:20:00Z"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate schedule run --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "schedule",
+        "runId": "schedule-20310506-090000-120-343e02ae-example-pc",
+        "timestampUtc": "2031-05-06T09:00:00Z",
+        "success": true,
+        "data": {
+          "runId": "schedule-20310506-090000-134-6e00d752",
+          "timestampUtc": "2031-05-06T09:00:00Z",
+          "save": {
+            "status": "unchanged"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "note": "The change waits with the reason `undone`, also when the app gets one more version.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310506-180000-120-15d4239e-example-pc",
+        "timestampUtc": "2031-05-06T18:00:00Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310501-182000-by-hand-e68b6939",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "madeAt": "2031-05-01T18:20:00Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "answeredAt": "2031-05-01T18:20:00Z"
+          },
+          "unanswered": [],
+          "lastLook": {
+            "at": "2031-05-06T09:00:20Z",
+            "localOnly": true,
+            "status": "unchanged",
+            "notSaved": [
+              {
+                "source": "winget",
+                "ref": "Example.Paint",
+                "name": "Example Paint",
+                "change": "moved",
+                "from": "3.1",
+                "to": "3.2",
+                "reason": "undone",
+                "since": "2031-05-05T18:05:00Z"
+              }
+            ],
+            "sources": [
+              {
+                "source": "uninstall_list",
+                "status": "succeeded"
+              },
+              {
+                "source": "chocolatey",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310505-090020-automatic-468933fd",
+              "kind": "automatic",
+              "madeAt": "2031-05-05T09:00:20Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 42,
+              "changes": [
+                {
+                  "source": "winget",
+                  "ref": "Example.Paint",
+                  "name": "Example Paint",
+                  "change": "moved",
+                  "from": "3.1",
+                  "to": "3.2"
+                }
+              ],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": false,
+              "undoneAt": "2031-05-05T18:05:00Z",
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T09:00:20Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310505-090020-automatic-468933fd.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 42,
+              "changes": [],
+              "current": true,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves undo --id 20310505-090020-automatic-468933fd --json",
+      "note": "A second press on an old screen changes nothing.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310506-180100-120-47e9cc48-example-pc",
+        "timestampUtc": "2031-05-06T18:01:00Z",
+        "success": false,
+        "data": {},
+        "error": {
+          "code": "SAVE_NOT_NEWEST",
+          "message": "This is no longer the newest save, so nothing was undone.",
+          "remediation": "Look at the list of saves again."
+        }
+      }
+    }
+  ]
+}

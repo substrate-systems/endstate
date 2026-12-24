@@ -4,6 +4,7 @@
 package schedule
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -162,7 +163,12 @@ func (r *SystemdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Confi
 	}
 	cfg.Registration = reg
 	cfg.TaskName = TimerName
-	cfg.Enabled = false
+	check := func(on bool) {
+		if !intent.KeepCheck {
+			cfg.Enabled = on
+		}
+	}
+	check(false)
 	if err := save(); err != nil {
 		cfg.Registration = old
 		return registrationError("prepare", "CONFIG_WRITE_FAILED", err)
@@ -182,7 +188,7 @@ func (r *SystemdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Confi
 		}
 		return nil
 	}
-	fail := func(err error) error { cfg.Enabled = false; r.stopOwned(ctx, cfg, save); return err }
+	fail := func(err error) error { check(false); r.stopOwned(ctx, cfg, save); return err }
 	if observed[TimerName] != "" {
 		if err := attempt("stop", func() error { return r.Manager.Command(ctx, "stop", TimerName) }); err != nil {
 			return fail(err)
@@ -242,13 +248,79 @@ func (r *SystemdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Confi
 	}); err != nil {
 		return fail(err)
 	}
-	cfg.Enabled = true
+	check(true)
 	reg.Phase = "commit"
 	if err := save(); err != nil {
-		cfg.Enabled = false
+		check(false)
 		return fail(registrationError("commit", "CONFIG_WRITE_FAILED", err))
 	}
 	return nil
+}
+
+// Registered gives the command as the user manager has it, without the quotes of the unit file.
+func (r *SystemdRegistrar) Registered(ctx context.Context) (*DailyRun, error) {
+	failed := func(err error) (*DailyRun, error) { return nil, registrationError("inspect", "INSPECTION_FAILED", err) }
+	unit, err := r.Manager.Properties(ctx, TimerName, "Unit")
+	if err != nil {
+		return nil, registrationError("inspect", "USER_MANAGER_UNAVAILABLE", err)
+	}
+	var load, active, enabled string
+	if err := property(unit, "LoadState", &load); err != nil {
+		return failed(err)
+	}
+	if load == "not-found" {
+		return nil, nil
+	}
+	if err := errors.Join(property(unit, "ActiveState", &active), property(unit, "UnitFileState", &enabled)); err != nil {
+		return failed(err)
+	}
+	idle := active != "active" || enabled != "enabled" && enabled != "enabled-runtime"
+	service, err := r.Manager.Properties(ctx, ServiceName, "Service")
+	if err != nil {
+		return failed(err)
+	}
+	timer, err := r.Manager.Properties(ctx, TimerName, "Timer")
+	if err != nil {
+		return failed(err)
+	}
+	var commands []ExecCommandEx
+	var calendars []Calendar
+	if err := errors.Join(property(service, "ExecStartEx", &commands), property(timer, "TimersCalendar", &calendars)); err != nil {
+		return failed(err)
+	}
+	if len(commands) != 1 || len(commands[0].Args) == 0 || len(calendars) != 1 {
+		return failed(errors.New("the units are not the ones that Endstate writes"))
+	}
+	run := &DailyRun{Command: append([]string{commands[0].Path}, commands[0].Args[1:]...), Interval: "daily", Idle: idle}
+	if !isDailyRun(run.Command[1:]) {
+		return nil, registrationError("preflight", "OWNERSHIP_CONFLICT", errors.New("the units do not start the daily run of Endstate"))
+	}
+	moment, weekly := strings.CutPrefix(calendars[0].Expression, "Mon ")
+	if weekly {
+		run.Interval = "weekly"
+	}
+	if moment = strings.TrimSuffix(strings.TrimPrefix(moment, "*-*-* "), ":00"); calendar(run.Interval, moment) == calendars[0].Expression {
+		run.Time = moment
+	}
+	run.Units = r.writtenUnits(run)
+	return run, nil
+}
+
+// writtenUnits is the evidence for the units on the disk when they have the bytes that Endstate writes for run.
+func (r *SystemdRegistrar) writtenUnits(run *DailyRun) *Registration {
+	units, err := renderUnits(Intent{Executable: run.Command[0], Args: run.Command[1:], Root: run.Argument("--root"), Interval: run.Interval, Time: run.Time})
+	if err != nil {
+		return nil
+	}
+	reg := &Registration{Backend: systemdBackend, UnitDir: r.UnitDir, Version: unitFormatVersion, Executable: run.Command[0], Operation: "enable", Phase: "commit", Units: map[string]UnitHashes{}}
+	for name, want := range units {
+		data, _, err := safepath.ReadRegularFileBounded(filepath.Join(r.UnitDir, name), 1024*1024)
+		if err != nil || !bytes.Equal(data, want) {
+			return nil
+		}
+		reg.Units[name] = UnitHashes{Desired: unitHash(want)}
+	}
+	return reg
 }
 
 func (r *SystemdRegistrar) Disable(ctx context.Context, cfg *Config, save func() error) error {

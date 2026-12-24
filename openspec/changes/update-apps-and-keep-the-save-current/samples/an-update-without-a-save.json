@@ -1,0 +1,200 @@
+{
+  "about": "The person never saved with this version. The dry run says it, because an app that an older save holds is then not known.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "With a save, a dry run has no `save`.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140000-134-21e5e0be",
+          "timestamp": "2031-05-04T14:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140000-134-21e5e0be",
+          "timestamp": "2031-05-04T14:00:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140000-134-21e5e0be",
+          "timestamp": "2031-05-04T14:00:03.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-140000-120-dc8c432b-example-pc",
+        "timestampUtc": "2031-05-04T14:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 1,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "status": "to_update",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": false
+            }
+          ],
+          "save": {
+            "status": "no_save"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The app is updated. The screen can offer a first save.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140100-134-a6aa9dd2",
+          "timestamp": "2031-05-04T14:01:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140100-134-a6aa9dd2",
+          "timestamp": "2031-05-04T14:01:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140100-134-a6aa9dd2",
+          "timestamp": "2031-05-04T14:01:03.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-140100-134-a6aa9dd2",
+          "timestamp": "2031-05-04T14:01:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-140100-120-ef61037d-example-pc",
+        "timestampUtc": "2031-05-04T14:01:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": false
+            }
+          ],
+          "save": {
+            "status": "no_save"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

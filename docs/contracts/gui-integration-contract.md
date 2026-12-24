@@ -236,6 +236,8 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.desktopSettings` is the canonical gate for text about GNOME and KDE Plasma settings. `supported` is true on Linux and `backends` lists `gsettings` and `kconfig`. The GUI MUST treat an absent object as unsupported, MUST NOT look at the session itself, and renders the cause that the engine puts in a diagnostic or resolution message. Desktop modules use the id prefix `desktop.`.
 
+`features.captureNames` is the canonical gate for a screen that saves this computer and compares the answers of two captures. When it is not `true`, the GUI MUST ask for an update of the engine before the first capture.
+
 `features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
 
 - What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
@@ -271,7 +273,11 @@ When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `
 
 - Package items use the CLI-resolved `driver`; the GUI never retries through a different package manager. Known unsupported-host drivers remain visible as skipped.
 - Capture may pass repeatable `--driver <name>` filters. With no filter, it captures all available drivers.
-- Prefer `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
+- In a capture result, take the settings of an app from `appsIncluded[].moduleIds`, and the settings that belong to no app from `modulesWithoutApp[]`. Match nothing yourself. The rule is in `cli-json-contract.md`, *Which settings belong to which app*.
+- To leave an app out of a save, pass its `appsIncluded[].excludeId` to `--exclude` unchanged. `leftOutModules[]` then names the settings that left. Find the same app in a later answer by `appsIncluded[].names`, not by its ID or its name (`cli-json-contract.md`, *The same app in two answers*). To leave out only preferences of one module, pass its key in `settingIdsByModule`.
+- Tell the person what is missing from a save by `warnings[]` alone (`cli-json-contract.md`, *What failed*). `null` or `[]` means that nothing failed.
+- On Linux, name an entry of `discovery.unresolved[]` as seen and not placed only when it has no `package`. With `package`, `inSave` says whether the save holds it (`cli-json-contract.md`, *What an unresolved entry belongs to*).
+- For an older engine without `moduleIds`, use `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
 - Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
 - `rebootRequired: true` on a successful apply item/item event is a restart-needed state, not a warning or failure.
 
@@ -280,6 +286,71 @@ When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `
 Capture streams additive schema-v1 `progress` events for the applicable monotonic stages `inventory`, `settings`, and `packaging`. The GUI should keep an indeterminate activity indicator visible from the opening capture phase until terminal summary/error and use these stages as honest status copy; it must not invent percentages. Capture package items arrive as `present`/`detected`.
 
 WinGet capture includes `winget` and `msstore` by default. The GUI should expose explicit Store exclusion, treat the legacy include flag as a compatibility no-op, display `store_source_unavailable`/`winget_source_unavailable` as partial-coverage warnings, and explain `store_version_unpinned` without treating Store apps as failed.
+
+After a capture, show each app with `icon`, `maker` and `version` from `data.appsIncluded[]`, by the rules for these fields below. The icons can make the answer several megabytes long, so leave them out of a log.
+
+### Apps and Changes Presentation
+
+`commands.scan` is the gate for the list of apps. The fields are in `cli-json-contract.md`, *Command: `scan`*.
+
+- Give `--manifest` the last save of this computer. Without a save, run `scan` alone and show the apps without a change.
+- Show the number of each `change` from `changes.counts`. Do not count rows of another list, and do not compare versions.
+- Say that a save is from another computer only when `changes.sameComputer` is `false`. Without the field, the save does not say it.
+- The number of apps on this computer is the number of rows with `installed` `true`. A `not_checked` row without the field belongs to neither side.
+- Say "newer version" only when `direction` is `newer`. Without a `direction`, say that the version is another one.
+- Show `not_checked` as "not checked", never as a change and never as "no change". For a source with the status `failed`, say that its apps were not checked.
+- `group` `manual` is a group of its own: Endstate finds no updates for these apps, and the person updates them by hand.
+- Offer neither "Remove" nor "Install again" for a row with `neededByEndstate`.
+- Without `icon`, draw a placeholder. That is normal and no warning.
+- `name`, `maker` and `version` are text from the computer. Show them as plain text.
+- `systemPackages` is a number of packages that Endstate does not check. Without it, show no number. On Linux, say then that other packages of the system are not checked. Never show 0 for it.
+- For a source with the reason `needs_answer`, say that Winget waits for an answer: the person runs `winget list --source <source>` in a terminal once and accepts the agreements there.
+- A source that does not answer costs two minutes. Show that the command is running.
+- With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
+
+### Updates Presentation
+
+`commands.updates` is the gate for the list of updates. The fields are in `cli-json-contract.md`, *Command: `updates`*.
+
+- Start `updates` only when the person opens the screen that shows updates, or asks again. Never start it from a timer or at the start of the app.
+- `count` is the number to show. It leaves out the held apps. Show those as held.
+- Offer no update for a row with `neededByEndstate`. `count` leaves these rows out too.
+- Never say that everything is up to date while a source has the status `failed` or while `notChecked` has rows. Name them.
+- Say that Endstate does not look at the apps of a source with the status `not_checked`. That is no failure. Only an installed app of that source stands in the way of "everything is up to date". App Installer is an app of `winget`, which is asked.
+- Take the name of an app from its row in `scan`, with the same `source` and `ref`. Without such a row, show `name`, and `ref` when that is absent too.
+- `version` and `available` are text from a package manager. Show them as they are, and do not compare them. Without `available`, say that there is an update and name no version.
+- Do not start the update of a row with a `reason`, and leave it out of "Update all". `count` leaves it out too. Name the app there with the reason: with `new_version_unknown`, Endstate could not read the new version.
+- The command can take two minutes. Show that it is running.
+- With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
+- The reason `stopped` says that another command, such as a save, needed the package managers. Start `updates` again when that command has ended and the screen is still open.
+
+### Installing updates
+
+- Give `install-updates` the rows of `updates` as they are, in a file. Run it with `--dry-run` first and show what it says: the apps, the ones that stay and why, and that Windows usually asks once for each app. Name no upper limit for the windows.
+- Show the `message` of each `to_update` row before the start. On Windows it says for some apps that the person should save their work.
+- Start the run with `--events jsonl` and `--stop-file`. "Stop" creates that file, and the app at work goes on to its end. Do not end the process: an installer would go on without it.
+- After `waiting` with `installer`, and for the error `INSTALLER_RUNNING`, name the app and since when, and say that a large app can take long and that Windows can ask for permission or an installer can show a window. Never offer to end the installer.
+- Never write that the person said no. `cancelled_by_user` says that a permission was asked for and not given. `installer_closed` says that the installer was closed or stopped, and no permission was missing. With `closed_or_not_allowed`, Endstate cannot tell the two apart: say that the installer was closed or that permission was not given, and never only one of them.
+- With `version_not_read`, say that Endstate could not read the installed version and started nothing. Do not say that the update failed.
+- With `newVersionPresent`, never write that the app has its old version. Say that a new version is there, and with the status `failed` that an error came with it. It can be on a row with any reason.
+- Offer "Try again" only for a row with `canRetry`.
+- Say "Your save has the new version" only for an `updated` row with `inSave` `true` and without `rebootRequired`. Show the apps of `alsoChanged` too: their versions in the save are new, and no row names them.
+- With `save.status` `failed`, say that the apps are updated and the save is not. With the reason `computer_unknown` or `saves_damaged`, a new save by hand helps.
+- After the run, start `updates` again. The old rows are used up.
+- When Manage opens, show `restartDue` and `interrupted` of `scan`, each in a line of its own. With `start_time_unknown`, say that a restart may still be needed. The person can close the line of `interrupted`: `source`, `ref` and `since` name it.
+
+### Saves
+
+`commands.saves` is the gate, and `--by-hand` in its flags is the gate for `saves refresh`. The fields are in `cli-json-contract.md`, *Command: `saves`*.
+
+- When Manage opens, run `scan --manifest` with the file of `compareWith`, and then `saves refresh`. The first one is for the screen, the second one saves. Start `updates` after both.
+- "Save them" is `saves refresh --by-hand`. After it, no answered change is in `scan` any more. What `notSaved` names still waits.
+- For `needs_full_look`, show the number and no names. For `may_be_left_out`, say that only a new save by hand decides.
+- With `computer_unknown`, ask for a new save by hand.
+- `--save-changes` in `commands.schedule.flags` is the gate for the switch "Save what changed". Show it as on after the first save by hand, and call `schedule set --save-changes on` only when the person ends that screen with it on. `saveChanges` in `schedule status` is absent until then.
+- Read whether the daily run is there from `daily.registered`, not from `enabled`, which is the drift check alone. With `false`, show `daily.remedy`, and say that Endstate saves when it opens. Without `daily.registered` (`NOT_KNOWN`), say neither that there is a daily run nor that there is none, and ask again later. With `daily.interval` `weekly`, do not say "every day".
+- `schedule disable` ends only the drift check and its upload.
+- Say that settings are saved only by hand (`settings`), and that "Undo" changes the save and not the app.
 
 ### Backend Bootstrap Consent
 
@@ -332,6 +403,8 @@ The engine selects one verified owner-ref tier per owned module—v2 evidence re
 | `restore` | `--json` | Restore configuration |
 | `rebuild` | `--json` | Install, restore, and verify from a capture artifact; propagates backend-bootstrap flags |
 | `verify` | `--json` | Verify machine state |
+| `scan` | `--json` | List the installed apps, and with `--manifest` what changed since that save; changes nothing |
+| `updates` | `--json` | List the updates that the package managers offer now; changes nothing |
 | `report` | `--json` | Retrieve run history |
 | `profile inspect <manifest-path>` | `--json` | Read an extracted saved-profile inventory without machine evaluation |
 

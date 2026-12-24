@@ -31,7 +31,7 @@ func (adapter RealizerInventoryAdapter) Inventory(ctx context.Context) (AdapterI
 	if err := ctx.Err(); err != nil {
 		return AdapterInventory{}, err
 	}
-	set, err := adapter.Realizer.Current()
+	set, err := realizer.Current(ctx, adapter.Realizer)
 	if err != nil {
 		// No Nix executable means there is no Endstate-managed profile to read.
 		if realizer.IsSpawnFailure(err) {
@@ -71,7 +71,7 @@ func (adapter RealizerInventoryAdapter) Inventory(ctx context.Context) (AdapterI
 		}
 		resolved = append(resolved, ResolvedIntent{
 			ID: id, DisplayName: id, Attribute: attribute, Input: input, Installable: installable,
-			MappingRevision: "endstate-profile-v1",
+			MappingRevision: "endstate-profile-v1", StorePaths: element.StorePaths,
 			Evidence: []Evidence{{
 				Source: "endstate-profile", Kind: EvidencePackage, Ref: installable,
 				Version: realizerNixVersion(element), DisplayName: id, UserFacing: true,

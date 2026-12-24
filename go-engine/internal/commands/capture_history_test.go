@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -31,7 +32,7 @@ func TestLinuxCaptureProjectsMatchingHistoricalSettingsBeforePublication(t *test
 	}{
 		{name: "selected typed declaration", only: "git"},
 		{name: "selected registry association", only: "github-cli"},
-		{name: "update retains apps without their settings", only: "git", update: true},
+		{name: "an update keeps the settings of the other apps", only: "git", update: true},
 		{name: "share omits unprocessed inline declarations", only: "git", share: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -55,6 +56,19 @@ func TestLinuxCaptureProjectsMatchingHistoricalSettingsBeforePublication(t *test
 				{ID: "bat", Refs: map[string]string{"linux": "github:example/packages#bat"}},
 			}, HomeManager: &manifest.HomeManagerConfig{Settings: settings}}
 			source, err := json.Marshal(prior)
+			if err == nil && test.update { // the earlier save has other values than the history
+				earlier := *prior
+				earlier.HomeManager = &manifest.HomeManagerConfig{Settings: &manifest.HomeManagerSettings{
+					Git: &manifest.GitSettings{DefaultBranch: "old"}, Bat: settings.Bat, Programs: settings.Programs,
+					Files: map[string]string{"~/.notes": "./files/notes"},
+				}, Secrets: []manifest.HomeManagerSecret{{Name: "~/.token", Path: "~/reference"}}}
+				if source, err = json.Marshal(earlier); err == nil {
+					err = os.MkdirAll(filepath.Join(root, "save", "files"), 0o755)
+				}
+				if err == nil {
+					err = os.WriteFile(filepath.Join(root, "save", "files", "notes"), []byte("mine"), 0o600)
+				}
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -71,7 +85,18 @@ func TestLinuxCaptureProjectsMatchingHistoricalSettingsBeforePublication(t *test
 			backend := &captureHomeOutputRealizer{fakeRealizer: &fakeRealizer{currentSet: nixSet("git", "github-cli", "bat")}, output: home.ActivationOutput}
 			flags := CaptureFlags{Out: filepath.Join(root, "capture.endstate"), Only: test.only, Share: test.share, Update: test.update}
 			if test.update {
-				flags.Manifest = sourcePath
+				flags.Manifest = filepath.Join(root, "save", "earlier.jsonc")
+				recorded, err := json.Marshal(prior)
+				if err == nil {
+					err = os.WriteFile(sourcePath, recorded, 0o600)
+				}
+				if err == nil {
+					err = os.WriteFile(flags.Manifest, source, 0o600)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				sourcePath = flags.Manifest
 			}
 			withFakeRealizer(backend.fakeRealizer, func() {
 				newRealizerFn = func() (realizer.Realizer, error) { return backend, nil }
@@ -97,10 +122,22 @@ func TestLinuxCaptureProjectsMatchingHistoricalSettingsBeforePublication(t *test
 				if err := json.Unmarshal(mf.HomeManager.Settings, &got); err != nil {
 					t.Fatal(err)
 				}
-				if (got.Git != nil) != (test.only == "git") || (got.Programs["gh"] != nil) != (test.only == "github-cli") {
+				if test.update {
+					if got.Git == nil || got.Git.DefaultBranch != "main" || got.Bat == nil || got.Programs["gh"] == nil || got.Files["~/.notes"] != "./files/notes" || len(mf.HomeManager.Secrets) != 1 {
+						t.Fatalf("the update lost settings of the other apps, or did not read the chosen one: %+v", got)
+					}
+					extracted, err := bundle.ExtractBundle(flags.Out)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer os.RemoveAll(filepath.Dir(extracted))
+					if notes, _ := os.ReadFile(filepath.Join(filepath.Dir(extracted), "files", "notes")); string(notes) != "mine" {
+						t.Fatalf("the file of the settings is not in the save: %q", notes)
+					}
+				} else if (got.Git != nil) != (test.only == "git") || (got.Programs["gh"] != nil) != (test.only == "github-cli") {
 					t.Fatalf("selection did not follow registry program associations: %+v", got)
 				}
-				if got.Bat != nil || len(got.Files) != 0 || len(mf.HomeManager.Secrets) != 0 {
+				if !test.update && (got.Bat != nil || len(got.Files) != 0 || len(mf.HomeManager.Secrets) != 0) {
 					t.Fatal("selected historical capture leaked unrelated settings, paths or secret references")
 				}
 			}

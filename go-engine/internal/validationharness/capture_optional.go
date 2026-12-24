@@ -28,7 +28,7 @@ func validateCaptureContractOptionalAbsentOutcome(raw []byte, events []map[strin
 	}
 	var data map[string]json.RawMessage
 	if rejectDuplicateJSONFields(raw) != nil || json.Unmarshal(raw, &data) != nil || !exactRawFields(data,
-		"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
+		"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
 		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts",
 		"captureWarnings", "warnings", "configCapture", "manifest") {
 		return fail(CodeEnvelopeContract, "capture", "data", "optional-absence result has a malformed or foreign field shape")
@@ -36,7 +36,7 @@ func validateCaptureContractOptionalAbsentOutcome(raw []byte, events []map[strin
 	if failure := validateCaptureContractWarnings(data["warnings"]); failure != nil {
 		return failure
 	}
-	if failure := validateCaptureContractApp(data["appsIncluded"], runtime); failure != nil {
+	if failure := validateCaptureContractApp(data["appsIncluded"], data["modulesWithoutApp"], runtime); failure != nil {
 		return failure
 	}
 	if failure := validateOptionalCaptureModule(data["configModules"], runtime); failure != nil {
@@ -139,7 +139,7 @@ func validateOptionalCaptureManifest(runtime *scenarioRuntime, raw []byte) *Fail
 	}
 	var version int
 	var name, captured string
-	appFields := []string{"id", "refs", "displayName"}
+	appFields := capturedAppFields(runtime.Inventory)
 	var driver string
 	if runtime.Inventory.Driver == "validation" {
 		appFields = append(appFields, "driver")
@@ -154,11 +154,11 @@ func validateOptionalCaptureManifest(runtime *scenarioRuntime, raw []byte) *Fail
 		return fail(CodeArtifactContract, "capture", "manifest", "optional-absence manifest timestamp is invalid")
 	}
 	var app struct {
-		ID, DisplayName, Driver string
-		Refs                    map[string]string
+		ID, DisplayName, Driver, SeenVersion, SeenSource string
+		Refs                                             map[string]string
 	}
 	appRaw, _ := json.Marshal(apps[0])
-	if json.Unmarshal(appRaw, &app) != nil || app.Driver != driver || app.ID != runtime.Inventory.AppID || app.DisplayName != runtime.Inventory.DisplayName || len(app.Refs) != 1 || app.Refs["windows"] != runtime.Inventory.Ref {
+	if json.Unmarshal(appRaw, &app) != nil || app.Driver != driver || app.SeenVersion != runtime.Inventory.Version || app.SeenSource != capturedAppSource(runtime.Inventory) || app.ID != runtime.Inventory.AppID || app.DisplayName != runtime.Inventory.DisplayName || len(app.Refs) != 1 || app.Refs["windows"] != runtime.Inventory.Ref {
 		return fail(CodeArtifactContract, "capture", "manifest", "optional-absence app identity differs from inventory")
 	}
 	return nil

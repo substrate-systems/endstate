@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -45,8 +46,10 @@ var (
 
 // ScheduleFlags holds the parsed CLI flags for the schedule command family.
 type ScheduleFlags struct {
-	// Subcommand is one of: enable, disable, status, run.
+	// Subcommand is one of: set, enable, disable, status, run.
 	Subcommand string
+	// SaveChanges is on or off (set).
+	SaveChanges string
 	// Manifest is the path to the manifest file (enable, run).
 	Manifest string
 	// Interval is "daily" or "weekly" (enable).
@@ -109,6 +112,8 @@ type ScheduleStatusData struct {
 	TaskName      string                 `json:"taskName,omitempty"`
 	PendingUpload SchedulePendingUpload  `json:"pendingUpload"`
 	LastRun       *schedule.LastRun      `json:"lastRun,omitempty"`
+	SaveChanges   *bool                  `json:"saveChanges,omitempty"` // absent until somebody has chosen
+	Daily         DailyRunState          `json:"daily"`
 }
 
 // SchedulePendingUpload exposes cloud-push truth without disclosing the
@@ -129,6 +134,7 @@ type ScheduleRunData struct {
 	TimestampUTC string                  `json:"timestampUtc"`
 	Verify       *schedule.LastRunVerify `json:"verify,omitempty"`
 	AutoBackup   *schedule.LastRunBackup `json:"autoBackup,omitempty"`
+	Save         *schedule.LastRunSave   `json:"save,omitempty"`
 	Error        *schedule.LastRunError  `json:"error,omitempty"`
 }
 
@@ -139,6 +145,8 @@ type ScheduleRunData struct {
 // RunSchedule is the top-level handler for the `schedule` command family.
 func RunSchedule(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	switch flags.Subcommand {
+	case "set":
+		return runScheduleSet(flags)
 	case "enable":
 		return runScheduleEnable(flags)
 	case "disable":
@@ -152,7 +160,7 @@ func RunSchedule(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	default:
 		return nil, envelope.NewError(
 			envelope.ErrInternalError,
-			fmt.Sprintf("unknown schedule subcommand %q; use enable|disable|status|run|discard-upload", flags.Subcommand),
+			fmt.Sprintf("unknown schedule subcommand %q; use set|enable|disable|status|run|discard-upload", flags.Subcommand),
 		)
 	}
 }
@@ -280,6 +288,9 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		cfg.FallbackManifest = previous.FallbackManifest
 		cfg.FallbackManifests = previous.FallbackManifests
 	}
+	if cfg.Registration == nil {
+		cfg.Registration = registrationOfTheSwitch(stateDir)
+	}
 	cfgPath := schedule.ConfigPath(stateDir)
 	_, priorFileErr := os.Stat(cfgPath)
 	hadPriorFile := priorFileErr == nil
@@ -287,6 +298,16 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to inspect existing schedule config: "+priorFileErr.Error())
 	}
 	intent := schedule.Intent{Executable: exePath, Args: schedule.RunArgs(root, stateRoot), Root: root, Manifest: manifestPath, Interval: interval, Time: timeOfDay}
+	if run, err := reg.Registered(ctx); err == nil {
+		adoptUnits(cfg, run, root)
+		if run == nil && cfg.Registration != nil && cfg.Registration.OwnerRoot != root {
+			cfg.Registration = nil // the daily run of the other client has ended, so there is nothing to take over
+		}
+	}
+	if noted, err := keptSavesFn().Switches(); err == nil {
+		intent.Recorded = noted.Program == exePath && noted.StateRoot == stateDir &&
+			previous.Root == root && previous.StateRoot == stateRoot && previous.Interval == interval && previous.Time == timeOfDay
+	}
 	save := func() error { return scheduleWriteConfigFn(cfgPath, cfg) }
 	if err := reg.Enable(ctx, intent, cfg, save); err != nil {
 		// Windows retains its established prior-config rollback. Linux retains the
@@ -307,6 +328,7 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		}
 		return nil, scheduleRegistrationFailure(err)
 	}
+	noteDailyRun(stateDir, exePath)
 
 	return &ScheduleEnableData{
 		Enabled:  true,
@@ -368,6 +390,17 @@ func runScheduleDisable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	}
 	if availability := reg.Availability(ctx, cfg); !availability.Supported {
 		return nil, envelope.NewError(envelope.ErrNotSupported, "Schedule registration is unavailable.").WithDetail(availability)
+	}
+	if switches, err := keptSavesFn().Switches(); err == nil && switches.On() {
+		// The daily run goes on for "Save what changed". Only the check and its upload end.
+		cfg.Enabled = false
+		if err := scheduleWriteConfigFn(cfgPath, cfg); err != nil {
+			return nil, scheduleRegistrationFailure(&schedule.RegistrationError{Phase: "prepare", Reason: "CONFIG_WRITE_FAILED", Detail: err.Error()})
+		}
+		return &ScheduleDisableData{TaskName: cfg.TaskName}, nil
+	}
+	if run, err := reg.Registered(ctx); err == nil {
+		adoptUnits(cfg, run, root)
 	}
 	previous := *cfg
 	if err := reg.Disable(ctx, cfg, func() error { return scheduleWriteConfigFn(cfgPath, cfg) }); err != nil {
@@ -442,9 +475,23 @@ func runScheduleStatus(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	if err != nil {
 		lastRunError = &schedule.LastRunError{Code: "LAST_RUN_READ_FAILED", Message: err.Error()}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), scheduleStatusWait)
 	defer cancel()
-	registration := scheduleRegistrarFn().Inspect(ctx, scheduleConfigAsEnableWrites(cfg, flags.Root))
+	switches, _ := keptSavesFn().Switches()
+	switches = notesOfNow(switches)
+	inspected := scheduleConfigAsEnableWrites(cfg, flags.Root)
+	shown := lr
+	if switches.On() && !cfg.Enabled && switches.StateRoot != "" && switches.StateRoot != stateDir {
+		// The daily run that saves has the state folder of another client.
+		if theirs, err := schedule.ReadConfig(schedule.ConfigPath(switches.StateRoot)); err == nil {
+			inspected = theirs
+		}
+		lastRunError = nil
+		if shown, err = schedule.ReadLastRun(schedule.LastRunPath(switches.StateRoot)); err != nil {
+			lastRunError = &schedule.LastRunError{Code: "LAST_RUN_READ_FAILED", Message: err.Error()}
+		}
+	}
+	registration := scheduleRegistrarFn().Inspect(ctx, inspected)
 
 	cfg.NormalizePendingUploads()
 	pending := SchedulePendingUpload{Pending: len(cfg.PendingUploads) > 0, Count: len(cfg.PendingUploads)}
@@ -457,7 +504,8 @@ func runScheduleStatus(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	return &ScheduleStatusData{
 		Enabled: cfg.Enabled, Manifest: cfg.Manifest, Interval: cfg.Interval,
 		Time: cfg.Time, AutoPush: cfg.AutoPush, BackupID: cfg.BackupID, TaskName: cfg.TaskName,
-		PendingUpload: pending, LastRun: lr, Registration: registration, LastRunError: lastRunError,
+		PendingUpload: pending, LastRun: shown, Registration: registration, LastRunError: lastRunError,
+		SaveChanges: switches.SaveChanges, Daily: dailyRunState(ctx, switches, cfg),
 	}, nil
 }
 
@@ -478,6 +526,14 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 
 	stateDir := scheduleStateDir(flags.Root)
 
+	// Both locks come before the first write, so a run that gives up changes nothing.
+	freePackageManagers, unlock, lockErr := lockScheduledRun(stateDir)
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer unlock()
+	defer freePackageManagers()
+
 	runID := buildRunID("schedule")
 	ts := schedule.NowUTC()
 
@@ -487,35 +543,17 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		TimestampUTC:  ts,
 		Status:        "running",
 	}
-	if err := os.MkdirAll(filepath.Join(stateDir, "schedule"), 0o755); err != nil {
-		lr.Error = &schedule.LastRunError{Code: string(envelope.ErrInternalError), Message: "Failed to create schedule state directory: " + err.Error()}
-		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrInternalError, lr.Error.Message))
-	}
-	// The same lock is held by enable and disable before they read or write
-	// configuration, so a completed run cannot resurrect stale state after a
-	// reconfiguration.
-	lock := flock.New(filepath.Join(stateDir, "schedule", "run.lock"))
-	var locked bool
-	var lockErr error
-	if runtime.GOOS == "linux" {
-		lockErr = lock.Lock()
-		locked = lockErr == nil
-	} else {
-		locked, lockErr = lock.TryLock()
-	}
-	if lockErr != nil || !locked {
-		message := "A schedule run is already in progress."
-		if lockErr != nil {
-			message = "Failed to acquire schedule run lock: " + lockErr.Error()
-		}
-		return nil, envelope.NewError(envelope.ErrInternalError, message).WithRemediation("Wait for the active scheduled run to finish before retrying.")
-	}
-	defer func() { _ = lock.Unlock() }()
 	// Replace any previous healthy result before work starts. If the process is
 	// terminated during verification, capture, or push, status reports this
 	// run as in-progress instead of falsely retaining the prior healthy state.
 	if err := finalizeScheduleRun(schedule.LastRunPath(stateDir), lr); err != nil {
 		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrInternalError, "Failed to write schedule running state: "+err.Error()))
+	}
+
+	// The save comes first, and nothing that fails after it takes it back.
+	switches, switchesErr := keptSavesFn().Switches()
+	if switches.On() || switchesErr != nil {
+		lr.Save = saveByTheDailyRun()
 	}
 
 	// Load config.
@@ -528,7 +566,7 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrInternalError, lr.Error.Message))
 	}
 
-	if !cfg.Enabled {
+	if !cfg.Enabled && lr.Save == nil {
 		lr.Error = &schedule.LastRunError{
 			Code:    string(envelope.ErrScheduleDisabled),
 			Message: "Schedule is not enabled; run 'schedule enable --manifest <path>' first.",
@@ -536,9 +574,33 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrScheduleDisabled, lr.Error.Message))
 	}
 
+	if cfg.Enabled {
+		if failure := checkAndUpload(flags, stateDir, cfg, lr, freePackageManagers); failure != nil {
+			return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, failure)
+		}
+	}
+
+	// Write last-run.json atomically. Drift is data — always exit 0.
+	lr.Status = "completed"
+	if err := finalizeScheduleRun(schedule.LastRunPath(stateDir), lr); err != nil {
+		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrInternalError, "Failed to write schedule last-run state: "+err.Error()))
+	}
+
+	return &ScheduleRunData{
+		RunID:        lr.RunID,
+		TimestampUTC: lr.TimestampUTC,
+		Verify:       lr.Verify,
+		AutoBackup:   lr.AutoBackup,
+		Save:         lr.Save,
+		Error:        lr.Error,
+	}, nil
+}
+
+// checkAndUpload is the daily check, and its upload when that is on.
+func checkAndUpload(flags ScheduleFlags, stateDir string, cfg *schedule.Config, lr *schedule.LastRun, freePackageManagers func()) *envelope.Error {
 	if err := prepareScheduledPending(stateDir, cfg); err != nil {
 		lr.Error = &schedule.LastRunError{Code: string(envelope.ErrInternalError), Message: err.Error()}
-		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrInternalError, lr.Error.Message))
+		return envelope.NewError(envelope.ErrInternalError, lr.Error.Message)
 	}
 	manifestPath := scheduleManifestForRun(flags, cfg)
 
@@ -554,7 +616,7 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 			Code:    string(verifyEnvErr.Code),
 			Message: verifyEnvErr.Message,
 		}
-		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, verifyEnvErr)
+		return verifyEnvErr
 	}
 
 	// Build verify summary for last-run.json.
@@ -584,22 +646,55 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	// published artifact and hash in config for the next scheduled run.
 	if cfg.AutoPush {
 		drifted := lr.Verify != nil && lr.Verify.Summary.Fail > 0
-		lr.AutoBackup = runScheduleAutoPush(stateDir, cfg, drifted)
+		lr.AutoBackup = runScheduleAutoPush(stateDir, cfg, drifted, freePackageManagers)
 	}
+	return nil
+}
 
-	// Write last-run.json atomically. Drift is data — always exit 0.
-	lr.Status = "completed"
-	if err := finalizeScheduleRun(schedule.LastRunPath(stateDir), lr); err != nil {
-		return nil, scheduleRunFailure(schedule.LastRunPath(stateDir), lr, envelope.NewError(envelope.ErrInternalError, "Failed to write schedule last-run state: "+err.Error()))
+// schedulePackageManagerWait is how long a scheduled run waits for another run that
+// uses the package managers.
+var schedulePackageManagerWait = time.Hour
+
+// lockScheduledRun takes the package managers and then run.lock. It never holds one of
+// them while it waits for the other: an upload holds run.lock for long, and schedule
+// enable needs it at any time.
+func lockScheduledRun(stateDir string) (freePackageManagers, unlock func(), failure *envelope.Error) {
+	ctx, cancel := context.WithTimeout(context.Background(), schedulePackageManagerWait)
+	defer cancel()
+	// The same lock is held by enable and disable before they read or write
+	// configuration, so a completed run cannot resurrect stale state after a
+	// reconfiguration.
+	lock := flock.New(filepath.Join(stateDir, "schedule", "run.lock"))
+	for {
+		free, busy, ok := takePackageManagers(ctx, func(*installerFile) {}, false)
+		if busy != nil {
+			return nil, nil, busy // the last result stays here too
+		}
+		if !ok {
+			return nil, nil, envelope.NewError(envelope.ErrPackageManagerBusy, "Another run of Endstate used the package managers for the whole time that this check waits.").
+				WithRemediation("The last result stays as it is, and the next scheduled run checks again. To check sooner, end the other run first.")
+		}
+		if err := os.MkdirAll(filepath.Dir(lock.Path()), 0o755); err != nil {
+			free()
+			return nil, nil, envelope.NewError(envelope.ErrInternalError, "Failed to create schedule state directory: "+err.Error())
+		}
+		locked, err := lock.TryLock()
+		if locked {
+			return free, func() { _ = lock.Unlock() }, nil
+		}
+		free()
+		if err == nil && runtime.GOOS != "linux" {
+			return nil, nil, envelope.NewError(envelope.ErrInternalError, "A schedule run is already in progress.").WithRemediation("Wait for the active scheduled run to finish before retrying.")
+		}
+		if err == nil {
+			if err = lock.Lock(); err == nil {
+				err = lock.Unlock()
+			}
+		}
+		if err != nil {
+			return nil, nil, envelope.NewError(envelope.ErrInternalError, "Failed to acquire schedule run lock: "+err.Error()).WithRemediation("Wait for the active scheduled run to finish before retrying.")
+		}
 	}
-
-	return &ScheduleRunData{
-		RunID:        lr.RunID,
-		TimestampUTC: lr.TimestampUTC,
-		Verify:       lr.Verify,
-		AutoBackup:   lr.AutoBackup,
-		Error:        lr.Error,
-	}, nil
 }
 
 func finalizeScheduleRun(path string, lr *schedule.LastRun) error {
@@ -621,7 +716,8 @@ func scheduleRunFailure(path string, lr *schedule.LastRun, original *envelope.Er
 // runScheduleAutoPush retries a persisted capture first. With no pending
 // capture it creates one only when verify found real drift. That capture is
 // atomically recorded as both the new local baseline and pending cloud input.
-func runScheduleAutoPush(stateDir string, cfg *schedule.Config, drifted bool) *schedule.LastRunBackup {
+// It calls freePackageManagers before the first upload, which can take long.
+func runScheduleAutoPush(stateDir string, cfg *schedule.Config, drifted bool, freePackageManagers func()) *schedule.LastRunBackup {
 	cfg.NormalizePendingUploads()
 	// Capture is independent of Cloud availability. A detected change always
 	// advances the local baseline and is queued before any network attempt.
@@ -644,6 +740,7 @@ func runScheduleAutoPush(stateDir string, cfg *schedule.Config, drifted bool) *s
 	if len(cfg.PendingUploads) == 0 {
 		return &schedule.LastRunBackup{Outcome: "skipped"}
 	}
+	freePackageManagers()
 
 	skippedAll := true
 	for len(cfg.PendingUploads) > 0 {
@@ -1145,6 +1242,10 @@ func scheduleRegistrationRootError(root string, cfg *schedule.Config) *envelope.
 	if err == nil && savedRoot != "" && matches {
 		return nil
 	}
+	if err == nil && savedRoot != "" && !isFolder(savedRoot) {
+		takeOver(cfg, root) // the folder of Endstate moved with its state, and nobody else has these settings
+		return nil
+	}
 	// Copied state cannot authorize native writes under another root's lock.
 	return scheduleRegistrationFailure(&schedule.RegistrationError{
 		Phase: "preflight", Reason: "OWNERSHIP_CONFLICT",
@@ -1160,5 +1261,6 @@ func scheduleRegistrationFailure(err error) *envelope.Error {
 	if detail.Reason == "USER_MANAGER_UNAVAILABLE" || detail.Reason == "SCHEDULER_UNAVAILABLE" || detail.Reason == "PLATFORM_UNSUPPORTED" {
 		return envelope.NewError(envelope.ErrNotSupported, err.Error()).WithDetail(detail)
 	}
-	return envelope.NewError(envelope.ErrTaskRegistrationFailed, "Schedule registration failed: "+err.Error()).WithDetail(map[string]string{"phase": detail.Phase, "reason": detail.Reason, "detail": detail.Detail}).WithRemediation("Resolve the reported conflict or backend failure, then retry schedule enable or disable.")
+	return envelope.NewError(envelope.ErrTaskRegistrationFailed, "Schedule registration failed: "+err.Error()).WithDetail(map[string]string{"phase": detail.Phase, "reason": detail.Reason, "detail": detail.Detail}).
+		WithRemediation(cmp.Or(detail.Remedy, "Resolve the reported conflict or backend failure, then retry schedule enable or disable."))
 }

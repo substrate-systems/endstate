@@ -34,6 +34,11 @@ const (
 	ErrTestModeIsolationViolation ErrorCode = "TESTMODE_ISOLATION_VIOLATION"
 	ErrTestModeCommandForbidden   ErrorCode = "TESTMODE_COMMAND_FORBIDDEN"
 
+	// ErrSaveNotNewest is returned when the save to undo is not the newest one, or cannot be undone.
+	// ErrSaveNotKept is returned when the list of saves does not offer to go back to a save.
+	ErrSaveNotNewest ErrorCode = "SAVE_NOT_NEWEST"
+	ErrSaveNotKept   ErrorCode = "SAVE_NOT_KEPT"
+
 	// Provisioning-generation rollback codes (nix-native-rollback). The package
 	// `rollback` command surfaces these; they are distinct from install/restore
 	// codes because rollback is its own pipeline verb.
@@ -60,6 +65,12 @@ const (
 	// ErrScheduleDisabled is returned when schedule run is invoked but no schedule is
 	// enabled; the caller should run 'schedule enable --manifest <path>' first.
 	ErrScheduleDisabled ErrorCode = "SCHEDULE_DISABLED"
+	// ErrPackageManagerBusy is returned when schedule run waited its full time for
+	// another run that uses the package managers. The last result stays.
+	ErrPackageManagerBusy ErrorCode = "PACKAGE_MANAGER_BUSY"
+	// ErrInstallerRunning is returned instead of a wait when an installer of install-updates has run
+	// for ten minutes. Nothing was started. Additive in schema 1.x.
+	ErrInstallerRunning ErrorCode = "INSTALLER_RUNNING"
 	// ErrBackupSetupRequired is returned by automatic backup before the first
 	// backup row exists: CreateBackup is not replay-safe and must be completed
 	// manually before scheduled delivery can resume.

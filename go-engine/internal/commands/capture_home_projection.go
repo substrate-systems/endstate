@@ -5,6 +5,7 @@ package commands
 
 import (
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"slices"
 
@@ -36,6 +37,7 @@ func limitHomeManager(home *manifest.HomeManagerConfig, flags *CaptureFlags, sel
 		if selection.active() || len(flags.exclusion.programs) > 0 {
 			return nil, omission
 		}
+		flags.linuxUnreadSettings = nil
 		if len(flags.linuxConfigFiles) > 0 {
 			flags.linuxConfigFiles = nil
 			return home, []CommandWarning{{Code: "home_manager_ownership_preserved", Message: "The previously recorded settings configuration was kept; independently detected settings were not added beside it."}}
@@ -122,7 +124,7 @@ func limitHomeManager(home *manifest.HomeManagerConfig, flags *CaptureFlags, sel
 	}
 	projected := &manifest.HomeManagerConfig{Settings: settings, Secrets: home.Secrets}
 	// A reference to a secret does not say which program reads it.
-	if selection.active() || flags.Exclude != "" {
+	if selection.active() || flags.exclusion.active() {
 		omitted = omitted || len(projected.Secrets) > 0
 		projected.Secrets = nil
 	}
@@ -138,6 +140,8 @@ func limitHomeManager(home *manifest.HomeManagerConfig, flags *CaptureFlags, sel
 		return kept
 	}
 	flags.linuxConfigFiles = filterPlans(flags.linuxConfigFiles)
+	// Home Manager places its files as links, which discovery does not take. home has them.
+	flags.linuxUnreadSettings = slices.DeleteFunc(slices.Clone(flags.linuxUnreadSettings), func(module string) bool { return owners[module] })
 	if len(fields) == 0 && len(projected.Secrets) == 0 {
 		projected = nil
 	}
@@ -145,4 +149,77 @@ func limitHomeManager(home *manifest.HomeManagerConfig, flags *CaptureFlags, sel
 		return projected, omission
 	}
 	return projected, nil
+}
+
+// keepHomeManager brings the programs of selection in an earlier save to what now has of them, and
+// leaves everything else in it as it is. read says that now could be read.
+func keepHomeManager(earlier, now *manifest.HomeManagerConfig, read bool, flags *CaptureFlags, selection captureSelection) (*manifest.HomeManagerConfig, []CommandWarning) {
+	if captureGOOSFn() != "linux" || earlier.Settings == nil {
+		return limitHomeManager(earlier, flags, captureSelection{})
+	}
+	kept := *earlier
+	if read {
+		aside := *flags // this only asks which programs are selected
+		aside.exclusion.recorded = nil
+		selected, _ := limitHomeManager(earlier, &aside, selection)
+		var current *manifest.HomeManagerConfig
+		if now != nil {
+			current, _ = limitHomeManager(now, flags, selection)
+		}
+		settings, err := changeHomeSettings(earlier.Settings, homeSettings(selected), homeSettings(current))
+		if err != nil {
+			return earlier, []CommandWarning{{Code: "historical_settings_omitted", Message: "The recorded settings of the chosen apps could not be brought up to date, so the earlier save's stay."}}
+		}
+		kept.Settings = settings
+	}
+	limited, warnings := limitHomeManager(&kept, flags, captureSelection{})
+	if flags.Share || flags.exclusion.active() {
+		return limited, warnings
+	}
+	return &kept, nil // with the files and the secrets, which belong to no program
+}
+
+func homeSettings(home *manifest.HomeManagerConfig) *manifest.HomeManagerSettings {
+	if home == nil || home.Settings == nil {
+		return &manifest.HomeManagerSettings{}
+	}
+	return home.Settings
+}
+
+// changeHomeSettings takes the programs of out from settings, and then adds those of in.
+func changeHomeSettings(settings, out, in *manifest.HomeManagerSettings) (*manifest.HomeManagerSettings, error) {
+	var fields, gone, added map[string]json.RawMessage
+	for from, to := range map[*manifest.HomeManagerSettings]*map[string]json.RawMessage{settings: &fields, out: &gone, in: &added} {
+		data, err := json.Marshal(from)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, to); err != nil {
+			return nil, err
+		}
+	}
+	for key := range gone {
+		if key != "programs" {
+			delete(fields, key)
+		}
+	}
+	delete(added, "programs")
+	maps.Copy(fields, added)
+	delete(fields, "programs")
+	data, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	changed := &manifest.HomeManagerSettings{}
+	if err := json.Unmarshal(data, changed); err != nil {
+		return nil, err
+	}
+	programs := map[string]any{}
+	maps.Copy(programs, settings.Programs)
+	maps.DeleteFunc(programs, func(name string, _ any) bool { _, is := out.Programs[name]; return is })
+	maps.Copy(programs, in.Programs)
+	if len(programs) > 0 {
+		changed.Programs = programs
+	}
+	return changed, nil
 }

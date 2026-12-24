@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -190,6 +191,63 @@ func (h *Host) Installed(m Manager, names []string) (map[string]string, error) {
 		out[fields[0]] = fields[1]
 	}
 	return out, err
+}
+
+// Owners gives the packages that own each of files, sorted. A file can have more than one. A
+// file that no package owns, or about which the tool said nothing, is missing.
+func (h *Host) Owners(m Manager, files []string) map[string][]string {
+	owners := map[string][]string{}
+	if len(files) == 0 {
+		return owners
+	}
+	var name string
+	var args []string
+	var read func(line string) (packages, file string)
+	switch m {
+	case APT:
+		name, args = "dpkg-query", []string{"-S", "--"}
+		read = func(line string) (string, string) {
+			packages, file, _ := strings.Cut(line, ": ")
+			return packages, file // "diversion by x from" holds no name of a package
+		}
+	case DNF, Zypper:
+		// rpm does not say about which file it answers, so it lists the files of each owner.
+		name, args = "rpm", []string{"-qf", "--qf", "[%{=NAME}\t%{FILENAMES}\n]", "--"}
+		read = func(line string) (string, string) {
+			owner, file, _ := strings.Cut(line, "\t")
+			return owner, file
+		}
+	case Pacman:
+		name, args = "pacman", []string{"-Qo", "--"}
+		read = func(line string) (string, string) {
+			file, owner, _ := strings.Cut(line, " is owned by ")
+			owner, _, _ = strings.Cut(owner, " ")
+			return owner, file
+		}
+	default:
+		return owners
+	}
+	asked := map[string]bool{}
+	for _, file := range files {
+		asked[file] = true
+	}
+	stdout, _ := h.run(queryLimit, name, append(args, files...)...) // each line stands alone
+	for _, line := range lines(stdout) {
+		packages, file := read(line)
+		if !asked[file] {
+			continue
+		}
+		for _, owner := range strings.Split(packages, ", ") {
+			owner, _, _ = strings.Cut(owner, ":") // dpkg can add the architecture
+			if owner != "" && !strings.Contains(owner, " ") && !slices.Contains(owners[file], owner) {
+				owners[file] = append(owners[file], owner)
+			}
+		}
+	}
+	for _, list := range owners {
+		slices.Sort(list)
+	}
+	return owners
 }
 
 // ManualInstalls lists the packages the user installed explicitly, sorted and

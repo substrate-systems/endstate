@@ -451,7 +451,7 @@ func TestUpdateNamesTheMissingFlatpakListForTheDefaultBrowser(t *testing.T) {
 	"apps":[{"id":"firefox","driver":"flatpak","refs":{"linux":"org.mozilla.firefox"}}],
 	"settings":[{"appId":"firefox","moduleId":"apps.firefox","sourceOs":"linux","id":"default.http","value":true}]}`)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	values, warnings, _ := captureFromSources(t, linuxSources{queryFails: true, laneFails: true}, t.TempDir(), CaptureFlags{Manifest: earlier, Out: earlier, Update: true})
+	values, warnings, _ := captureFromSources(t, linuxSources{rpm: []string{"bash"}, queryFails: true, laneFails: true}, t.TempDir(), CaptureFlags{Manifest: earlier, Out: earlier, Update: true})
 	said := warnings["apps.firefox"]
 	if !slices.Equal(values, []string{"apps.firefox/default.http=true"}) || len(said) != 1 ||
 		!strings.Contains(said[0].Message, "Flatpak apps could not be listed, so the preferences of Mozilla Firefox were not read.") || !strings.Contains(said[0].Message, `Check that "flatpak list" works`) {
@@ -491,6 +491,10 @@ func TestCaptureSaysThatAKeptValueIsTheEarlierOne(t *testing.T) {
 		}
 		if kept != index {
 			t.Errorf("capture %d: %+v", index+1, warnings["apps.vscode"])
+		}
+		save, err := manifest.LoadManifestOrBundle(written)
+		if err != nil || slices.Contains(save.UnreadSettings, "apps.vscode") != (index > 0) {
+			t.Errorf("capture %d: unreadSettings = %q, %v", index+1, save.UnreadSettings, err)
 		}
 	}
 }

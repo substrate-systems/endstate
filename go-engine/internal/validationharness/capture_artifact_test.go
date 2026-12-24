@@ -65,6 +65,15 @@ func TestCaptureContractArtifactRejectsForeignMembersFieldsPayloadAndAuthorityLe
 		{"duplicate app display name", func(values map[string][]byte) {
 			values["manifest.jsonc"] = []byte(strings.Replace(string(values["manifest.jsonc"]), `"displayName":"Parsec"`, `"displayName":"Parsec","displayName":"Parsec"`, 1))
 		}, "manifest"},
+		{"missing app source", func(values map[string][]byte) {
+			mutateCaptureManifest(t, values, func(value map[string]any) { delete(value["apps"].([]any)[0].(map[string]any), "seenSource") })
+		}, "manifest.apps"},
+		{"wrong app source", func(values map[string][]byte) {
+			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["seenSource"] = "other" })
+		}, "manifest.apps"},
+		{"app version that nothing reported", func(values map[string][]byte) {
+			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["seenVersion"] = "1.2" })
+		}, "manifest.apps"},
 		{"foreign app field", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["future"] = true })
 		}, "manifest.apps"},
@@ -120,7 +129,7 @@ func captureContractArtifactFixture(t *testing.T) (*scenarioRuntime, map[string]
 	runtime := &scenarioRuntime{Module: mod, Scenario: scenario, CapturePlan: plan, Root: plan.root, Inventory: plan.Inventory}
 	captured := manifest.Manifest{
 		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
-		Apps:          []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}}},
+		Apps:          []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}, SeenSource: "winget"}},
 		ConfigModules: []string{plan.ModuleID},
 	}
 	metadata := bundle.BundleMetadata{

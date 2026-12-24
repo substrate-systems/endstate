@@ -97,6 +97,11 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		).WithRemediation("Add --enable-restore to enable restore operations.")
 	}
 
+	release, busy := usePackageManagers(emitter, "restore")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 	evidence := newStandaloneConfigRestoreEvidenceSource(mf.Apps)
 	session := newConfigRestoreExecutionSession(configRuntime, evidence)
 	preview, previewErr := session.Preview(context.Background())

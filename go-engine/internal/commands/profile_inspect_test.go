@@ -18,7 +18,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
-	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 )
 
 func TestProfileInspectBuildsReadOnlyDeterministicInventory(t *testing.T) {
@@ -288,12 +287,10 @@ func TestProfileInspectAbsoluteIncludeSyntaxIsHostIndependent(t *testing.T) {
 // These command-package seams panic if the model accidentally reaches any
 // current-machine path; this test is deliberately not parallel.
 func TestProfileInspectNeverInvokesMachineSeams(t *testing.T) {
-	originalSnapshot, originalInstalled, originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver := takeSnapshotFn, listInstalledFn, matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn
+	originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver := matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn
 	t.Cleanup(func() {
-		takeSnapshotFn, listInstalledFn, matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn = originalSnapshot, originalInstalled, originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver
+		matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn = originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver
 	})
-	takeSnapshotFn = func() ([]snapshot.SnapshotApp, error) { panic("snapshot") }
-	listInstalledFn = func() ([]snapshot.SnapshotApp, error) { panic("detection") }
 	matchModulesForAppsFn = func(map[string]*modules.Module, []manifest.App) []*modules.Module { panic("matcher") }
 	resolveCaptureEnumeratorFn = func(string, bool) (driver.InstalledEnumerator, error) { panic("driver") }
 	newRealizerFn = func() (realizer.Realizer, error) { panic("realizer") }

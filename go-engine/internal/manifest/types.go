@@ -65,6 +65,40 @@ type Manifest struct {
 	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
 	Settings                []PortableSetting            `json:"settings,omitempty"`
 	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
+	CaptureRecord
+}
+
+// CaptureRecord is what a capture says about itself, so that a later comparison
+// knows which app is new and which one was left out. apply and verify ignore it.
+type CaptureRecord struct {
+	// LeftOut holds the apps that the capture found and that an option kept out.
+	LeftOut []LeftOutApp `json:"leftOut,omitempty"`
+	// ReadSources holds the sources that the capture knows all apps of.
+	ReadSources []string `json:"readSources,omitempty"`
+	// UnreadSettings holds the modules whose settings the capture could not read. AllSettings
+	// stands for all of them.
+	UnreadSettings []string `json:"unreadSettings,omitempty"`
+	// UnreadApps holds the apps that are on the computer and that the save has not, because their
+	// source could not read them, or because an app of a source that failed can own them. Only source and reference are known.
+	UnreadApps []LeftOutApp `json:"unreadApps,omitempty"`
+	// ComputerID is a random ID, the same in each save of one user on one computer.
+	ComputerID string `json:"computerId,omitempty"`
+}
+
+// AllSettings in UnreadSettings says that the capture had no catalogue of settings.
+const AllSettings = "*"
+
+// LeftOutApp names an installed app by the source that it came from and its name
+// there. Name is what a person reads. Key and Publisher are its entry in the uninstall
+// list of Windows, so that a later reading finds the app under another name too.
+type LeftOutApp struct {
+	Source    string `json:"source"`
+	Ref       string `json:"ref"`
+	Name      string `json:"name,omitempty"`
+	Key       string `json:"key,omitempty"`
+	Publisher string `json:"publisher,omitempty"`
+	// Version is there when it is a part of Name, so that a later version has the same name without it.
+	Version string `json:"version,omitempty"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a
@@ -415,6 +449,11 @@ type App struct {
 	Manual      *ManualApp          `json:"manual,omitempty"`
 	DisplayName string              `json:"displayName,omitempty"`
 	Fingerprint *InstallFingerprint `json:"fingerprint,omitempty"`
+	// SeenVersion is the version that a capture found installed, and SeenSource
+	// the package manager that reported it. They record what a computer had, so
+	// apply and verify never act on them. Version is what a person asked for.
+	SeenVersion string `json:"seenVersion,omitempty"`
+	SeenSource  string `json:"seenSource,omitempty"`
 	// Equivalents names, per distribution manager, the host packages that
 	// already provide this app on Linux. Apply and verify check them
 	// read-only; a match makes the app present with reason host_provided.

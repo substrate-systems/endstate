@@ -17,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
 
 // runVerifyRealizer is the verify path for a realizer backend (Nix). It reads
@@ -58,8 +59,8 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			if unavailable {
 				item.Status, item.Reason, item.Message = "skip", "backend_unavailable", "The package backend is unavailable."
 				emitter.EmitPackage(ref, driverName, "skipped", item.Reason, item.Message, name)
-			} else if _, present := installedElement(cur, realizer.Installable{ID: app.ID, Ref: ref}); present {
-				item.Status = "pass"
+			} else if element, present := installedElement(cur, realizer.Installable{ID: app.ID, Ref: ref}); present {
+				item.Status, item.Version = "pass", nix.StorePathVersion(element.Name, element.StorePaths)
 				emitter.EmitPackage(ref, driverName, "present", "", "Verified installed", name)
 			} else {
 				item.Status, item.Reason, item.Message = "fail", "missing", "Missing - not installed"
@@ -118,8 +119,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 
 	// Brew presence lane — interleaved into THIS verify phase, folded into the
 	// single verify summary (one summary per phase). A brew app present via
-	// `brew list` passes; missing fails; an advisory version mismatch is surfaced
-	// as version_drift (best-effort, like winget). When brewDrv is nil (non-darwin
+	// `brew list` passes in any version; missing fails. When brewDrv is nil (non-darwin
 	// host) each brew app is a visible skip rather than silently dropped.
 	brewResults, _, _, _ := verifyBrewLane(brewApps, brewDrv, emitter)
 	results = append(results, brewResults...)
@@ -146,8 +146,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	}, nil
 }
 
-// verifyBrewLane checks the presence (and advisory version) of each brew app via
-// the brew driver, emitting per-item events into the caller's already-open
+// verifyBrewLane checks the presence of each brew app via the brew driver, emitting per-item events into the caller's already-open
 // verify phase and returning the verify items + (pass, fail) to fold into the
 // single verify summary. A nil drv (non-darwin host) reports each brew app as
 // a visible skip rather than silently dropping it.
@@ -191,18 +190,9 @@ func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []V
 		}
 		item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Name: name}
 		switch {
-		case res.Installed && app.Version != "" && res.Version != "" &&
-			strings.TrimSpace(res.Version) != strings.TrimSpace(app.Version):
-			// Advisory version drift — brew's pin is weak, so this is informational
-			// (apply never downgrades a present package), but verify surfaces it.
-			item.Status = "fail"
-			item.Reason = driver.ReasonVersionDrift
-			item.Version = strings.TrimSpace(res.Version)
-			item.Expected = strings.TrimSpace(app.Version)
-			item.Message = fmt.Sprintf("installed %s, want %s (advisory; %s pinning is weak)", res.Version, app.Version, laneDriver)
-			emitter.EmitPackage(ref, laneDriver, "failed", driver.ReasonVersionDrift, item.Message, name)
-			fail++
 		case res.Installed:
+			// These managers cannot install an exact version, so another one than the
+			// manifest's is not a failure that a person could repair.
 			item.Status = "pass"
 			item.Version = strings.TrimSpace(res.Version)
 			emitter.EmitPackage(ref, laneDriver, "present", "", "Verified installed", name)

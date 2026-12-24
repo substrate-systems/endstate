@@ -75,7 +75,7 @@ func (adapter NixUserProfileAdapter) Inventory(ctx context.Context) (AdapterInve
 		}
 		result.Resolved = append(result.Resolved, ResolvedIntent{
 			ID: id, DisplayName: name, Attribute: attribute, Input: input, Installable: installable,
-			MappingRevision: "nix-user-profile-v1",
+			MappingRevision: "nix-user-profile-v1", StorePaths: element.StorePaths,
 			Evidence: []Evidence{{
 				Source: "nix-user-profile", Kind: EvidencePackage, Ref: installable,
 				Version: realizerNixVersion(element), DisplayName: name, UserFacing: true,

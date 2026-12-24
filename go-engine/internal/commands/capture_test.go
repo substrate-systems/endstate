@@ -4,11 +4,13 @@
 package commands
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +28,7 @@ import (
 // Snapshot mock helpers
 // ---------------------------------------------------------------------------
 
-// withMockSnapshot replaces takeSnapshotFn (which defaults to WingetExport)
+// withMockSnapshot replaces takeSnapshotFn
 // with one that returns the given apps and error, calls f, then restores the
 // original. It also forces the no-realizer path so RunCapture's realizer fork
 // does not divert these winget-path tests to the Nix realizer on linux/darwin
@@ -37,17 +39,19 @@ func withMockSnapshot(apps []snapshot.SnapshotApp, err error, f func()) {
 		return apps, err
 	}
 	defer func() { takeSnapshotFn = orig }()
-	withLegacyWingetCaptureEnvironment(f)
+	withWindowsCaptureEnvironment(f)
 }
 
-func withLegacyWingetCaptureEnvironment(f func()) {
+func withWindowsCaptureEnvironment(f func()) {
 	origRealizer := newRealizerFn
 	origResolve := resolveCaptureEnumeratorFn
 	origGOOS := captureGOOSFn
+	origSource, origDelay := enumerateWingetSourceFn, snapshotRetryDelay
+	enumerateWingetSourceFn, snapshotRetryDelay = mockedWingetSource(), 0
 	newRealizerFn = func() (realizer.Realizer, error) { return nil, ErrNoRealizer }
 	resolveCaptureEnumeratorFn = func(name string, structuredEvents bool) (driver.InstalledEnumerator, error) {
 		if strings.EqualFold(name, "winget") {
-			return legacyWingetCaptureEnumerator{structuredEvents: structuredEvents}, nil
+			return sourceWingetCaptureEnumerator{structuredEvents: structuredEvents}, nil
 		}
 		return fakeInstalledEnumerator{}, nil
 	}
@@ -56,8 +60,44 @@ func withLegacyWingetCaptureEnvironment(f func()) {
 		newRealizerFn = origRealizer
 		resolveCaptureEnumeratorFn = origResolve
 		captureGOOSFn = origGOOS
+		enumerateWingetSourceFn, snapshotRetryDelay = origSource, origDelay
 	}()
 	f()
+}
+
+// takeSnapshotFn and listInstalledFn are what the tests let `winget export` and `winget list` say.
+var takeSnapshotFn, listInstalledFn func() ([]snapshot.SnapshotApp, error)
+
+// mockedWingetSource gives all of it as the list of winget. The Store then names the same packages, because
+// an empty list would be asked for again.
+func mockedWingetSource() func(snapshot.Reader, string) ([]driver.InstalledPackage, error) {
+	var packages []driver.InstalledPackage
+	var err error
+	return func(_ snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
+		if source == "winget" {
+			packages, err = mockedPackages()
+		}
+		return slices.Clone(packages), err
+	}
+}
+
+func mockedPackages() ([]driver.InstalledPackage, error) {
+	exported, err := takeSnapshotFn()
+	if err != nil {
+		return nil, err
+	}
+	listed := map[string]snapshot.SnapshotApp{}
+	if apps, err := listInstalledFn(); err == nil {
+		for _, app := range apps {
+			listed[wingetEvidenceKey(app.ID)] = app
+		}
+	}
+	packages := []driver.InstalledPackage{}
+	for _, app := range exported {
+		known := listed[wingetEvidenceKey(app.ID)]
+		packages = append(packages, driver.InstalledPackage{Ref: app.ID, DisplayName: cmp.Or(known.Name, app.Name), Version: cmp.Or(known.Version, app.Version)})
+	}
+	return packages, nil
 }
 
 func TestWithMockSnapshotIsolatesNonWingetCaptureDrivers(t *testing.T) {
@@ -66,7 +106,7 @@ func TestWithMockSnapshotIsolatesNonWingetCaptureDrivers(t *testing.T) {
 	nonWingetResolved := false
 	resolveCaptureEnumeratorFn = func(name string, structuredEvents bool) (driver.InstalledEnumerator, error) {
 		if strings.EqualFold(name, "winget") {
-			return legacyWingetCaptureEnumerator{structuredEvents: structuredEvents}, nil
+			return sourceWingetCaptureEnumerator{structuredEvents: structuredEvents}, nil
 		}
 		nonWingetResolved = true
 		return fakeInstalledEnumerator{packages: []driver.InstalledPackage{{Ref: "host-package"}}}, nil
@@ -92,7 +132,7 @@ func TestWithMockSnapshotIsolatesNonWingetCaptureDrivers(t *testing.T) {
 		})
 	})
 	if nonWingetResolved {
-		t.Fatal("legacy Winget capture helper resolved a non-Winget driver")
+		t.Fatal("the Winget capture helper resolved a non-Winget driver")
 	}
 }
 
@@ -293,7 +333,7 @@ func withMockSnapshotSequence(calls []snapshotCall, f func()) {
 		return calls[idx].apps, calls[idx].err
 	}
 	defer func() { takeSnapshotFn = orig }()
-	withLegacyWingetCaptureEnvironment(f)
+	withWindowsCaptureEnvironment(f)
 }
 
 // withRetryDelay overrides snapshotRetryDelay for the duration of f.
@@ -1896,7 +1936,7 @@ func TestRunCapture_NormalCapture_NoRetry(t *testing.T) {
 	}
 	defer func() { takeSnapshotFn = orig }()
 
-	withLegacyWingetCaptureEnvironment(func() {
+	withWindowsCaptureEnvironment(func() {
 		withRetryDelay(0, func() {
 			noopDisplayNames(func() {
 				emptyCatalog(func() {

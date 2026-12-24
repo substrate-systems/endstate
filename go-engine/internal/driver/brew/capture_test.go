@@ -4,16 +4,21 @@
 package brew
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
 
 // scriptedByVector drives a distinct (exitCode, stdout) response per FULL brew
-// arg vector (joined by spaces), so `leaves`, `list --cask`, `list --versions`,
+// arg vector (joined by spaces), so `list --installed-on-request`, `list --cask`, `list --versions`,
 // and `list --cask --versions` each get their OWN output. The shared
 // scriptedCommand keys only on args[0] ("list"), which collides the cask listing
 // with both --versions calls — masking a phantom-cask bug where formulae get
@@ -63,7 +68,7 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
-// TestEnumerateInstalled_FormulaeAndCasks: `brew leaves` lists top-level formulae
+// TestEnumerateInstalled_FormulaeAndCasks: the first call lists the chosen formulae
 // and `brew list --cask` lists casks; versions come from `brew list --versions`
 // (formulae) and `brew list --cask --versions` (casks). Casks are emitted with a
 // "cask:" ref; formulae bare. The fake keys on the FULL arg vector so each query
@@ -72,7 +77,7 @@ func itoa(n int) string {
 func TestEnumerateInstalled_FormulaeAndCasks(t *testing.T) {
 	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
 		// Top-level formulae (bare tokens, one per line).
-		"leaves": {exitCode: 0, stdout: "ripgrep\njq\n"},
+		chosen: {exitCode: 0, stdout: "ripgrep\njq\n"},
 		// Installed casks (cask tokens ONLY — must NOT include any formula).
 		"list --cask": {exitCode: 0, stdout: "firefox\ngoogle-chrome\n"},
 		// Formula versions: name + version columns (formulae only).
@@ -131,7 +136,7 @@ func TestEnumerateInstalled_FormulaeAndCasks(t *testing.T) {
 // in the versions listing is captured with an empty version, not an error.
 func TestEnumerateInstalled_MissingVersionIsEmptyNotError(t *testing.T) {
 	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
-		"leaves":                 {exitCode: 0, stdout: "somepkg\n"},
+		chosen:                   {exitCode: 0, stdout: "somepkg\n"},
 		"list --cask":            {exitCode: 0, stdout: ""},
 		"list --versions":        {exitCode: 0, stdout: ""}, // no version listed for somepkg
 		"list --cask --versions": {exitCode: 0, stdout: ""},
@@ -174,8 +179,7 @@ func TestEnumerateInstalled_BrewMissing(t *testing.T) {
 // TestEnumerateInstalled_Empty: no formulae, no casks → empty slice, no error.
 func TestEnumerateInstalled_Empty(t *testing.T) {
 	d := &BrewDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
-		"leaves": {exitCode: 0, stdout: "\n"},
-		"list":   {exitCode: 0, stdout: "\n"},
+		"list": {exitCode: 0, stdout: "\n"},
 	}, nil)}
 	got, err := d.EnumerateInstalled()
 	if err != nil {
@@ -183,5 +187,112 @@ func TestEnumerateInstalled_Empty(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Errorf("expected no apps, got %+v", got)
+	}
+}
+
+// A formula can be there because the person asked for it, or only because another one needs it, and
+// that changes when they install or remove the other one. Only the person's own are apps of theirs.
+func TestEnumerateInstalled_NamesWhatOnlyAnotherFormulaNeeds(t *testing.T) {
+	want := []driver.InstalledPackage{
+		{Ref: "example-lang", DisplayName: "example-lang", Version: "3.12"}, // another one needs it too
+		{Ref: "example-user/tap/example-tool", DisplayName: "example-user/tap/example-tool", Version: "2.0"},
+		{Ref: "example-lib", DisplayName: "example-lib", Version: "1.0", Dependency: true},
+	}
+	for name, call := range map[string]string{"now": chosen, "an older Homebrew": chosenBefore} {
+		script := map[string]scriptedResponse{
+			chosen:            {exitCode: 1},
+			"list --cask":     {},
+			"list --versions": {stdout: "example-lang 3.12 3.11\nexample-lib 1.0\nexample-tool 2.0\n"},
+		}
+		script[call] = scriptedResponse{stdout: "example-lang\nexample-user/tap/example-tool\n"}
+		got, err := (&BrewDriver{ExecCommand: scriptedByVector(script)}).EnumerateInstalled()
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, %v\nwant %+v", name, got, err, want)
+		}
+		script["list --versions"] = scriptedResponse{exitCode: 1}
+		if _, err := (&BrewDriver{ExecCommand: scriptedByVector(script)}).EnumerateInstalled(); !errors.Is(err, ErrListIncomplete) {
+			t.Errorf("%s: nobody knows which other formulae are there, and the error is %v", name, err)
+		}
+	}
+}
+
+// A list that Homebrew did not finish still gives the apps that it named, and says
+// that others can be missing.
+func TestEnumerateInstalled_FailedListIsIncomplete(t *testing.T) {
+	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
+		chosen:                   {exitCode: 1},
+		chosenBefore:             {exitCode: 1},
+		"list --cask":            {exitCode: 0, stdout: "firefox\n"},
+		"list --cask --versions": {exitCode: 0, stdout: "firefox 122.0\n"},
+	})}
+	got, err := d.EnumerateInstalled()
+	if !errors.Is(err, ErrListIncomplete) {
+		t.Errorf("error = %v, want ErrListIncomplete", err)
+	}
+	if len(got) != 1 || got[0].Ref != "cask:firefox" || got[0].Version != "122.0" {
+		t.Errorf("apps = %+v, want the cask", got)
+	}
+}
+
+func TestEnumerateInstalled_FailedListOfCasksIsIncomplete(t *testing.T) {
+	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
+		chosen:                      {exitCode: 0, stdout: "ripgrep\n"},
+		"list --cask":               {exitCode: 1},
+		"list --formula --versions": {exitCode: 0, stdout: "ripgrep 14.1.0\n"},
+	})}
+	got, err := d.EnumerateInstalled()
+	if !errors.Is(err, ErrListIncomplete) || len(got) != 1 || got[0].Ref != "ripgrep" {
+		t.Errorf("apps = %+v, error = %v; want the formula and ErrListIncomplete", got, err)
+	}
+}
+
+func TestHangingProgram(t *testing.T) {
+	if os.Getenv("ES_HANGING_PROGRAM") == "1" {
+		time.Sleep(time.Minute)
+	}
+}
+
+// A command that only looks holds the lock of the package managers, so one that never answers must end.
+func TestEnumerateInstalledWithin_EndsAPackageManagerThatDoesNotAnswer(t *testing.T) {
+	hanging := func(string, ...string) *exec.Cmd {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHangingProgram$")
+		cmd.Env = append(os.Environ(), "ES_HANGING_PROGRAM=1")
+		return cmd
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	installed, err := driver.EnumerateInstalled(ctx, &BrewDriver{ExecCommand: hanging})
+	if !errors.Is(err, context.DeadlineExceeded) || installed != nil {
+		t.Errorf("installed = %v, error = %v; want no list and context.DeadlineExceeded", installed, err)
+	}
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}
+
+// A look at the installed packages must not first update Homebrew: that changes the computer and
+// can take minutes.
+func TestReads_DoNotUpdateHomebrew(t *testing.T) {
+	var commands []*exec.Cmd
+	d := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
+		cmd := fakeCommand(0, "example-tool 1.0", "")(name, args...)
+		commands = append(commands, cmd)
+		return cmd
+	}}
+	for name, read := range map[string]func() error{
+		"Detect":             func() error { _, _, err := d.Detect("example-tool"); return err },
+		"DetectBatch":        func() error { _, err := d.DetectBatch([]string{"example-tool", "cask:example-paint"}); return err },
+		"EnumerateInstalled": func() error { _, err := d.EnumerateInstalled(); return err },
+	} {
+		commands = nil
+		if err := read(); err != nil || len(commands) == 0 {
+			t.Fatalf("%s: %d commands, error %v", name, len(commands), err)
+		}
+		for _, cmd := range commands {
+			if !slices.Contains(cmd.Env, "HOMEBREW_NO_AUTO_UPDATE=1") || !slices.Contains(cmd.Env, "GO_WANT_HELPER_PROCESS=1") {
+				t.Errorf("%s: %v has not the environment that it needs", name, cmd.Args)
+			}
+		}
 	}
 }

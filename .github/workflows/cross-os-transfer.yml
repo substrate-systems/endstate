@@ -1,6 +1,12 @@
 name: Cross-OS transfer
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to try
+        type: choice
+        options: [transfer, windows-updates]
+        default: transfer
   schedule:
     - cron: '17 5 * * 0'
   pull_request:
@@ -24,6 +30,7 @@ permissions:
 
 jobs:
   source:
+    if: inputs.run != 'windows-updates'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
+    if: inputs.run != 'windows-updates'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -123,3 +131,22 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
+  # branch only when the default branch has its file. See docs/testing/windows-updates.md.
+  windows-updates:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'windows-updates'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - name: Install Endstate as a person has it
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/distribution/endstate.exe" bootstrap --json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Try the daily run, the saves and the updates on this Windows
+        working-directory: go-engine
+        run: go test -tags windowsproof -count=1 -v -timeout 80m ./internal/windowsproof

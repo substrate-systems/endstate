@@ -68,7 +68,7 @@ func syntheticCaptureContractArtifactFixture(t *testing.T) (*scenarioRuntime, ma
 	payloadPath := v1ArtifactPayloadPath(mod.ID, plan.Targets[0].Destination)
 	captured := manifest.Manifest{
 		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
-		Apps:          []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}}},
+		Apps:          []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}, SeenSource: "winget"}},
 		ConfigModules: []string{plan.ModuleID},
 	}
 	metadata := bundle.BundleMetadata{

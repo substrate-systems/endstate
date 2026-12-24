@@ -1,0 +1,141 @@
+{
+  "about": "The installer of a Winget app ends, and nobody can say whether it was closed or permission was not given.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "Both end with the same exit code, so the reason is `closed_or_not_allowed` and the ask has the answer `unknown`. A client names both.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0",
+            "name": "Example Mixer",
+            "listed": {
+              "id": "ARP\\Machine\\X64\\ExampleMixer",
+              "version": "1.0"
+            },
+            "available": "1.1"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310518-090000-134-4d70b9e3",
+          "timestamp": "2031-05-18T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310518-090000-134-4d70b9e3",
+          "timestamp": "2031-05-18T09:00:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Mixer",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310518-090000-134-4d70b9e3",
+          "timestamp": "2031-05-18T09:00:03.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310518-090000-134-4d70b9e3",
+          "timestamp": "2031-05-18T09:00:04.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "skipped",
+          "reason": "closed_or_not_allowed",
+          "name": "Example Mixer",
+          "message": "Example Mixer was not updated: its installer was closed, or permission was not given. The app is still on version 1.0."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310518-090000-134-4d70b9e3",
+          "timestamp": "2031-05-18T09:00:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 0,
+          "skipped": 1,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310518-090000-120-c06a18f5-example-pc",
+        "timestampUtc": "2031-05-18T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Mixer"
+                  }
+                ],
+                "answer": "unknown"
+              }
+            ]
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 0,
+            "present": 0,
+            "skipped": 1,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0",
+              "available": "1.1",
+              "installedVersion": "1.0",
+              "status": "skipped",
+              "reason": "closed_or_not_allowed",
+              "message": "Example Mixer was not updated: its installer was closed, or permission was not given. The app is still on version 1.0.",
+              "permission": "needed",
+              "ask": 1,
+              "open": false,
+              "inSave": true,
+              "canRetry": true
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "nothing_to_save"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

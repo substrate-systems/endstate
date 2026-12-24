@@ -53,7 +53,7 @@ jobs:
           # Every `go test` in this file has -count=1. The tests read files outside
           # the Go module, such as modules/. The result cache does not see a change
           # there, so it can answer "ok (cached)" for a module that now fails.
-          go test -count=1 -timeout 20m @packages
+          go test -count=1 -timeout 35m @packages
           if ($LASTEXITCODE -ne 0) { $failed += 'packages' }
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
@@ -513,7 +513,8 @@ jobs:
       - name: Vet
         run: cd go-engine && go vet ./...
       - name: Test
-        run: cd go-engine && go test -count=1 ./...
+        # internal/commands needs more than the ten minutes that Go allows a package.
+        run: cd go-engine && go test -count=1 -timeout 20m ./...
 
   # Engineering-practices quality check (https://github.com/Artexis10/engineering-practices):
   # fails on Go functions a pull request adds that nothing reaches (deadcode on windows, linux, darwin)

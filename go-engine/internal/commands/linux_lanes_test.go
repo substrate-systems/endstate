@@ -33,6 +33,8 @@ func (f fakeHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return f.manual, f.manualErr
 }
 
+func (f fakeHostPackages) Owners(distro.Manager, []string) map[string][]string { return nil }
+
 func (f fakeHostPackages) Manager() (distro.Manager, error) { return f.manager, f.managerErr }
 
 func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[string]string, error) {

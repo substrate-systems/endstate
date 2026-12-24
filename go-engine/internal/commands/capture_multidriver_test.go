@@ -12,7 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/chocolatey"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
@@ -26,12 +28,22 @@ func (f fakeInstalledEnumerator) EnumerateInstalled() ([]driver.InstalledPackage
 	return f.packages, f.err
 }
 
+// withUninstallList gives a list that Windows could give: it is never empty. Its entry has no
+// publisher, so it is no app.
+func withUninstallList(t *testing.T) {
+	t.Helper()
+	original := readARPInventoryFn
+	t.Cleanup(func() { readARPInventoryFn = original })
+	readARPInventoryFn = func() []arp.Entry { return []arp.Entry{{Key: "ExampleUpdate", DisplayName: "Example Update"}} }
+}
+
 func withCaptureEnumerators(
 	t *testing.T,
 	byDriver map[string]fakeInstalledEnumerator,
 	resolveErr map[string]error,
 ) {
 	t.Helper()
+	withUninstallList(t)
 	origResolve := resolveCaptureEnumeratorFn
 	origRealizer := newRealizerFn
 	origGOOS := captureGOOSFn
@@ -116,7 +128,7 @@ func TestRunCapture_MultipleWindowsDriversKeepBothAndWarnOnDuplicateName(t *test
 func TestRunCapture_ImplicitUnavailableChocolateyIsWarning(t *testing.T) {
 	withCaptureEnumerators(t,
 		map[string]fakeInstalledEnumerator{"winget": {packages: []driver.InstalledPackage{{Ref: "Git.Git", DisplayName: "Git", InventoryRelationshipKnown: true}}}},
-		map[string]error{"chocolatey": errors.New("choco missing")},
+		map[string]error{"chocolatey": chocolatey.ErrChocolateyNotAvailable},
 	)
 
 	out := filepath.Join(t.TempDir(), "captured.jsonc")

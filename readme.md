@@ -174,9 +174,19 @@ endstate verify --manifest manifests/local/my-machine.jsonc
 
 # 5. Check environment health
 endstate doctor
+
+# 6. See which installed apps have an update (installs nothing)
+endstate updates
+
+# 7. See what changed since a save (changes nothing)
+endstate scan --manifest my-machine.zip
 ```
 
-`endstate capture --json` also says what became of each app's settings. In `configModules[]`, `reason` tells why some or all of them were not saved, and `byHand` lists the saved files that Endstate does not put back for you. The codes are in the [contract](docs/contracts/cli-json-contract.md#why-settings-were-not-saved).
+`endstate capture --json` also says what became of each app's settings. In `configModules[]`, `reason` tells why some or all of them were not saved, and `byHand` lists the saved files that Endstate does not put back for you. The codes are in the [contract](docs/contracts/cli-json-contract.md#why-settings-were-not-saved). In `appsIncluded[]`, `moduleIds` names the settings modules of each app, and `modulesWithoutApp[]` lists the settings that belong to no app in the save. See [Which settings belong to which app](docs/contracts/cli-json-contract.md#which-settings-belong-to-which-app).
+
+A save also records which version of each app was installed, as information only: `apply` installs the current version. To install the same version again, capture on Windows with `--pin`. A file made with `--share`, `--portable` or `--sanitize` does not have these versions.
+
+A save made with `--only` or `--exclude` names the apps that it leaves out, so that Endstate does not call them new later. With `--update` they stay out until you name them with `--only`. `--update --only` changes only the apps that you name: the settings files of all others stay in the save as they were. Use `--share` to make a file for somebody else: it names only what you selected.
 
 ### Fresh machine (one command)
 
@@ -209,7 +219,7 @@ To see what your lists leave out as well, add `--show-left-out` to `plan` or `ap
 
 To run exactly the file that you looked at, take `manifest.hash` from the answer of `plan --json` and pass it on: `endstate apply --manifest setup.jsonc --expect-manifest-hash 0123456789abcdef`. When the setup file or a file that it includes is another one by then, the run stops with `MANIFEST_CHANGED` before it changes anything. The hash does not cover the saved settings beside the file. See [the contract](docs/contracts/cli-json-contract.md#hold-a-run-to-the-file-that-was-shown---expect-manifest-hash).
 
-To leave something out of a save, name it: `endstate capture --exclude example-notes,apps.example-editor`. An app ID leaves out the app and the settings that only this app uses. A module ID leaves out only the settings and keeps the app. Everything else is saved as usual, and a warning says when settings stay because another app uses them too. The choice applies to this one save: a scheduled save captures the whole computer. See [Leaving Items Out](docs/contracts/cli-json-contract.md#leaving-items-out-capture---exclude).
+To leave something out of a save, name it: `endstate capture --exclude example-notes,apps.example-editor`. An app ID leaves out the app and the settings that only this app uses. A module ID leaves out only the settings and keeps the app. To name exactly one app, also when its ID has a comma, use the `excludeId` that `capture --json` gives it, for example `winget:Example.Notes`. Everything else is saved as usual, and a warning says when settings stay because another app uses them too. The choice applies to this one save: a scheduled save captures the whole computer. See [Leaving Items Out](docs/contracts/cli-json-contract.md#leaving-items-out-capture---exclude).
 
 Omit `--choices choices.json` for exact matches only. Endstate leaves unsupported settings and source-specific files behind.
 For VS Code, VSCodium, Cursor and Zed, the supported preferences cover indentation, line wrapping, line numbers, font size, format on save and auto save, among others; each editor's module under `modules/apps/` lists them all. Flameshot, KeePassXC, OBS Studio, VLC, Audacity, LibreOffice and Krita also carry a few preferences from Windows to Linux, such as theme, tray and capture behaviour, how LibreOffice saves and corrects, or the cursor and canvas of Krita. While OBS Studio, VLC, LibreOffice or Krita runs, Endstate leaves its preferences unchanged and tells you to close it, because the app writes its settings back from memory. On Windows, as a Flatpak and as a Nix package, LibreOffice has to make its settings file first: start the copy that Endstate names once, close it and apply again. The same holds for Krita on Windows and as a Flatpak. On Linux the preferences go to the copy of the app that is installed: the Flatpak, or else the distribution's own package. Endstate does not read or change the preferences of a snap, a program in a Nix profile or a vendor's own copy: it installs the Flatpak beside it, puts the preferences there and tells you. To keep only the app that you have, set `"skip": true` for it in the choices. OBS Studio needs version 31 or later for its preferences.
@@ -264,21 +274,33 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `validate-export` | Validate export integrity before restore |
 | `revert` | Revert last restore operation by restoring backups, after copying each target it replaces to `state/backups/<revert-run>/` (`--dry-run` lists what it would undo without changing anything). A desktop setting that you changed after the restore stays as it is. One that cannot be undone now, such as a locked one, stays pending for a later revert; `--skip-pending` goes past it to the restore before. A restore that stopped halfway, or whose write failed, is undone too. A file or folder that became a link stays as it is, and so does, on Windows, a folder in which somebody made a link; the result names the copy of the earlier content. When the copy of a change is missing, or a registry copy is damaged, that change is not undone, and the result says why; the rest is undone, also an older change of the same target. For a restore from a module with config sets, such a link, a change to a restored file, or a missing copy stops the revert instead; the message names the copy or the folder that you need to go on |
 | `verify` | Check current state against manifest without modifying |
+| `scan` | List the installed apps as `capture` would find them, without saving. With `--manifest`, compare them with that save: gone, new, another version or the same. An app without a certain answer is `not_checked` with a reason. It changes nothing |
+| `updates` | List the updates that Winget, Chocolatey, Flatpak or Homebrew offer now, without installing anything. A package manager that gives no answer is named. Another command that needs the package managers, such as a save, stops it |
+| `install-updates` | Install the updates that you saw, for one app, several or all (`--from <answer of updates>`), with Winget, Chocolatey or Flatpak. `--dry-run` first says which apps get a new version, which stay and why, and how often Windows asks for permission. An app that you keep on its version, and on Windows an open one, stays as it is. `--stop-file <file>` ends the run after the app at work |
+| `saves` | Endstate's own copies of the saves of this computer, on Windows and Linux: `saves keep --from <file>` takes a file that `capture` made here, `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `report` | Show history of previous runs and their outcomes |
-| `schedule` | Configure drift checks, inspect registration and results, run checks, or discard an uncertain upload |
+| `schedule` | Save what changed once a day (`schedule set --save-changes on`), configure drift checks, inspect registration and results, run checks, or discard an uncertain upload |
 | `profile inspect <manifest-path> --json` | Read an extracted profile inventory without machine evaluation |
 | `state` | Manage endstate state (subcommands: reset, export, import) |
+
+### The daily run
+
+`endstate schedule set --save-changes on` saves new apps and versions into your save once a day, and `off` ends it.
+It is off until you turn it on, works on this computer alone, and never saves settings: a save by hand does that.
+On Windows, a new app of Winget comes into the save with the next `endstate saves refresh`, which the daily run leaves to you or to the desktop app.
+On a Windows computer with several accounts, the daily run works for the account that turned it on first.
 
 ### Scheduled drift checks
 
 Windows and Linux share manual drift checks and the durable upload queue.
 Native registration uses Windows Task Scheduler or a Linux systemd user timer with a usable existing user manager.
 Manual `run` and `discard-upload` do not require native registration to be available.
-A manual run still requires saved `enabled` intent.
+A manual run checks only while the drift check is enabled.
 
 `status` reports saved intent, native registration observations, and the last run separately.
-`disable` retains the configuration, run history, and pending uploads.
+`disable` retains the configuration, run history, and pending uploads. The daily run stays while it saves what changed.
+A run waits at most one hour while another run of Endstate uses the package managers.
 For example, register the tracked developer manifest, inspect the schedule, run a check, and disable registration:
 
 ```bash

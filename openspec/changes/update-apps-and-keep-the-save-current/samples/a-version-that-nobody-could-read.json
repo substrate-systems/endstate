@@ -1,0 +1,101 @@
+{
+  "about": "The package manager does not say which version of an app is installed.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "Endstate started nothing for this app, so the reason is `version_not_read` and not `update_failed`. The row has no `installedVersion`.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0",
+            "name": "Example Mixer",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleMixer",
+              "version": "1.0"
+            },
+            "available": "1.1"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310517-090000-134-93d1f6aa",
+          "timestamp": "2031-05-17T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310517-090000-134-93d1f6aa",
+          "timestamp": "2031-05-17T09:00:02.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "failed",
+          "reason": "version_not_read",
+          "name": "Example Mixer",
+          "message": "Endstate could not read which version of Example Mixer is installed, so it started nothing."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310517-090000-134-93d1f6aa",
+          "timestamp": "2031-05-17T09:00:03.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 0,
+          "skipped": 0,
+          "failed": 1
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310517-090000-120-2be45c10-example-pc",
+        "timestampUtc": "2031-05-17T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 1,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0",
+              "available": "1.1",
+              "status": "failed",
+              "reason": "version_not_read",
+              "message": "Endstate could not read which version of Example Mixer is installed, so it started nothing.",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": true
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "nothing_to_save"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

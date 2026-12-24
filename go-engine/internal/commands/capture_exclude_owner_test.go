@@ -165,7 +165,12 @@ func install(goos string, copies []aCopy) {
 		case "msstore":
 			byManager["winget"] = append(byManager["winget"], driver.InstalledPackage{Ref: c.ref, DisplayName: c.name, Source: packagesource.MSStore, InventoryRelationshipKnown: true})
 		default:
-			byManager[c.from] = append(byManager[c.from], driver.InstalledPackage{Ref: c.ref, DisplayName: c.name, InventoryRelationshipKnown: true})
+			pkg := driver.InstalledPackage{Ref: c.ref, DisplayName: c.name, InventoryRelationshipKnown: true}
+			if c.from == "chocolatey" { // its record names its entry, so an entry of the same name is another app
+				pkg.InventoryLocalIdentifiers = []string{c.ref}
+				listed = append(listed, arp.Entry{Key: "Package-" + c.ref, LocalIdentifier: c.ref, DisplayName: c.name, Publisher: "Example"})
+			}
+			byManager[c.from] = append(byManager[c.from], pkg)
 		}
 	}
 	readARPInventoryFn = func() []arp.Entry { return listed }
@@ -332,6 +337,20 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 					t.Fatalf("the save has no %+v", c)
 				}
 			}
+			owned := map[string][]string{} // by app ID
+			for _, c := range installed {
+				own, _ := c.owned(goos, programs)
+				for _, id := range own {
+					owned[ids[c]] = append(owned[ids[c]], "apps."+id)
+				}
+			}
+			all.saysOwners(t, "all", owned)
+			exact := map[string]string{} // by app ID, of an app that is here once
+			for _, row := range all.Answer.AppsIncluded {
+				if exact[row.ManifestID] = row.ExcludeID; slices.ContainsFunc(installed, func(c aCopy) bool { return c.from == "dnf" && ids[c] == row.ManifestID }) {
+					delete(exact, row.ManifestID)
+				}
+			}
 			if len(all.Files) < len(programs)/2 || len(all.Preferences) < 40 || len(first) < 300 {
 				t.Fatalf("too little is saved: %d files, %d preferences, %d pairs", len(all.Files), len(all.Preferences), len(first))
 			}
@@ -350,7 +369,12 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 						exclude, gone[p.id] = append(exclude, "apps."+p.id), true
 					}
 				}
-				exclude = append(exclude, slices.Sorted(maps.Keys(out))...)
+				for _, id := range slices.Sorted(maps.Keys(out)) {
+					if exact[id] != "" && round%2 == 1 { // both forms name this one app
+						id = exact[id]
+					}
+					exclude = append(exclude, id)
+				}
 				left := func(c aCopy) bool { return out[ids[c]] }
 				var kept, lost []string // the modules that need a word
 				want := savedSetup{Additive: true, Inventory: map[string][]string{}}
@@ -424,6 +448,12 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 						t.Errorf("%s: %d %s that should have left: %q; %d that should have stayed: %q", what, len(more), kind, more[:min(len(more), 8)], len(less), less[:min(len(less), 8)])
 					}
 				}
+				got.saysOwners(t, what, owned)
+				said := []string{}
+				for _, m := range got.Answer.LeftOutModules {
+					said = append(said, strings.TrimPrefix(m.ID, "apps."))
+				}
+				differs("modules that left", said, slices.Sorted(maps.Keys(gone)))
 				differs("apps", got.Apps, want.Apps)
 				differs("files", got.Files, want.Files)
 				differs("preferences", got.Preferences, want.Preferences)

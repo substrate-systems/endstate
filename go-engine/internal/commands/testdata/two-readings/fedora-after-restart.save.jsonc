@@ -1,0 +1,105 @@
+{
+  "captureOs": "linux",
+  "version": 1,
+  "name": "reading",
+  "captured": "2031-05-04T09:00:00Z",
+  "apps": [
+    {
+      "id": "Example-Chat",
+      "refs": {
+        "linux": "org.example.Chat"
+      },
+      "driver": "flatpak",
+      "displayName": "Example Chat",
+      "seenVersion": "6.0.0",
+      "seenSource": "flatpak"
+    },
+    {
+      "id": "Example-Permissions",
+      "refs": {
+        "linux": "org.example.Permissions"
+      },
+      "driver": "flatpak",
+      "displayName": "Example Permissions",
+      "seenVersion": "4.1.0",
+      "seenSource": "flatpak"
+    },
+    {
+      "id": "Example-Terminal-flatpak",
+      "refs": {
+        "linux": "org.example.Terminal"
+      },
+      "driver": "flatpak",
+      "displayName": "Example Terminal",
+      "seenVersion": "3.0.0-1",
+      "seenSource": "flatpak"
+    },
+    {
+      "id": "example-console",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-console"
+      },
+      "displayName": "example-console",
+      "seenSource": "other"
+    },
+    {
+      "id": "example-greeter",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/1111111111111111111111111111111111111111#legacyPackages.x86_64-linux.example-greeter"
+      },
+      "displayName": "example-greeter",
+      "seenVersion": "2.2.0",
+      "seenSource": "nix_user"
+    },
+    {
+      "id": "example-lister",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/1111111111111111111111111111111111111111#legacyPackages.x86_64-linux.example-lister"
+      },
+      "displayName": "example-lister",
+      "seenVersion": "1.1.0",
+      "seenSource": "nix_user"
+    },
+    {
+      "id": "example-outline",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-outline"
+      },
+      "displayName": "example-outline",
+      "seenSource": "other"
+    },
+    {
+      "id": "example-pager",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-pager"
+      },
+      "displayName": "example-pager",
+      "seenSource": "nix"
+    },
+    {
+      "id": "example-query",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-query"
+      },
+      "displayName": "example-query",
+      "seenSource": "other"
+    },
+    {
+      "id": "example-search",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-search"
+      },
+      "displayName": "example-search",
+      "seenSource": "other"
+    },
+    {
+      "id": "example-terminal",
+      "refs": {
+        "linux": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-terminal"
+      },
+      "displayName": "example-terminal",
+      "seenVersion": "3.0.0-1",
+      "seenSource": "flatpak"
+    }
+  ]
+}

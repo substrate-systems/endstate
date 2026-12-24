@@ -118,6 +118,56 @@ A file is considered a **valid profile manifest** if and only if:
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore (composition) |
 | `configCaptures` | array | Version-2 per-instance/per-config-set provenance and payload records; required for version 2 |
 
+### What a Capture Saw
+
+`capture` writes two fields for each entry of `apps`. They record what the computer had. They ask for nothing, so `apply` and `verify` ignore them, and a file for others has neither (see *Version capture and pinning* in [cli-json-contract.md](cli-json-contract.md)).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `seenVersion` | string | The installed version, as its source writes it. Absent when the source gave no exact version |
+| `seenSource` | string | Where the app came from on that computer. It can differ from the install that `refs` and `driver` name |
+
+`seenSource` is `winget`, `msstore`, `chocolatey`, `flatpak`, `snap`, `brew`, `dnf`, `apt`, `zypper` or `pacman` for a package manager. `uninstall_list` is an app that only the Windows list of installed software has. `nix` is the profile of Endstate, and `nix_user` the person's own Nix profile. `other` is a program that no package manager reported. A reader treats a word that it does not know as a source of its own. A file without the fields is valid. The field `version` is the version that a person asked for, and only `capture --pin` on Windows writes it.
+
+### What a Capture Read and Left Out
+
+`capture` also writes five fields for the save as a whole. A later comparison of the computer with the save uses them to tell a new app from one that was left out. They ask for nothing, so `apply` and `verify` ignore them. A file without them is valid. A file made with `--share`, `--portable` or `--sanitize` has none of them.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `leftOut` | array | The apps that the capture found and that `--only`, `--exclude` or `--exclude-store-apps` kept out of the save, by `source` and `ref`, with `name`, `key`, `publisher` and `version` when they are known. Absent when there are none |
+| `readSources` | `string[]` | The sources of which the capture knows all apps: each one that answered, and each one that is not installed and has no app in the save. Absent when there are none |
+| `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or an update did not add the entry of the uninstall list, because it can belong to an app of the save whose package manager failed. A later comparison does not call it new. Absent when there are none |
+| `unreadSettings` | `string[]` | The modules whose settings the capture could not read, or only in part. `*` stands for all of them: the capture had no catalogue of settings. Absent when there are none |
+| `computerId` | string | 128 random bits as 32 lowercase hexadecimal digits, the same in each save of one user on one computer. It says nothing about the computer. Absent when the engine could not read or write it |
+
+```jsonc
+{
+  "leftOut": [
+    { "source": "winget", "ref": "Example.Mixer", "name": "Example Mixer", "key": "ExampleMixer_is1", "publisher": "Example" },
+    { "source": "uninstall_list", "ref": "ExampleStudio_is1", "name": "Example Studio", "key": "ExampleStudio_is1", "publisher": "Example" }
+  ],
+  "readSources": ["chocolatey", "uninstall_list", "winget"],
+  "computerId": "0123456789abcdef0123456789abcdef"
+}
+```
+
+`source` and `readSources` use the words of `seenSource`. `ref` is the name that the app has in that source, which can differ from the install in `refs`:
+
+- `uninstall_list`: the key of the entry.
+- `nix`, `nix_user` and `other`: the ID that the capture gave the app, because the reference of a Nix package changes with each package set.
+- Every other source: the name of the package there, with `cask:` in front of a Homebrew cask.
+
+`key` is the key of the app in the uninstall list of Windows, and `publisher` is its publisher there. That list shows the app also while its package manager does not answer. With `name` they find the app again after an update that gave it another key. With these fields the app stays left out then. `version` is the installed version, from the uninstall list if that has one. It is there only when `name` alone does not tell which number in it is the version, as in `Example Notes 2`.
+
+An app is not in `leftOut` when it is a runtime that `capture` passes over without `--include-runtimes`, or a distribution package that no catalogue entry knows. Settings that were left out are not there either.
+
+A source is absent from `readSources` when it failed, or when this capture did not ask it, for example because of `--driver`. `uninstall_list` is absent when the capture skipped that list, with the warning `inventory_union_skipped`. It skips the list when it cannot tell which entries belong to a package manager: it did not ask Winget, or a Chocolatey package has no readable record. `other` is there only on Linux, where the capture looks for programs that no package manager reports.
+
+With `--update`, an app of `leftOut` stays out of the save, also when it is installed and no option names it. It comes back only when `--only` names it, or when the save holds it already. An app that could be a left-out one stays out as well, with a warning. The entry stays also while the app is not installed. `--update --only` adds the named apps and writes no new entry, because nobody left the other apps out. How an update tells which app is which is in [cli-json-contract.md](cli-json-contract.md) under *Updating a Save*. `readSources` is about this capture alone.
+
+When `--update` reads a save of another computer, `leftOut` stays, because it is the choice of the person. An app that this capture did not find, or that `--only` did not name, loses `seenVersion` and `seenSource`, because they were about the other computer.
+
 ### Version-2 Config Capture Schema
 
 Each `configCaptures[]` record is independently addressable and requires:

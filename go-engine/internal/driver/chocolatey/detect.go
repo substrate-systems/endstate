@@ -25,7 +25,7 @@ func (c *ChocolateyDriver) Detect(ref string) (bool, string, error) {
 
 // DetectBatch checks all requested refs against one local-ledger enumeration.
 func (c *ChocolateyDriver) DetectBatch(refs []string) (map[string]driver.DetectResult, error) {
-	packages, err := c.EnumerateInstalled()
+	packages, err := c.enumerate("")
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -26,16 +27,19 @@ func (adapter ArchAdapter) Inventory(ctx context.Context) (AdapterInventory, err
 		runner = ExecRunner{}
 	}
 	output, err := runner.Run(ctx, Command{
-		Path: "pacman", Args: []string{"--query", "--explicit"}, MaxOutputBytes: MaxCommandOutputBytes,
+		Path: "pacman", Args: []string{"--query", "--explicit"}, MaxOutputBytes: MaxCommandOutputBytes, NamesErrors: true,
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrIncomplete) {
 		return AdapterInventory{}, fmt.Errorf("read explicitly installed Arch packages: %w", err)
 	}
-	items, err := parseArchExplicit(output)
-	if err != nil {
-		return AdapterInventory{}, err
+	items, parseErr := parseArchExplicit(output)
+	if parseErr != nil {
+		return AdapterInventory{}, parseErr
 	}
-	return AdapterInventory{Items: items}, nil
+	if len(items) == 0 {
+		return AdapterInventory{}, ErrEmptyList
+	}
+	return AdapterInventory{Items: items}, err
 }
 
 func parseArchExplicit(output []byte) ([]InventoryItem, error) {

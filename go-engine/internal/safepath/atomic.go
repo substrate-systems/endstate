@@ -11,6 +11,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
@@ -25,6 +28,34 @@ const TemporaryPrefix = ".endstate-write-"
 // OwnedTemporaryPrefix starts the name of each temporary file that owner writes, so that a
 // later command can find the file of a write that was stopped.
 func OwnedTemporaryPrefix(owner string) string { return TemporaryPrefix + owner + "-" }
+
+// Mine is a pattern for os.CreateTemp and os.MkdirTemp that has this process in the name, so that a later
+// run can see that nobody needs the file any more.
+func Mine(prefix string) string { return prefix + strconv.Itoa(os.Getpid()) + "-*" }
+
+// MakerOf gives the process that made a file with a name of Mine or AtomicWriteFileFor, or 0.
+func MakerOf(name string, prefixes ...string) int {
+	for _, prefix := range prefixes {
+		if rest, ok := strings.CutPrefix(name, prefix); ok {
+			if id, _, ok := strings.Cut(rest, "-"); ok {
+				if maker, err := strconv.Atoi(id); err == nil && strconv.Itoa(maker) == id {
+					return maker
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// Insist repeats a change of a file for a moment: Windows refuses it while another run reads the file.
+func Insist(change func() error) error {
+	err := change()
+	for tries := 0; err != nil && tries < 50; tries++ {
+		time.Sleep(20 * time.Millisecond)
+		err = change()
+	}
+	return err
+}
 
 func AtomicWriteFile(destination string, data []byte, mode os.FileMode) error {
 	return atomicWriteFile(TemporaryPrefix, destination, data, mode)

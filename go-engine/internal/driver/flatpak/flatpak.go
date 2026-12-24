@@ -14,6 +14,7 @@ package flatpak
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 )
 
 // Flathub is the remote every install comes from. The remote is added to the
@@ -46,10 +48,12 @@ var (
 // Driver runs the flatpak CLI. ExecCommand is the test seam.
 type Driver struct {
 	ExecCommand func(name string, args ...string) *exec.Cmd
+	// Installations gives the folders that hold apps, and is nil when nobody looks there.
+	Installations func() []string
 }
 
-// New returns a Driver backed by exec.Command.
-func New() *Driver { return &Driver{ExecCommand: exec.Command} }
+// New returns a Driver for the Flatpak of this computer.
+func New() *Driver { return &Driver{ExecCommand: exec.Command, Installations: installations} }
 
 // Name is the manifest driver name.
 func (d *Driver) Name() string { return "flatpak" }
@@ -141,11 +145,25 @@ func (d *Driver) Uninstall(ref string) (*driver.UninstallResult, error) {
 
 // EnumerateInstalled lists the applications in the user and system
 // installations, sorted by ID. No installation is recorded: install is always
-// per user and detect checks every installation.
+// per user and detect checks every installation. Flatpak leaves out an app
+// that it cannot load and still succeeds, so its folder names that one.
 func (d *Driver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
 	installed, err := d.list()
 	if err != nil {
 		return nil, err
+	}
+	if d.Installations != nil {
+		for _, folder := range d.Installations() {
+			ids, err := appsIn(folder)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				if _, listed := installed[id]; !listed {
+					installed[id] = driver.InstalledPackage{Ref: id, DisplayName: id, Unreadable: true}
+				}
+			}
+		}
 	}
 	apps := make([]driver.InstalledPackage, 0, len(installed))
 	for _, pkg := range installed {
@@ -164,6 +182,13 @@ const userInstallation = "user"
 // evidence and a capture name the same version.
 func ReplacesCopy(previous, next string) bool {
 	return next == userInstallation && previous != userInstallation
+}
+
+// EnumerateInstalledWithin satisfies driver.TimedEnumerator.
+func (d *Driver) EnumerateInstalledWithin(ctx context.Context) ([]driver.InstalledPackage, error) {
+	limited := *d
+	limited.ExecCommand = query.Within(ctx, d.ExecCommand)
+	return limited.EnumerateInstalled()
 }
 
 // list reads `flatpak list --app` with explicit columns, one tab-separated row

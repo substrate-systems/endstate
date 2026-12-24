@@ -4,7 +4,9 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -54,5 +56,45 @@ func TestStateRoot_PrefersRepoRoot(t *testing.T) {
 
 	if want := filepath.Join(root, "state"); got != want {
 		t.Errorf("StateRoot() = %q, want %q", got, want)
+	}
+}
+
+// A scheduler starts the engine without the environment of a client, so its root alone gives the state.
+func TestStateRootOfRun(t *testing.T) {
+	installed, checkout := t.TempDir(), t.TempDir()
+	for _, path := range []string{filepath.Join(installed, "modules", "apps"), filepath.Join(installed, "lib"), filepath.Join(checkout, "bin")} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{filepath.Join(checkout, ".release-please-manifest.json"), filepath.Join(installed, "lib", "endstate"), filepath.Join(checkout, "bin", "endstate")} {
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "ignored"))
+	installed, err := filepath.EvalSymlinks(installed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ofPerson := stateRootFor(runtime.GOOS, home, "")
+	if runtime.GOOS == "windows" {
+		ofPerson = filepath.Join(installed, "state")
+	}
+	for name, test := range map[string]struct{ exe, root, want string }{
+		"installed":              {filepath.Join(installed, "lib", "endstate"), installed, ofPerson},
+		"installed, other root":  {filepath.Join(installed, "lib", "endstate"), checkout, filepath.Join(checkout, "state")},
+		"a checkout":             {filepath.Join(checkout, "bin", "endstate"), checkout, filepath.Join(checkout, "state")},
+		"installed, no root":     {filepath.Join(installed, "lib", "endstate"), "", ofPerson},
+		"a checkout, no root":    {filepath.Join(checkout, "bin", "endstate"), "", filepath.Join(checkout, "state")},
+		"the program alone":      {filepath.Join(home, "alone", "endstate"), "", stateRootFor(runtime.GOOS, home, "")},
+		"a program that is gone": {filepath.Join(home, "gone", "endstate"), checkout, filepath.Join(checkout, "state")},
+	} {
+		if got := StateRootOfRun(test.exe, test.root); got != test.want {
+			t.Errorf("%s: %s, want %s", name, got, test.want)
+		}
 	}
 }

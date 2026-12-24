@@ -134,6 +134,16 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 			WithRemediation("Re-run with --confirm to proceed, or --dry-run to preview.")
 	}
 
+	// The apply and the verify below use the package managers as one run. A person who
+	// stops the wait must not leave an extracted bundle, so it comes first.
+	runID := buildRunID("apply")
+	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
+	release, busy := usePackageManagers(emitter, "plan")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
+
 	// --- 3. Resolve the manifest: extract a bundle, or use a bare manifest ---
 	manifestPath := from
 	var bundleInfo *RebuildBundleInfo
@@ -188,6 +198,7 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 	}
 	applyFlags := rebuildApplyFlags(flags, manifestPath)
 	applyFlags.bundleOS = sourceOS
+	applyFlags.runID, applyFlags.emitter = runID, emitter
 	applyResult, applyErr := runApply(notes, applyFlags)
 	result := &RebuildResult{From: from, Bundle: bundleInfo, DryRun: flags.DryRun, Restore: restoreState, Apply: applyResult}
 	if applied, ok := applyResult.(*ApplyResult); ok {

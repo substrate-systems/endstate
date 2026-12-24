@@ -1,0 +1,182 @@
+{
+  "about": "The first save by hand. Then the person leaves the switch on and presses `Done`.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves list --json",
+      "note": "Before the first save there is no `newest` and nothing to compare with.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310501-181800-120-6beaf3b6-example-pc",
+        "timestampUtc": "2031-05-01T18:18:00Z",
+        "success": true,
+        "data": {
+          "unanswered": [],
+          "settings": "by_hand",
+          "history": []
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate capture --out \"C:\\Users\\user\\AppData\\Local\\Endstate\\cache\\look.endstate\" --json --events jsonl",
+      "note": "The app shows what it found. This is no save yet: the person can close the screen.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "capture",
+        "runId": "capture-20310501-182000-120-e20860d0-example-pc",
+        "timestampUtc": "2031-05-01T18:20:00Z",
+        "success": true,
+        "data": {
+          "outputPath": "C:\\Users\\user\\AppData\\Local\\Endstate\\cache\\look.endstate",
+          "outputFormat": "zip",
+          "bundleSchemaVersion": "2.0",
+          "manifestVersion": 2,
+          "sanitized": false,
+          "isExample": false,
+          "counts": {
+            "totalFound": 2,
+            "included": 2,
+            "skipped": 0,
+            "filteredRuntimes": 0,
+            "filteredStoreApps": 0,
+            "sensitiveExcludedCount": 0
+          },
+          "appsIncluded": [
+            {
+              "id": "Example.Notes",
+              "source": "winget",
+              "name": "Example Notes"
+            },
+            {
+              "id": "example-tool",
+              "source": "chocolatey",
+              "name": "Example Tool"
+            }
+          ],
+          "configModules": [
+            {
+              "id": "apps.example-notes",
+              "appId": "example-notes",
+              "displayName": "Example Notes",
+              "status": "captured",
+              "filesCaptured": 2,
+              "wingetRefs": [
+                "Example.Notes"
+              ],
+              "chocolateyRefs": [],
+              "neverShared": false
+            }
+          ],
+          "configsIncluded": [
+            "apps.example-notes"
+          ],
+          "configsSkipped": [],
+          "configsCaptureErrors": [],
+          "configModuleMap": {
+            "Example.Notes": "apps.example-notes"
+          },
+          "packageModuleMap": {
+            "winget:Example.Notes": [
+              "apps.example-notes"
+            ]
+          },
+          "captureWarnings": [],
+          "warnings": []
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves keep --from \"C:\\Users\\user\\Documents\\Endstate\\My PC.endstate\" --json --events jsonl",
+      "note": "The person pressed `Save`. The app moved the file to the place that they chose, and gives this one to `saves keep`. The time of the save is that of the capture.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310501-182040-120-dc7a4fbb-example-pc",
+        "timestampUtc": "2031-05-01T18:20:40Z",
+        "success": true,
+        "data": {
+          "kept": {
+            "status": "saved",
+            "id": "20310501-182000-by-hand-e68b6939",
+            "newest": true
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate schedule set --save-changes on --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "schedule",
+        "runId": "schedule-20310501-182100-120-27092748-example-pc",
+        "timestampUtc": "2031-05-01T18:21:00Z",
+        "success": true,
+        "data": {
+          "saveChanges": true,
+          "daily": {
+            "registered": true,
+            "interval": "daily"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310501-182105-120-0e8ae173-example-pc",
+        "timestampUtc": "2031-05-01T18:21:05Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310501-182000-by-hand-e68b6939",
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "madeAt": "2031-05-01T18:20:00Z"
+          },
+          "compareWith": {
+            "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate",
+            "answeredAt": "2031-05-01T18:20:00Z"
+          },
+          "unanswered": [],
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 2,
+              "changes": [],
+              "current": true,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\AppData\\Local\\Endstate\\saves\\20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "C:\\Users\\user\\Documents\\Endstate\\My PC.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

@@ -173,6 +173,11 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		defer func() { appendCommandWarnings(result, outside) }()
 	}
 	leaveOutHomeManager(mf, flags.RestoreFilter)
+	release, busy := usePackageManagers(emitter, "verify")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 
 	// --- 1b. The module catalog and the rows of modules without a package (non-fatal) ---
 	repoRoot := resolveRepoRootFn()

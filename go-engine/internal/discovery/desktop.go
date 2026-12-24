@@ -144,7 +144,7 @@ func walkDesktopEntries(ctx context.Context, filesystem desktopFilesystem, root,
 		}
 		items = append(items, InventoryItem{
 			Source: "desktop", Kind: EvidenceDesktop, Ref: id,
-			DisplayName: parsed.Name, UserFacing: true,
+			DisplayName: parsed.Name, UserFacing: true, Path: path,
 		})
 	}
 	return items, ignored, nil

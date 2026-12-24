@@ -1,0 +1,42 @@
+(1/4) Example Build [Example.Build]
+버전: 2.5.0
+게시자: Example Ltd
+로컬 식별자 ARP\Machine\X64\{11111111-1111-4222-8333-111111111111}
+제품 코드: {11111111-1111-4222-8333-111111111111}
+업그레이드 코드: {22222222-1111-4222-8333-222222222222}
+설치 관리자 범주: msi
+설치된 범위: Machine
+설치된 지역: en-US
+설치된 위치: C:\Program Files\Example Build\
+사용 가능한 업그레이드:
+  winget [2.6.0]
+(2/4) exq [Example.Query]
+버전: 1.1.0
+게시자: Example Ltd
+로컬 식별자 ARP\User\X64\Example.Query_Microsoft.Winget.Source_8wekyb3d8bbwe
+제품 코드: example.query_microsoft.winget.source_8wekyb3d8bbwe
+설치 관리자 범주: portable
+설치된 범위: User
+설치된 아키텍처: X64
+설치된 위치: C:\Users\person\AppData\Local\Microsoft\WinGet\Packages\Example.Query_Microsoft.Winget.Source_8wekyb3d8bbwe
+원본 소스: winget
+사용 가능한 업그레이드:
+  winget [1.2.0]
+(3/4) Example Web Runtime [Example.WebRuntime]
+버전: 3.0.1.2
+로컬 식별자 ARP\Machine\X86\Example WebRuntime
+제품 코드: example webruntime
+설치 관리자 범주: exe
+설치된 범위: Machine
+사용 가능한 업그레이드:
+  winget [3.1.0.0]
+(4/4) Example 터미널 [Example.Terminal]
+버전: 1.4.0.0
+로컬 식별자 MSIX\Example.Terminal_1.4.0.0_x64__abcdefghjkmnp
+패키지 패밀리 이름: example.terminal_abcdefghjkmnp
+설치 관리자 범주: msix
+설치된 아키텍처: X64
+설치된 위치: C:\Program Files\WindowsApps\Example.Terminal_1.4.0.0_x64__abcdefghjkmnp
+사용 가능한 업그레이드:
+  winget [1.5.0.0]
+4 업그레이드를 사용할 수 있습니다.

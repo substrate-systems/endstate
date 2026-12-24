@@ -13,6 +13,9 @@ import (
 // readARPInventoryFn is the command-level seam for hermetic ARP fixtures.
 var readARPInventoryFn = arp.Read
 
+// readUninstallListFn is that inventory with what of it could not be read.
+var readUninstallListFn = arp.ReadList
+
 // appPresence is the shared package-manager/ARP observation. The package
 // manager ledger wins whenever it reports presence; ARP is only a fallback.
 type appPresence struct {

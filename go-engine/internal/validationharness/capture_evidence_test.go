@@ -40,6 +40,18 @@ func TestCaptureContractEnvelopeAndEventsRejectVacuityForeignOwnershipAndInflati
 		{"foreign package owner", func(value map[string]any, _ []map[string]any) {
 			value["packageModuleMap"] = map[string]any{"winget:Parsec.Parsec": []any{"apps.foreign"}}
 		}, "packageModuleMap"},
+		{"app without its module", func(value map[string]any, _ []map[string]any) {
+			value["appsIncluded"].([]any)[0].(map[string]any)["moduleIds"] = []any{}
+		}, "appsIncluded"},
+		{"app without its exact name", func(value map[string]any, _ []map[string]any) {
+			value["appsIncluded"].([]any)[0].(map[string]any)["names"] = []any{}
+		}, "appsIncluded"},
+		{"module without an app", func(value map[string]any, _ []map[string]any) {
+			value["modulesWithoutApp"] = []any{map[string]any{"id": "apps.foreign", "displayName": "Foreign"}}
+		}, "appsIncluded"},
+		{"name of another app for exclude", func(value map[string]any, _ []map[string]any) {
+			value["appsIncluded"].([]any)[0].(map[string]any)["excludeId"] = "winget:Foreign.Parsec"
+		}, "appsIncluded"},
 		{"wrong declared payload", func(value map[string]any, _ []map[string]any) {
 			value["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)["files"] = []any{"apps/parsec/foreign.txt"}
 		}, "configCapture"},
@@ -144,7 +156,9 @@ func captureContractEvidenceFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 	target := runtime.CapturePlan.Targets[0]
 	payloadPath := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
 	data := map[string]any{
-		"appsIncluded": []any{map[string]any{"source": runtime.Inventory.Source, "name": runtime.Inventory.DisplayName, "id": runtime.Inventory.Ref, "manifestId": runtime.Inventory.AppID}},
+		"appsIncluded": []any{map[string]any{"source": runtime.Inventory.Source, "name": runtime.Inventory.DisplayName, "id": runtime.Inventory.Ref, "manifestId": runtime.Inventory.AppID,
+			"excludeId": runtime.Inventory.Source + ":" + runtime.Inventory.Ref, "names": []any{runtime.Inventory.Source + ":" + runtime.Inventory.Ref}, "moduleIds": []any{runtime.Module.ID}}},
+		"modulesWithoutApp": []any{},
 		"configModules": []any{captureContractModuleRow(t, commands.CaptureModuleResult{
 			DisplayName: runtime.Module.DisplayName, WingetRefs: []string{runtime.Inventory.Ref}, ChocolateyRefs: []string{}, AppID: captureContractModuleName(runtime), ID: runtime.Module.ID,
 			Paths: []string{payloadPath}, FilesCaptured: 1, Status: "captured", ByHand: []string{payloadPath},

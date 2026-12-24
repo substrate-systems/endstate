@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines opt-in Windows drift checks that run through the operating system scheduler, persist local results, and deliver queued backups without a resident process.
+Defines the daily run of Endstate, which a person turns on, on the screen after a save or with a command. It runs through the scheduler of the system, saves what changed on this computer, and delivers queued backups without a resident process.
 
 ## Requirements
 

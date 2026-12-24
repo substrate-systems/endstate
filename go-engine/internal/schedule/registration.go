@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"slices"
 )
 
 // Intent carries literal arguments; each native backend owns its encoding.
@@ -14,6 +15,42 @@ type Intent struct {
 	Executable                     string
 	Args                           []string
 	Root, Manifest, Interval, Time string
+	// KeepCheck leaves Config.Enabled as it is. The daily run can be there for "Save what changed"
+	// alone, and Enabled speaks only of the drift check.
+	KeepCheck bool
+	// Recorded says that the files of Endstate name the same command, interval and time for the last
+	// registration. They have the letters that the answer of a system can lose.
+	Recorded bool
+}
+
+// DailyRun is what the scheduler of the system has, whatever a config says.
+type DailyRun struct {
+	Command  []string // the program and its arguments
+	Interval string   // daily or weekly
+	Time     string   // as 09:00, or empty when the system does not say it
+	Idle     bool     // it is there, and the system does not start it
+	// LostLetters says that the system could not show a letter of the command. So the daily run is there,
+	// and nobody knows its paths.
+	LostLetters bool
+	// Units is the evidence for the files of the daily run on Linux, when they are exactly what Endstate writes
+	// for this command. It has no owner.
+	Units    *Registration
+	day      string // of a weekly one, in English
+	complete bool   // it has the conditions that Endstate sets now
+	console  bool   // a console showed the command, so a letter can be another one
+}
+
+// Starts says whether the daily run starts a program, or whether it can be that one after a console showed it.
+func (d *DailyRun) Starts(program string) bool {
+	return d.Command[0] == program || d.console && couldShow(d.Command[0], program)
+}
+
+// Argument gives the value after name in the command.
+func (d *DailyRun) Argument(name string) string {
+	if at := slices.Index(d.Command, name); at >= 0 && at+1 < len(d.Command) {
+		return d.Command[at+1]
+	}
+	return ""
 }
 
 // RunArgs is the shared native payload. The saved config selects the manifest.
@@ -85,12 +122,15 @@ type Registrar interface {
 	Enable(context.Context, Intent, *Config, func() error) error
 	Disable(context.Context, *Config, func() error) error
 	Inspect(context.Context, *Config) Observation
+	// Registered asks the system for the daily run. It is nil when there is none.
+	Registered(context.Context) (*DailyRun, error)
 }
 
 type RegistrationError struct {
 	Phase  string `json:"phase"`
 	Reason string `json:"reason"`
 	Detail string `json:"detail"`
+	Remedy string `json:"remedy,omitempty"`
 }
 
 func (e *RegistrationError) Error() string {
@@ -124,6 +164,7 @@ func (unsupportedRegistrar) Enable(context.Context, Intent, *Config, func() erro
 func (unsupportedRegistrar) Disable(context.Context, *Config, func() error) error {
 	return fmt.Errorf("scheduler unsupported")
 }
+func (unsupportedRegistrar) Registered(context.Context) (*DailyRun, error) { return nil, nil }
 func (r unsupportedRegistrar) Inspect(ctx context.Context, cfg *Config) Observation {
 	return Observation{Availability: r.Availability(ctx, cfg)}
 }

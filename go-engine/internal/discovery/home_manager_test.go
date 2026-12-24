@@ -6,6 +6,7 @@ package discovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -125,13 +126,25 @@ func TestOrchestratorCarriesSelectedPrivateSettingsPlansAndUpgradesPortability(t
 				ID: "apps.ripgrep", ModuleID: "apps.ripgrep", DisplayName: "ripgrep settings", PackageID: "ripgrep",
 				Portability: PortabilityConfigOnly, Actions: []SettingsAction{SettingsCapture, SettingsRestore},
 			}},
-			SettingsFiles: []SettingsFilePlan{plan},
+			SettingsFiles:  []SettingsFilePlan{plan},
+			UnreadSettings: []SettingsCandidate{{ID: "apps.ripgrep", ModuleID: "apps.ripgrep", PackageID: "ripgrep"}, {ID: "apps.poetry", ModuleID: "apps.poetry"}},
 		}}},
 		Catalog: testPackageCatalog(t), NixpkgsInput: "github:NixOS/nixpkgs/release",
 	}
 	result, err := orchestrator.Discover(context.Background(), Request{Only: []string{"ripgrep"}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.UnreadSettings, []string{"apps.ripgrep"}) {
+		t.Fatalf("unread settings of the selection = %q", result.UnreadSettings)
+	}
+	all, err := orchestrator.Discover(context.Background(), Request{})
+	if err != nil || !reflect.DeepEqual(all.UnreadSettings, []string{"apps.ripgrep", "apps.poetry"}) {
+		t.Fatalf("unread settings = %q, %v", all.UnreadSettings, err)
+	}
+	none, err := orchestrator.Discover(context.Background(), Request{SkipSettingsCapture: true})
+	if err != nil || len(none.UnreadSettings) != 0 {
+		t.Fatalf("unread settings of a save without settings = %q, %v", none.UnreadSettings, err)
 	}
 	if len(result.Settings) != 1 || result.Settings[0].Portability != PortabilityResolved {
 		t.Fatalf("settings = %+v", result.Settings)
@@ -144,8 +157,66 @@ func TestOrchestratorCarriesSelectedPrivateSettingsPlansAndUpgradesPortability(t
 		t.Fatal(err)
 	}
 	encoded := strings.TrimSpace(string(data))
-	if strings.Contains(encoded, "/private/home") || strings.Contains(encoded, "settingsFiles") {
+	if strings.Contains(encoded, "/private/home") || strings.Contains(encoded, "settingsFiles") || strings.Contains(strings.ToLower(encoded), "unread") {
 		t.Fatalf("private source leaked into discovery JSON: %s", encoded)
+	}
+}
+
+// A linked file is a loss only for a module that would otherwise save it.
+func TestHomeManagerAdapterNamesTheModuleOfAFileThatItCannotTake(t *testing.T) {
+	registry, err := hmregistry.Load(filepath.Join("..", "..", "..", "catalog", "home-manager", "registry.jsonc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "modules", "apps", "ripgrep", "module.jsonc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod, err := modules.ParseAndValidateModuleJSON(raw, "module.jsonc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	putFile := func(path string) string {
+		path = filepath.Join(home, path)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("--hidden\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, link := range []string{".ripgreprc", ".gitconfig"} {
+		if err := os.Symlink(putFile("dotfiles/"+link), filepath.Join(home, link)); err != nil {
+			t.Skipf("symbolic links are not available: %v", err)
+		}
+	}
+	adapter := HomeManagerAdapter{Registry: registry, Modules: map[string]*modules.Module{mod.ID: mod}, Packages: testPackageCatalog(t).Entries(), Environment: config.PathEnvironment{GOOS: "linux", Home: home, Env: map[string]string{}}}
+	for _, metadataOnly := range []bool{false, true} {
+		adapter.MetadataOnly = metadataOnly
+		inventory, err := adapter.Inventory(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if inventory.Ignored != 2 {
+			t.Fatalf("%d links were passed over, want 2: %+v", inventory.Ignored, inventory.Warnings)
+		}
+		var got, want []string
+		for _, unread := range inventory.UnreadSettings {
+			got = append(got, unread.ModuleID)
+		}
+		if !metadataOnly {
+			want = []string{"apps.ripgrep"}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("metadata only %v: the modules with an unread file are %q, want %q", metadataOnly, got, want)
+		}
+	}
+	adapter.MetadataOnly = false
+	for name, home := range map[string]string{"no home folder": "", "a home folder that cannot be looked into": putFile("plain")} {
+		adapter.Environment.Home = home
+		inventory, err := adapter.Inventory(context.Background())
+		if err != nil || len(inventory.UnreadSettings) == 0 || inventory.UnreadSettings[0].ModuleID != "apps.ripgrep" {
+			t.Errorf("%s: the unread settings are %+v %v, want those of apps.ripgrep", name, inventory.UnreadSettings, err)
+		}
 	}
 }
 
@@ -257,10 +328,11 @@ func TestReviewedRipgrepObservationHonorsContentAndMetadataOnly(t *testing.T) {
 		name, content         string
 		metadataOnly          bool
 		opens, actions, plans int
+		unread                int
 	}{
-		{"portable preferences", "--hidden\n", false, 1, 4, 1},
-		{"unsupported complete file", "--pre=external-command\n", false, 1, 0, 0},
-		{"metadata only", "--hidden\n", true, 0, 4, 0},
+		{"portable preferences", "--hidden\n", false, 1, 4, 1, 0},
+		{"unsupported complete file", "--pre=external-command\n", false, 1, 0, 0, 1},
+		{"metadata only", "--hidden\n", true, 0, 4, 0, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -274,6 +346,9 @@ func TestReviewedRipgrepObservationHonorsContentAndMetadataOnly(t *testing.T) {
 			}
 			if len(inventory.Settings) != 1 || len(inventory.Settings[0].Evidence) != 1 || len(inventory.Settings[0].Actions) != test.actions || len(inventory.SettingsFiles) != test.plans || filesystem.opens != test.opens {
 				t.Fatalf("unexpected observation capability: settings=%+v plans=%+v opens=%d", inventory.Settings, inventory.SettingsFiles, filesystem.opens)
+			}
+			if unread := inventory.UnreadSettings; len(unread) != test.unread || test.unread > 0 && unread[0].ModuleID != mod.ID {
+				t.Fatalf("the modules with an unread file are %+v", unread)
 			}
 			if test.plans > 0 && inventory.SettingsFiles[0].Realization != "endstate-restore" {
 				t.Fatal("native settings received Home Manager placement")

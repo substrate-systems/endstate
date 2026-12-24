@@ -19,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/brew"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -92,28 +93,9 @@ func resolveRealizerCaptureSelection(flags CaptureFlags, goos string) (realizerC
 	return selection, nil
 }
 
-// runCaptureRealizer is the capture path for a realizer backend (Nix on
-// linux/darwin). It reads the installed set via Current() and emits each element
-// as a manifest app keyed by the host OS, using the same manifest shape, output-
-// path resolution, and write/verify invariants as the winget path.
-//
-// It is package-scoped: no config modules, manual apps, or config bundle are
-// synthesized (those are the winget app catalog). The emitted ref is the
-// element's bare attr (its Name) — NOT its AttrPath — so apply's
-// ResolveInstallable expands it against the pin and the manifest stays portable
-// across realizer hosts (no system tuple baked in). A capture therefore
-// round-trips: apply of the produced manifest re-installs the same set.
-func runCaptureRealizer(flags CaptureFlags, r realizer.Realizer, emitter *events.Emitter) (interface{}, *envelope.Error) {
-	// --- 1. Emit phase event (first event per event-contract.md) ---
-	emitter.EmitPhase("capture")
-	selection, selectionErr := resolveRealizerCaptureSelection(flags, captureGOOSFn())
-	if selectionErr != nil {
-		return nil, selectionErr
-	}
-	return runCaptureRealizerSelected(flags, r, emitter, selection)
-}
-
-func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter *events.Emitter, selection realizerCaptureSelection) (interface{}, *envelope.Error) {
+// readRealizerApps reads the package set of a realizer backend (Nix on linux/darwin)
+// via Current(), and the lanes beside it that selection names.
+func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.Emitter, selection realizerCaptureSelection) (*installedReading, *envelope.Error) {
 	driverName := platformBackendsFor(captureGOOSFn()).RealizerName()
 	if driverName == "" {
 		driverName = "nix"
@@ -131,9 +113,20 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			return nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver nix is unavailable.")
 		}
 		var cerr error
-		cur, cerr = r.Current()
-		if cerr != nil {
-			if rerr, ok := cerr.(*realizer.Error); ok && isSystemic(rerr.Code) {
+		ctx, cancel := flags.sourceContext()
+		cur, cerr = realizer.Current(ctx, r)
+		cancel()
+		if _, discovered := flags.sources["nix"]; !discovered {
+			flags.answered("nix", cerr)
+		}
+		if rerr, ok := cerr.(*realizer.Error); flags.looking && cerr != nil {
+			cur.Elements = nil
+			flags.sources.note("nix", discovery.SourceFailed)
+			if ok && nixAbsent(rerr) {
+				flags.sources.note("nix", discovery.SourceNotAvailable)
+			}
+		} else if cerr != nil {
+			if ok && isSystemic(rerr.Code) {
 				// On Linux other sources can still answer, so a Nix binary that
 				// cannot be spawned is reported unavailable. Any other systemic
 				// failure stays fatal: a silent empty Nix set could later prune
@@ -141,6 +134,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 				if !(nixAbsent(rerr) && captureGOOSFn() == "linux" && !selection.explicit) {
 					return nil, realizerEnvelopeError(rerr)
 				}
+				flags.sources.note("nix", discovery.SourceNotAvailable)
 				sourceWarnings = append(sourceWarnings, captureSourceUnavailable("nix", "Nix is not installed, so no Nix packages were captured."))
 			} else {
 				return nil, envelope.NewError(envelope.ErrCaptureFailed, "Cannot read the managed package profile.")
@@ -183,11 +177,16 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			ID:               id,
 			Refs:             map[string]string{goos: ref},
 			Name:             id, // the element name of an owned app is p0, p1 and so on
-			Version:          ver,
 			Installed:        true,
 			InstalledVersion: ver,
 			Backend:          driverName,
 			Equivalents:      flags.linuxEquivalents[id],
+			storePaths:       el.StorePaths,
+		}
+		app.saw(ver, driverName)
+		if found, ok := flags.linuxSeen[id]; ok {
+			app.saw(found.Version, found.Source)
+			app.seenRef = found.Ref
 		}
 		backend := driverName
 		if flatpakRef := flags.linuxFlatpakRefs[id]; flatpakRef != "" {
@@ -204,10 +203,17 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	// crosses manager boundaries; colliding manifest IDs get stable suffixes. The brew
 	// driver is resolved additively; a non-darwin host or an unavailable/non-
 	// enumerating brew yields no brew apps (the realizer set stands unchanged).
+	var dependencies []driver.InstalledPackage
 	if selection.brew && captureGOOSFn() == "darwin" {
 		if d, berr := newBrewDriverFn(); berr == nil {
 			if be, ok := d.(brewEnumerator); ok {
-				brewApps, eerr := be.EnumerateInstalled()
+				ctx, cancel := flags.sourceContext()
+				brewApps, eerr := driver.EnumerateInstalled(ctx, be)
+				cancel()
+				flags.answered("brew", eerr)
+				if errors.Is(eerr, brew.ErrListIncomplete) {
+					eerr = nil // the save takes the packages that brew did name
+				}
 				if eerr == nil {
 					usedIDs := make(map[string]bool, len(captured)+len(brewApps))
 					for _, app := range captured {
@@ -218,16 +224,21 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 						if name == "" {
 							name = strings.TrimPrefix(ba.Ref, "cask:")
 						}
-						captured = append(captured, capturedApp{
+						if ba.Dependency {
+							dependencies = append(dependencies, ba)
+							continue
+						}
+						app := capturedApp{
 							ID:               deterministicCaptureID(name, "brew", usedIDs),
 							Refs:             map[string]string{"darwin": ba.Ref},
 							Driver:           "brew",
 							Name:             name,
-							Version:          ba.Version,
 							Installed:        true,
 							InstalledVersion: ba.Version,
 							Backend:          "brew",
-						})
+						}
+						app.saw(ba.Version, "brew")
+						captured = append(captured, app)
 						emitter.EmitItem(ba.Ref, "brew", "present", "detected", fmt.Sprintf("Detected %s", name), name)
 					}
 				}
@@ -251,20 +262,21 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 
 	// --- 3c. Flatpak capture lane (Linux-only) ---
-	copies := installedCopies{listing: flags.linuxFlatpakListing}
+	copies, unread := installedCopies{listing: flags.linuxFlatpakListing}, []place(nil)
 	if copies.listing == discovery.SourceNotAvailable {
 		copies.listing = discovery.SourceSucceeded // no Flatpak, so no Flatpak apps
 	}
 	if selection.flatpak && captureGOOSFn() == "linux" {
-		flatpakApps, installed, warning, ferr := captureFlatpakApps(captured, selection.explicit)
+		flatpakApps, installed, damaged, warning, ferr := captureFlatpakApps(*flags, captured, selection.explicit)
 		if ferr != nil {
 			return nil, ferr
 		}
 		copies.flatpaks, copies.listing = installed, discovery.SourceSucceeded
 		if warning != nil {
 			copies.listing = discovery.SourceFailed
+			flags.sources.note("flatpak", copies.listing)
 		}
-		captured = append(captured, flatpakApps...)
+		captured, unread = append(captured, flatpakApps...), damaged
 		for _, app := range flatpakApps {
 			emitter.EmitItem(app.Refs["linux"], "flatpak", "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
 		}
@@ -299,8 +311,52 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		}
 		inventoryRead = warning == nil
 	}
+	return &installedReading{
+		apps: captured, warnings: sourceWarnings, copies: copies,
+		realizer: r, backend: driverName, selection: selection, provenance: provenanceWarnings,
+		inventory: sourceInventory, sections: inventorySections, inventoryRead: inventoryRead,
+		dependencies: dependencies, unread: unread,
+	}, nil
+}
+
+// captureRealizerApps saves what a realizer host has. It emits each element
+// as a manifest app keyed by the host OS, using the same manifest shape, output-
+// path resolution, and write/verify invariants as the winget path.
+//
+// It is package-scoped: no config modules, manual apps, or config bundle are
+// synthesized (those are the winget app catalog). The emitted ref is the
+// element's bare attr (its Name) — NOT its AttrPath — so apply's
+// ResolveInstallable expands it against the pin and the manifest stays portable
+// across realizer hosts (no system tuple baked in). A capture therefore
+// round-trips: apply of the produced manifest re-installs the same set.
+func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter *events.Emitter) (interface{}, *envelope.Error) {
+	captured, copies := reading.apps, reading.copies
+	r, driverName, selection := reading.realizer, reading.backend, reading.selection
+	sourceWarnings, provenanceWarnings := reading.warnings, reading.provenance
+	sourceInventory, inventorySections, inventoryRead := reading.inventory, reading.sections, reading.inventoryRead
 
 	onComputer := asDetected(captured)
+	// --- 4. If --update and --manifest: read the existing manifest ---
+	earlier, update := &manifest.Manifest{}, (*saveUpdate)(nil)
+	if flags.updates() {
+		var updateErr *envelope.Error
+		if update, updateErr = readSaveToUpdate(&flags, reading); updateErr != nil {
+			return nil, updateErr
+		}
+		earlier = update.c.save
+		// A run that did not read the distribution manager (--only, --drivers
+		// without it, or a failed read) keeps the inventory it would truncate.
+		if !inventoryRead {
+			sourceInventory = earlier.SourceInventory
+			inventorySections = earlier.SourceInventorySections
+		} else if flags.linuxInventory != nil {
+			for manager, names := range earlier.SourceInventory {
+				if _, read := flags.linuxInventory[manager]; !read || flags.sources[manager] == discovery.SourceFailed {
+					sourceInventory, inventorySections = joinInventory(sourceInventory, inventorySections, manager, names, earlier.SourceInventorySections[manager])
+				}
+			}
+		}
+	}
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just
 	// now) and before the --update merge, matching the Windows path: a selection
 	// narrows what this run discovered, it never truncates an existing manifest.
@@ -314,98 +370,26 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		return nil, onlyErr
 	}
 	captured = selectedApps
-
-	// --- 4. If --update and --manifest: merge with existing manifest (host-keyed) ---
-	earlier := &manifest.Manifest{}
-	if flags.Update && flags.Manifest != "" {
-		existingMf, loadErr := loadManifest(flags.Manifest)
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		if existingMf.CaptureOS != "" && existingMf.CaptureOS != captureGOOSFn() {
-			return nil, envelope.NewError(envelope.ErrManifestValidationError, "Update a capture on its source system. Use a new capture for this host.")
-		}
-		earlier = existingMf
-		// KNOWN PRE-EXISTING LIMITATION (LOW): --update dedups by host ref, not by
-		// app id. An app whose id is unchanged but whose host ref changed is treated
-		// as a new entry (and a renamed app keeps the old entry). This predates the
-		// brew two-lane work and is intentionally left unchanged here; revisit if
-		// ref churn causes duplicate/stale merged entries.
-		// A run that did not read the distribution manager (--only, --drivers
-		// without it, or a failed read) keeps the inventory it would truncate.
-		if !inventoryRead {
-			sourceInventory = existingMf.SourceInventory
-			inventorySections = existingMf.SourceInventorySections
-		} else if flags.linuxInventory != nil {
-			for manager, names := range existingMf.SourceInventory {
-				if _, read := flags.linuxInventory[manager]; !read {
-					sourceInventory[manager] = names
-					if sections := existingMf.SourceInventorySections[manager]; len(sections) > 0 {
-						if inventorySections == nil {
-							inventorySections = make(map[string]map[string]string)
-						}
-						inventorySections[manager] = sections
-					}
-				}
-			}
-		}
-		existingRefs := make(map[string]bool)
-		for _, app := range existingMf.Apps {
-			if ref, ok := app.Refs[goos]; ok {
-				existingRefs[realizerCaptureIdentity(app.Driver, ref, driverName)] = true
-			}
-		}
-		currentlyDetected := make(map[string]capturedApp, len(captured))
-		for _, app := range captured {
-			if ref := app.Refs[goos]; ref != "" {
-				currentlyDetected[realizerCaptureIdentity(app.Driver, ref, driverName)] = app
-			}
-		}
-		merged := make([]capturedApp, 0, len(existingMf.Apps)+len(captured))
-		usedIDs := make(map[string]bool, len(existingMf.Apps)+len(captured))
-		for _, app := range existingMf.Apps {
-			// Preserve the existing app's driver (e.g. "brew") on re-read so a
-			// previously-captured brew app round-trips through --update unchanged,
-			// while attaching current installed evidence only when the backend
-			// actually enumerated the same host ref in this run.
-			mergedApp := capturedApp{Equivalents: app.Equivalents, ID: app.ID, Refs: app.Refs, Driver: app.Driver, Version: app.Version, Source: app.Source}
-			identity := realizerCaptureIdentity(app.Driver, app.Refs[goos], driverName)
-			if detected, ok := currentlyDetected[identity]; ok {
-				mergedApp.Name = detected.Name
-				mergedApp.Installed = detected.Installed
-				mergedApp.InstalledVersion = detected.InstalledVersion
-				mergedApp.Backend = detected.Backend
-				mergedApp.Source = detected.Source
-				mergedApp.Equivalents = detected.Equivalents
-				mergedApp.detectedID = detected.detectedID
-			}
-			merged = append(merged, mergedApp)
-			usedIDs[strings.ToLower(strings.TrimSpace(app.ID))] = true
-		}
-		for _, app := range captured {
-			if !existingRefs[realizerCaptureIdentity(app.Driver, app.Refs[goos], driverName)] {
-				collisionDriver := strings.TrimSpace(app.Driver)
-				if collisionDriver == "" {
-					collisionDriver = strings.TrimSpace(app.Source)
-				}
-				if collisionDriver == "" {
-					collisionDriver = driverName
-				}
-				app.ID = deterministicCaptureID(app.ID, collisionDriver, usedIDs)
-				merged = append(merged, app)
-			}
-		}
-		captured = merged
+	if update != nil {
+		captured = update.join(selectedApps)
 	}
 
 	captured, loginWarnings := withoutLogins(captured)
 	provenanceWarnings = append(provenanceWarnings, loginWarnings...)
-	everything := captured
-	captured, excludeErr := leaveOut(&flags, onComputer, everything, sourceInventory, earlier)
+	merged := captured
+	captured, excludeErr := leaveOut(&flags, onComputer, merged, sourceInventory, earlier, update)
 	if excludeErr != nil {
 		return nil, excludeErr
 	}
+	flags.unread = reading.unreadBeside(merged, earlier)
+	everything, found := slices.Concat(merged, update.beside()), onComputer
+	if update != nil {
+		var unsure []CommandWarning
+		found, unsure = update.record(nil)
+		sourceWarnings = append(sourceWarnings, unsure...)
+	}
 	included := len(captured)
+	looks := captureLooks(flags, captured)
 
 	// --- 5. Sanitize / sort by id ---
 	var outputApps interface{}
@@ -420,6 +404,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		for _, apps := range [][]capturedApp{everything, captured} {
 			sort.Slice(apps, func(i, j int) bool { return apps[i].ID < apps[j].ID })
 		}
+		if flags.Share {
+			forgetSeen(captured)
+		}
 		outputApps = captured
 	}
 
@@ -432,9 +419,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		manifestName = flags.Profile
 	}
 
+	read, keep := update.toRead(everything)
 	homeConfig, homeWarnings := recoverHomeManagerWithWarnings(flags, r)
 	provenanceWarnings = append(provenanceWarnings, homeWarnings...)
-	homeConfig, homeWarnings = projectCaptureHomeManager(homeConfig, &flags, appSelection)
+	if keep != nil && earlier.HomeManager != nil {
+		homeConfig, homeWarnings = keepHomeManager(earlier.HomeManager, homeConfig, len(homeWarnings) == 0, &flags, appSelection)
+	} else {
+		homeConfig, homeWarnings = projectCaptureHomeManager(homeConfig, &flags, appSelection)
+	}
 	provenanceWarnings = append(provenanceWarnings, homeWarnings...)
 	outManifest := captureManifestOutput{
 		CaptureOS:               captureGOOSFn(),
@@ -445,11 +437,15 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		HomeManager:             homeConfig,
 		SourceInventory:         sourceInventory,
 		SourceInventorySections: inventorySections,
+		CaptureRecord:           captureRecord(flags, found, captured, earlier),
 	}
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
-	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || flags.exclusion.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
+	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || len(reading.unread) > 0 || flags.Only != "" || flags.exclusion.partial() || update.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
 	sourceWarnings = append(sourceWarnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	if flags.Pin {
+		sourceWarnings = append(sourceWarnings, CommandWarning{Code: "pin_not_supported", Message: "--pin holds no version here, because Nix, Homebrew and Flatpak cannot install an exact version. The save has the version of each app that it could read, as information only."})
+	}
 	flags.exclusion.settle(&outManifest)
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
@@ -459,19 +455,19 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			fmt.Sprintf("Failed to marshal manifest: %v", marshalErr),
 		)
 	}
-	mustHold := flags.Exclude != "" && len(captured) == 0 && len(outManifest.Settings) == 0 && homeConfig == nil && !hasInventoryPackages(sourceInventory)
+	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0 && homeConfig == nil && !hasInventoryPackages(sourceInventory)
 	if mustHold && (flags.Sanitize || flags.Portable) {
-		return nil, nothingLeft()
+		return nil, nothingLeft(flags)
 	}
 	manifestPath := outputPath
 	var preparedCapture *captureConfigPreparation
-	if (captureGOOSFn() == "linux" || mustHold) && !flags.Sanitize {
+	if (captureGOOSFn() == "linux" || mustHold || keep != nil) && !flags.Sanitize {
 		absoluteOutput, err := filepath.Abs(outputPath)
 		if err != nil {
 			return nil, envelope.NewError(envelope.ErrManifestWriteFailed, "The capture output path could not be resolved.")
 		}
 		request := captureConfigFinalizeRequest{
-			Flags: flags, ManifestPath: absoluteOutput, Apps: buildModuleMatchApps(everything),
+			Flags: flags, ManifestPath: absoluteOutput, Apps: read, Keep: keep,
 			Platform: captureGOOSFn(), Selection: appSelection, ValidationContext: currentValidationMode,
 		}
 		preparedCapture, err = prepareCaptureConfig(request)
@@ -506,13 +502,16 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		if plans != 0 {
 			message += " A desktop setting alone is no setup; name its module with --only to capture it."
 		}
-		if flags.Exclude != "" {
-			return nil, nothingLeft()
+		if flags.exclusion.active() {
+			return nil, nothingLeft(flags)
 		}
 		if flags.Only != "" && preparedCapture != nil {
 			for _, diagnostic := range preparedCapture.Planning.PreplanningDiagnostics {
 				message += fmt.Sprintf(" %s: %s.", diagnostic.ModuleID, strings.TrimSuffix(diagnostic.Detail, "."))
 			}
+		}
+		if unread := unreadList(scanSources(reading, flags)); unread != "" {
+			return nil, envelope.NewError(envelope.ErrCaptureFailed, message+" These sources of apps could not be read: "+unread+".").WithRemediation(unreadRemediation)
 		}
 		return nil, envelope.NewError(envelope.ErrCaptureFailed, message).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
 	}
@@ -575,13 +574,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		}
 		// The realizer path's ref and manifest id coincide, but both are emitted so
 		// clients can read manifestId uniformly across capture paths.
-		appsIncluded = append(appsIncluded, CaptureApp{Source: source, ID: ca.ID, ManifestID: ca.ID, Name: ca.Name})
+		appsIncluded = append(appsIncluded, CaptureApp{Source: source, ID: ca.ID, ManifestID: ca.ID, Name: ca.Name, AppLook: looks[ca.ID]})
 	}
 
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath, Prepared: preparedCapture,
-		Apps:              buildModuleMatchApps(everything),
+		Apps:              read,
+		Keep:              keep,
 		Platform:          captureGOOSFn(),
 		Selection:         appSelection,
 		ValidationContext: currentValidationMode,
@@ -591,8 +591,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			emitter.EmitProgress("capture", string(stage))
 		},
 	})
-	if flags.Exclude != "" && errors.Is(finalizeErr, bundle.ErrNothingCaptured) {
-		return nil, nothingLeft()
+	if flags.exclusion.active() && errors.Is(finalizeErr, bundle.ErrNothingCaptured) {
+		return nil, nothingLeft(flags)
 	}
 	if finalizeErr != nil {
 		return nil, envelope.NewError(
@@ -607,12 +607,14 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 	warnings = append(warnings, finalization.Warnings...)
 	warnings = append(warnings, flags.exclusion.warnings(finalization.ConfigModules, outManifest.Settings)...)
+	warnings = withLosses(warnings, reading, flags, finalization)
 
 	// --- 11. Emit artifact and summary events ---
 	emitter.EmitArtifact("capture", "manifest", finalization.OutputPath)
 	emitter.EmitSummary("capture", included, included, 0, 0)
 
-	return &CaptureResult{
+	result := &CaptureResult{
+		Discovery:            withEveryList(reading.discovery),
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
 		ConfigModules:        finalization.ConfigModules,
 		ConfigModuleMap:      finalization.ConfigModuleMap,
@@ -639,7 +641,10 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		Warnings:            warnings,
 
 		SourceInventoryCounts: inventoryPackageCounts(outManifest.SourceInventory),
-	}, nil
+	}
+	nameOwners(result, captured, outManifest.Settings, flags, finalization.Catalog, exactNames(onComputer, reading.discovery))
+	placeUnresolved(result, outManifest.SourceInventory)
+	return result, nil
 }
 
 func realizerCaptureIdentity(driverName, ref, defaultDriver string) string {
@@ -767,8 +772,8 @@ func recoverHomeDeclaration(flags CaptureFlags, r realizer.Realizer) (*manifest.
 	return nil, nil
 }
 
-// WarningCaptureSourceUnavailable reports a Linux package source that is not
-// installed or cannot be read. Capture continues with the other sources.
+// WarningCaptureSourceUnavailable reports a package source that could not be
+// read. Capture continues with the other sources.
 const WarningCaptureSourceUnavailable = "capture_source_unavailable"
 
 func captureSourceUnavailable(source, message string) CommandWarning {
@@ -782,28 +787,32 @@ func nixAbsent(rerr *realizer.Error) bool {
 }
 
 // captureFlatpakApps enumerates Flatpak apps as driver:"flatpak" apps keyed by
-// refs.linux, and returns every installed ref with its version. An unavailable
+// refs.linux, and returns every installed ref with its version, and the apps that
+// Flatpak could not read. An unavailable
 // Flatpak is a warning, or an error when the operator selected the flatpak
 // driver explicitly.
-func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
-	fail := func(message string) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
+func captureFlatpakApps(flags CaptureFlags, captured []capturedApp, explicit bool) (apps []capturedApp, installed map[string]string, unread []place, warning *CommandWarning, err *envelope.Error) {
+	fail := func(message string) ([]capturedApp, map[string]string, []place, *CommandWarning, *envelope.Error) {
 		if explicit {
-			return nil, nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
+			return nil, nil, nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
 		}
 		w := captureSourceUnavailable("flatpak", message)
-		return nil, nil, &w, nil
+		return nil, nil, nil, &w, nil
 	}
-	d, err := newFlatpakDriverFn()
-	if err != nil {
+	d, driverErr := newFlatpakDriverFn()
+	if driverErr != nil {
 		return fail("Flatpak is not installed, so no Flatpak apps were captured.")
 	}
 	enumerator, ok := d.(brewEnumerator)
 	if !ok {
 		return fail("The Flatpak driver cannot list installed apps.")
 	}
-	pkgs, err := enumerator.EnumerateInstalled()
-	if err != nil {
-		return fail("Listing Flatpak apps failed: " + err.Error())
+	ctx, cancel := flags.sourceContext()
+	defer cancel()
+	pkgs, listErr := driver.EnumerateInstalled(ctx, enumerator)
+	flags.answered("flatpak", listErr)
+	if listErr != nil {
+		return fail("Listing Flatpak apps failed: " + listErr.Error())
 	}
 	usedIDs := make(map[string]bool, len(captured)+len(pkgs))
 	capturedRefs := map[string]bool{}
@@ -813,9 +822,12 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, m
 			capturedRefs[app.Refs["linux"]] = true
 		}
 	}
-	apps := make([]capturedApp, 0, len(pkgs))
-	installed := make(map[string]string, len(pkgs))
+	apps, installed = make([]capturedApp, 0, len(pkgs)), make(map[string]string, len(pkgs))
 	for _, pkg := range pkgs {
+		if pkg.Unreadable {
+			unread = append(unread, place{"flatpak", pkg.Ref})
+			continue
+		}
 		installed[pkg.Ref] = pkg.Version
 		if capturedRefs[pkg.Ref] {
 			continue // discovery already recorded this program under its catalogue ID
@@ -824,18 +836,19 @@ func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, m
 		if name == "" {
 			name = pkg.Ref
 		}
-		apps = append(apps, capturedApp{
+		app := capturedApp{
 			ID:               deterministicCaptureID(name, "flatpak", usedIDs),
 			Refs:             map[string]string{"linux": pkg.Ref},
 			Driver:           "flatpak",
 			Name:             name,
-			Version:          pkg.Version,
 			Installed:        true,
 			InstalledVersion: pkg.Version,
 			Backend:          "flatpak",
-		})
+		}
+		app.saw(pkg.Version, "flatpak")
+		apps = append(apps, app)
 	}
-	return apps, installed, nil, nil
+	return apps, installed, unread, nil, nil
 }
 
 // captureDistroInventory reads the distribution manager's manual installs
@@ -877,4 +890,18 @@ func inventoryPackageCounts(inventory map[string][]string) map[string]int {
 // hasInventoryPackages reports whether a manager lists at least one package.
 func hasInventoryPackages(inventory map[string][]string) bool {
 	return len(inventoryPackageCounts(inventory)) > 0
+}
+
+// withEveryList gives an empty list where discovery found nothing. A client reads a list, not null.
+func withEveryList(found *discovery.Result) *discovery.Result {
+	if found == nil {
+		return nil
+	}
+	answer := *found
+	answer.Sources = append([]discovery.SourceStatus{}, found.Sources...)
+	answer.Resolved = append([]discovery.ResolvedIntent{}, found.Resolved...)
+	answer.Settings = append([]discovery.SettingsCandidate{}, found.Settings...)
+	answer.Unresolved = append([]discovery.UnresolvedItem{}, found.Unresolved...)
+	answer.Warnings = append([]discovery.Warning{}, found.Warnings...)
+	return &answer
 }

@@ -72,9 +72,38 @@ func TestExecRunnerReportsAMissingNixAsNotAvailable(t *testing.T) {
 	}
 }
 
+func TestExecRunnerNoticesWhatAProgramSkips(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENDSTATE_DISCOVERY_RUNNER_HELPER", "1")
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+	for text, want := range map[string]error{
+		"warning: old lock\nerror: could not open file desc\n": ErrIncomplete,
+		"warning: no error: all is well\n":                     nil,
+	} {
+		t.Setenv("ENDSTATE_DISCOVERY_RUNNER_STDERR", text)
+		command := Command{Path: executable, Args: []string{"-test.run=^TestDiscoveryRunnerHelper$"}, MaxOutputBytes: 1024, NamesErrors: true}
+		output, err := (ExecRunner{}).Run(context.Background(), command)
+		if !errors.Is(err, want) || !strings.Contains(string(output), "a list in C.UTF-8") {
+			t.Errorf("%q: output %q, error %v", text, output, err)
+		}
+		command.NamesErrors = false
+		if output, err := (ExecRunner{}).Run(context.Background(), command); err != nil || !strings.Contains(string(output), "de_DE") {
+			t.Errorf("%q for another program: output %q, error %v", text, output, err)
+		}
+	}
+}
+
 func TestDiscoveryRunnerHelper(t *testing.T) {
 	if os.Getenv("ENDSTATE_DISCOVERY_RUNNER_HELPER") != "1" {
 		return
+	}
+	if text := os.Getenv("ENDSTATE_DISCOVERY_RUNNER_STDERR"); text != "" {
+		fmt.Println("a list in " + os.Getenv("LC_ALL"))
+		fmt.Fprint(os.Stderr, text)
+		os.Exit(0)
 	}
 	fmt.Print(strings.Repeat("x", 128))
 	os.Exit(0)

@@ -7,11 +7,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -19,6 +21,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/schedule"
 )
 
 // presentBootstrapFn is the default backend-bootstrap pre-step fake: it reports
@@ -42,6 +45,16 @@ func TestHostedAuthorityEnvironmentIsClearedForTests(t *testing.T) {
 	}
 }
 
+func TestTheHomeFolderOfThePersonIsNotPartOfATest(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	settings, _ := os.UserConfigDir()
+	for _, dir := range []string{home, settings, config.UserDir()} {
+		if !strings.Contains(dir, "endstate-commands-home-") {
+			t.Errorf("a test can write to %s", dir)
+		}
+	}
+}
+
 // TestMain keeps the commands package tests hermetic. Several tests drive a
 // successful apply, which records a Provisioning Generation under the resolved
 // state directory. Without an explicit ENDSTATE_ROOT those writes would land in
@@ -59,6 +72,7 @@ func (unavailableHostPackages) Installed(distro.Manager, []string) (map[string]s
 func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return nil, distro.ErrUnavailable
 }
+func (unavailableHostPackages) Owners(distro.Manager, []string) map[string][]string { return nil }
 
 // noDesktop is the hermetic default desktop: none runs.
 type noDesktop struct{}
@@ -72,6 +86,28 @@ func (d noDesktop) Read(context.Context, desktopsettings.Target) (desktopsetting
 func (d noDesktop) Write(context.Context, desktopsettings.Target, string, desktopsettings.Value) error {
 	return d.refusal()
 }
+
+// ownHome keeps every test away from the home folder of the person: a login or a save
+// would leave its files there.
+func ownHome() string {
+	home, err := os.MkdirTemp("", "endstate-commands-home-*")
+	if err != nil {
+		panic(err)
+	}
+	for _, name := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"} {
+		_ = os.Setenv(name, home)
+	}
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
+		_ = os.Unsetenv(name)
+	}
+	return home
+}
+
+// What a test could not read of the uninstall list that it gives with readARPInventoryFn.
+var (
+	uninstallListErrorFn = func() error { return nil }
+	closedUninstallKeys  []string
+)
 
 func TestMain(m *testing.M) {
 	checkpoint.WithoutFlush() // the tests of cmd/endstate flush
@@ -93,6 +129,11 @@ func TestMain(m *testing.M) {
 			_ = os.Setenv("ENDSTATE_ROOT", dir)
 			cleanup = func() { _ = os.RemoveAll(dir) }
 		}
+	}
+	if os.Getenv(otherRunKind) == "" { // another run has the home of the test that starts it
+		home := ownHome()
+		removeRoot := cleanup
+		cleanup = func() { removeRoot(); _ = os.RemoveAll(home) }
 	}
 	// The brew driver lane (apply/capture/verify/plan) is darwin-only and resolves
 	// the REAL Homebrew driver via newBrewDriverFn when the host is darwin. On a
@@ -120,6 +161,9 @@ func TestMain(m *testing.M) {
 		return map[string]*modules.Module{}, []modules.CatalogDiagnostic{}, nil
 	}
 	readARPInventoryFn = func() []arp.Entry { return nil }
+	readUninstallListFn = func() arp.List {
+		return arp.List{Entries: readARPInventoryFn(), Closed: closedUninstallKeys, Err: uninstallListErrorFn()}
+	}
 
 	// The Linux side lanes never reach a real flatpak, os-release or package
 	// query tool in tests: the Flatpak driver is absent and the host check
@@ -138,12 +182,40 @@ func TestMain(m *testing.M) {
 	// the desktop lane set a fake backend, or an adapter with a closed environment.
 	desktopSettingsBackend = noDesktop{}
 
+	// No test registers a daily run on the computer of the person who runs it.
+	scheduleRegistrarFn = func() schedule.Registrar { return noScheduler{} }
+	leftFilesFolderFn = func() string { return "" } // the invented lists of programs lack the real ones
+
 	// Placing a manifest on the host OS is off by default: most fixtures give
 	// apps only a Windows ref and run the driver lanes on any host. Tests of
 	// cross-OS placement turn it on with placeOnHostOS.
 	hostPlacementOff = true
 
-	code := m.Run()
+	// The lock of the person who runs the tests is not part of a test either.
+	ownLock := filepath.Join(os.Getenv("ENDSTATE_ROOT"), "package-managers.lock")
+	packageManagerLockPathFn = func() string { return ownLock }
+
+	code := 0
+	if kind := os.Getenv(otherRunKind); kind != "" {
+		otherRun(kind) // this process plays another run of Endstate for a test
+	} else {
+		code = m.Run()
+	}
 	cleanup()
 	os.Exit(code)
+}
+
+// noScheduler is a system without one.
+type noScheduler struct{ schedule.Registrar }
+
+func (noScheduler) Availability(context.Context, *schedule.Config) schedule.Availability {
+	return schedule.Availability{Reason: "SCHEDULER_UNAVAILABLE"}
+}
+
+func (noScheduler) Registered(context.Context) (*schedule.DailyRun, error) {
+	return nil, &schedule.RegistrationError{Phase: "inspect", Reason: "SCHEDULER_UNAVAILABLE"}
+}
+
+func (s noScheduler) Inspect(ctx context.Context, cfg *schedule.Config) schedule.Observation {
+	return schedule.Observation{Availability: s.Availability(ctx, cfg)}
 }

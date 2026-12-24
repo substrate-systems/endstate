@@ -1,0 +1,141 @@
+{
+  "about": "The new version of a package needs a newer version of another one. Chocolatey updates both, and the answer names the second one.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The person did not choose `example-library`. Without its new version, `example-tool` could be broken, so Endstate does not forbid it. The screen shows it.",
+      "from": {
+        "updates": [
+          {
+            "source": "chocolatey",
+            "ref": "example-tool",
+            "version": "1.4.0",
+            "available": "1.5.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310514-090000-134-ec967042",
+          "timestamp": "2031-05-14T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310514-090000-134-ec967042",
+          "timestamp": "2031-05-14T09:00:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "example-tool",
+              "driver": "chocolatey"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310514-090000-134-ec967042",
+          "timestamp": "2031-05-14T09:00:03.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310514-090000-134-ec967042",
+          "timestamp": "2031-05-14T09:00:04.000Z",
+          "event": "item",
+          "id": "example-tool",
+          "driver": "chocolatey",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Tool"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310514-090000-134-ec967042",
+          "timestamp": "2031-05-14T09:00:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310514-090000-120-8c950ee7-example-pc",
+        "timestampUtc": "2031-05-14T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": true,
+                "apps": [
+                  {
+                    "source": "chocolatey",
+                    "ref": "example-tool"
+                  }
+                ],
+                "answer": "given"
+              }
+            ]
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "chocolatey",
+              "ref": "example-tool",
+              "name": "Example Tool",
+              "version": "1.4.0",
+              "available": "1.5.0",
+              "installedVersion": "1.5.0",
+              "status": "updated",
+              "permission": "needed",
+              "ask": 1,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [
+            {
+              "source": "chocolatey",
+              "ref": "example-library",
+              "name": "Example Library",
+              "from": "3.0",
+              "to": "3.1"
+            }
+          ],
+          "save": {
+            "status": "saved",
+            "id": "20310514-090050-update-dd17a192"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "about": "An older engine lists updates and cannot install them. The desktop app hides the button, the switches and the history.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate capabilities --json",
+      "note": "`commands` has no `install-updates` and no `saves`, and `commands.schedule.flags` has no `--save-changes`.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.39.0",
+        "command": "capabilities",
+        "runId": "capabilities-20310504-090000-120-7dfa28cc-example-pc",
+        "timestampUtc": "2031-05-04T09:00:00Z",
+        "success": true,
+        "data": {
+          "supportedSchemaVersions": {
+            "min": "1.0",
+            "max": "1.0"
+          },
+          "commands": {
+            "apply": {
+              "supported": true,
+              "flags": [
+                "--manifest",
+                "--choices",
+                "--dry-run",
+                "--enable-restore",
+                "--restore-filter",
+                "--restore-target",
+                "--only",
+                "--bootstrap-backends",
+                "--no-bootstrap",
+                "--json",
+                "--events"
+              ]
+            },
+            "backup": {
+              "supported": true,
+              "flags": [
+                "--email",
+                "--backup-id",
+                "--version-id",
+                "--profile",
+                "--name",
+                "--if-changed",
+                "--to",
+                "--confirm",
+                "--json",
+                "--events"
+              ]
+            },
+            "capabilities": {
+              "supported": true,
+              "flags": [
+                "--json"
+              ]
+            },
+            "capture": {
+              "supported": true,
+              "flags": [
+                "--profile",
+                "--out",
+                "--name",
+                "--sanitize",
+                "--portable",
+                "--update",
+                "--include-runtimes",
+                "--include-store-apps",
+                "--exclude-store-apps",
+                "--minimize",
+                "--manifest",
+                "--json",
+                "--events",
+                "--pin",
+                "--driver",
+                "--only",
+                "--exclude",
+                "--share"
+              ]
+            },
+            "schedule": {
+              "supported": true,
+              "flags": [
+                "--manifest",
+                "--interval",
+                "--time",
+                "--auto-push",
+                "--backup-id",
+                "--artifact-sha256",
+                "--confirm",
+                "--root",
+                "--state-root",
+                "--json"
+              ]
+            },
+            "updates": {
+              "supported": true,
+              "flags": [
+                "--json",
+                "--events"
+              ]
+            },
+            "verify": {
+              "supported": true,
+              "flags": [
+                "--manifest",
+                "--choices",
+                "--only",
+                "--no-restore",
+                "--restore-filter",
+                "--json",
+                "--events"
+              ]
+            }
+          },
+          "features": {
+            "streaming": false,
+            "parallelInstall": true,
+            "configModules": true,
+            "jsonOutput": true,
+            "manualApps": true,
+            "profileInspection": true,
+            "hostedBackup": {
+              "supported": true,
+              "minSchemaVersion": "1.0",
+              "issuerUrl": "https://substratesystems.io",
+              "audience": "endstate-backup",
+              "providerKind": "endstate-cloud",
+              "rename": true,
+              "ifChanged": true
+            },
+            "schedule": {
+              "registration": {
+                "supported": true,
+                "backend": "windows-task-scheduler"
+              },
+              "supported": true,
+              "autoPush": true,
+              "bundleManifestSupported": true
+            },
+            "linuxDiscovery": {
+              "supported": false,
+              "schemaVersion": "1.0",
+              "adapters": [],
+              "platformModuleSchemaVersion": 3,
+              "settingsCaptureWithoutNix": true,
+              "immutableInputs": true,
+              "nixpkgsRevision": "21757821b3c182b13d9a7eea3d907e0e8b2a83c3",
+              "homeManagerRevision": "9119e111003c5f7bacaf5c51e554f93d8c32f1f1"
+            },
+            "desktopSettings": {
+              "supported": false,
+              "backends": []
+            },
+            "restoreFilter": {
+              "manifestEntries": "_manifest"
+            }
+          },
+          "platform": {
+            "os": "windows",
+            "drivers": [
+              "winget",
+              "chocolatey"
+            ]
+          },
+          "gitCommit": null,
+          "gitDirty": false,
+          "bootstrapTimestamp": null
+        },
+        "error": null
+      }
+    }
+  ]
+}

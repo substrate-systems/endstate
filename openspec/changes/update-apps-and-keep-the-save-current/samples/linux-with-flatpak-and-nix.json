@@ -1,0 +1,567 @@
+{
+  "about": "Flatpak apps update from Manage. Nix apps move with Endstate and have no update of their own.",
+  "os": "linux",
+  "steps": [
+    {
+      "command": "endstate updates --json --events jsonl",
+      "note": "Flatpak does not always name the offered version. The source `nix` has the status `with_endstate`, and no row.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "updates",
+        "runId": "updates-20310504-085900-120-b2295e70-example-pc",
+        "timestampUtc": "2031-05-04T08:59:00Z",
+        "success": true,
+        "data": {
+          "checkedAt": "2031-05-04T08:59:00Z",
+          "count": 3,
+          "updates": [
+            {
+              "source": "flatpak",
+              "ref": "org.example.Draw",
+              "version": "4.1"
+            },
+            {
+              "source": "flatpak",
+              "ref": "org.example.Player",
+              "version": "1.8",
+              "available": "1.9"
+            },
+            {
+              "source": "flatpak",
+              "ref": "org.example.Office",
+              "version": "24.2",
+              "available": "24.8"
+            }
+          ],
+          "notChecked": [],
+          "sources": [
+            {
+              "source": "flatpak",
+              "status": "succeeded"
+            },
+            {
+              "source": "dnf",
+              "status": "not_checked"
+            },
+            {
+              "source": "nix",
+              "status": "with_endstate"
+            },
+            {
+              "source": "nix_user",
+              "status": "not_checked"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "Nothing asks for a password, also not for `org.example.Office`, which is installed for everybody. An open Flatpak app can be updated. `newest` says that the run takes what the source has then, also when that is newer than `available`.",
+      "from": {
+        "updates": [
+          {
+            "source": "flatpak",
+            "ref": "org.example.Draw",
+            "version": "4.1"
+          },
+          {
+            "source": "flatpak",
+            "ref": "org.example.Player",
+            "version": "1.8",
+            "available": "1.9"
+          },
+          {
+            "source": "flatpak",
+            "ref": "org.example.Office",
+            "version": "24.2",
+            "available": "24.8"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090000-134-555b193b",
+          "timestamp": "2031-05-04T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090000-134-555b193b",
+          "timestamp": "2031-05-04T09:00:02.000Z",
+          "event": "item",
+          "id": "org.example.Draw",
+          "driver": "flatpak",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Draw"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090000-134-555b193b",
+          "timestamp": "2031-05-04T09:00:03.000Z",
+          "event": "item",
+          "id": "org.example.Player",
+          "driver": "flatpak",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Player"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090000-134-555b193b",
+          "timestamp": "2031-05-04T09:00:04.000Z",
+          "event": "item",
+          "id": "org.example.Office",
+          "driver": "flatpak",
+          "status": "to_update",
+          "reason": "",
+          "name": "Example Office"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090000-134-555b193b",
+          "timestamp": "2031-05-04T09:00:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 3,
+          "success": 3,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-090000-120-3ab43522-example-pc",
+        "timestampUtc": "2031-05-04T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 3,
+            "toUpdate": 3,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "flatpak",
+              "ref": "org.example.Draw",
+              "name": "Example Draw",
+              "version": "4.1",
+              "newest": true,
+              "status": "to_update",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": false
+            },
+            {
+              "source": "flatpak",
+              "ref": "org.example.Player",
+              "name": "Example Player",
+              "version": "1.8",
+              "available": "1.9",
+              "newest": true,
+              "status": "to_update",
+              "permission": "not_needed",
+              "open": true,
+              "canRetry": false
+            },
+            {
+              "source": "flatpak",
+              "ref": "org.example.Office",
+              "name": "Example Office",
+              "version": "24.2",
+              "available": "24.8",
+              "newest": true,
+              "status": "to_update",
+              "permission": "not_needed",
+              "open": false,
+              "canRetry": false
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "The second app has a newer build with the same version. It is updated, and there is nothing new to save for it.",
+      "from": {
+        "updates": [
+          {
+            "source": "flatpak",
+            "ref": "org.example.Draw",
+            "version": "4.1"
+          },
+          {
+            "source": "flatpak",
+            "ref": "org.example.Player",
+            "version": "1.8",
+            "available": "1.9"
+          },
+          {
+            "source": "flatpak",
+            "ref": "org.example.Office",
+            "version": "24.2",
+            "available": "24.8"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:02.000Z",
+          "event": "item",
+          "id": "org.example.Draw",
+          "driver": "flatpak",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Draw"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:03.000Z",
+          "event": "item",
+          "id": "org.example.Draw",
+          "driver": "flatpak",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Draw"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:04.000Z",
+          "event": "item",
+          "id": "org.example.Player",
+          "driver": "flatpak",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Player"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:05.000Z",
+          "event": "item",
+          "id": "org.example.Player",
+          "driver": "flatpak",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Player",
+          "message": "Example Player is open. It uses the new version after you close it and open it again."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:06.000Z",
+          "event": "item",
+          "id": "org.example.Office",
+          "driver": "flatpak",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Office"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:07.000Z",
+          "event": "item",
+          "id": "org.example.Office",
+          "driver": "flatpak",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Office"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-090200-134-3b5c726f",
+          "timestamp": "2031-05-04T09:02:08.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 3,
+          "success": 3,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-090200-120-accf353b-example-pc",
+        "timestampUtc": "2031-05-04T09:02:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 3,
+            "toUpdate": 0,
+            "updated": 3,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "flatpak",
+              "ref": "org.example.Draw",
+              "name": "Example Draw",
+              "version": "4.1",
+              "newest": true,
+              "installedVersion": "4.1",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            },
+            {
+              "source": "flatpak",
+              "ref": "org.example.Player",
+              "name": "Example Player",
+              "version": "1.8",
+              "available": "1.9",
+              "newest": true,
+              "installedVersion": "1.9",
+              "status": "updated",
+              "message": "Example Player is open. It uses the new version after you close it and open it again.",
+              "permission": "not_needed",
+              "open": true,
+              "inSave": true,
+              "canRetry": false
+            },
+            {
+              "source": "flatpak",
+              "ref": "org.example.Office",
+              "name": "Example Office",
+              "version": "24.2",
+              "available": "24.8",
+              "newest": true,
+              "installedVersion": "24.8",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-090330-update-f7587dbe"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves list --json",
+      "note": "A newer version from Nix came with a new Endstate. It goes into the save like any other change.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310505-180000-120-92103a08-example-pc",
+        "timestampUtc": "2031-05-05T18:00:00Z",
+        "success": true,
+        "data": {
+          "newest": {
+            "id": "20310505-090010-automatic-38563f59",
+            "file": "/home/user/.local/share/endstate/saves/20310505-090010-automatic-38563f59.endstate",
+            "madeAt": "2031-05-05T09:00:10Z"
+          },
+          "compareWith": {
+            "file": "/home/user/.local/share/endstate/saves/20310504-090330-update-f7587dbe.endstate",
+            "answeredAt": "2031-05-04T09:03:30Z"
+          },
+          "unanswered": [
+            {
+              "source": "nix",
+              "ref": "example-shell",
+              "name": "Example Shell",
+              "change": "moved",
+              "from": "3.0",
+              "to": "3.1"
+            },
+            {
+              "source": "dnf",
+              "ref": "example-terminal",
+              "name": "Example Terminal",
+              "change": "new",
+              "to": "0.9"
+            }
+          ],
+          "lastLook": {
+            "at": "2031-05-05T09:00:10Z",
+            "localOnly": true,
+            "status": "saved",
+            "notSaved": [],
+            "sources": [
+              {
+                "source": "flatpak",
+                "status": "succeeded"
+              },
+              {
+                "source": "nix",
+                "status": "succeeded"
+              },
+              {
+                "source": "nix_user",
+                "status": "succeeded"
+              },
+              {
+                "source": "dnf",
+                "status": "succeeded"
+              }
+            ]
+          },
+          "settings": "by_hand",
+          "history": [
+            {
+              "id": "20310505-090010-automatic-38563f59",
+              "kind": "automatic",
+              "madeAt": "2031-05-05T09:00:10Z",
+              "basedOn": "20310504-090330-update-f7587dbe",
+              "apps": 32,
+              "changes": [
+                {
+                  "source": "nix",
+                  "ref": "example-shell",
+                  "name": "Example Shell",
+                  "change": "moved",
+                  "from": "3.0",
+                  "to": "3.1"
+                },
+                {
+                  "source": "dnf",
+                  "ref": "example-terminal",
+                  "name": "Example Terminal",
+                  "change": "new",
+                  "to": "0.9"
+                }
+              ],
+              "current": true,
+              "canUndo": true,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-05T09:00:10Z",
+                  "file": "/home/user/.local/share/endstate/saves/20310505-090010-automatic-38563f59.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310504-090330-update-f7587dbe",
+              "kind": "update",
+              "madeAt": "2031-05-04T09:03:30Z",
+              "basedOn": "20310501-182000-by-hand-e68b6939",
+              "apps": 31,
+              "changes": [
+                {
+                  "source": "flatpak",
+                  "ref": "org.example.Office",
+                  "name": "Example Office",
+                  "change": "moved",
+                  "from": "24.2",
+                  "to": "24.8"
+                },
+                {
+                  "source": "flatpak",
+                  "ref": "org.example.Player",
+                  "name": "Example Player",
+                  "change": "moved",
+                  "from": "1.8",
+                  "to": "1.9"
+                }
+              ],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": false,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-04T09:03:30Z",
+                  "file": "/home/user/.local/share/endstate/saves/20310504-090330-update-f7587dbe.endstate"
+                }
+              ]
+            },
+            {
+              "id": "20310501-182000-by-hand-e68b6939",
+              "kind": "by_hand",
+              "madeAt": "2031-05-01T18:20:00Z",
+              "apps": 31,
+              "changes": [],
+              "current": false,
+              "canUndo": false,
+              "canGoBack": true,
+              "places": [
+                {
+                  "place": "this_computer",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "/home/user/.local/share/endstate/saves/20310501-182000-by-hand-e68b6939.endstate"
+                },
+                {
+                  "place": "file",
+                  "at": "2031-05-01T18:20:00Z",
+                  "file": "/home/user/Documents/My laptop.endstate"
+                }
+              ]
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate schedule set --save-changes on --json",
+      "note": "The switch in an AppImage: it is on, and it works each time Manage opens.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "schedule",
+        "runId": "schedule-20310505-183000-120-9f345252-example-pc",
+        "timestampUtc": "2031-05-05T18:30:00Z",
+        "success": true,
+        "data": {
+          "saveChanges": true,
+          "daily": {
+            "registered": false,
+            "reason": "EPHEMERAL_EXECUTABLE",
+            "remedy": "Install the deb package or the CLI, then turn the switch on again."
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

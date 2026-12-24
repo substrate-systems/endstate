@@ -39,7 +39,7 @@ func (b *Backend) Remove(names []string) (realizer.Result, error) {
 	args = append(args, names...)
 	args = append(args, "--log-format", "internal-json")
 
-	_, stderr, exit, err := b.Run(args...)
+	_, stderr, exit, err := b.run(args...)
 	p := parseInternalJSON(stderr)
 	if err != nil { // spawn failure (binary missing/unrunnable)
 		res.Err = classify(-1, p, false)

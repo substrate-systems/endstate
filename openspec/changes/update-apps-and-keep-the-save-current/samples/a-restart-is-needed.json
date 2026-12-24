@@ -1,0 +1,429 @@
+{
+  "about": "The new version works after a restart of the computer. The event says it too, so a client that lost the answer still knows it. Until the restart, the app is not updated again.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "`rebootRequired` is in the last event of the app and in its row. Windows gives the new version already.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-150000-134-5e0c41b7",
+          "timestamp": "2031-05-04T15:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-150000-134-5e0c41b7",
+          "timestamp": "2031-05-04T15:00:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-150000-134-5e0c41b7",
+          "timestamp": "2031-05-04T15:00:03.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Notes",
+          "rebootRequired": true
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-150000-134-5e0c41b7",
+          "timestamp": "2031-05-04T15:00:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-150000-120-93d7a2fe-example-pc",
+        "timestampUtc": "2031-05-04T15:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "updated",
+              "permission": "not_needed",
+              "open": false,
+              "rebootRequired": true,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310504-150003-update-7f1a90c4"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "Here Windows still gives the old version until the restart. The save has that version too, so `inSave` is `true`. With `rebootRequired` no screen says that the save has the new one. With `Save what changed` on, the next look after the restart saves it.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Mixer",
+            "version": "1.0.4",
+            "name": "Example Mixer",
+            "available": "1.1.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-151000-134-9bbc9984",
+          "timestamp": "2031-05-04T15:10:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-151000-134-9bbc9984",
+          "timestamp": "2031-05-04T15:10:02.000Z",
+          "event": "waiting",
+          "for": "permission",
+          "ask": 1,
+          "items": [
+            {
+              "id": "Example.Mixer",
+              "driver": "winget"
+            }
+          ]
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-151000-134-9bbc9984",
+          "timestamp": "2031-05-04T15:10:03.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Mixer"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-151000-134-9bbc9984",
+          "timestamp": "2031-05-04T15:10:04.000Z",
+          "event": "item",
+          "id": "Example.Mixer",
+          "driver": "winget",
+          "status": "updated",
+          "reason": "",
+          "name": "Example Mixer",
+          "rebootRequired": true
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-151000-134-9bbc9984",
+          "timestamp": "2031-05-04T15:10:05.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 1,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-151000-120-846cc918-example-pc",
+        "timestampUtc": "2031-05-04T15:10:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": [
+              {
+                "number": 1,
+                "certain": false,
+                "apps": [
+                  {
+                    "source": "winget",
+                    "ref": "Example.Mixer"
+                  }
+                ],
+                "answer": "unknown"
+              }
+            ]
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 1,
+            "present": 0,
+            "skipped": 0,
+            "failed": 0,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Mixer",
+              "name": "Example Mixer",
+              "version": "1.0.4",
+              "available": "1.1.0",
+              "installedVersion": "1.0.4",
+              "status": "updated",
+              "permission": "unknown",
+              "ask": 1,
+              "rebootRequired": true,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "nothing_to_save"
+          }
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --dry-run --json --events jsonl",
+      "note": "A newer version comes before the restart. A second update could mix the two versions, so the app waits.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.6.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.6.0"
+            },
+            "available": "2.7.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-152000-134-8eec2629",
+          "timestamp": "2031-05-04T15:20:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-152000-134-8eec2629",
+          "timestamp": "2031-05-04T15:20:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "failed",
+          "reason": "reboot_required",
+          "name": "Example Notes",
+          "message": "Example Notes waits for a restart. Choose Restart in Windows; switching off and on is not enough."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-152000-134-8eec2629",
+          "timestamp": "2031-05-04T15:20:03.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 0,
+          "skipped": 0,
+          "failed": 1
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-152000-120-89adcacd-example-pc",
+        "timestampUtc": "2031-05-04T15:20:00Z",
+        "success": true,
+        "data": {
+          "dryRun": true,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 1,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.6.0",
+              "available": "2.7.0",
+              "status": "failed",
+              "reason": "reboot_required",
+              "message": "Example Notes waits for a restart. Choose Restart in Windows; switching off and on is not enough.",
+              "permission": "not_needed",
+              "canRetry": true
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "A run says the same, and starts no package manager. After the restart, the same command updates the app, or says `version_changed` when Windows had still shown the old version.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.6.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.6.0"
+            },
+            "available": "2.7.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-152100-134-8c08d421",
+          "timestamp": "2031-05-04T15:21:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-152100-134-8c08d421",
+          "timestamp": "2031-05-04T15:21:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "failed",
+          "reason": "reboot_required",
+          "name": "Example Notes",
+          "message": "Example Notes waits for a restart. Choose Restart in Windows; switching off and on is not enough."
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310504-152100-134-8c08d421",
+          "timestamp": "2031-05-04T15:21:03.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 0,
+          "skipped": 0,
+          "failed": 1
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310504-152100-120-8bffb460-example-pc",
+        "timestampUtc": "2031-05-04T15:21:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 1,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.6.0",
+              "available": "2.7.0",
+              "installedVersion": "2.6.0",
+              "status": "failed",
+              "reason": "reboot_required",
+              "message": "Example Notes waits for a restart. Choose Restart in Windows; switching off and on is not enough.",
+              "permission": "not_needed",
+              "inSave": true,
+              "canRetry": true
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "nothing_to_save"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

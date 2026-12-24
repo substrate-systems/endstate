@@ -1,0 +1,153 @@
+{
+  "about": "The person closed Manage after an update that asked for a restart, and opens it again. `scan` still says that the restart is due, until the computer has started again.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate scan --json",
+      "note": "The computer did not start again since the update. The rows are cut to one here.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "scan",
+        "runId": "scan-20310504-181000-120-93d7a2fe-example-pc",
+        "timestampUtc": "2031-05-04T18:10:00Z",
+        "success": true,
+        "data": {
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "maker": "Example Software",
+              "version": "2.6.0",
+              "installed": true
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "not_available"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "restartDue": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "since": "2031-05-04T15:00:03Z"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate scan --json",
+      "note": "The start time of the computer cannot be read, so the restart can have happened already. The row stays and says so.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "scan",
+        "runId": "scan-20310504-181500-120-51c0be72-example-pc",
+        "timestampUtc": "2031-05-04T18:15:00Z",
+        "success": true,
+        "data": {
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "maker": "Example Software",
+              "version": "2.6.0",
+              "installed": true
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "not_available"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "restartDue": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "since": "2031-05-04T15:00:03Z",
+              "reason": "start_time_unknown"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate scan --json",
+      "note": "After the restart nothing is due.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "scan",
+        "runId": "scan-20310505-080000-120-0b6fd1a9-example-pc",
+        "timestampUtc": "2031-05-05T08:00:00Z",
+        "success": true,
+        "data": {
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "maker": "Example Software",
+              "version": "2.6.0",
+              "installed": true
+            }
+          ],
+          "sources": [
+            {
+              "source": "winget",
+              "status": "succeeded"
+            },
+            {
+              "source": "msstore",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "not_available"
+            },
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            }
+          ],
+          "restartDue": []
+        },
+        "error": null
+      }
+    }
+  ]
+}

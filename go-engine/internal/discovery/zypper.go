@@ -4,7 +4,9 @@
 package discovery
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -19,8 +21,8 @@ func (a ZypperAdapter) Inventory(ctx context.Context) (AdapterInventory, error) 
 	if runner == nil {
 		runner = ExecRunner{}
 	}
-	output, err := runner.Run(ctx, Command{Path: "zypper", Args: []string{"-q", "--terse", "--non-interactive", "--disable-repositories", "--no-refresh", "packages", "--userinstalled"}, MaxOutputBytes: MaxCommandOutputBytes})
-	if err != nil {
+	output, err := runner.Run(ctx, Command{Path: "zypper", Args: []string{"-q", "--terse", "--non-interactive", "--disable-repositories", "--no-refresh", "packages", "--userinstalled"}, MaxOutputBytes: MaxCommandOutputBytes, NamesErrors: true})
+	if err != nil && !errors.Is(err, ErrIncomplete) {
 		return AdapterInventory{}, err
 	}
 	// Even XML mode wraps the package table as plain text. Ignore localized
@@ -37,6 +39,6 @@ func (a ZypperAdapter) Inventory(ctx context.Context) (AdapterInventory, error) 
 		}
 		fmt.Fprintf(&rows, "%s\t%s\t%s\n", strings.TrimSpace(fields[2]), strings.TrimSpace(fields[3]), strings.TrimSpace(fields[4]))
 	}
-	items, ignored, err := parseRPMExplicit([]byte(rows.String()))
-	return AdapterInventory{Items: items, Ignored: ignored}, err
+	items, ignored, parseErr := parseRPMExplicit([]byte(rows.String()))
+	return AdapterInventory{Items: items, Ignored: ignored}, cmp.Or(parseErr, err)
 }

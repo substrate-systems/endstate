@@ -1,0 +1,117 @@
+{
+  "about": "An installer reports an error, and the app has the new version all the same.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate install-updates --from rows.json --json --events jsonl",
+      "note": "Nobody knows what is missing, so the row is `failed`. A second try would find nothing to do, so `canRetry` is `false` and `newVersionPresent` is `true`. The save has the version that is there.",
+      "from": {
+        "updates": [
+          {
+            "source": "winget",
+            "ref": "Example.Notes",
+            "version": "2.5.0",
+            "name": "Example Notes",
+            "listed": {
+              "id": "ARP\\User\\X64\\ExampleNotes",
+              "version": "2.5.0"
+            },
+            "available": "2.6.0"
+          }
+        ]
+      },
+      "events": [
+        {
+          "version": 1,
+          "runId": "install-updates-20310515-090000-134-8e15b0cc",
+          "timestamp": "2031-05-15T09:00:01.000Z",
+          "event": "phase",
+          "phase": "install-updates"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310515-090000-134-8e15b0cc",
+          "timestamp": "2031-05-15T09:00:02.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "updating",
+          "reason": "",
+          "name": "Example Notes"
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310515-090000-134-8e15b0cc",
+          "timestamp": "2031-05-15T09:00:03.000Z",
+          "event": "item",
+          "id": "Example.Notes",
+          "driver": "winget",
+          "status": "failed",
+          "reason": "update_failed",
+          "name": "Example Notes",
+          "message": "The update of Example Notes reported an error, and version 2.6.0 is there. Check that the app works.",
+          "newVersionPresent": true
+        },
+        {
+          "version": 1,
+          "runId": "install-updates-20310515-090000-134-8e15b0cc",
+          "timestamp": "2031-05-15T09:00:04.000Z",
+          "event": "summary",
+          "phase": "install-updates",
+          "total": 1,
+          "success": 0,
+          "skipped": 0,
+          "failed": 1
+        }
+      ],
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "install-updates",
+        "runId": "install-updates-20310515-090000-120-a59a6556-example-pc",
+        "timestampUtc": "2031-05-15T09:00:00Z",
+        "success": true,
+        "data": {
+          "dryRun": false,
+          "stopped": false,
+          "permission": {
+            "asks": []
+          },
+          "summary": {
+            "total": 1,
+            "toUpdate": 0,
+            "updated": 0,
+            "present": 0,
+            "skipped": 0,
+            "failed": 1,
+            "notStarted": 0
+          },
+          "apps": [
+            {
+              "source": "winget",
+              "ref": "Example.Notes",
+              "name": "Example Notes",
+              "version": "2.5.0",
+              "available": "2.6.0",
+              "installedVersion": "2.6.0",
+              "status": "failed",
+              "reason": "update_failed",
+              "message": "The update of Example Notes reported an error, and version 2.6.0 is there. Check that the app works.",
+              "permission": "not_needed",
+              "open": false,
+              "newVersionPresent": true,
+              "inSave": true,
+              "canRetry": false
+            }
+          ],
+          "alsoChanged": [],
+          "save": {
+            "status": "saved",
+            "id": "20310515-090050-update-05c12e38"
+          }
+        },
+        "error": null
+      }
+    }
+  ]
+}

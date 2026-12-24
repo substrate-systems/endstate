@@ -1,0 +1,169 @@
+{
+  "schemaVersion": "1.0",
+  "sources": [
+    {
+      "id": "arch-explicit",
+      "state": "not_available"
+    },
+    {
+      "id": "catalog-config-paths",
+      "state": "succeeded"
+    },
+    {
+      "id": "catalog-executables",
+      "state": "succeeded"
+    },
+    {
+      "id": "debian-explicit",
+      "state": "not_available"
+    },
+    {
+      "id": "endstate-profile",
+      "state": "succeeded"
+    },
+    {
+      "id": "flatpak-applications",
+      "state": "succeeded"
+    },
+    {
+      "id": "home-manager-live-settings",
+      "state": "succeeded"
+    },
+    {
+      "id": "nix-user-profile",
+      "state": "succeeded"
+    },
+    {
+      "id": "rpm-explicit",
+      "state": "failed"
+    },
+    {
+      "id": "xdg-desktop-applications",
+      "state": "succeeded"
+    },
+    {
+      "id": "zypper-explicit",
+      "state": "not_available"
+    }
+  ],
+  "resolved": [
+    {
+      "id": "example-console",
+      "evidence": [
+        {
+          "source": "desktop",
+          "ref": "example-console.desktop"
+        },
+        {
+          "source": "executable",
+          "ref": "example-console"
+        }
+      ]
+    },
+    {
+      "id": "example-greeter",
+      "evidence": [
+        {
+          "source": "nix-user-profile",
+          "ref": "github:NixOS/nixpkgs/1111111111111111111111111111111111111111#legacyPackages.x86_64-linux.example-greeter",
+          "version": "2.2.0"
+        }
+      ]
+    },
+    {
+      "id": "example-lister",
+      "evidence": [
+        {
+          "source": "executable",
+          "ref": "example-lister"
+        },
+        {
+          "source": "nix-user-profile",
+          "ref": "github:NixOS/nixpkgs/1111111111111111111111111111111111111111#legacyPackages.x86_64-linux.example-lister",
+          "version": "1.1.0"
+        }
+      ]
+    },
+    {
+      "id": "example-outline",
+      "evidence": [
+        {
+          "source": "executable",
+          "ref": "example-outline"
+        }
+      ]
+    },
+    {
+      "id": "example-pager",
+      "evidence": [
+        {
+          "source": "endstate-profile",
+          "ref": "github:NixOS/nixpkgs/0000000000000000000000000000000000000000#example-pager"
+        },
+        {
+          "source": "executable",
+          "ref": "example-pager"
+        }
+      ]
+    },
+    {
+      "id": "example-query",
+      "evidence": [
+        {
+          "source": "executable",
+          "ref": "example-query"
+        }
+      ]
+    },
+    {
+      "id": "example-search",
+      "evidence": [
+        {
+          "source": "executable",
+          "ref": "example-search"
+        }
+      ]
+    },
+    {
+      "id": "example-terminal",
+      "evidence": [
+        {
+          "source": "flatpak",
+          "ref": "org.example.Terminal",
+          "version": "3.0.0-1"
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "desktop:example-monitor.desktop",
+      "evidence": [
+        {
+          "source": "desktop",
+          "ref": "example-monitor.desktop"
+        }
+      ]
+    },
+    {
+      "id": "flatpak:org.example.Chat",
+      "evidence": [
+        {
+          "source": "flatpak",
+          "ref": "org.example.Chat",
+          "version": "5.2.0"
+        }
+      ]
+    },
+    {
+      "id": "flatpak:org.example.Permissions",
+      "evidence": [
+        {
+          "source": "flatpak",
+          "ref": "org.example.Permissions",
+          "version": "4.1.0"
+        }
+      ]
+    }
+  ]
+}

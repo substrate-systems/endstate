@@ -1,0 +1,65 @@
+{
+  "about": "Two looks that leave something open: an app that can be one that the person left out, and a computer whose ID is lost.",
+  "os": "windows",
+  "steps": [
+    {
+      "command": "endstate saves refresh --local-only --json",
+      "note": "The person left out an app of the same publisher, and the entry of that app is gone. So the new entry waits, until a save by hand has it or leaves it out.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310510-090020-120-d6150208-example-pc",
+        "timestampUtc": "2031-05-10T09:00:20Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-10T09:00:20Z",
+          "localOnly": true,
+          "status": "unchanged",
+          "notSaved": [
+            {
+              "source": "uninstall_list",
+              "ref": "ExampleRecorder9",
+              "name": "Example Recorder",
+              "change": "new",
+              "to": "9.0",
+              "reason": "may_be_left_out",
+              "since": "2031-05-10T09:00:20Z"
+            }
+          ],
+          "sources": [
+            {
+              "source": "uninstall_list",
+              "status": "succeeded"
+            },
+            {
+              "source": "chocolatey",
+              "status": "succeeded"
+            }
+          ]
+        },
+        "error": null
+      }
+    },
+    {
+      "command": "endstate saves refresh --json --events jsonl",
+      "note": "The file with the ID of this computer is gone, so nothing can be compared and nothing is saved. A screen can say: Save this computer again.",
+      "answer": {
+        "schemaVersion": "1.0",
+        "cliVersion": "2.40.0",
+        "command": "saves",
+        "runId": "saves-20310511-090020-120-91319c3e-example-pc",
+        "timestampUtc": "2031-05-11T09:00:20Z",
+        "success": true,
+        "data": {
+          "at": "2031-05-11T09:00:20Z",
+          "localOnly": false,
+          "status": "computer_unknown",
+          "notSaved": [],
+          "sources": []
+        },
+        "error": null
+      }
+    }
+  ]
+}

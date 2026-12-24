@@ -138,6 +138,9 @@ func TestLinuxCaptureDiscoveryEventsMatchAuthoritativeInventory(t *testing.T) {
 			if len(rows) == 0 || rows[0].Event != "phase" || rows[0].Phase != "capture" || rows[len(rows)-1].Event != "summary" {
 				t.Fatalf("capture lifecycle = %+v", rows)
 			}
+			for i := range result.Discovery.Unresolved { // the events come before the save is known
+				result.Discovery.Unresolved[i].Package, result.Discovery.Unresolved[i].InSave = "", nil
+			}
 			projected, _ := json.Marshal([]any{sources, resolved, settings, unresolved})
 			expected, _ := json.Marshal([]any{result.Discovery.Sources, result.Discovery.Resolved, result.Discovery.Settings, result.Discovery.Unresolved})
 			if !bytes.Equal(projected, expected) {

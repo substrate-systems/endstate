@@ -6,7 +6,6 @@ package commands
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -21,6 +20,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/chocolatey"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -44,8 +44,8 @@ func writeExampleCatalogue(t *testing.T) string {
 	module := func(id, winget, linux, darwin string) {
 		platform := func(matches, install string) string {
 			return fmt.Sprintf(`{%[2]s"realization":"endstate-restore","matches":{%[1]s"pathExists":["${home}/.%[3]s/settings.json"]},
-  "capture":{"files":[{"source":"${home}/.%[3]s/settings.json","dest":"apps/%[3]s/settings.json"}]},
-  "restore":[{"type":"copy","source":"./payload/apps/%[3]s/settings.json","target":"${home}/.%[3]s/settings.json"}]}`, matches, install, id)
+  "capture":{"files":[{"source":"${home}/.%[3]s/settings.json","dest":"apps/%[3]s/settings.json","optional":true}]},
+  "restore":[{"type":"copy","source":"./payload/apps/%[3]s/settings.json","target":"${home}/.%[3]s/settings.json","optional":true}]}`, matches, install, id)
 		}
 		writeRepoFile(t, root, "modules/apps/"+id+"/module.jsonc", fmt.Sprintf(`{"moduleSchemaVersion":3,"id":"apps.%[1]s","displayName":"%[1]s","sensitivity":"low",
   "platforms":{"windows":%[2]s,"linux":%[3]s,"darwin":%[4]s},
@@ -103,10 +103,10 @@ func exampleComputer(t *testing.T, goos string) func(CaptureFlags) (savedSetup, 
 	}
 	switch goos {
 	case "windows":
-		readARPInventoryFn = func() []arp.Entry { return nil }
+		withUninstallList(t)
 		resolveCaptureEnumeratorFn = func(name string, _ bool) (driver.InstalledEnumerator, error) {
 			if name != "winget" {
-				return nil, errors.New("no " + name + " here")
+				return nil, chocolatey.ErrChocolateyNotAvailable
 			}
 			var found []driver.InstalledPackage
 			for _, name := range []string{"Suite", "Calendar", "Editor", "Notes"} {
@@ -147,7 +147,8 @@ func captureTo(t *testing.T, flags CaptureFlags) (savedSetup, *envelope.Error) {
 		return savedSetup{}, err
 	}
 	saved := readSavedSetup(t, raw.(*CaptureResult).OutputPath)
-	saved.Warnings = raw.(*CaptureResult).Warnings
+	saved.Answer = raw.(*CaptureResult)
+	saved.Warnings = saved.Answer.Warnings
 	return saved, nil
 }
 
@@ -168,11 +169,13 @@ type savedSetup struct {
 	Apps        []string
 	Preferences []string          // app: module/key
 	Files       []string          // the module that each saved file came from
+	Texts       []string          // what these files say
 	Entries     []string          // every name in the file
 	IDs         map[string]string // of the apps, by package or by key in the list of installed software
 	Inventory   map[string][]string
 	Additive    bool
 	Warnings    []CommandWarning
+	Answer      *CaptureResult // nil when only the file was read
 }
 
 func readSavedSetup(t *testing.T, path string) savedSetup {
@@ -213,6 +216,7 @@ func readSavedSetup(t *testing.T, path string) savedSetup {
 		content, err := os.ReadFile(name)
 		if _, owner, found := strings.Cut(string(content), `{"file":"of `); found {
 			saved.Files = append(saved.Files, strings.TrimSuffix(strings.TrimSpace(owner), `"}`))
+			saved.Texts = append(saved.Texts, string(content))
 		} else if strings.HasSuffix(rel, "clock-show-date.json") {
 			saved.Files = append(saved.Files, "desktop")
 		}
@@ -223,6 +227,7 @@ func readSavedSetup(t *testing.T, path string) savedSetup {
 	}
 	slices.Sort(saved.Apps)
 	slices.Sort(saved.Files)
+	slices.Sort(saved.Texts)
 	return saved
 }
 
@@ -322,6 +327,61 @@ func TestCaptureLeavesOutOnlyWhatIsNamed(t *testing.T) {
 	})
 }
 
+// A client can switch off a group of settings for all apps that have it. It sends the ID of the module,
+// as configModules[] and moduleIds have it, and the apps stay.
+func TestCaptureLeavesOutAGroupOfSettingsForEachApp(t *testing.T) {
+	onEachSystem(t, func(t *testing.T, goos string, capture func(CaptureFlags) (savedSetup, *envelope.Error)) {
+		const group = "apps.example-suite"
+		all := everything(t, goos, capture)
+		having := 0
+		for _, app := range all.Answer.AppsIncluded {
+			if slices.Contains(app.ModuleIDs, group) {
+				having++
+			}
+		}
+		if having != 2 {
+			t.Fatalf("%d apps have the group, want 2: %+v", having, all.Answer.AppsIncluded)
+		}
+		pair := exampleApps[goos][:2]
+		without := func(what string, got savedSetup, want savedSetup) {
+			t.Helper()
+			want.Additive = got.Additive // whether an app is missing, which other tests hold
+			sameSetup(t, what, got, want)
+			for _, app := range got.Answer.AppsIncluded {
+				if slices.Contains(app.ModuleIDs, group) || len(app.SettingIDsByModule[group])+len(app.KeepsSettingIDs[group]) > 0 {
+					t.Errorf("%s: the answer still has it at %+v", what, app)
+				}
+			}
+			for _, warning := range []string{"excluded_settings_kept", "excluded_preferences_left_out"} {
+				if got.says(warning, group) {
+					t.Errorf("%s: %+v", what, got.Warnings)
+				}
+			}
+			for _, name := range got.Entries {
+				if strings.Contains(name, "example-suite") {
+					t.Errorf("%s: the file still has %s", what, name)
+				}
+			}
+		}
+		for _, flags := range []CaptureFlags{{}, {Update: true, Manifest: all.Path}} {
+			flags.Exclude = group
+			one, err := capture(flags)
+			if err != nil {
+				t.Fatalf("without the group: %+v", err)
+			}
+			without(fmt.Sprintf("update %v", flags.Update), one, all.without(group, ""))
+			for _, out := range pair {
+				flags.Exclude = out + "," + group
+				both, err := capture(flags)
+				if err != nil {
+					t.Fatalf("without the group and %s: %+v", out, err)
+				}
+				without(fmt.Sprintf("update %v, and without %s", flags.Update, out), both, all.without(group, out))
+			}
+		}
+	})
+}
+
 // The settings of a module stay as long as one saved app uses them. Its preferences
 // then belong to that app, if the module names the package of that app, and else leave.
 func TestCaptureKeepsSettingsThatAnotherAppUses(t *testing.T) {
@@ -394,6 +454,30 @@ func earlierSetup(t *testing.T, goos string) string {
   {"appId":"example-gone","moduleId":"apps.example-gone","id":"tabs","sourceOs":%[1]q,"value":true},
   {"appId":"example-gone","moduleId":"apps.example-retired","id":"tabs","sourceOs":%[1]q,"value":true},
   {"appId":"my-editor","moduleId":"apps.example-editor","id":"tabs","sourceOs":%[1]q,"value":false}]}`, goos, refs[0], refs[1]))
+}
+
+// An app that an earlier save left out does not come back with --update, and neither do its settings.
+func TestUpdateLeavesOutTheSettingsOfALeftOutApp(t *testing.T) {
+	onEachSystem(t, func(t *testing.T, goos string, capture func(CaptureFlags) (savedSetup, *envelope.Error)) {
+		first, err := capture(CaptureFlags{Exclude: "example-notes"})
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		second, err := capture(CaptureFlags{Update: true, Manifest: first.Path})
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if !slices.Equal(second.Apps, first.Apps) || !slices.Equal(second.Files, first.Files) || !slices.Equal(second.Preferences, first.Preferences) || slices.Contains(second.Files, "example-notes") {
+			t.Errorf("an update brought back what was left out: %+v, before %+v", second, first)
+		}
+		third, err := capture(CaptureFlags{Update: true, Manifest: second.Path, Only: "example-notes"})
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if !slices.Contains(third.Preferences, "example-notes: apps.example-notes/tabs") || len(third.Apps) != len(first.Apps)+1 {
+			t.Errorf("--only did not add the app and its settings: %+v", third)
+		}
+	})
 }
 
 // --update merges first, so --exclude also takes out what only the earlier
@@ -680,7 +764,7 @@ func TestCaptureLeavesOutRecordedHomeManagerSettings(t *testing.T) {
 		"example-game":    `{"git":{},"starship":{"enable":true},"fzf":{"enable":true},"bat":{},"ssh":{}}`,
 	} {
 		flags := &CaptureFlags{Exclude: exclude, linuxSettingsApps: map[string]bool{"starship": true}}
-		if _, err := leaveOut(flags, installed, installed, nil, &manifest.Manifest{}); err != nil {
+		if _, err := leaveOut(flags, installed, installed, nil, &manifest.Manifest{}, nil); err != nil {
 			t.Fatalf("--exclude %s: %+v", exclude, err)
 		}
 		on := &manifest.ProgramToggle{Enable: true}
@@ -748,7 +832,7 @@ func TestCaptureKnowsTheModulesOfTheEarlierCapture(t *testing.T) {
 	}
 	for _, id := range []string{"apps.example-one", "apps.example-two", "apps.example-three", "example-tier.four"} {
 		flags := &CaptureFlags{Exclude: id}
-		if _, err := leaveOut(flags, nil, nil, nil, earlier); err != nil || !flags.exclusion.modules[id] {
+		if _, err := leaveOut(flags, nil, nil, nil, earlier, nil); err != nil || !flags.exclusion.modules[id] {
 			t.Errorf("--exclude %s: %+v, %+v", id, err, flags.exclusion)
 			continue
 		}
@@ -756,7 +840,7 @@ func TestCaptureKnowsTheModulesOfTheEarlierCapture(t *testing.T) {
 		if flags.exclusion.settle(&out); (len(out.Settings) == 0) != (id == "example-tier.four") {
 			t.Errorf("--exclude %s: settings %+v", id, out.Settings)
 		}
-		if _, err := leaveOut(&CaptureFlags{Exclude: id}, nil, nil, nil, &manifest.Manifest{}); err == nil {
+		if _, err := leaveOut(&CaptureFlags{Exclude: id}, nil, nil, nil, &manifest.Manifest{}, nil); err == nil {
 			t.Errorf("--exclude %s: no error without the earlier capture", id)
 		}
 	}

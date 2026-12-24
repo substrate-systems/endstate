@@ -199,7 +199,7 @@ func (b *Backend) whyUnreadable(source string) (string, error) {
 
 // failureOf runs Nix for its exit code alone.
 func (b *Backend) failureOf(args ...string) (string, error) {
-	_, stderr, exit, err := b.Run(args...)
+	_, stderr, exit, err := b.run(args...)
 	return nixFailure(args[0]+" "+args[1], exit, stderr), err
 }
 
@@ -220,7 +220,7 @@ func formatAvailabilityExpr(reqs []availabilityRequest, approved bool, packageOf
 // is an error, like a Nix that does not run.
 func (b *Backend) evaluate(out map[string]realizer.Unavailability, reqs []availabilityRequest, check []string) (string, error) {
 	args := append([]string{"eval", "--json"}, pureEvaluationOptions...)
-	stdout, stderr, exit, err := b.Run(append(args, check...)...)
+	stdout, stderr, exit, err := b.run(append(args, check...)...)
 	if err != nil {
 		return "", err
 	}

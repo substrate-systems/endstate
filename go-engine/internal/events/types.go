@@ -24,7 +24,7 @@ type BaseEvent struct {
 }
 
 // PhaseEvent signals a transition between engine phases.
-// Valid phase values: "plan" | "apply" | "verify" | "capture" | "restore"
+// Valid phase values: "plan" | "apply" | "verify" | "capture" | "restore" | "updates" | "install-updates"
 type PhaseEvent struct {
 	BaseEvent
 	Phase string `json:"phase"`
@@ -38,6 +38,21 @@ type ProgressEvent struct {
 	Stage string `json:"stage"`
 }
 
+// WaitingEvent says that the run waits: for another one to end, for an installer, or for the person.
+type WaitingEvent struct {
+	BaseEvent
+	For   string        `json:"for"`             // "package-managers", "installer" or "permission"
+	Ask   int           `json:"ask,omitempty"`   // only for permission: the number of the window
+	Since string        `json:"since,omitempty"` // only with an installer: when it started
+	Items []WaitingItem `json:"items,omitempty"`
+}
+
+// WaitingItem names an app of a WaitingEvent, in the words of ItemEvent.
+type WaitingItem struct {
+	ID     string `json:"id"`
+	Driver string `json:"driver"`
+}
+
 // ItemEvent tracks progress of a single installable item.
 type ItemEvent struct {
 	BaseEvent
@@ -49,6 +64,8 @@ type ItemEvent struct {
 	Reason         string `json:"reason"`
 	Message        string `json:"message,omitempty"`
 	RebootRequired bool   `json:"rebootRequired,omitempty"`
+	// NewVersionPresent is only for install-updates: a new version is there, and the status is not updated.
+	NewVersionPresent bool `json:"newVersionPresent,omitempty"`
 }
 
 // DiscoverySourceEvent projects one normalized Linux source outcome.

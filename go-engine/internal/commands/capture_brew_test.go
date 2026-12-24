@@ -278,7 +278,7 @@ func TestRunCapture_Update_BrewIDCollisionWithExistingNixGetsDriverSuffix(t *tes
 		t.Fatal(err)
 	}
 
-	fr := &fakeRealizer{currentSet: realizer.Set{Elements: map[string]realizer.Element{}}}
+	fr := &fakeRealizer{currentSet: nixSet("foo")}
 	fbe := &fakeBrewEnumerator{apps: []driver.InstalledPackage{{DisplayName: "foo", Ref: "foo"}}}
 	withCaptureRealizerAndBrew(fr, func() (driver.Driver, error) { return fbe, nil }, "darwin", func() {
 		if _, eerr := RunCapture(CaptureFlags{Out: out, Manifest: existing, Update: true}); eerr != nil {
@@ -312,7 +312,7 @@ func TestRunCapture_Update_NixIDCollisionWithExistingBrewGetsNixSuffix(t *testin
 	}
 
 	fr := &fakeRealizer{currentSet: nixSet("foo")}
-	fbe := &fakeBrewEnumerator{}
+	fbe := &fakeBrewEnumerator{apps: []driver.InstalledPackage{{DisplayName: "old-foo", Ref: "old-foo"}}}
 	withCaptureRealizerAndBrew(fr, func() (driver.Driver, error) { return fbe, nil }, "darwin", func() {
 		if _, eerr := RunCapture(CaptureFlags{Out: out, Manifest: existing, Update: true}); eerr != nil {
 			t.Fatalf("RunCapture: %v", eerr)
