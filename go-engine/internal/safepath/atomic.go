@@ -225,7 +225,7 @@ func atomicWrite(prefix, destination string, mode os.FileMode, write func(*os.Fi
 	if err := write(temporary); err != nil {
 		return err
 	}
-	if err := checkpoint.Flush(temporary.Sync); err != nil {
+	if err := checkpoint.Flush(temporary.Name(), temporary.Sync); err != nil {
 		return err
 	}
 	if err := temporary.Close(); err != nil {

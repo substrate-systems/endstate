@@ -46,6 +46,9 @@ type BundleMetadata struct {
 	// Redaction records what share-mode redaction changed and, importantly, which
 	// payload files it could not read. Present only on share bundles.
 	Redaction *RedactionReport `json:"redaction,omitempty"`
+	// PersonalFiles names the disk with the documents and photos that were saved with this
+	// setup. See SetPersonalFiles. Never on share bundles.
+	PersonalFiles *PersonalFiles `json:"personalFiles,omitempty"`
 }
 
 // Stage identifies a truthful bundle work boundary reported to the caller.
