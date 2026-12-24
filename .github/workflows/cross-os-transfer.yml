@@ -1,6 +1,12 @@
 name: Cross-OS transfer
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to try
+        type: choice
+        options: [transfer, jetbrains-first-start]
+        default: transfer
   schedule:
     - cron: '17 5 * * 0'
   pull_request:
@@ -24,6 +30,7 @@ permissions:
 
 jobs:
   source:
+    if: inputs.run != 'jetbrains-first-start'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
+    if: inputs.run != 'jetbrains-first-start'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -123,3 +131,36 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
+  # branch only when the default branch has its file. See docs/testing/jetbrains-first-start.md.
+  jetbrains-first-start:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'jetbrains-first-start'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - name: Download and check the IDE
+        shell: pwsh
+        env:
+          # The open-source build that JetBrains publishes with each release, under the Apache licence.
+          # The checksum is the one that the release page of GitHub shows for the file.
+          ADDRESS: https://github.com/JetBrains/intellij-community/releases/download/pycharm/2026.3.2/pycharm-2026.3.2.win.zip
+          CHECKSUM: 9c7eaab5012967814d30d14300b573596096d0b5af2f58cc40d72c799a582cfa
+        run: |
+          $file = "$env:RUNNER_TEMP/ide.zip"
+          curl.exe --fail --location --silent --show-error --output $file $env:ADDRESS
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash $file).Hash -ne $env:CHECKSUM) { throw 'The file is not the published one.' }
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/ide" | Out-Null
+          & "$env:SystemRoot/System32/tar.exe" -xf $file -C "$env:RUNNER_TEMP/ide"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Start the IDE with each kind of folder
+        shell: pwsh
+        run: ./scripts/smoke/jetbrains-first-start.ps1 -Ide "$env:RUNNER_TEMP/ide" -Evidence "$env:RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: jetbrains-first-start
+          path: ${{ runner.temp }}/evidence
+          retention-days: 14
