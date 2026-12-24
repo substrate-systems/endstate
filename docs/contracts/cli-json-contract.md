@@ -129,7 +129,7 @@ Engines before this version ignored an option that they did not know everywhere,
 | `NOT_ENOUGH_SPACE` | A `files` run found too little free space before it copied a file, or the disk, or the disk of this computer, became full during the run. `data.stopped` tells the first case from the others (`not_enough_space`, `disk_full`), and `data.space` gives the missing bytes. Additive in schema 1.x. |
 | `DISK_UNAVAILABLE` | `files copy` did not find the disk of `--disk`, or the disk cannot take a copy, or a disk could not be used any more during a `files` run. Additive in schema 1.x. |
 | `COPY_NOT_FOUND` | The folder of `files restore --from` is no copy that Endstate can read. Additive in schema 1.x. |
-| `CANCELLED` | A person or a program stopped a `files` run. `data` says how far it came, and the same command goes on from there. Additive in schema 1.x. |
+| `CANCELLED` | A person or a program stopped a `files` run. `data` says how far it came, and the same command goes on from there; an `undo` goes on with `--run-id` and the `runId` in `data`. Additive in schema 1.x. |
 
 ### Internal disposable validation mode
 
@@ -460,7 +460,7 @@ The places are `desktop`, `documents`, `pictures`, `music`, `videos`, `downloads
   | `not_checked` | A run ended without a check of the files. | A run that could read all files back from the disk. |
   | `list_damaged` | The list of a run cannot be read, so nobody knows what it had. | A run that covers the place. |
   | `list_missing` | The list of a run is gone. With an empty `id`, nobody knows its places. | A run that covers the place. With an empty `id`: one that covers all usual places but `downloads`. |
-- The same command goes on after a stop. A program can stop a run with an interrupt, or by ending the process: no cut-off file ever has the name of a finished one.
+- The same command goes on after a stop; an `undo` goes on with the `--run-id` of its restore. A program can stop a run with an interrupt, or by ending the process: no cut-off file ever has the name of a finished one.
 - `copy`, `restore` and `undo` take the lock of the state folder, except with `--dry-run`. While one of them runs, a second one, a live `apply` and a live `rollback` are refused, and the other way round.
 - A number of files has the shape `{ "files": 2, "bytes": 2048 }`. A list of what is missing has the shape `[{ "reason": "cloud_only", "files": 3, "bytes": 900, "examples": ["Documents/plan.txt"] }]`. The examples are at most 20. `namesFile` is a local file with one line of JSON for each file.
 
