@@ -21,6 +21,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/durable"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
