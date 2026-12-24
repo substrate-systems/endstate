@@ -3864,7 +3864,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.after-effects keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.after-effects keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3872,7 +3872,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.android-studio keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.android-studio keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3904,7 +3904,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.cinema-4d keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.cinema-4d keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3912,7 +3912,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.clion keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.clion keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3920,7 +3920,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.datagrip keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.datagrip keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3936,7 +3936,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.dxo-photolab keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.dxo-photolab becomes install-only: the folder has the version in its name, and no public source says which files are in it or what they hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -3944,7 +3944,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.goland keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.goland keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3952,7 +3952,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.intellij-idea keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.intellij-idea keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3960,7 +3960,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.intellij-idea-ultimate keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.intellij-idea has the folders of both editions now. The module apps.intellij-idea-ultimate goes away with its row, and its name keeps working."
     },
     {
       "identity": {
@@ -3968,7 +3968,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.phpstorm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.phpstorm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3976,7 +3976,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.premiere-pro keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.premiere-pro becomes install-only: two folder names of the path change, the version and the profile, and no public source says what the other files of the profile hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -3984,7 +3984,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.pycharm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.pycharm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -3992,7 +3992,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.pycharm-professional keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.pycharm-professional keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -4008,7 +4008,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.rider keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.rider keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -4016,7 +4016,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.rubymine keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.rubymine keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -4024,7 +4024,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.rustrover keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.rustrover keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     },
     {
       "identity": {
@@ -4032,7 +4032,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.thunderbird keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.thunderbird becomes install-only: its settings are in a profile folder with a random name, several can be there, and Endstate does not guess which one is in use. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -4048,7 +4048,7 @@
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
       },
-      "reason": "apps.webstorm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and restores each of these folders, and config-generation-v2 scenarios replace the single config round trip."
+      "reason": "apps.webstorm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     }
   ]
 }
