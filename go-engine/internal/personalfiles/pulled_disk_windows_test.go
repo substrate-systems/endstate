@@ -10,10 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
+	"github.com/Artexis10/endstate/go-engine/internal/durable"
 	"golang.org/x/sys/windows"
 )
 
@@ -33,6 +36,54 @@ func flushVolume(string) error {
 	}
 	defer windows.CloseHandle(handle)
 	return windows.FlushFileBuffers(handle)
+}
+
+// asPerson runs fn without the rights of an administrator, as the engine runs for a person.
+func asPerson(t *testing.T, fn func()) {
+	t.Helper()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	var own, person windows.Token
+	must(t, windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &own))
+	defer own.Close()
+	administrators, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	must(t, err)
+	disabled := windows.SIDAndAttributes{Sid: administrators}
+	const withoutPrivileges = 1 // DISABLE_MAX_PRIVILEGE
+	system := windows.NewLazySystemDLL("advapi32.dll")
+	if ok, _, err := system.NewProc("CreateRestrictedToken").Call(uintptr(own), withoutPrivileges, 1, uintptr(unsafe.Pointer(&disabled)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&person))); ok == 0 {
+		t.Fatal(err)
+	}
+	defer person.Close()
+	if ok, _, err := system.NewProc("ImpersonateLoggedOnUser").Call(uintptr(person)); ok == 0 {
+		t.Fatal(err)
+	}
+	defer func() { must(t, windows.RevertToSelf()) }()
+	fn()
+}
+
+// Only an administrator can flush a volume by its letter. A person gets to "complete" without it.
+func TestAPersonWithoutRights(t *testing.T) {
+	eachFileSystem(t, func(t *testing.T, fileSystem string) {
+		w, disk := diskWorld(t, fileSystem)
+		w.manyFiles()
+		var volume, top error
+		var result *CopyResult
+		asPerson(t, func() {
+			volume, top = flushVolume(disk.path), durable.SyncVolume(disk.path)
+			result = w.copy()
+		})
+		how := disk.cut()
+		broken := w.brokenOnDisk()
+		t.Logf("PROOF %s, without rights: the volume by its letter: %v; by the engine: %v; %s, warnings %v, %d files are not there after %s",
+			fileSystem, volume, top, result.State, result.Warnings, len(broken), how)
+		if !os.IsPermission(volume) {
+			t.Error("this person has the rights of an administrator")
+		}
+		if result.State != StateComplete || len(broken) > 0 {
+			t.Errorf("%+v, not on the disk: %v", result, broken)
+		}
+	})
 }
 
 // pulledDisk is a virtual disk in a file.

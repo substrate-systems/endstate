@@ -1059,7 +1059,7 @@ func (r *copier) copyFile(way, source string) (version, string, error) {
 	case nameHasContent:
 		_ = os.Remove(temporary)
 	case nameIsOurs:
-		err = safepath.AtomicRename(temporary, target)
+		err = durable.Replace(temporary, target)
 		if err == nil {
 			err = r.names.sync.renamed(target)
 		}

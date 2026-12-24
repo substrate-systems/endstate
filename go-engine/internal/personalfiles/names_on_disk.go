@@ -45,6 +45,7 @@ func (f *flushes) known(err error) error {
 
 func (f *flushes) folder(path string) error { return f.known(durable.FlushFolder(path)) }
 func (f *flushes) name(path string) error   { return f.known(durable.FlushName(path)) }
+func (f *flushes) volume(path string) error { return f.known(durable.SyncVolume(path)) }
 
 // newFolder brings a folder that this run made to the disk. One driver of Linux for NTFS
 // leaves a folder that nobody can open when only its name is there, so the whole volume is
@@ -53,7 +54,7 @@ func (f *flushes) newFolder(path string) error {
 	if err := f.name(path); err != nil {
 		return err
 	}
-	if err := durable.SyncVolume(path); !errors.Is(err, durable.ErrNoVolumeSync) {
+	if err := f.volume(path); !errors.Is(err, durable.ErrNoVolumeSync) {
 		return diskProblem(err)
 	}
 	return nil
@@ -203,10 +204,11 @@ func (s *storedNames) flush(stored string) error {
 }
 
 // flushAll brings everything on the disk there once more, before the list says that it is there:
-// also a file that this run only read. Without a flush of the volume each name that the run gave
+// also a file that this run only read. On Windows this works for FAT and exFAT, where the flush of
+// a folder says yes and does nothing. Without a flush of the volume each name that the run gave
 // is there already, and the flush of one folder says whether this disk can do that at all.
 func (s *storedNames) flushAll() error {
-	err := durable.SyncVolume(s.top)
+	err := s.sync.volume(s.top)
 	if errors.Is(err, durable.ErrNoVolumeSync) {
 		return s.sync.folder(s.top)
 	}

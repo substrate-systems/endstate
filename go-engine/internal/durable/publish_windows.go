@@ -18,6 +18,16 @@ import (
 // PublishNoReplace needs no sync of the folder after the move. With MOVEFILE_WRITE_THROUGH,
 // MoveFileEx returns after the move is on the disk.
 func PublishNoReplace(temporary, destination string) (State, error) {
+	return moveThrough(temporary, destination, 0)
+}
+
+// Replace gives a finished file the name of an older one.
+func Replace(temporary, destination string) error {
+	_, err := moveThrough(temporary, destination, windows.MOVEFILE_REPLACE_EXISTING)
+	return err
+}
+
+func moveThrough(temporary, destination string, flags uint32) (State, error) {
 	from, err := nameOf(temporary)
 	if err != nil {
 		return NotDurable, err
@@ -26,7 +36,7 @@ func PublishNoReplace(temporary, destination string) (State, error) {
 	if err != nil {
 		return NotDurable, err
 	}
-	move := func() error { return windows.MoveFileEx(from, to, windows.MOVEFILE_WRITE_THROUGH) }
+	move := func() error { return windows.MoveFileEx(from, to, windows.MOVEFILE_WRITE_THROUGH|flags) }
 	if err := whileHeld(move, patience, time.Sleep); err != nil {
 		_, gone := windows.GetFileAttributes(from)
 		return afterError(gone == nil, err)

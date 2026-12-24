@@ -148,6 +148,35 @@ func TestADiskThatIsPulledAfterComplete(t *testing.T) {
 	})
 }
 
+// A second run replaces files that the first one brought. The new versions must be on the disk too.
+func TestADiskThatIsPulledAfterASecondRun(t *testing.T) {
+	eachFileSystem(t, func(t *testing.T, fileSystem string) {
+		w, disk := diskWorld(t, fileSystem)
+		w.manyFiles()
+		w.copy()
+		disk.eject()
+		disk.attach()
+		for i := range 10 {
+			w.write(w.old, fmt.Sprintf("Documents/letters %d/letter %02d.txt", i%4, i), strings.Repeat(fmt.Sprintf("LINE %d\n", i), 1+i*31))
+		}
+		w.write(w.old, "Documents/a new folder/below/letter.txt", "new")
+		result := w.copy()
+		if result.State != StateComplete {
+			disk.eject()
+			disk.attach()
+			result = w.copy()
+		}
+		how := disk.cut()
+		broken := w.brokenOnDisk()
+		t.Logf("PROOF %s, second run: %s, %d files are not there after %s", fileSystem, result.State, len(broken), how)
+		if result.State != StateComplete || len(broken) > 0 {
+			t.Errorf("%+v, not on the disk: %v", result, broken)
+		}
+		w.restore()
+		sameTree(t, "the new computer", tree(t, w.new.Home), tree(t, w.old.Home))
+	})
+}
+
 // A disk that is pulled while a run writes: the list names no file that is not there, and the
 // next run finishes the work.
 func TestADiskThatIsPulledWhileACopyRuns(t *testing.T) {

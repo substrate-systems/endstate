@@ -17,6 +17,9 @@ func PublishNoReplace(temporary, destination string) (State, error) {
 	})
 }
 
+// Replace gives a finished file the name of an older one. The caller brings the name to the disk.
+func Replace(temporary, destination string) error { return os.Rename(temporary, destination) }
+
 type unixPublicationOps struct {
 	link          func(string, string) error
 	remove        func(string) error
