@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/durable"
 )
 
 func sumOf(content string) [32]byte { return sha256.Sum256([]byte(content)) }
@@ -416,6 +417,68 @@ func TestUndoAndASaveInTheLastMoment(t *testing.T) {
 	result := w.undo()
 	if got := tree(t, w.new.Home)["Documents/a.txt"]; got != "saved now" || result.Kept != 1 {
 		t.Errorf("a.txt = %q, %+v", got, result)
+	}
+}
+
+// FAT32 and exFAT under Windows give a file that moves a new identity. Its content says that it is
+// still the same.
+func TestUndoWhereAMovedFileHasANewIdentity(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		saved string // what the file holds after the move, if not the same
+		stop  bool
+		want  string
+		taken int64
+	}{
+		{name: "the same", want: StateComplete, taken: 1},
+		{name: "saved", saved: "b", want: StateIncomplete},
+		{name: "stopped", stop: true, want: StateStopped},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			w := newWorld(t)
+			w.copied(map[string]string{"Documents/a.txt": "a"})
+			w.restore()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			moves := 0
+			w.new.rename = func(from, to string) error {
+				if err := durable.RenameNoReplace(from, to); err != nil {
+					return err
+				}
+				if moves++; moves > 1 {
+					return nil
+				}
+				info, err := os.Lstat(to)
+				if err != nil {
+					return err
+				}
+				data := test.saved
+				if data == "" {
+					data = "a"
+				}
+				writeFile(t, to+".new", data)
+				if err := os.Chtimes(to+".new", info.ModTime(), info.ModTime()); err != nil {
+					return err
+				}
+				if test.stop {
+					cancel()
+				}
+				return os.Rename(to+".new", to)
+			}
+			result, err := w.new.Undo(ctx, UndoOptions{})
+			if (err != nil) != test.stop || result.State != test.want || result.Taken.Files != test.taken {
+				t.Errorf("%v, %+v", err, result)
+			}
+			if _, there := tree(t, w.new.Home)["Documents/a.txt"]; there != (test.taken == 0) {
+				t.Errorf("a.txt in its old place: %v", there)
+			}
+			w.new.rename = nil
+			if test.stop {
+				if result := w.undo(); result.State != StateComplete || result.Taken.Files != 1 {
+					t.Errorf("the next undo: %+v", result)
+				}
+			}
+		})
 	}
 }
 
