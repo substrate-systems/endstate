@@ -518,7 +518,7 @@ func TestAFileOfAnotherHandIsBroughtToTheDisk(t *testing.T) {
 					// The list of a run that stopped makes the folder the one of this computer.
 					w.stoppedCopy("list-named", 1)
 				}
-				v.flushAll(v.disk) // and the disk knows that no file has this name
+				v.flushAll(w.disk) // and the disk knows that no file has this name
 				writeFile(t, stored, "a")
 				if result := w.copy(); result.State != StateComplete {
 					t.Fatalf("result = %+v", result)
