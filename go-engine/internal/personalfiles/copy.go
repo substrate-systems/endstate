@@ -1060,7 +1060,7 @@ func (r *copier) copyFile(way, source string) (version, string, error) {
 	case nameIsOurs:
 		err = safepath.AtomicRename(temporary, target)
 		if err == nil {
-			err = r.names.sync.folder(filepath.Dir(target))
+			err = r.names.flush(stored)
 		}
 	default:
 		err = r.c.move(temporary, target)

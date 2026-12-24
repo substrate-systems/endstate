@@ -57,8 +57,8 @@ func eachFileSystem(t *testing.T, test func(t *testing.T, fileSystem string)) {
 	}
 }
 
-// What brings the name of a file to the disk? Every way that gives no error, and on which the
-// engine relies, must; the others are only written down.
+// What brings the name of a file to the disk? The way of the engine must, and so must a flush
+// of the volume, which comes before the last line of a list. The others are only written down.
 func TestWhatBringsANameToTheDisk(t *testing.T) {
 	type way struct {
 		name    string
@@ -69,14 +69,19 @@ func TestWhatBringsANameToTheDisk(t *testing.T) {
 		{"nothing more", false, func(string, string, string) error { return nil }},
 		{"the file once more", false, func(_, _, file string) error { return durable.SyncFile(file) }},
 		{"the top folder", false, func(top, _, _ string) error { return durable.SyncDirectory(top) }},
-		{"its folder", true, func(top, folder, _ string) error {
+		{"its folder", false, func(top, folder, _ string) error {
 			return errors.Join(durable.SyncDirectory(folder), durable.SyncDirectory(filepath.Dir(folder)))
 		}},
 		{"the volume", true, func(top, _, _ string) error { return flushVolume(top) }},
+		{"the way of the engine", true, func(string, string, string) error { return nil }},
 	}
 	eachFileSystem(t, func(t *testing.T, fileSystem string) {
 		for _, way := range ways {
 			t.Run(way.name, func(t *testing.T) {
+				rename := os.Rename
+				if way.name == "the way of the engine" {
+					rename = durable.RenameNoReplace
+				}
 				disk := newPulledDisk(t, fileSystem)
 				old := filepath.Join(disk.path, "there", "deep")
 				must(t, os.MkdirAll(old, 0o755))
@@ -89,11 +94,7 @@ func TestWhatBringsANameToTheDisk(t *testing.T) {
 					temporary, file := filepath.Join(folder, "unfinished"), filepath.Join(folder, "photo.txt")
 					must(t, os.WriteFile(temporary, []byte("content"), 0o644))
 					must(t, durable.SyncFile(temporary))
-					if _, err := durable.PublishNoReplace(temporary, file); noHardLinks(err) {
-						must(t, durable.RenameNoReplace(temporary, file))
-					} else {
-						must(t, err)
-					}
+					must(t, rename(temporary, file))
 					refused = errors.Join(refused, way.flushes(disk.path, folder, file))
 				}
 				how := disk.cut()
