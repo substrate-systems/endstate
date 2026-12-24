@@ -76,10 +76,11 @@ func (f *flushes) all(path string) error {
 // left brings to the disk that path has gone from its folder. That folder can be gone too.
 func (f *flushes) left(path string) error {
 	for {
-		path = filepath.Dir(path)
-		if err := f.folder(path); !gone(err) {
-			return err
+		above := filepath.Dir(path)
+		if err := f.folder(above); !gone(err) || filepath.Dir(above) == above {
+			return err // the drive itself can be gone
 		}
+		path = above
 	}
 }
 

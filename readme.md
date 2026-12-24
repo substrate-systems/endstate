@@ -250,7 +250,7 @@ endstate files undo                            # move what was brought into one 
 - `complete` also counts the files and places of earlier runs for the same copy: each run reads those files back too, and names what is not there any more. Run `copy` again with the named place to close it. A usual folder that lies on another drive and is not there now is named too, already in the first run.
 - When the system cannot bring something to the disk, `copy`, `restore` and `undo` say `disk_not_flushed` and not `complete`.
 - Where the system cannot tell whether the bytes came from the disk, `copy` still compares every file but does not say `complete`. On Linux it can then ask to connect the disk again. On macOS it says `check_not_possible`. `restore` compares each file in any case.
-- When a cable is pulled or a run stops, the same command goes on.
+- When a cable is pulled or a run stops, the same command goes on. An `undo` goes on with the `--run-id` of its answer; without it, the next `undo` can take back an older `restore`.
 - `--dry-run` shows what `copy`, `restore` and `undo` would do. `--only documents,pictures` chooses places, `--add <folder>` adds one, and Downloads come along only when you name them.
 - **The files on the disk are not locked. Anybody who has the disk can read them.**
 - Owner, access rights and the tags of a Mac do not come along. Programs, mail and sign-ins are not part of it; `scan` lists the mail programs that it finds.

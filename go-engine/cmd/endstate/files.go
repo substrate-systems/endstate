@@ -35,9 +35,10 @@ Subcommands:
 Places: desktop, documents, pictures, music, videos, downloads, added (the folders of --add).
 Without --only, scan and copy take all of them but downloads, and restore takes all.
 
-A run that stopped goes on when the same command runs again. The files on the disk are not
-locked: anybody who has the disk can read them. Owner, access rights and the tags of a Mac do
-not come along.
+A run that stopped goes on when the same command runs again. An undo goes on with the --run-id
+of its answer; without it, the next undo can take an older restore. The files on the disk are
+not locked: anybody who has the disk can read them. Owner, access rights and the tags of a Mac
+do not come along.
 `
 
 // parseFiles reads a files command. It has a parser of its own because it must refuse each

@@ -49,7 +49,15 @@ type UndoResult struct {
 	// KeptMore says that KeptFiles does not hold all of them.
 	KeptMore bool     `json:"keptMore"`
 	Warnings []string `json:"warnings"`
+	// TerminalHint gives a person at a terminal the command that goes on with this run. It is empty
+	// when nothing is left to do. An app does not show it.
+	TerminalHint string `json:"terminalHint,omitempty"`
 }
+
+// AgainCommand goes on with this undo. Without the ID, the next one can take an older restore.
+func (r *UndoResult) AgainCommand() string { return "endstate files undo --run-id " + r.RunID }
+
+func (r *UndoResult) hint() { r.TerminalHint = "To go on, run " + r.AgainCommand() + "." }
 
 const maxKeptNames = 1000
 
@@ -126,7 +134,7 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 	slices.SortFunc(files, func(a, b *brought) int { return a.order - b.order })
 	if !options.DryRun {
 		if u.lines, err = continueLines(j.file); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrJournal, err)
+			return u.stop(recordProblem(err))
 		}
 		defer func() { _ = u.lines.file.Close() }()
 	}
@@ -143,19 +151,15 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 	again := false // a later run can take more
 	for _, b := range files {
 		if ctx.Err() != nil {
-			u.result.State, u.result.Stopped = StateStopped, StopCancelled
-			return u.result, &stopError{StopCancelled, ctx.Err()}
+			return u.stop(ctx.Err())
 		}
 		reason, err := u.one(b)
 		if err != nil {
 			if ctx.Err() != nil {
-				u.result.State, u.result.Stopped = StateStopped, StopCancelled
-				return u.result, &stopError{StopCancelled, ctx.Err()}
+				u.sync.failed(err)
+				err = ctx.Err()
 			}
-			u.result.State, u.result.Stopped = StateStopped, StopReason(err)
-			u.sync.failed(err)
-			u.result.Warnings = u.sync.warn(u.result.Warnings)
-			return u.result, err
+			return u.stop(err)
 		}
 		again = again || reason != "" && reason != keptChanged && reason != keptMissing
 		if reason == "" {
@@ -176,7 +180,7 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 	u.emptyFolders()
 	for _, folder := range u.folders {
 		if err := u.sync.all(folder); noRoom(err) {
-			return u.stopRecord(err)
+			return u.stop(recordProblem(err))
 		} else if err != nil {
 			u.sync.refused = true
 		}
@@ -184,11 +188,13 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 	if !again && !u.sync.refused {
 		// Nothing is left that another attempt could take, and the disk has it all.
 		if err := u.lines.addNow(step{Type: "undone"}); err != nil {
-			return u.stopRecord(err)
+			return u.stop(recordProblem(err))
 		}
 		checkpoint.Reached("undone", u.lines.path)
 	} else if err := u.lines.addNow(step{Type: "tried"}); err != nil {
-		return u.stopRecord(err)
+		return u.stop(recordProblem(err))
+	} else {
+		u.result.hint()
 	}
 	u.result.State = StateComplete
 	u.result.Warnings = u.sync.warn(u.result.Warnings)
@@ -211,10 +217,17 @@ func (c *Computer) canTake(j *journal) bool {
 	return false
 }
 
-func (u *undoer) stopRecord(err error) (*UndoResult, error) {
-	err = recordProblem(err)
+// stop ends the run and says how far it came.
+func (u *undoer) stop(err error) (*UndoResult, error) {
+	if StopReason(err) == StopCancelled {
+		err = &stopError{StopCancelled, err}
+	}
+	u.sync.failed(err)
 	u.result.State, u.result.Stopped = StateStopped, StopReason(err)
 	u.result.Warnings = u.sync.warn(u.result.Warnings)
+	if !u.dry {
+		u.result.hint()
+	}
 	return u.result, err
 }
 

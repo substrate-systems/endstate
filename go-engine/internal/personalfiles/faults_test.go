@@ -112,6 +112,9 @@ func TestAFlushThatFails(t *testing.T) {
 					if state == StateIncomplete && !slices.Contains(got.warnings, "disk_not_flushed") {
 						t.Errorf("flush %d of %s failed, and the run does not say so: %v", n, where, got.warnings)
 					}
+					if state == StateIncomplete && slices.ContainsFunc(w.journals(), func(j *journal) bool { return j.finished }) {
+						t.Errorf("flush %d of %s failed, and the journal says that the restore finished", n, where)
+					}
 					if cause == errDiskFull && stopped != StopDiskFull && !errors.Is(err, ErrHomeFull) {
 						t.Errorf("flush %d of %s found no room: %s, %v", n, where, stopped, err)
 					}
@@ -179,19 +182,25 @@ func TestAFlushOfTheSetupThatFails(t *testing.T) {
 // Undo says so, or stops, and never writes that all is done. What it could not take, the next one
 // takes.
 func TestAFlushThatFailsInAnUndo(t *testing.T) {
-	for _, cause := range []error{errDiskFull, errors.New("broken")} {
+	cancelled := errors.New("broken, and the person stops the run")
+	for _, cause := range []error{errDiskFull, errors.New("broken"), cancelled} {
 		for n := 1; ; n++ {
 			w := newWorld(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 			w.copied(map[string]string{"Documents/a.txt": "a", "Documents/sub/b.txt": "b"})
 			w.restore()
 			count := 0
 			stop := checkpoint.FlushInstead(func(path string, _ bool) error {
 				if count++; count == n {
+					if cause == cancelled {
+						cancel()
+					}
 					return &os.PathError{Op: "sync", Path: path, Err: cause}
 				}
 				return nil
 			})
-			result, err := w.new.Undo(context.Background(), UndoOptions{})
+			result, err := w.new.Undo(ctx, UndoOptions{})
 			stop()
 			if count < n {
 				if err != nil || result.State != StateComplete || n < 10 {
@@ -199,8 +208,14 @@ func TestAFlushThatFailsInAnUndo(t *testing.T) {
 				}
 				break
 			}
-			if err == nil && (result.State != StateIncomplete || !slices.Contains(result.Warnings, "disk_not_flushed")) {
-				t.Errorf("flush %d failed: %+v", n, result)
+			if want := map[bool]string{true: StateIncomplete, false: StateStopped}[err == nil]; result.State != want || !slices.Contains(result.Warnings, "disk_not_flushed") {
+				t.Errorf("flush %d failed: %+v, %v", n, result, err)
+			}
+			if result.RunID == "" || !strings.Contains(result.TerminalHint, "--run-id "+result.RunID) {
+				t.Errorf("flush %d failed, and the answer does not say how to go on: %+v", n, result)
+			}
+			if err == nil && w.journals()[0].undone {
+				t.Errorf("flush %d failed, and the journal says that all is taken back", n)
 			}
 			for _, content := range []string{"a", "b"} {
 				if !slices.Contains(slices.Collect(valuesOf(w.contents(w.new))), content) {
@@ -215,6 +230,103 @@ func TestAFlushThatFailsInAnUndo(t *testing.T) {
 				t.Errorf("after flush %d these are left: %v", n, left)
 			}
 		}
+	}
+}
+
+// journals reads what the new computer wrote down about its restores, the oldest first.
+func (w *world) journals() []*journal {
+	w.t.Helper()
+	heads, err := w.new.journals()
+	must(w.t, err)
+	var all []*journal
+	for _, head := range heads {
+		j, err := readJournal(context.Background(), w.new.journalFile(head.Run))
+		must(w.t, err)
+		all = append(all, j)
+	}
+	return all
+}
+
+// After an error, the undo of the same run goes on with the ID in the answer. It never takes what
+// an older restore brought.
+func TestAnUndoWithAnIDLeavesOlderRestoresAlone(t *testing.T) {
+	for n := 1; ; n++ {
+		w := newWorld(t)
+		w.copied(map[string]string{"Documents/older.txt": "older"})
+		w.restore()
+		w.copied(map[string]string{"Documents/newer.txt": "newer"})
+		newer := w.restore().RunID
+		count := 0
+		stop := checkpoint.FlushInstead(func(path string, _ bool) error {
+			if count++; count == n {
+				return &os.PathError{Op: "sync", Path: path, Err: errors.New("broken")}
+			}
+			return nil
+		})
+		first, err := w.new.Undo(context.Background(), UndoOptions{})
+		stop()
+		if count < n {
+			if err != nil || first.State != StateComplete || n < 8 {
+				t.Fatalf("without a fault: %+v, %v, %d flushes", first, err, n)
+			}
+			return
+		}
+		if first == nil || first.RunID != newer {
+			t.Fatalf("flush %d: %+v, %v, want the run %s", n, first, err, newer)
+		}
+		// The last flush is the one of the line that ends the journal.
+		again, err := w.new.Undo(context.Background(), UndoOptions{RunID: first.RunID})
+		if !errors.Is(err, ErrWasUndone) && (err != nil || again.State != StateComplete || again.Taken.Files != 1 || again.TerminalHint != "") {
+			t.Errorf("the undo after flush %d: %+v, %v", n, again, err)
+		}
+		sameTree(t, "what is left", w.withoutTaken(), map[string]string{"Documents/older.txt": "older"})
+		if j := w.journals(); len(j) != 2 || j[0].undone || !j[1].undone {
+			t.Errorf("flush %d: the journals are wrong", n)
+		}
+	}
+}
+
+// A file that the person saved in the last moment moves back, and the flush of that move fails.
+func TestAFlushThatFailsWhenAFileMovesBack(t *testing.T) {
+	w := newWorld(t)
+	w.copied(map[string]string{"Documents/a.txt": "a"})
+	w.restore()
+	defer checkpoint.Observe(func(step, path string) {
+		if step == "undo-compared" {
+			writeFile(t, path, "saved now")
+		}
+	})()
+	moves := 0
+	w.new.rename = func(from, to string) error {
+		err := durable.RenameNoReplace(from, to)
+		if moves++; moves == 2 && err == nil {
+			err = &durable.FlushError{Err: errors.New("broken")}
+		}
+		return err
+	}
+	result := w.undo()
+	if moves != 2 || result.State != StateIncomplete || result.Kept != 1 || !slices.Contains(result.Warnings, "disk_not_flushed") {
+		t.Errorf("%d moves, %+v", moves, result)
+	}
+	if w.journals()[0].undone {
+		t.Error("the journal says that all is taken back")
+	}
+	if got := w.contents(w.new)["Documents/a.txt"]; got != "saved now" {
+		t.Errorf("a.txt = %q", got)
+	}
+}
+
+// Under Windows nothing is above a drive, and the drive can be gone too.
+func TestAWholeDriveIsGone(t *testing.T) {
+	folder, count := t.TempDir(), 0
+	defer checkpoint.FlushInstead(func(path string, _ bool) error {
+		if count++; count > 1000 {
+			t.Fatal("the search for a folder that is there has no end")
+		}
+		return &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
+	})()
+	if err := new(flushes).left(filepath.Join(folder, "Documents", "a.txt")); err == nil {
+		t.Error("nothing was flushed, and there is no error")
 	}
 }
 

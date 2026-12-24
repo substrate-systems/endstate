@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -283,6 +284,45 @@ func TestFilesMessages(t *testing.T) {
 		if text := err.Message + err.Remediation; strings.Contains(text, "Documents") || strings.Contains(text, filepath.Dir(w.disk)) {
 			t.Errorf("%s: the message names a path: %s", test.name, text)
 		}
+	}
+}
+
+// An undo that did not end says how to go on with the same restore. The next one without an ID could
+// take back an older one.
+func TestAnUndoThatStoppedNamesItsRun(t *testing.T) {
+	undo := &personalfiles.UndoResult{RunID: "0123"}
+	for name, cause := range map[string]error{
+		"cancelled": context.Canceled,
+		"full":      fmt.Errorf("%w: %w", personalfiles.ErrHomeFull, errors.New("no room")),
+	} {
+		data, err := filesAnswer(undo, cause)
+		if data != interface{}(undo) || err == nil || !strings.Contains(err.Remediation, "run endstate files undo --run-id 0123") || strings.Contains(err.Remediation, "same command") {
+			t.Errorf("%s: %+v, %+v", name, data, err)
+		}
+	}
+	if _, err := filesAnswer(&personalfiles.RestoreResult{RunID: "0123"}, context.Canceled); err == nil || !strings.Contains(err.Remediation, "run the same command again") {
+		t.Errorf("a restore: %+v", err)
+	}
+
+	w := newFilesWorld(t)
+	w.write("Documents/a.txt", "a")
+	copied, _ := w.run(FilesFlags{Subcommand: "copy", Disk: w.disk})
+	if err := os.RemoveAll(filepath.Join(w.home, "Documents")); err != nil {
+		t.Fatal(err)
+	}
+	brought := mustFiles[personalfiles.RestoreResult](w, FilesFlags{Subcommand: "restore", From: copied.(*personalfiles.CopyResult).Path})
+	stop := checkpoint.FlushInstead(func(path string, _ bool) error {
+		return &os.PathError{Op: "sync", Path: path, Err: errors.New("no such device")}
+	})
+	data, err := w.run(FilesFlags{Subcommand: "undo"})
+	stop()
+	result, _ := data.(*personalfiles.UndoResult)
+	hint := "endstate files undo --run-id " + brought.RunID
+	if result == nil || !slices.Contains(result.Warnings, "disk_not_flushed") || !strings.Contains(result.TerminalHint, hint) || err != nil && !strings.Contains(err.Remediation, hint) {
+		t.Errorf("%+v, %+v", result, err)
+	}
+	if done := mustFiles[personalfiles.UndoResult](w, FilesFlags{Subcommand: "undo", RunID: brought.RunID}); done.State != personalfiles.StateComplete || done.TerminalHint != "" {
+		t.Errorf("the next one: %+v", done)
 	}
 }
 

@@ -226,27 +226,31 @@ func filesAnswer[T any](result *T, err error) (interface{}, *envelope.Error) {
 	answer := func(code envelope.ErrorCode, message, remedy string) (interface{}, *envelope.Error) {
 		return data, envelope.NewError(code, message).WithRemediation(remedy)
 	}
+	again := "run the same command again"
+	if undo, ok := data.(*personalfiles.UndoResult); ok {
+		again = "run " + undo.AgainCommand() // without the ID it can take back an older restore
+	}
 	reason := personalfiles.StopReason(err)
 	if errors.Is(err, personalfiles.ErrHomeFull) {
 		message := "The disk of this computer is full. Endstate could not write its record of the run. No finished file is lost."
 		if _, ok := data.(*personalfiles.RestoreResult); ok {
 			message = "The disk of this computer became full during the run. No finished file is lost."
 		}
-		return answer(envelope.ErrNotEnoughSpace, message, "Free some space on this computer, and run the same command again.")
+		return answer(envelope.ErrNotEnoughSpace, message, "Free some space on this computer, and "+again+".")
 	}
 	switch reason {
 	case personalfiles.StopCancelled:
-		return answer(envelope.ErrCancelled, "The run was stopped.", "Run the same command again to go on.")
+		return answer(envelope.ErrCancelled, "The run was stopped.", "To go on, "+again+".")
 	case personalfiles.StopNoRoom:
 		return answer(envelope.ErrNotEnoughSpace, fmt.Sprintf("There is too little free space: %d bytes are missing. No file was copied.", missingBytes(data)),
 			"Free some space, or choose fewer folders.")
 	case personalfiles.StopDiskFull:
-		return answer(envelope.ErrNotEnoughSpace, "The disk became full during the run. No finished file is lost.", "Free some space, and run the same command again.")
+		return answer(envelope.ErrNotEnoughSpace, "The disk became full during the run. No finished file is lost.", "Free some space, and "+again+".")
 	case personalfiles.StopComputer:
-		return answer(envelope.ErrInternalError, "This computer does not take what the run writes: "+withoutPath(err)+".", "Look whether your home folder can be written, and run the same command again.")
+		return answer(envelope.ErrInternalError, "This computer does not take what the run writes: "+withoutPath(err)+".", "Look whether your home folder can be written, and "+again+".")
 	case "":
 	default:
-		return answer(envelope.ErrDiskUnavailable, "The disk cannot be used any more: "+withoutPath(err)+".", "Connect the disk again, and run the same command again.")
+		return answer(envelope.ErrDiskUnavailable, "The disk cannot be used any more: "+withoutPath(err)+".", "Connect the disk again, and "+again+".")
 	}
 	switch {
 	case errors.Is(err, personalfiles.ErrNoDisk), errors.Is(err, personalfiles.ErrDisk):

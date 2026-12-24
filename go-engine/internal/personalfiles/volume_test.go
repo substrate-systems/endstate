@@ -59,7 +59,7 @@ func newVolume(w *world, whole bool) *volume {
 
 func (v *volume) start() {
 	v.files, v.content, v.names, v.shadow = nil, map[int]diskFile{}, map[string]map[string]int{}, v.t.TempDir()
-	v.flushAll(v.root)
+	v.flushAll(v.root, func(string) bool { return true })
 }
 
 // play takes the place of the real flushes.
@@ -74,7 +74,8 @@ func (v *volume) play() (stop func()) {
 		case whole && !v.whole:
 			return durable.ErrNoVolumeSync
 		case whole:
-			v.flushAll(v.volumeOf(path))
+			top := v.volumeOf(path)
+			v.flushAll(top, func(path string) bool { return v.volumeOf(path) == top })
 		case !info.IsDir():
 			v.flush(path)
 			if v.whole {
@@ -87,9 +88,14 @@ func (v *volume) play() (stop func()) {
 	})
 }
 
-// volumeOf gives the top of the volume with path: the disk, or one of the computers.
+// volumeOf gives the top of the volume with path: the disk, one of the computers, or its home folder.
+// The home folder lies apart from the state folder, or a flush of the journal would bring files along
+// that nobody flushed.
 func (v *volume) volumeOf(path string) string {
 	below := strings.Split(v.short(path), "/")
+	if len(below) > 1 && below[1] == "home" {
+		return filepath.Join(v.root, below[0], below[1])
+	}
 	return filepath.Join(v.root, below[0])
 }
 
@@ -139,12 +145,16 @@ func (v *volume) flush(path string) {
 	v.names[path] = names
 }
 
-func (v *volume) flushAll(top string) {
+func (v *volume) flushAll(top string, on func(path string) bool) {
 	must(v.t, filepath.WalkDir(top, func(path string, _ fs.DirEntry, err error) error {
-		if err == nil {
-			v.flush(path)
+		switch {
+		case err != nil:
+			return err
+		case !on(path):
+			return fs.SkipDir
 		}
-		return err
+		v.flush(path)
+		return nil
 	}))
 }
 

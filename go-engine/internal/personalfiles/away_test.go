@@ -446,6 +446,15 @@ func linkToNothing(t *testing.T, folder, link string) {
 	must(t, os.Remove(folder))
 }
 
+// otherName gives a link to the home folder of the old computer.
+func otherName(t *testing.T, w *world) string {
+	link := filepath.Join(w.root, "another name")
+	if err := os.Symlink(w.old.Home, link); err != nil {
+		t.Skip(err)
+	}
+	return link
+}
+
 // A place that the person moved to another drive, or to a share, and that is not there now, is no
 // place that this computer never had. The very first run says so.
 func TestAPlaceOnADriveThatIsOff(t *testing.T) {
@@ -467,6 +476,12 @@ func TestAPlaceOnADriveThatIsOff(t *testing.T) {
 		}},
 		"another name in the home folder": {false, func(_ *testing.T, w *world, _ string) {
 			w.old.Places[at].Path = filepath.Join(w.old.Home, "Papers", "Documents")
+		}},
+		"the way to it reaches the home folder by another name": {false, func(t *testing.T, w *world, _ string) {
+			w.old.Places[at].Path = filepath.Join(otherName(t, w), "Documents")
+		}},
+		"the home folder itself has another name": {false, func(t *testing.T, w *world, _ string) {
+			w.old.Home = otherName(t, w)
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -584,7 +599,7 @@ func TestAFileOfAnotherHandIsBroughtToTheDisk(t *testing.T) {
 					// The list of a run that stopped makes the folder the one of this computer.
 					w.stoppedCopy("list-named", 1)
 				}
-				v.flushAll(w.disk) // and the disk knows that no file has this name
+				v.flushAll(w.disk, func(string) bool { return true }) // and the disk knows that no file has this name
 				writeFile(t, stored, "a")
 				if result := w.copy(); result.State != StateComplete {
 					t.Fatalf("result = %+v", result)
