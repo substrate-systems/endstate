@@ -1,0 +1,64 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package lockedsave
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestOnlyThePersonReadsTheUnlockedFile(t *testing.T) {
+	locked, folder := lockedFile(t, []byte("content")), t.TempDir()
+	open, err := windows.SecurityDescriptorFromString("D:(A;OICI;FA;;;WD)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	everybody, _, err := open.DACL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.SetNamedSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, everybody, nil); err != nil {
+		t.Fatal(err)
+	}
+	rights := func(path string) string {
+		descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return descriptor.String()
+	}
+	write(t, filepath.Join(folder, "ordinary"), nil)
+	if control := rights(filepath.Join(folder, "ordinary")); !strings.Contains(control, ";WD)") {
+		t.Fatalf("the folder gives everybody no rights, so this test shows nothing: %s", control)
+	}
+
+	out := filepath.Join(folder, "out.endstate")
+	if err := Unlock(locked, out, password, anySave); err != nil {
+		t.Fatal(err)
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := rights(out)
+	person := strings.Contains(got, user.User.Sid.String()) || strings.Contains(got, ";LA)") // a short form for one account
+	if !strings.HasPrefix(got, "D:P") || strings.Count(got, "(") != 3 || !strings.Contains(got, ";SY)") || !strings.Contains(got, ";BA)") || !person {
+		t.Errorf("the rights are %s", got)
+	}
+}
+
+func TestALongPath(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), strings.Repeat("a", 120), strings.Repeat("b", 120))
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(folder, "out.endstate")
+	if err := Unlock(lockedFile(t, []byte("content")), out, password, anySave); err != nil || string(read(t, out)) != "content" {
+		t.Error(err)
+	}
+}

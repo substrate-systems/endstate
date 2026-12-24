@@ -1,0 +1,246 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package lockedsave
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+)
+
+// watch collects the unfinished files that a run makes.
+func watch(t *testing.T) (opened func() []string) {
+	t.Helper()
+	var paths []string
+	t.Cleanup(checkpoint.Observe(func(step, path string) {
+		if step == "opened" {
+			paths = append(paths, path)
+		}
+	}))
+	return func() []string { return paths }
+}
+
+func TestNoFileIsReplaced(t *testing.T) {
+	locked := lockedFile(t, []byte("content"))
+	folder := filepath.Dir(locked)
+	plain, other := filepath.Join(folder, "a.endstate"), filepath.Join(folder, "other.endstate")
+	write(t, other, []byte("of the person"))
+	before := names(t, folder)
+	for name, run := range map[string]func() error{
+		"lock to another file":   func() error { return lock(plain, other, password, lowCost) },
+		"lock to the source":     func() error { return lock(plain, plain, password, lowCost) },
+		"unlock to another file": func() error { return Unlock(locked, other, password, anySave) },
+		"unlock to the source":   func() error { return Unlock(locked, locked, password, anySave) },
+		"unlock to a folder":     func() error { return Unlock(locked, folder, password, anySave) },
+	} {
+		if err := run(); !errors.Is(err, ErrOutputExists) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// The name is taken only during the run.
+	late := filepath.Join(folder, "late.endstate")
+	for name, run := range map[string]func() error{
+		"lock":   func() error { return lock(plain, late, password, lowCost) },
+		"unlock": func() error { return Unlock(locked, late, password, anySave) },
+	} {
+		stop := checkpoint.Observe(func(step, _ string) {
+			if step == "written" {
+				write(t, late, []byte("of another program"))
+			}
+		})
+		if err := run(); !errors.Is(err, ErrOutputExists) || string(read(t, late)) != "of another program" {
+			t.Errorf("%s: %v, %q", name, err, read(t, late))
+		}
+		stop()
+		if err := os.Remove(late); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := names(t, folder); !slices.Equal(before, after) || string(read(t, other)) != "of the person" || string(read(t, plain)) != "content" {
+		t.Errorf("%v, and before %v", after, before)
+	}
+}
+
+func TestWhatLockRefuses(t *testing.T) {
+	locked := lockedFile(t, []byte("content"))
+	folder := filepath.Dir(locked)
+	before := names(t, folder)
+	if err := lock(locked, filepath.Join(folder, "twice.endstate"), password, lowCost); !errors.Is(err, ErrLocked) {
+		t.Errorf("a locked save: %v", err)
+	}
+	for _, name := range []string{"c.zip", "c", "c.endstate.zip", "c.age"} {
+		if err := lock(filepath.Join(folder, "a.endstate"), filepath.Join(folder, name), password, lowCost); !errors.Is(err, ErrOutputName) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := lock(folder, filepath.Join(folder, "c.endstate"), password, lowCost); err == nil {
+		t.Error("a folder was locked")
+	}
+	if after := names(t, folder); !slices.Equal(before, after) {
+		t.Errorf("%v, and before %v", after, before)
+	}
+}
+
+func TestContentThatIsNoSave(t *testing.T) {
+	locked, folder, opened := lockedFile(t, []byte("content")), t.TempDir(), watch(t)
+	noSave := errors.New("no save")
+	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, func(content io.ReaderAt, size int64) error {
+		if all, err := io.ReadAll(io.NewSectionReader(content, 0, size)); err != nil || string(all) != "content" {
+			t.Errorf("the check read %q, %v", all, err)
+		}
+		return noSave
+	})
+	if !errors.Is(err, noSave) || len(names(t, folder)) != 0 || len(opened()) != 0 {
+		t.Errorf("%v, %v, %v", err, names(t, folder), opened())
+	}
+}
+
+func TestLockOpensItsResultAgain(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows lets no other program change the file while lock holds it")
+	}
+	from := filepath.Join(filepath.Dir(lockedFile(t, pattern(4*part))), "a.endstate")
+	folder := t.TempDir()
+	defer checkpoint.Observe(func(step, path string) {
+		if step != "opened" {
+			return
+		}
+		file, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if _, err := file.WriteAt([]byte("more"), 5*sealed); err != nil { // behind the end that lock will write
+			t.Fatal(err)
+		}
+	})()
+	if err := lock(from, filepath.Join(folder, "b.endstate"), password, lowCost); !errors.Is(err, ErrDamaged) {
+		t.Errorf("a file that does not open: %v", err)
+	}
+	if left := names(t, folder); len(left) != 0 {
+		t.Errorf("left: %v", left)
+	}
+}
+
+// child runs the same test in a process of its own.
+func child(t *testing.T, env ...string) ([]byte, error) {
+	t.Helper()
+	command := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	command.Env = append(os.Environ(), env...)
+	return command.CombinedOutput()
+}
+
+func TestAnInterruptedRun(t *testing.T) {
+	const stopped = 77
+	if step := os.Getenv("LOCKEDSAVE_STOP"); step != "" {
+		checkpoint.Observe(func(reached, _ string) {
+			if reached == step {
+				os.Exit(stopped)
+			}
+		})
+		from, out := os.Getenv("LOCKEDSAVE_FROM"), os.Getenv("LOCKEDSAVE_OUT")
+		if os.Getenv("LOCKEDSAVE_KIND") == "lock" {
+			t.Fatal(lock(from, out, password, lowCost))
+		}
+		t.Fatal(Unlock(from, out, password, anySave))
+	}
+
+	locked := lockedFile(t, pattern(2*part))
+	plain := filepath.Join(filepath.Dir(locked), "a.endstate")
+	for kind, from := range map[string]string{"lock": plain, "unlock": locked} {
+		folder := t.TempDir()
+		kept := []string{".endstate-" + kind + "-notes.tmp", ".endstate-" + kind + "-0123456789abcdef0123456789abcdef.tmp.txt", ".endstate-write-0123"}
+		for _, name := range kept {
+			write(t, filepath.Join(folder, name), nil)
+		}
+		run := func(out string) error {
+			if kind == "lock" {
+				return lock(from, filepath.Join(folder, out), password, lowCost)
+			}
+			return Unlock(from, filepath.Join(folder, out), password, anySave)
+		}
+		for _, step := range []string{"opened", "written"} {
+			output, err := child(t, "LOCKEDSAVE_STOP="+step, "LOCKEDSAVE_KIND="+kind, "LOCKEDSAVE_FROM="+from, "LOCKEDSAVE_OUT="+filepath.Join(folder, "stopped.endstate"))
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != stopped {
+				t.Fatalf("%s, %s: %v\n%s", kind, step, err, output)
+			}
+			left := names(t, folder)
+			if len(left) != len(kept)+1 || slices.ContainsFunc(left, func(name string) bool { return strings.HasSuffix(name, Ending) }) {
+				t.Errorf("%s stopped at %q left %v", kind, step, left)
+			}
+			if err := run("next.endstate"); err != nil {
+				t.Fatalf("%s after a stop: %v", kind, err)
+			}
+			if left := names(t, folder); len(left) != len(kept)+1 || !slices.Contains(left, "next.endstate") {
+				t.Errorf("%s: the next run left %v", kind, left)
+			}
+			if err := os.Remove(filepath.Join(folder, "next.endstate")); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// The unfinished file of a run that still works stays.
+		var stop func()
+		stop = checkpoint.Observe(func(step, _ string) {
+			if step == "opened" {
+				stop()
+				if err := run("second.endstate"); err != nil {
+					t.Errorf("a second %s: %v", kind, err)
+				}
+			}
+		})
+		if err := run("first.endstate"); err != nil {
+			t.Errorf("the first %s: %v", kind, err)
+		}
+		if left := names(t, folder); len(left) != len(kept)+2 {
+			t.Errorf("two runs of %s left %v", kind, left)
+		}
+	}
+}
+
+// The content goes through as a stream.
+func TestALargeSaveNeedsLittleMemory(t *testing.T) {
+	const size, limit = 128 << 20, 32 << 20
+	if os.Getenv("LOCKEDSAVE_LARGE") == "" { // the work on a password in another test would count here
+		if output, err := child(t, "LOCKEDSAVE_LARGE=1"); err != nil || !bytes.Contains(output, []byte("--- PASS")) {
+			t.Errorf("%v\n%s", err, output)
+		}
+		return
+	}
+	debug.SetMemoryLimit(limit / 2) // clears away often, so that the heap shows what is held
+	folder := t.TempDir()
+	path := func(name string) string { return filepath.Join(folder, name) }
+	file, err := os.Create(path("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(file.Truncate(size), file.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock(path("a"), path("b.endstate"), password, lowCost); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unlock(path("b.endstate"), path("c.endstate"), password, anySave); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path("c.endstate")); err != nil || info.Size() != size {
+		t.Errorf("%v, %v", info, err)
+	}
+	var memory runtime.MemStats
+	if runtime.ReadMemStats(&memory); memory.HeapSys > limit {
+		t.Errorf("the heap grew to %d bytes", memory.HeapSys)
+	}
+}
