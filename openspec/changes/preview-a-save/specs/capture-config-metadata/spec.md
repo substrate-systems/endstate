@@ -36,7 +36,7 @@ An entry SHALL have the status `skipped` when a rule left its settings out. The 
 
 ### Requirement: Every entry says whether it can be shared
 
-Every `configModules[]` entry SHALL have the boolean `neverShared`, with and without `--share`. It SHALL be `true` exactly for the modules that `--share` leaves out because they belong to an account or a device.
+Every `configModules[]` entry SHALL have the boolean `neverShared`, with and without `--share`. It SHALL be `true` exactly for the modules that `--share` leaves out because they belong to an account, a device or a person.
 
 #### Scenario: An ordinary capture of a mail program
 

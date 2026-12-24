@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -333,6 +334,10 @@ func GenerateHomeFlakeWithPlacements(stateDir string, settings *manifest.HomeMan
 	return writeHomeFlake(stateDir, homeNix, staged, secrets)
 }
 
+// optionPath is what a raw programs key can be. It is written unquoted, so that a key can
+// name an option below the program.
+var optionPath = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_'-]*(\.[A-Za-z_][A-Za-z0-9_'-]*)*$`)
+
 // CompileHomeNix renders a home-manager module (home.nix) from the declared
 // settings and returns it plus the files to stage beside it (relative path within
 // the flake dir → content). It maps curated concepts to home-manager options,
@@ -346,6 +351,9 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 
 	// A raw programs key must not collide with a curated concept.
 	for name := range s.Programs {
+		if !optionPath.MatchString(name) {
+			return nil, nil, fmt.Errorf("homeManager.settings: programs has the name %q, which is no program name", name)
+		}
 		if curatedPrograms[name] {
 			return nil, nil, fmt.Errorf("homeManager.settings: programs.%s conflicts with the curated %q concept — set one or the other", name, name)
 		}

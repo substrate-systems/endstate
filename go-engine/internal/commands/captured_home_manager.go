@@ -277,6 +277,10 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		}
 		return home.flatTargets
 	}
+	if home.notEvaluated { // the activation would hold the setup's own configuration as well
+		home.flake, home.generated, home.capturedFiles = ref, true, expectations
+		return home.flatTargets
+	}
 	prepared, err := r.(realizer.HomePreparer).PrepareHome(ref, !flags.DryRun)
 	if err != nil {
 		mark(planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)

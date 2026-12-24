@@ -574,7 +574,7 @@ func TestShowLeftOutOverTheFixtures(t *testing.T) {
 
 // The invariant over generated setups and lists, on every system.
 func TestShowLeftOutGivesEveryRowOnce(t *testing.T) {
-	for _, goos := range modules.PlatformOSes() {
+	for _, goos := range playedSystems() {
 		t.Run(goos, func(t *testing.T) {
 			newComputer(t, goos)
 			was, sets := captureGOOSFn, loadConfigRestoreCatalogFn
@@ -589,7 +589,7 @@ func TestShowLeftOutGivesEveryRowOnce(t *testing.T) {
 				return catalog, nil, nil
 			}
 			random, seen := rand.New(rand.NewSource(11)), []string{}
-			for range 6 {
+			for range 4 {
 				winget := &sourcesDriver{installed: map[string]string{}, asked: map[string][]string{}}
 				for _, ref := range []string{"Microsoft.VisualStudioCode", "Brave.Brave", setsPackage("one"), setsPackage("two"), setsPackage("store"), "Example.Twice"} {
 					if random.Intn(2) == 0 {

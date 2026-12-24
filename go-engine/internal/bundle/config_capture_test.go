@@ -541,3 +541,27 @@ func requireCaptureSymlink(t *testing.T, target, link string) {
 		t.Skipf("symlinks unavailable on this host: %v", err)
 	}
 }
+
+// What the catalogue adds to a module when it loads it, such as its former targets, does
+// not make it another module than the one that a save pins.
+func TestEveryShippedModuleWithConfigSetsMatchesItsPinnedSnapshot(t *testing.T) {
+	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	former := 0
+	for _, goos := range modules.PlatformOSes() {
+		for id, module := range modules.FilterCatalogForPlatform(catalog, goos) {
+			if module.Config == nil {
+				continue // a save of it has restore entries and pins nothing
+			}
+			former += len(module.Former)
+			if !moduleMatchesPinnedSnapshot(module) {
+				t.Errorf("%s does not match its own snapshot on %s", id, goos)
+			}
+		}
+	}
+	if former == 0 {
+		t.Error("no module with config sets has a former target")
+	}
+}

@@ -52,7 +52,7 @@ func TestCaptureContractArtifactRejectsForeignMembersFieldsPayloadAndAuthorityLe
 			mutateCaptureManifest(t, values, func(value map[string]any) {
 				value["verify"] = []any{map[string]any{"type": "file-exists", "path": `%APPDATA%\Parsec\foreign.txt`}}
 			})
-		}, "manifest.verify"},
+		}, "manifest"},
 		{"missing app display name", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { delete(value["apps"].([]any)[0].(map[string]any), "displayName") })
 		}, "manifest.apps"},
@@ -121,7 +121,6 @@ func captureContractArtifactFixture(t *testing.T) (*scenarioRuntime, map[string]
 	captured := manifest.Manifest{
 		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
 		Apps:          []manifest.App{{ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Refs: map[string]string{"windows": plan.Inventory.Ref}}},
-		Verify:        []manifest.VerifyEntry{{Type: "file-exists", Path: plan.Verifiers[0].Path}},
 		ConfigModules: []string{plan.ModuleID},
 	}
 	metadata := bundle.BundleMetadata{

@@ -182,6 +182,14 @@ func TestKConfigReaderRefusesWhatItDoesNotUnderstand(t *testing.T) {
 	if _, err := ReadKConfigEntry([]byte("size=1\r"), "", "size"); CodeOf(err) != CodeMalformedINI {
 		t.Errorf("a carriage return at the end: %v", err)
 	}
+	for _, file := range []string{"[View]\r\nsize=1\r", "size=1\r", "[View]\r\n\r"} {
+		if _, err := ReadINIEntry([]byte(file), "View", "size"); CodeOf(err) != CodeMalformedINI {
+			t.Errorf("%q: %v, want a refusal of the carriage return at the end", file, err)
+		}
+	}
+	if entry, err := ReadINIEntry([]byte("[View]\r\nsize=1\r\n"), "View", "size"); err != nil || !entry.Found {
+		t.Errorf("a line break at the end: %+v, %v", entry, err)
+	}
 	for _, line := range []string{
 		`a\x5b=1`, `a\x3d=1`, `\sa\s=1`, `a\\b=1`, `[\x24i]`, `[a\x5d]`, "a;b=1", "größe=1",
 		`a\\s=1`, // an escaped backslash and then an s, not an escaped space

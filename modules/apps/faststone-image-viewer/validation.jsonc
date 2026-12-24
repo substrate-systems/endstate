@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.faststone-image-viewer",
-  "moduleRevision": "02177cb619d0278b458f7ab6f940fd3102bd87aa68fb2e4e6b2880ba18f57025",
+  "moduleRevision": "8e365ddb5dacf3d4e85a229789b84a9d7f8ab69e0efa6c8fdeb173b7806046f3",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

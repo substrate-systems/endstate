@@ -36,7 +36,8 @@
         // Legacy Wave Link roaming configuration.
         "source": "%APPDATA%\\Elgato\\WaveLink",
         "dest": "apps/wave-link/WaveLink",
-        "optional": true
+        "optional": true,
+        "includeGlobs": ["MixerConfiguration.json", "AppRoutingInfo.json"]
       }
     ],
     "excludeGlobs": [
@@ -70,7 +71,7 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the configuration of older Wave Link versions from %APPDATA%\\Elgato\\WaveLink: MixerConfiguration.json, AppRoutingInfo.json and the backups there. Logs and caches are excluded. Of Wave Link 3 nothing is captured: its Settings.json can hold the password of OBS Studio, and each file in its Backup folder is a full copy of Settings.json. Set the channels and the effects again on a new PC, or move a backup from the Backup and Restore screen of Wave Link yourself. Close Wave Link before a capture and before a restore. Confidence: medium - the help pages of the vendor for the OBS password and the backups.",
+  "notes": "Captures the configuration of older Wave Link versions from %APPDATA%\\Elgato\\WaveLink: MixerConfiguration.json and AppRoutingInfo.json. Every other file there stays behind, because no public source says what it holds. Of Wave Link 3 nothing is captured: its Settings.json can hold the password of OBS Studio, and each file in its Backup folder is a full copy of Settings.json. Set the channels and the effects again on a new PC, or move a backup from the Backup and Restore screen of Wave Link yourself. Close Wave Link before a capture and before a restore. Confidence: medium - the help pages of the vendor for the OBS password and the backups.",
 
   "curation": {
     "snapshotRoots": [

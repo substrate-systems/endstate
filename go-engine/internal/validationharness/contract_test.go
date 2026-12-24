@@ -152,7 +152,7 @@ func TestTrackedSchemaV1NonCopyFixturePartition(t *testing.T) {
 	}
 	mergeIDs := map[string]struct{}{
 		"apps.beekeeper-studio": {}, "apps.copyq": {}, "apps.core-temp": {}, "apps.crystaldiskinfo": {}, "apps.drawio-desktop": {},
-		"apps.files": {}, "apps.flameshot": {}, "apps.mkvtoolnix": {}, "apps.nomacs": {}, "apps.pip": {},
+		"apps.flameshot": {}, "apps.mkvtoolnix": {}, "apps.pip": {},
 		"apps.smplayer": {},
 	}
 	mergeTargets, copyTargets := 0, 0
@@ -213,8 +213,8 @@ func TestTrackedSchemaV1NonCopyFixturePartition(t *testing.T) {
 			registryFailures++
 		}
 	}
-	if len(mergeIDs) != 11 || mergeTargets != 12 || copyTargets != 6 || registryFailures != 32 {
-		t.Fatalf("non-copy partition = %d modules, %d merge + %d copy targets, %d registry; want 11, 12, 6, 32", len(mergeIDs), mergeTargets, copyTargets, registryFailures)
+	if len(mergeIDs) != 9 || mergeTargets != 10 || copyTargets != 6 || registryFailures != 28 {
+		t.Fatalf("non-copy partition = %d modules, %d merge + %d copy targets, %d registry; want 9, 10, 6, 28", len(mergeIDs), mergeTargets, copyTargets, registryFailures)
 	}
 }
 

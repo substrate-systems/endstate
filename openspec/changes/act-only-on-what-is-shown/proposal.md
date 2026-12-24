@@ -101,6 +101,9 @@ Without a filter a restore writes the same as before, also for older saves.
 ### Modified Capabilities
 
 - `restore-filter`: the filter limits every write; results list every write.
+- `config-forward-migration`: a direct restore checks the files that the save holds.
+- `config-capture-provenance`: a save has no check for a settings file that it lacks.
+- `config-generation-resolution`: a retired config set stays behind with its reason.
 - `multi-driver-package-management`: rows name another package source; the Chocolatey word for
   every package is no reference.
 - `platform-backend-selection`: one reference for one app on one system; manual apps.

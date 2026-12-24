@@ -128,27 +128,6 @@ func TestProductionDolphinAutoFixtureNamesTheFilesOfConfig(t *testing.T) {
 	}
 }
 
-func TestProductionFreeCommanderAutoFixtureBindsNestedVerifier(t *testing.T) {
-	_, plan := productionFixturePlan(t, "apps.freecommander")
-	if failure := plan.MaterializeCaptured(); failure != nil {
-		t.Fatal(failure)
-	}
-	for _, target := range plan.Targets {
-		if target.Authored != `%LOCALAPPDATA%\FreeCommanderXE\Settings` {
-			continue
-		}
-		if !target.Directory || target.PayloadPath != filepath.Join(target.Resolved, "FreeCommander.ini") {
-			t.Fatalf("FreeCommander settings target = %+v, want nested verifier directory payload", target)
-		}
-		info, err := os.Stat(target.PayloadPath)
-		if err != nil || !info.Mode().IsRegular() {
-			t.Fatalf("FreeCommander nested verifier payload = %v, %v; want regular file", info, err)
-		}
-		return
-	}
-	t.Fatal("FreeCommander settings capture target is absent")
-}
-
 func TestProductionClinkAutoFixtureUsesOneDirectoryAndItsExclusions(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())

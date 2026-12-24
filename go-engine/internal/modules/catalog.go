@@ -321,6 +321,7 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 	} else if !errors.Is(err, os.ErrNotExist) {
 		diagnostics = append(diagnostics, CatalogDiagnostic{Code: DiagnosticInvalidPlatform, Severity: "error", Message: "Package catalogue unavailable for Linux identity resolution."})
 	}
+	diagnostics = append(diagnostics, attachFormerTargets(catalog, repoRoot)...)
 	diagnostics = append(diagnostics, PlatformClaimConflicts(catalog)...)
 	return catalog, diagnostics, nil
 }

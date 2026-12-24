@@ -263,7 +263,7 @@ func TestARestoreSaysWhichEntriesNeedTheReservedWord(t *testing.T) {
     { "type": "copy", "source": "./own/inline", "target": "$ENDSTATE_TEST_CONFIG/inline", "optional": true }
   ]
 }`)
-	const text = "--restore-filter leaves out restore entries that belong to no module of the catalogue: 3. They name apps.demo. Add _manifest to the filter to restore them as well."
+	const text = "This run does not restore 3 of the settings in the setup, because Endstate does not know them as settings of an app. The setup names apps.demo for them. They stay in the setup, and you can copy them from there yourself. On the command line, _manifest in --restore-filter restores them too."
 	for name, test := range map[string]struct {
 		filter  string
 		restore bool

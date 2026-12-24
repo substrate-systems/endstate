@@ -144,9 +144,47 @@ same. Registry keys compare without case.
 
 An entry that does not count needs `_manifest`. It stays in its lane, so a lane never
 becomes empty. The warning `restore_entries_not_selected` gives the number of entries left
-out and the modules they name. This concerns older saves whose module changed its targets
-since; their registry values without a module name need `_manifest` as well. Without a
+out and the modules they name, and says what a person can do without the command line.
+Registry values of older saves without a module name need `_manifest`. Without a
 catalogue no name counts.
+
+**Older saves.** A save has the targets that its module had then. When a module gets
+narrower, an entry of an older save would belong to no module, and a filter would leave it
+out. So `catalog/former-targets.json` lists every target of a released module that the
+module does not have now, by module, system, kind and target, with the last release that
+had it. The rule for ownership stays the same and reads this list too: same kind, same
+target, never one inside or above it, never a pattern.
+
+- A target that another module has now belongs to that one, and a filter with either name
+  selects it.
+- An exception with a reason marks a target whose restore does harm on the computer that
+  gets it. The entry belongs to no module, and the warning gives the reason. Without a
+  filter it runs, as every entry does.
+- An exception can name a registry key below a target that the module still has, if the
+  module's `secrets` withhold it. Only this key stays behind then. The restore step takes it
+  out of the `.reg` text that it writes anew anyway, so the warning is in the result of the
+  entry: only the file shows whether the save has the key.
+- On Linux and macOS the entries of `platforms.<os>` replace those of the save. An entry
+  with a former target of that system stays beside them.
+
+`endstate-former-targets` writes the list from the tags of the releases. It keeps what it
+found in `go-engine/testdata/released-targets.json`, and a test makes both files again from
+that record, so it needs no tags. Whoever changes a target sees the test fail and gets the
+command. A list in each module was the other choice: it needs a change of the schema, and
+the person who removes a target would have to know to add it there.
+
+**Checks of an older save.** The files that a save holds depend on the source computer and on
+the module of that time. The checks of today's module are for the files of today. So a
+direct restore, and the capture before it, pass over the check for a file that the save does
+not hold. The digests of the payload still find a file that was lost later. To mark each
+check as optional was the other choice: it changes the fingerprint of every generation, and
+the next module would need the mark again.
+
+What a setup from someone else gains: it can name a module and write a place that a released
+version of this module already allowed. It gains no place beyond those. The row names the
+module and the place, and the source rule holds. The catalogue refuses a former target that
+is a home folder, a folder or a registry key that many apps share, or one that holds such a
+place, both when the list is written and when it is read.
 
 `verify` follows the same filter. It still checks the manifest's own `verify` entries, except
 those on a network share (section 8).
@@ -179,8 +217,12 @@ name files that do not come. So there are none, and a warning says it. Whether t
 there depends on the setup alone, never on the filter, so a client can still compare lists.
 
 A client that shows a setup from someone else calls `plan` first, and starts a preview only
-with the filter that the person chose: a preview with restore on can fetch and evaluate the
-configuration. The word is one switch for `homeManager` and all entries without a module, so a
+with the filter that the person chose. A preview evaluates no Nix code that the setup brings: a
+`flake` or a `config` can fetch from any address and read any file, and a person starts a preview
+to decide whether to trust the setup. So the row says that the configuration would be activated
+and was not checked, and one warning repeats it. The configuration that the engine renders from
+`settings` uses only its own pinned inputs, so a preview still evaluates that. For this, a name
+below `settings.programs` can be an option path and nothing else. The word is one switch for `homeManager` and all entries without a module, so a
 client offers one choice for them. A person's own save runs without a filter.
 
 ### 7. Registry files
@@ -241,6 +283,8 @@ Every target that an entry replaces or deletes gets a copy, also with `backup: f
 
 ## Risks
 
+- A former target can be a folder where the module of today has only single files, because
+  that is what the older save holds. A restore of an older save is as wide as it was.
 - A script that uses a filter and needs entries without a module has to add `_manifest`.
   The warning and the release note say so.
 - A manifest that includes a file from a share has to move next to it, or keep a copy.

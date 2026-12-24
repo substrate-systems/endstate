@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -237,6 +238,9 @@ func parseArgs(args []string) parsedArgs {
 		i = 1
 	}
 
+	if p.command != "rollback" && p.command != "native" { // these two check their own form
+		args = splitOptionValues(args)
+	}
 	for i < len(args) {
 		arg := args[i]
 		if p.command == "rollback" {
@@ -579,17 +583,40 @@ func parseArgs(args []string) parsedArgs {
 	return p
 }
 
+// optionsWithValue are the options whose value can also stand after an equals sign. Those that
+// limit a command are not here: parseArgs reads their second form itself.
+var optionsWithValue = []string{
+	"--choices", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "-Out",
+	"--name", "-Name", "--profile", "-Profile", "--last", "--run-id", "--export", "--restore-target", "--from", "--path", "--email",
+	"--token", "--backup-id", "--artifact-sha256", "--version-id", "--to", "--save-recovery-to",
+}
+
+// splitOptionValues gives an option and its value after an equals sign as two arguments.
+func splitOptionValues(args []string) []string {
+	split := make([]string, 0, len(args))
+	for _, arg := range args {
+		if name, value, ok := strings.Cut(arg, "="); ok && slices.Contains(optionsWithValue, name) {
+			split = append(split, name, value)
+			continue
+		}
+		split = append(split, arg)
+	}
+	return split
+}
+
 // unusableFlag returns a flag that the command cannot follow, for a command that changes the
 // computer or writes a save: one that the engine does not know, or one that would limit
 // another command. Without it the run could do more than the person asked for, such as a
 // live run for a misspelt --dry-run. The other commands go on without such a flag, but for
-// two whose answer the caller would take for something that it is not.
+// three whose answer the caller would take for something that it is not.
 func unusableFlag(p parsedArgs) string {
 	switch {
 	case p.showLeftOut && p.command != "plan" && p.command != "apply":
 		return "--show-left-out"
 	case (p.expectHash != "" || p.expectHashMissing) && p.command != "apply":
 		return "--expect-manifest-hash"
+	case (p.target != "" || p.targetMissing) && p.command != "plan":
+		return "--target"
 	}
 	switch p.command {
 	case "apply", "capture", "rebuild", "restore", "revert":

@@ -74,11 +74,14 @@
       "%LOCALAPPDATA%\\OpenSCAD\\ai_settings.json"
     ],
     "registryValues": [
-      { "key": "HKCU\\Software\\OpenSCAD\\OpenSCAD\\printing", "valueName": "octoPrintApiKey" }
+      { "key": "HKCU\\Software\\OpenSCAD\\OpenSCAD\\printing", "valueName": "octoPrintApiKey" },
+      // The files and the folder that a person opened last
+      { "key": "HKCU\\Software\\OpenSCAD\\OpenSCAD", "valueName": "recentFileList" },
+      { "key": "HKCU\\Software\\OpenSCAD\\OpenSCAD", "valueName": "lastOpenDirName" }
     ],
-    "warning": "OpenSCAD keeps the API key of an OctoPrint server in its registry key and the keys of AI services in ai_settings.json. They are not captured. Enter them again after a rebuild.",
+    "warning": "OpenSCAD keeps the API key of an OctoPrint server in its registry key and the keys of AI services in ai_settings.json. They are not captured, and neither are the last files and the last folder. Enter the keys again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the OpenSCAD preferences from HKCU\\Software\\OpenSCAD\\OpenSCAD, the libraries that the person added in Documents\\OpenSCAD\\libraries, and the code templates and colour schemes in %LOCALAPPDATA%\\OpenSCAD. The API key of an OctoPrint server (value octoPrintApiKey of the subkey printing) and the keys of AI services (ai_settings.json) are not captured: enter them again on a new PC. The preferences can name recent files of the old PC: OpenSCAD opens without them. A Documents folder that is moved to another place is not found. From the libraries only .scad files, shapes, drawings, pictures and fonts travel. Confidence: high - OpenSCAD source (src/gui/Preferences.cc, src/core/Settings.cc, src/platform/PlatformUtils-win.cc)."
+  "notes": "Captures and restores the OpenSCAD preferences from HKCU\\Software\\OpenSCAD\\OpenSCAD, the libraries that the person added in Documents\\OpenSCAD\\libraries, and the code templates and colour schemes in %LOCALAPPDATA%\\OpenSCAD. The API key of an OctoPrint server (value octoPrintApiKey of the subkey printing) and the keys of AI services (ai_settings.json) are not captured: enter them again on a new PC. The address of that server (octoPrintUrl) is saved as it is, with a login that you typed into it. The last files (recentFileList) and the last folder (lastOpenDirName) stay behind. A Documents folder that is moved to another place is not found. From the libraries only .scad files, shapes, drawings, pictures and fonts travel. Confidence: high - OpenSCAD source (src/gui/Preferences.cc, src/core/Settings.cc, src/platform/PlatformUtils-win.cc)."
 }

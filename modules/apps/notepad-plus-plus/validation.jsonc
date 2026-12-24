@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.notepad-plus-plus",
-  "moduleRevision": "b4b722816de38d8985c06f99a900a0f505facd9b89320694338b64dfa2a85d26",
+  "moduleRevision": "6036f04afe164f7264790176b16d2e39c65add601b5eca089b90a965d04c0aa3",
   "synthetic": {
     "scenarios": [
       {
@@ -10,7 +10,7 @@
         "fixture": {
           "type": "declarative",
           "path": "modules/apps/notepad-plus-plus/validation-fixtures/default-v1.jsonc",
-          "sha256": "34fdb589dc331cb68d2fd18753531f68f1ad6bc1d1e25191e43d7a050f715fc7"
+          "sha256": "378a80023eab125c4de2e6d991f4b23a428368caf2c6f653aa068e67e311e25d"
         }
       }
     ]

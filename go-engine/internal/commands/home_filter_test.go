@@ -75,7 +75,7 @@ func present(path string) bool {
 // without it. The rows of plan, of the dry run and of the run, the events, and what the
 // run does say the same.
 func TestTheWordBringsTheHomeManagerConfiguration(t *testing.T) {
-	for _, test := range []struct {
+	for i, test := range []struct {
 		filter, only      string
 		explicit, ripgrep bool
 	}{
@@ -91,6 +91,9 @@ func TestTheWordBringsTheHomeManagerConfiguration(t *testing.T) {
 		{only: "apps.ripgrep", filter: "apps.sibling"},
 		{only: "apps.ripgrep", filter: "apps.ripgrep,_manifest", explicit: true, ripgrep: true},
 	} {
+		if !played(i, 3) {
+			continue
+		}
 		// Either of the two needs an activation. Only explicit brings the setup's own part.
 		activates := test.explicit || test.ripgrep
 		check := func(name string, setup homeFilterSetup, rows []RestoreEntryRow, live bool) {

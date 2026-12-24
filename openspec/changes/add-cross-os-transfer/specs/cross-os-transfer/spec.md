@@ -345,6 +345,11 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 #### Scenario: Undo returns an INI settings file
 - **WHEN** nothing else changed an INI file since apply and undo reverses every preference of the run
 - **THEN** the file SHALL hold its earlier bytes, including its byte order mark, line endings and missing final line break
+
+#### Scenario: An INI file with a carriage return alone
+
+- **WHEN** a line of the file, also the last one, has a carriage return without a line feed after it
+- **THEN** the engine SHALL refuse the file before it writes anything
 - **AND** a file that apply created SHALL be removed
 - **AND** in a file that did change, undo SHALL remove a section header only when apply added it and the section is empty
 

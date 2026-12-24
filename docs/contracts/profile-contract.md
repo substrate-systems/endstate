@@ -110,7 +110,7 @@ A file is considered a **valid profile manifest** if and only if:
 |-------|------|-------------|
 | `name` | string | Profile name (human-readable identifier) |
 | `captured` | string | ISO 8601 timestamp of when profile was captured |
-| `includes` | array | Paths to included manifest files. An include on a network share, or one that leads there through a link, is not opened and fails with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share |
+| `includes` | array | Paths to included manifest files. An include on a network share, or one that leads there through a link, is not opened and fails with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share. A file outside the folder of the root manifest is loaded, and `plan`, `apply`, `restore`, `rebuild` and `verify` name it in the warning `include_outside_setup` |
 | `restore` | array | Configuration restore operations |
 | `verify` | array | Verification steps |
 | `configModules` | array | Config module references |

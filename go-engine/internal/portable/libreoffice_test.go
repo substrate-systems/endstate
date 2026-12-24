@@ -24,8 +24,11 @@ const (
 
 var officeApps = []manifest.App{{ID: "app", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "org.example.Office"}}}
 
-// officeCatalog has a preference of each type.
-func officeCatalog() Catalog {
+// officeCatalog has a preference of each type. The settings file is below the HOME of
+// the test, whatever the shell sets.
+func officeCatalog(t *testing.T) Catalog {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", "")
 	low, high := int64(0), int64(3)
 	def := func(kind, group, key string) modules.PortableSettingDef {
 		target := modules.SettingTarget{Format: modules.FormatLibreOffice, File: officeFile, Section: "/org.openoffice.Office." + group, Key: key}
@@ -69,7 +72,7 @@ func TestLibreOfficeValuesOfEachTypeAndTheWayBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, home := officeCatalog(), t.TempDir()
+	catalog, home := officeCatalog(t), t.TempDir()
 	putSettings(t, home, officeFile, strings.Replace(string(real), officeTail,
 		officeItem("Calc/Input", "MoveSelection", "true")+officeItem("Common/Misc", "ShowTipOfTheDay", "true")+officeTail, 1))
 	before, err := os.ReadFile(filepath.Join(home, officeFile))
@@ -99,7 +102,7 @@ func TestLibreOfficeValuesOfEachTypeAndTheWayBack(t *testing.T) {
 // Without a profile apply writes a file as LibreOffice writes it, and undo takes
 // it away again. What LibreOffice put into it by then stays.
 func TestLibreOfficeWithoutAProfile(t *testing.T) {
-	catalog, home := officeCatalog(), t.TempDir()
+	catalog, home := officeCatalog(t), t.TempDir()
 	settings := officeSettings("move", "false", "direction", "2")
 	changes := applyAll(t, catalog, home, officeApps, settings)
 	written := officeHead + officeItem("Calc/Input", "MoveSelection", "false") + officeItem("Calc/Input", "MoveSelectionDirection", "2") + officeTail
@@ -153,7 +156,7 @@ func TestLibreOfficeIsReadAsAWholeOrNotAtAll(t *testing.T) {
 		"nil":                    {strings.Replace(officeItem("Calc/Input", direction, "1"), "<value>1</value>", `<value xsi:nil="true"/>`, 1), ReasonUnreadable, ReasonUnreadable},
 		"DOCTYPE":                {"<!DOCTYPE x>", ReasonUnreadable, ReasonUnreadable},
 	} {
-		catalog, home := officeCatalog(), t.TempDir()
+		catalog, home := officeCatalog(t), t.TempDir()
 		content := officeHead + move + tc.items + officeTail
 		putSettings(t, home, officeFile, content)
 		values, notes := catalog.Capture(home, "linux", officeApps, nil)
@@ -184,7 +187,7 @@ func TestLibreOfficeUndoStopsBeforeWhatItDoesNotKnow(t *testing.T) {
 		"broken":        {officeHead, "open"},
 		"twice":         {officeHead + strings.Repeat(officeItem("Calc/Input", "MoveSelectionDirection", "2"), 2) + officeTail, "open"},
 	} {
-		catalog, home := officeCatalog(), t.TempDir()
+		catalog, home := officeCatalog(t), t.TempDir()
 		putSettings(t, home, officeFile, officeHead+officeTail)
 		change := applyAll(t, catalog, home, officeApps, officeSettings("direction", "2"))[0]
 		putSettings(t, home, officeFile, tc.content)

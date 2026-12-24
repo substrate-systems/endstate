@@ -64,6 +64,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
+	notes.add(outsideIncludes(mf)...)
 	repoRoot := resolveRepoRootFn()
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
@@ -235,6 +236,7 @@ func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 			ValueName:  e.ValueName,
 			ValueType:  e.ValueType,
 			Data:       e.Data,
+			LeaveOut:   e.LeaveOut,
 		}
 		baseID := action.ID
 		for suffix := 2; ; suffix++ {

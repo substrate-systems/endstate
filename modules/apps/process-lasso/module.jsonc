@@ -1,7 +1,7 @@
 {
   // Config Module: Process Lasso
-  // Provides verify/restore/capture configuration for Process Lasso (BitSum process optimizer)
-  // Settings stored in prolasso.ini under %LOCALAPPDATA%\ProcessLasso (file-based, no registry)
+  // Install-only: prolasso.ini holds the password that protects the configuration, as a hash,
+  // together with the rules, so nothing is captured or restored.
 
   "id": "apps.process-lasso",
   "displayName": "Process Lasso",
@@ -21,24 +21,19 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\ProcessLasso" }
   ],
 
-  "restore": [
-    {
-      // prolasso.ini and the one of each configuration profile
-      "type": "copy",
-      "source": "./payload/apps/process-lasso/ProcessLasso",
-      "target": "%LOCALAPPDATA%\\ProcessLasso",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // The rules, and nothing else of the folder: the licence is there too. A configuration
-      // profile is a subfolder with a prolasso.ini of its own
-      { "source": "%LOCALAPPDATA%\\ProcessLasso", "dest": "apps/process-lasso/ProcessLasso", "optional": true, "includeGlobs": ["prolasso.ini"] }
-    ]
+    "files": []
   },
 
-  "notes": "Captures the file prolasso.ini of Process Lasso from %LOCALAPPDATA%\\ProcessLasso, also from its subfolders, because each configuration profile has a prolasso.ini of its own. The file holds the rules for each program, the CPU affinities, the priority classes, the options of ProBalance and the power profiles. No other file is captured, because no public source lists the other files of the folder. The licence stays behind: activate Process Lasso again on a new PC. Confidence: medium - the documentation of the vendor for the file and the profiles; it names the application data folder without saying which of the two."
+  "secrets": {
+    "files": [
+      "%LOCALAPPDATA%\\ProcessLasso"
+    ],
+    "warning": "Process Lasso keeps the password that protects its configuration (ConfigPasswordMD5) in prolasso.ini, together with the rules, and the licence is in the same folder. Nothing is captured or restored. Export the configuration in Process Lasso and import it after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. Process Lasso keeps the rules for each program and all options in prolasso.ini. The same file holds the password that protects the configuration, as an MD5 hash (ConfigPasswordMD5 of the section Administration), and Endstate does not take single options out of a file. So nothing is captured. Export the configuration in Process Lasso and import it on a new PC, and activate the licence again. Confidence: high - published copies of prolasso.ini for the options, the documentation of the vendor for the file."
 }

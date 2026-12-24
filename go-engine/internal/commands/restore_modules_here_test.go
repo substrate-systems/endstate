@@ -85,7 +85,7 @@ var savedFolder = regexp.MustCompile(`"source":"[^"]*configs/([^/"]+)/`)
 // restoreModulesAvailable has exactly the modules of which the run restores something on
 // this system, for a save of every version, and a warning names each other module.
 func TestRestoreModulesAvailableAreThoseThatCanActHere(t *testing.T) {
-	for _, goos := range []string{"windows", "linux", "darwin"} {
+	for _, goos := range playedSystems() {
 		t.Run(goos, func(t *testing.T) {
 			newComputer(t, goos)
 			was := captureGOOSFn

@@ -21,6 +21,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	_ = os.Setenv("XDG_STATE_HOME", state)
+	// A state root that the caller names would come before that folder.
+	_ = os.Unsetenv("ENDSTATE_STATE_ROOT")
 	code := m.Run()
 	_ = os.RemoveAll(state)
 	os.Exit(code)

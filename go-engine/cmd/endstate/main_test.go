@@ -46,6 +46,8 @@ func TestMain(m *testing.M) {
 	// foreign host state rather than part of the fixture contract.
 	_ = os.Unsetenv("GITHUB_WORKSPACE")
 	_ = os.Unsetenv("RUNNER_WORKSPACE")
+	// A state root that the caller names would come before the one of a test.
+	_ = os.Unsetenv("ENDSTATE_STATE_ROOT")
 	os.Exit(m.Run())
 }
 
@@ -873,7 +875,7 @@ func TestDryRunTakesAValueAfterAnEqualsSign(t *testing.T) {
 func TestUnknownFlagStopsACommandThatWrites(t *testing.T) {
 	for _, command := range []string{"apply", "capture", "rebuild", "restore", "revert"} {
 		for arg, name := range map[string]string{
-			"--dryrun": "--dryrun", "-DryRun": "-DryRun", "--sanitise": "--sanitise", "--manifest=example-private-name": "--manifest",
+			"--dryrun": "--dryrun", "-DryRun": "-DryRun", "--sanitise": "--sanitise", "--manifesto=example-private-name": "--manifesto",
 		} {
 			parsed := parseArgs([]string{command, arg, "--json"})
 			_, eerr := dispatch(parsed)
@@ -892,8 +894,36 @@ func TestUnknownFlagStopsACommandThatWrites(t *testing.T) {
 			t.Errorf("%v: error = %+v, want a refusal that names %s", args, eerr, flag)
 		}
 	}
+	// Only plan answers for another system. Any other command would answer for this one.
+	keepRealRunsOut(t)
+	for _, command := range []string{"apply", "capture", "rebuild", "restore", "revert", "verify", "report", "capabilities"} {
+		for _, args := range [][]string{{"--target", "linux"}, {"--target=linux"}, {"--target"}} {
+			_, eerr := dispatch(parseArgs(append([]string{command, "--dry-run"}, args...)))
+			if eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, `has no option "--target"`) {
+				t.Errorf("%s %v: error = %+v, want a refusal that names --target", command, args, eerr)
+			}
+		}
+	}
 	if _, eerr := dispatch(parseArgs([]string{"capabilities", "--example-flag", "--json"})); eerr != nil {
 		t.Errorf("capabilities with an unknown flag: %+v, want an answer", eerr)
+	}
+}
+
+// An option with a value takes the value also after an equals sign, or the command would run
+// without it.
+func TestAnOptionTakesItsValueAfterAnEqualsSign(t *testing.T) {
+	for _, flag := range []string{
+		"--choices", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "--name",
+		"--profile", "--last", "--run-id", "--export", "--restore-target", "--from", "--path", "--email", "--token", "--backup-id",
+		"--artifact-sha256", "--version-id", "--to", "--save-recovery-to",
+	} {
+		bare, apart, joined := parseArgs([]string{"capture"}), parseArgs([]string{"capture", flag, "7=a"}), parseArgs([]string{"capture", flag + "=7=a"})
+		if flag == "--last" {
+			apart, joined = parseArgs([]string{"capture", flag, "7"}), parseArgs([]string{"capture", flag + "=7"})
+		}
+		if reflect.DeepEqual(apart, bare) || !reflect.DeepEqual(joined, apart) {
+			t.Errorf("%s: after an equals sign %+v, want %+v", flag, joined, apart)
+		}
 	}
 }
 

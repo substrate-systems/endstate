@@ -14,7 +14,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\mGBA\\config.ini" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\mGBA\\mGBA.exe" }
   ],
 
   "restore": [

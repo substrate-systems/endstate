@@ -218,6 +218,7 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 		RestoreFilter:          flags.RestoreFilter,
 		restoreTargets:         append([]string(nil), flags.RestoreTargets...),
 		NoRestore:              flags.NoRestore,
+		includesNamed:          true,
 	})
 	return result, verifyErr
 }

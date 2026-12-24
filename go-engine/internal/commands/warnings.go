@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 // CommandWarning is a non-fatal, machine-readable command outcome. Driver and
@@ -70,6 +71,19 @@ func homeManagerCheckIncompleteWarning() CommandWarning {
 	}
 }
 
+// homeManagerNotEvaluated is the reason of the row, the reason in the result and the code
+// of the warning when a dry run did not check a Home Manager configuration of the setup.
+const homeManagerNotEvaluated = "home_manager_not_evaluated"
+
+const homeManagerNotEvaluatedMessage = "Would activate home-manager configuration. The preview did not check it."
+
+func homeManagerNotEvaluatedWarning() CommandWarning {
+	return CommandWarning{
+		Code:    homeManagerNotEvaluated,
+		Message: "This setup brings its own Home Manager configuration. The preview did not evaluate it, because that can run code and contact other computers. So it did not check the configuration, nor the captured settings that Home Manager places. Read the configuration before you run apply.",
+	}
+}
+
 // Warning codes of the one-time backend setup on Linux. The first two come before
 // the setup, the others say how a consented setup ended.
 const (
@@ -109,6 +123,23 @@ func setupRequiredWarning(programs int, setup bootstrap.Setup) CommandWarning {
 		Code:    WarningBackendSetupRequired,
 		Message: subject + " a setup that happens once on this computer and needs the administrator password.",
 	}
+}
+
+// includeOutsideSetup is the code of the warning about files that an include brings from
+// outside the folder of the setup.
+const includeOutsideSetup = "include_outside_setup"
+
+// outsideIncludes names in one warning the files of mf that do not come with the setup.
+func outsideIncludes(mf *manifest.Manifest) []CommandWarning {
+	files := mf.OutsideIncludes
+	if len(files) == 0 {
+		return nil
+	}
+	message := "This setup also uses a file from outside its folder: " + files[0] + ". What it holds counts as a part of the setup."
+	if len(files) > 1 {
+		message = "This setup also uses files from outside its folder: " + strings.Join(files, ", ") + ". What they hold counts as a part of the setup."
+	}
+	return []CommandWarning{{Code: includeOutsideSetup, Message: message}}
 }
 
 // setupFailure names how the setup behind err ended. An error without a name is

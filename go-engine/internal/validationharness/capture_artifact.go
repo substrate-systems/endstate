@@ -105,7 +105,10 @@ func validateSelectedCaptureOrigin(fields map[string]json.RawMessage) *Failure {
 func validateCaptureContractManifest(runtime *scenarioRuntime, raw []byte) *Failure {
 	var fields map[string]json.RawMessage
 	clean := manifest.StripJsoncComments(raw)
-	wantFields := []string{"version", "name", "captured", "captureOs", "additiveOnly", "apps", "verify", "configModules"}
+	wantFields := []string{"version", "name", "captured", "captureOs", "additiveOnly", "apps", "configModules"}
+	if len(captureContractVerifies(runtime)) != 0 {
+		wantFields = append(wantFields, "verify")
+	}
 	if len(runtime.CapturePlan.Restores) != 0 {
 		wantFields = append(wantFields, "restore")
 	}
@@ -150,13 +153,26 @@ func validateCaptureContractManifest(runtime *scenarioRuntime, raw []byte) *Fail
 	return nil
 }
 
+// captureContractVerifies gives the checks that a save of the fixture has. The fixture has
+// every file that the module captures.
+func captureContractVerifies(runtime *scenarioRuntime) []manifest.VerifyEntry {
+	var want []manifest.VerifyEntry
+	for _, verifier := range runtime.CapturePlan.Verifiers {
+		if mod := runtime.Module; mod != nil && mod.ChecksSettings(verifier) && !mod.Brings(verifier, func(string) bool { return true }) {
+			continue
+		}
+		want = append(want, manifest.VerifyEntry{Type: verifier.Type, Command: verifier.Command, Path: verifier.Path, ValueName: verifier.ValueName, ValueType: verifier.ValueType, Data: verifier.Data})
+	}
+	return want
+}
+
 func captureContractVerifierProjectionExact(raw json.RawMessage, runtime *scenarioRuntime) bool {
 	if runtime == nil || runtime.CapturePlan == nil {
 		return false
 	}
-	want := make([]manifest.VerifyEntry, 0, len(runtime.CapturePlan.Verifiers))
-	for _, verifier := range runtime.CapturePlan.Verifiers {
-		want = append(want, manifest.VerifyEntry{Type: verifier.Type, Command: verifier.Command, Path: verifier.Path, ValueName: verifier.ValueName, ValueType: verifier.ValueType, Data: verifier.Data})
+	want := captureContractVerifies(runtime)
+	if len(want) == 0 {
+		return len(raw) == 0
 	}
 	encoded, err := json.Marshal(want)
 	if err != nil {

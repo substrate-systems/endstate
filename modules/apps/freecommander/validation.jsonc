@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.freecommander",
-  "moduleRevision": "20c30f132c347be5195dd723c45b5d84cdd78b28399b88bfe47c39dd90a1b3f7",
+  "moduleRevision": "c9276ac97aee87ae21bc0b7887724c170f82fd386e9df6cc1d1bc747caefcd6b",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

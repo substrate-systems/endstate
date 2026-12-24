@@ -66,7 +66,10 @@ func ownPackages(m *modules.Module, goos string) (apps []manifest.App) {
 // The settings of an app arrive with this app and with no other. That is so for each
 // package of the catalogue and for a package of the same program that it does not name.
 func TestTheSettingsOfEachAppArriveWithIt(t *testing.T) {
-	for _, goos := range []string{modules.PlatformWindows, modules.PlatformLinux} {
+	for _, goos := range playedSystems() {
+		if goos == modules.PlatformDarwin {
+			continue // no module names a package for macOS yet
+		}
 		t.Run(goos, func(t *testing.T) {
 			newComputer(t, goos)
 			was := captureGOOSFn
@@ -79,13 +82,15 @@ func TestTheSettingsOfEachAppArriveWithIt(t *testing.T) {
 					continue
 				}
 				for _, app := range ownPackages(catalog[id], goos) {
-					count++
+					if count++; !played(count, 4) {
+						continue
+					}
 					suffix := suffixes[count%len(suffixes)]
 					variant := app
 					variant.Refs, variant.DisplayName = map[string]string{goos: app.Refs[goos] + suffix.ref}, app.DisplayName+suffix.name
-					for _, a := range []manifest.App{app, variant} {
-						arrived += settingsArriveWithTheirApp(t, filepath.Join(dir, "saved.json"), goos, id, a)
-					}
+					path := filepath.Join(dir, "saved.json")
+					arrived += settingsArriveWithTheirApp(t, path, goos, id, app, count%10 == 0, true)
+					settingsArriveWithTheirApp(t, path, goos, id, variant, false, false)
 				}
 			}
 			if count < 20 || arrived == 0 {
@@ -95,10 +100,11 @@ func TestTheSettingsOfEachAppArriveWithIt(t *testing.T) {
 	}
 }
 
-// settingsArriveWithTheirApp checks a file with app and the settings of module, alone
-// and beside an app that has nothing to do with them. It gives 1 when apply restores
-// them on this system at all.
-func settingsArriveWithTheirApp(t *testing.T, path, goos, module string, app manifest.App) (arrive int) {
+// settingsArriveWithTheirApp checks a file with app and the settings of module beside an
+// app that has nothing to do with them, and with alone also without that app. It gives 1
+// when apply restores them on this system at all. Without each, it leaves out the runs
+// that name one app: they ask for the owner in the same way as the run that names none.
+func settingsArriveWithTheirApp(t *testing.T, path, goos, module string, app manifest.App, alone, each bool) (arrive int) {
 	t.Helper()
 	apply := func(only string) *ApplyResult {
 		// The released desktop app names the modules of all rows.
@@ -110,7 +116,11 @@ func settingsArriveWithTheirApp(t *testing.T, path, goos, module string, app man
 	}
 	const other = "desktop-of-nobody"
 	beside := manifest.App{ID: other, DisplayName: "Zzyzx", Refs: map[string]string{goos: "Zzyzx.Zzyzx"}}
-	for _, apps := range [][]manifest.App{{app}, {app, beside}} {
+	files := [][]manifest.App{{app, beside}}
+	if alone {
+		files = append(files, []manifest.App{app})
+	}
+	for _, apps := range files {
 		raw, err := json.Marshal(map[string]any{"version": 1, "name": "fixture", "captureOs": goos, "apps": apps, "configModules": []string{module},
 			"restore": []map[string]string{{"type": "copy", "source": "./configs/x/s.json", "target": "~/.s.json", "fromModule": module}}})
 		if err != nil {
@@ -123,6 +133,9 @@ func settingsArriveWithTheirApp(t *testing.T, path, goos, module string, app man
 		all := runTargetPlan(t, PlanFlags{Manifest: path, Target: goos})
 		if len(all.Modules) != 1 || !slices.Contains(all.Modules[0].AppIDs, app.ID) || slices.Contains(all.Modules[0].AppIDs, other) {
 			t.Errorf("%s: plan says %+v", what, all.Modules)
+		}
+		if !each {
+			continue
 		}
 		arrive = len(apply("").RestoreModulesAvailable)
 		for _, a := range apps {

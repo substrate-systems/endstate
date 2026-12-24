@@ -97,6 +97,22 @@ func SourceLeadsTo(action RestoreAction, opts RestoreOptions) string {
 	return ""
 }
 
+// SourceInExport gives the path of source in the folder dir of an export, read as a restore
+// reads it, and says whether it stays there: as it is written, and through the links on the
+// way. It opens nothing on a network share.
+func SourceInExport(source, dir string) (path string, inside bool) {
+	path = expandPath(source)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	path = filepath.Clean(path)
+	if !isBelow(filepath.Clean(dir), path) {
+		return path, false
+	}
+	place, err := leadsOut(dir, path)
+	return path, err != nil || place == "" // the lookup of the source says what is wrong
+}
+
 // leadsOut gives the place that source below dir leads to, when its links take it out of dir.
 // It contacts no server that dir is not on.
 func leadsOut(dir, source string) (string, error) {

@@ -146,8 +146,8 @@
       { "source": "%APPDATA%\\Microsoft\\Templates", "dest": "apps/microsoft-office/Templates", "optional": true },
       { "source": "%APPDATA%\\Microsoft\\Signatures", "dest": "apps/microsoft-office/Signatures", "optional": true },
       { "source": "%APPDATA%\\Microsoft\\UProof", "dest": "apps/microsoft-office/UProof", "optional": true },
-      // %APPDATA%\Microsoft\Office holds the unformatted AutoCorrect *.acl lists
-      { "source": "%APPDATA%\\Microsoft\\Office", "dest": "apps/microsoft-office/Office", "optional": true },
+      // The unformatted AutoCorrect lists. Nothing says what the other files of this folder hold
+      { "source": "%APPDATA%\\Microsoft\\Office", "dest": "apps/microsoft-office/Office", "optional": true, "includeGlobs": ["*.acl"] },
       // Ribbon and Quick Access Toolbar of each program
       { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Word.officeUI", "dest": "apps/microsoft-office/Word.officeUI", "optional": true },
       { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Excel.officeUI", "dest": "apps/microsoft-office/Excel.officeUI", "optional": true },
@@ -188,5 +188,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the templates (Templates, with Normal.dotm), the signatures of classic Outlook (Signatures), the spelling dictionaries (UProof), the AutoCorrect lists (%APPDATA%\\Microsoft\\Office) and the ribbon and toolbar files of each program (*.officeUI in %LOCALAPPDATA%\\Microsoft\\Office). The ribbon files are captured by name, because the same folder holds the licence tokens (Licenses, 16.0\\Licensing) and the cache of the web add-ins (16.0\\Wef). The Outlook profiles, the sign-in, the activation and the file cache are never captured. New Outlook keeps its signatures in the cloud. Confidence: medium - the names come from the template of Microsoft for User Experience Virtualization with Office 2016; the layout can differ between versions."
+  "notes": "Captures the templates (Templates, with Normal.dotm), the signatures of classic Outlook (Signatures), the spelling dictionaries (UProof), the AutoCorrect lists (*.acl in %APPDATA%\\Microsoft\\Office) and the ribbon and toolbar files of each program (*.officeUI in %LOCALAPPDATA%\\Microsoft\\Office). The ribbon files are captured by name, because the same folder holds the licence tokens (Licenses, 16.0\\Licensing) and the cache of the web add-ins (16.0\\Wef). The Outlook profiles, the sign-in, the activation and the file cache are never captured. New Outlook keeps its signatures in the cloud. Confidence: medium - the names come from the template of Microsoft for User Experience Virtualization with Office 2016; the layout can differ between versions."
 }

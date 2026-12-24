@@ -579,3 +579,17 @@ func TestGenerateHomeFlakeWithPlacementsRejectsDuplicateAndOutsideHomeTargets(t 
 		t.Fatalf("a rejected placement still wrote a flake: %v", entries)
 	}
 }
+
+// The name of a program is an option path and nothing else.
+func TestCompileHomeNixTakesOnlyAnOptionPathAsAProgramName(t *testing.T) {
+	for _, name := range []string{"mpv", "gpg-agent", "firefox.profiles", "_x.y'"} {
+		if _, _, err := CompileHomeNix(&manifest.HomeManagerSettings{Programs: map[string]any{name: map[string]any{"enable": true}}}, t.TempDir()); err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"", "a b", "a = 1; b", "a.", ".a", "a..b", "${a}", "\"a\"", "1a", "a\nb"} {
+		if out, _, err := CompileHomeNix(&manifest.HomeManagerSettings{Programs: map[string]any{name: map[string]any{"enable": true}}}, t.TempDir()); err == nil {
+			t.Errorf("%q was written into the configuration: %s", name, out)
+		}
+	}
+}

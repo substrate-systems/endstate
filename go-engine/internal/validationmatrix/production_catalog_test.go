@@ -60,33 +60,32 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		azure-data-studio cobian-reflector cursor dbgate dbpoweramp glasswire gpu-tweak-iii
-		marmoset-toolbag modo mullvad-browser mysql-workbench ocenaudio parsec poetry qownnotes
-		realvnc-viewer redisinsight ripgrep serato-dj spyder ssms staxrip tigervnc treesize-free vorta
-		vscode vscodium windsurf
+		azure-data-studio cobian-reflector cursor dbgate dbpoweramp gpu-tweak-iii marmoset-toolbag modo
+		mullvad-browser mysql-workbench parsec poetry qownnotes realvnc-viewer redisinsight ripgrep
+		serato-dj spyder staxrip tigervnc vorta vscode vscodium windsurf
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
 		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
 		claude-desktop clementine cloudflared conda cryptomator deno devin-desktop digikam discord ditto
-		docker-desktop duplicati electronic-id endstate fancontrol ferdium ffmpeg firefox flycast
-		free-download-manager gimp-3 git go google-antigravity google-chrome greenshot helm insomnia
-		internet-download-manager irfanview itunes keepass keepassxc kopia ksnip kubectl kvirc
-		libre-hardware-monitor macrium-reflect mailbird makemkv malwarebytes mariadb-server maven
-		mediamonkey microsoft-edge motrix mremoteng netbird nodejs nomachine nordvpn obs-studio
-		oh-my-posh ollama onlyoffice-desktop opencode-desktop openvpn-connect pdf-xchange-editor peazip
-		picgo pnpm portmaster postgresql-18 potplayer proton-vpn python-3-14 qbittorrent rambox
-		rancher-desktop rclone rekordbox remmina remote-desktop-manager resilio-sync royal-ts rpcs3
-		rustdesk screenpresso sharex shutter-encoder signal slack smartmontools spotify sqlitestudio
-		steam strawberry stream-deck sumatra-pdf syncthing tailscale telegram temurin-8-jre terraform
-		tesseract tixati ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox winscp
-		wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
+		docker-desktop duplicati electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
+		ferdium ffmpeg files firefox flycast free-download-manager freecommander gimp-3 git glasswire go
+		google-antigravity google-chrome gpu-z greenshot helm insomnia internet-download-manager irfanview
+		itunes keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
+		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
+		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
+		openvpn-connect pdf-xchange-editor peazip picgo pnpm portmaster postgresql-18 potplayer
+		process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone rekordbox remmina
+		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
+		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
+		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract tixati
+		totalcommander treesize-free ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox
+		winscp wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
 		yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
 		"apps.azure-data-studio": "restore-would-replace-accounts",
 		"apps.cursor":            "non-restorable-inventory",
 		"apps.mysql-workbench":   "restore-would-replace-accounts",
-		"apps.ssms":              "restore-would-replace-accounts",
 		"apps.vscode":            "non-restorable-inventory",
 		"apps.vscodium":          "non-restorable-inventory",
 		"apps.windsurf":          "non-restorable-inventory",
@@ -137,8 +136,8 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  244,
-		ScenarioCaptureContract:    28,
+		ScenarioConfigRoundtripV1:  235,
+		ScenarioCaptureContract:    24,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 6,
 		ScenarioConfigMigrationV2:  1,
@@ -188,7 +187,7 @@ func TestProductionCatalogKeepsExplicitVerificationOverrides(t *testing.T) {
 			}
 		}
 	}
-	want := prefixedModuleIDs([]string{"houdini", "maya", "rawtherapee", "rustup-cargo"})
+	want := prefixedModuleIDs([]string{"houdini", "maya", "rawtherapee", "rustup-cargo", "ssms"})
 	assertModuleIDSet(t, "explicit verify: 2 overrides", got, want)
 }
 

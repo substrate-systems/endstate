@@ -33,8 +33,11 @@ type ValidateExportData struct {
 	Errors     []string `json:"errors,omitempty"`
 }
 
+// reasonOutsideExport is the reason of a source that is not in the export folder.
+const reasonOutsideExport = "outside_export"
+
 // RunValidateExport checks whether all restore entry sources exist in the
-// export directory.
+// export directory and none leads out of it.
 func RunValidateExport(flags ValidateExportFlags) (interface{}, *envelope.Error) {
 	runID := buildRunID("validate-export")
 	emitter := events.NewEmitter(runID, flags.Events == "jsonl")
@@ -64,16 +67,17 @@ func RunValidateExport(flags ValidateExportFlags) (interface{}, *envelope.Error)
 	// --- 2. Check each restore entry source in export dir ---
 	for _, entry := range mf.Restore {
 		// Try export dir first (Model B).
-		candidate := filepath.Join(exportDir, entry.Source)
+		candidate, inside := restore.SourceInExport(entry.Source, exportDir)
 		share, err := safepath.LeadsToShare(exportDir, candidate)
-		if share != "" {
-			status, message := "fail", "Source on a network share not checked: "+entry.Source
-			if entry.Optional {
-				status, warnings = "warn", append(warnings, message)
-			} else {
-				errors = append(errors, message)
+		if share != "" || !inside {
+			// An export brings its own files. A source elsewhere is wrong also when the
+			// entry is optional, because the restore would still take the file.
+			reason, message := reasonOutsideExport, "Source is outside the export folder: "+entry.Source
+			if share != "" {
+				reason, message = restore.ReasonNetworkPathNotChecked, "Source on a network share, outside the export folder, not checked: "+entry.Source
 			}
-			emitter.EmitItem(entry.Source, "validate", status, restore.ReasonNetworkPathNotChecked, message, "")
+			errors = append(errors, message)
+			emitter.EmitItem(entry.Source, "validate", "fail", reason, message, "")
 			continue
 		}
 		if err == nil {

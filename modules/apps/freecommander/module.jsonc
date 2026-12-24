@@ -1,7 +1,7 @@
 {
   // Config Module: FreeCommander XE
-  // Provides verify/restore/capture configuration for the FreeCommander XE dual-pane file manager
-  // Curated module - captures the Settings folder, excludes FTP/SFTP credentials, history and caches
+  // Install-only: the settings folder holds the FTP connections, and no public source says what
+  // the other files hold, so nothing is captured or restored.
 
   "id": "apps.freecommander",
   "displayName": "FreeCommander XE",
@@ -20,60 +20,19 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\FreeCommanderXE\\Settings\\FreeCommander.ini" }
   ],
 
-  "restore": [
-    {
-      // Restore the whole Settings folder; FreeCommander must NOT be running during restore.
-      // Excludes FTP/SFTP credentials, history and caches (see excludeGlobs / sensitive).
-      "type": "copy",
-      "source": "./payload/apps/freecommander/Settings",
-      "target": "%LOCALAPPDATA%\\FreeCommanderXE\\Settings",
-      "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\FreeCommander.ftp.ini",
-        "**\\*.ftp",
-        "**\\FreeCommander.hist.ini",
-        "**\\Bkp_Settings*\\**",
-        "**\\Cache\\**",
-        "**\\*.cache",
-        "**\\*.log",
-        "**\\*.tmp",
-        "**\\*.bak"
-      ]
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // Official transfer method is to copy the entire "Settings" folder while FreeCommander is closed.
-      // Contains FreeCommander.ini (main settings), FreeCommander.shc (shortcuts), *.fav.* (favorites),
-      // *.lay.ini (layout), *.views.ini (view settings), color schemes, etc.
-      { "source": "%LOCALAPPDATA%\\FreeCommanderXE\\Settings", "dest": "apps/freecommander/Settings", "optional": true }
-    ],
-    "excludeGlobs": [
-      // FTP/SFTP connection store (FreeCommander.ftp holds encrypted credentials; .ftp.ini is FTP config) - never capture
-      "**\\FreeCommander.ftp.ini",
-      "**\\*.ftp",
-      // Volatile / machine-specific state
-      "**\\FreeCommander.hist.ini",
-      // Timestamped internal backup snapshots that duplicate (incl. sensitive) settings files
-      "**\\Bkp_Settings*\\**",
-      "**\\Cache\\**",
-      "**\\*.cache",
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\*.bak"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%LOCALAPPDATA%\\FreeCommanderXE\\Settings\\FreeCommander.ftp",
-      "%LOCALAPPDATA%\\FreeCommanderXE\\Settings\\FreeCommander.ftp.ini"
+      "%LOCALAPPDATA%\\FreeCommanderXE\\Settings"
     ],
-    "warning": "FreeCommander's FTP/SFTP connection store (FreeCommander.ftp) holds saved server credentials with reversibly-encrypted passwords; FreeCommander.ftp.ini holds related FTP configuration. Neither must be auto-captured or restored - re-enter FTP/SFTP passwords after restore.",
+    "warning": "The settings folder of FreeCommander XE holds the FTP connections with their passwords (FreeCommander.ftp), and no public source says what its other files hold. Nothing is captured or restored. Copy the folder yourself after a rebuild, and keep the copy private.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the FreeCommander XE Settings folder at %LOCALAPPDATA%\\FreeCommanderXE\\Settings (main settings, shortcuts, favorites, layout, view settings and color schemes). FTP/SFTP credentials (FreeCommander.ftp.ini), history and caches are explicitly excluded. FreeCommander must be closed during restore. Confidence: high - default settings path and whole-folder transfer method confirmed by official FreeCommander documentation (Configuration folder / FAQ) and multiple community sources."
+  "notes": "Install-only. FreeCommander XE keeps all its settings in the folder %LOCALAPPDATA%\\FreeCommanderXE\\Settings. The FTP connections with their passwords are there (FreeCommander.ftp, FreeCommander.ftp.ini), and the lists of what a person opened (FreeCommander.hist.ini). The documentation names the folder and some files, but nothing says what each file holds. So nothing is captured. To move the settings, copy the whole folder yourself while FreeCommander is closed, as its documentation says, and keep the copy private. Confidence: medium - the documentation of the vendor for the folder."
 }

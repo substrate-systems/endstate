@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -74,6 +75,30 @@ func TestProjectConfigForHost(t *testing.T) {
 	ProjectConfigForHost(untouched, catalog, "windows")
 	if len(untouched.Restore) != 1 {
 		t.Errorf("windows projection changed the entries: %+v", untouched.Restore)
+	}
+}
+
+// An older save keeps the entry whose place the module had on this system then. It does
+// not keep one that the module had on another system.
+func TestProjectConfigForHostKeepsAFormerTarget(t *testing.T) {
+	former := func(goos, target string) modules.FormerTarget {
+		return modules.FormerTarget{On: []string{goos}, Type: "copy", Target: target, Module: "apps.demo"}
+	}
+	catalog := map[string]*modules.Module{"apps.demo": {ID: "apps.demo",
+		Platforms: map[string]modules.PlatformVariant{"linux": {Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/demo/now", Target: "~/.now"}}}},
+		Former:    []modules.FormerTarget{former("linux", "~/.old"), former("darwin", "~/.other"), former("linux", `%APPDATA%\Demo`)},
+	}}
+	mf := &manifest.Manifest{Version: 1}
+	for _, target := range []string{"~/.old", "~/.other", "~/.old/below", `%APPDATA%\Demo`} {
+		mf.Restore = append(mf.Restore, manifest.RestoreEntry{Type: "copy", Source: "./configs/demo/file", Target: target, FromModule: "apps.demo"})
+	}
+	ProjectConfigForHost(mf, catalog, "linux")
+	var targets []string
+	for _, entry := range mf.Restore {
+		targets = append(targets, entry.Target)
+	}
+	if want := []string{"~/.now", "~/.old"}; !slices.Equal(targets, want) {
+		t.Errorf("targets = %v, want %v", targets, want)
 	}
 }
 

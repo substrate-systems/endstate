@@ -289,9 +289,12 @@ type ApplyResult struct {
 // direct homeManager.flake it is that flakeref and Generated is false. Activated
 // is false on --dry-run (revealed but not activated).
 type ApplyHomeManager struct {
-	Flake           string                      `json:"flake"`
-	Generated       bool                        `json:"generated"`
-	Activated       bool                        `json:"activated"`
+	Flake     string `json:"flake"`
+	Generated bool   `json:"generated"`
+	Activated bool   `json:"activated"`
+	// Reason and Message are set when a dry run did not check the configuration.
+	Reason          string                      `json:"reason,omitempty"`
+	Message         string                      `json:"message,omitempty"`
 	OwnershipAction *HomeManagerOwnershipAction `json:"ownershipAction,omitempty"`
 }
 
@@ -491,6 +494,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
+	notes.add(outsideIncludes(mf)...)
 	// The run goes on with what the loader made of the hashed bytes, so the file cannot
 	// change in between.
 	if want := flags.ExpectManifestHash; want != "" && want != mf.Hash {
@@ -654,7 +658,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if validationDriver && flags.Only != "" {
 		chosen.modules = idsOfModules(matchedModules)
 	}
-	restoreScope := scopeRestoreModules(mf, whole, chosen.modules)
+	restoreScope := scopeRestoreModules(mf, owners(whole), chosen.modules)
 	var only *onlySettings
 	if flags.Only != "" {
 		scopeConfigRestoreRuntimeForOnly(configRuntime, chosen)

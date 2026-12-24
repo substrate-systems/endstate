@@ -82,6 +82,8 @@ type VerifyFlags struct {
 	// NoRestore reports portable settings and paths on a network share as not
 	// checked, for a setup that left restore off.
 	NoRestore bool
+	// includesNamed is set when the same run named the files from outside the setup.
+	includesNamed bool
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -165,6 +167,10 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
+	}
+	if !flags.includesNamed {
+		outside := outsideIncludes(mf)
+		defer func() { appendCommandWarnings(result, outside) }()
 	}
 	leaveOutHomeManager(mf, flags.RestoreFilter)
 

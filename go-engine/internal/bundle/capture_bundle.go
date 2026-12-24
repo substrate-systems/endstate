@@ -391,7 +391,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 
 	verifiedModules := append([]*modules.Module(nil), legacy.capturedModules...)
 	verifiedModules = append(verifiedModules, successfulGenerationModules...)
-	baseManifest.Verify, err = capturedModuleVerifies(verifiedModules, legacy.capturedValues)
+	baseManifest.Verify, err = capturedModuleVerifies(verifiedModules, legacy.capturedValues, legacy.saved(stagingRoot))
 	if err != nil {
 		return nil, err
 	}
@@ -636,7 +636,7 @@ func validateCapturedPayload(plan ConfigSetCapturePlan, capture manifest.ConfigC
 		}
 		return "", nil
 	}
-	if err := configvalidate.ValidateStaging(payloadHost, plan.Generation.Validate); err != nil {
+	if err := configvalidate.ValidateStaging(payloadHost, configvalidate.ForSave(payloadHost, plan.Generation.Validate)); err != nil {
 		return capturePayloadValidationWarning(plan.Module), nil
 	}
 	return "", nil
@@ -1142,6 +1142,30 @@ func cloneLegacyModuleResults(values []LegacyModuleCaptureResult) []LegacyModule
 	return cloned
 }
 
+// saved returns a check whether the save holds a file or a folder of a module, named as in
+// the source of its restore entry.
+func (legacy *legacyCaptureCollection) saved(stagingRoot string) func(moduleID, source string) bool {
+	return func(moduleID, source string) bool {
+		for _, stage := range legacy.stages {
+			if stage.mod.ID != moduleID {
+				continue
+			}
+			for _, restore := range stage.mod.Restore {
+				declared := path.Clean(strings.ReplaceAll(restore.Source, `\`, "/"))
+				rest, below := strings.CutPrefix(path.Clean(source), declared)
+				if !below || rest != "" && !strings.HasPrefix(rest, "/") {
+					continue
+				}
+				saved := filepath.Join(stagingRoot, filepath.FromSlash(rewriteSourcePath(restore.Source, stage.layoutID)), filepath.FromSlash(rest))
+				if _, err := os.Lstat(saved); err == nil {
+					return true
+				}
+			}
+		}
+		return false
+	}
+}
+
 func rewriteLegacyRestore(restore modules.RestoreDef, layoutID string) manifest.RestoreEntry {
 	return manifest.RestoreEntry{
 		Type: restore.Type, Source: rewriteSourcePath(restore.Source, layoutID), Target: restore.Target,
@@ -1171,7 +1195,9 @@ func projectModuleVerifies(mod *modules.Module) []manifest.VerifyEntry {
 // A registry-value-equals entry that names a captured value is bound to the
 // captured type and data, marked with its module, and dropped when the value
 // was absent or has an unsupported type.
-func capturedModuleVerifies(capturedModules []*modules.Module, capturedValues map[string][]CapturedRegistryValue) ([]manifest.VerifyEntry, error) {
+// A check for a settings file is dropped when the save does not bring that file, because
+// the restored computer does not get it from the save.
+func capturedModuleVerifies(capturedModules []*modules.Module, capturedValues map[string][]CapturedRegistryValue, saved func(moduleID, source string) bool) ([]manifest.VerifyEntry, error) {
 	ordered := append([]*modules.Module(nil), capturedModules...)
 	sort.SliceStable(ordered, func(left, right int) bool {
 		if ordered[left] == nil {
@@ -1200,6 +1226,9 @@ func capturedModuleVerifies(capturedModules []*modules.Module, capturedValues ma
 		}
 		seen[mod.ID] = identity
 		for index, verify := range projectModuleVerifies(mod) {
+			if mod.ChecksSettings(mod.Verify[index]) && !mod.Brings(mod.Verify[index], func(source string) bool { return saved(mod.ID, source) }) {
+				continue
+			}
 			if verify.Type != "registry-value-equals" {
 				projected = append(projected, verify)
 				continue

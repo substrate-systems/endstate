@@ -176,6 +176,7 @@ Tracks progress of individual items (apps, configs, etc.).
 - An item with `name` `"home-manager"` is the Home Manager configuration of the setup, not an app. Its `id` is the configuration that Nix activates. The item also comes when the run leaves out the setup's own configuration and activates only selected config sets that Home Manager places. The `home-manager` row of `restoreEntries` then has `selected: false`.
 - `reason` (string | null, required): Optional reason code:
   - `"external_home_manager"` - The person has a Home Manager configuration of their own, so `apply` leaves the one of the setup out. Emitted with status `action_required`; `message` names the next step
+  - `"home_manager_not_evaluated"` - `apply --dry-run` would activate the Home Manager configuration that the setup brings, and did not evaluate it. Emitted with status `would_configure`; `message` says that it was not checked
   - `"already_installed"`
   - `"network_path_not_checked"` - `plan` or `apply --dry-run` did not look for this manual app, because its `verifyPath` leads to a network share. Emitted with status `skipped`
   - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)

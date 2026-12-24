@@ -39,14 +39,6 @@
       "optional": true
     },
     {
-      // Saved URLs list
-      "type": "copy",
-      "source": "./payload/apps/mirc/urls.ini",
-      "target": "%APPDATA%\\mIRC\\urls.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
       // Auto/ignore/op/protect lists
       "type": "copy",
       "source": "./payload/apps/mirc/control.ini",
@@ -68,7 +60,6 @@
     "files": [
       { "source": "%APPDATA%\\mIRC\\aliases.ini", "dest": "apps/mirc/aliases.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\popups.ini", "dest": "apps/mirc/popups.ini", "optional": true },
-      { "source": "%APPDATA%\\mIRC\\urls.ini", "dest": "apps/mirc/urls.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\control.ini", "dest": "apps/mirc/control.ini", "optional": true },
       { "source": "%APPDATA%\\mIRC\\scripts", "dest": "apps/mirc/scripts", "optional": true, "includeGlobs": ["*.mrc", "*.als", "*.mts", "*.ico", "*.bmp", "*.png", "*.jpg", "*.wav"] }
     ],
@@ -91,11 +82,13 @@
       "%APPDATA%\\mIRC\\mirc.ini",
       // The variables of every script, also logins: remote.ini in older versions, vars.ini in newer ones
       "%APPDATA%\\mIRC\\remote.ini",
-      "%APPDATA%\\mIRC\\vars.ini"
+      "%APPDATA%\\mIRC\\vars.ini",
+      // The addresses that the address catcher took from a chat
+      "%APPDATA%\\mIRC\\urls.ini"
     ],
-    "warning": "mirc.ini can hold the password of a server and the password that locks the channel list, and servers.ini holds server and NickServ passwords in a form that anyone can undo. remote.ini and vars.ini hold the variables of every script, and a script can keep a password there or in a data file beside itself. None of them is captured or restored. Set the options and enter the passwords again after a rebuild.",
+    "warning": "mirc.ini can hold the password of a server and the password that locks the channel list, and servers.ini holds server and NickServ passwords in a form that anyone can undo. remote.ini and vars.ini hold the variables of every script, and a script can keep a password there or in a data file beside itself. urls.ini holds the addresses that mIRC took from a chat. None of them is captured or restored. Set the options and enter the passwords again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the aliases, the popups, the addresses (urls.ini), the control lists and the scripts folder of mIRC from %APPDATA%\\mIRC. The options file mirc.ini is not captured, because it can hold the password of a server and the password that locks the channel list. The server list (servers.ini) is not captured, because it holds passwords in a form that anyone can undo. The variables of the scripts (vars.ini, and remote.ini in older versions) are not captured, because a script keeps what it likes there, also a password. Load the scripts and set the options again on a new PC. A login that you type into a script or an alias is saved as it is. Chat logs and downloads are excluded. From the scripts folder only scripts (.mrc, .als, .mts), pictures and sounds travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - the mIRC help file, the forum of the vendor and public scripts."
+  "notes": "Captures the aliases, the popups, the control lists and the scripts folder of mIRC from %APPDATA%\\mIRC. The options file mirc.ini is not captured, because it can hold the password of a server and the password that locks the channel list. The server list (servers.ini) is not captured, because it holds passwords in a form that anyone can undo. The variables of the scripts (vars.ini, and remote.ini in older versions) are not captured, because a script keeps what it likes there, also a password. The list of addresses (urls.ini) is not captured, because mIRC fills it from the chats. Load the scripts and set the options again on a new PC. A login that you type into a script or an alias is saved as it is. Chat logs and downloads are excluded. From the scripts folder only scripts (.mrc, .als, .mts), pictures and sounds travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - the mIRC help file, the forum of the vendor and public scripts."
 }

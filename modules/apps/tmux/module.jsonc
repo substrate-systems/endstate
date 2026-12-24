@@ -17,8 +17,8 @@
   },
 
   "verify": [
-    // Either the legacy or the XDG config file is enough to confirm a configured tmux
-    { "type": "file-exists", "path": "~/.tmux.conf" }
+    // A setup can hold one of the two files alone, so the check asks for the program
+    { "type": "command-exists", "command": "tmux" }
   ],
 
   "restore": [

@@ -11,3 +11,4 @@
 - [x] 2.1 Name the files that travel in every script folder and plug-in folder
 - [x] 2.2 Check in the catalogue tests that no script folder misses the field
 - [x] 2.3 Test one theme, preset, snippet, layout and script of each kind
+- [x] 2.4 Capture named files only, or nothing, where no source describes a whole folder or registry key

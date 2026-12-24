@@ -125,7 +125,7 @@ func TestPlanAndADryRunAnswerAlike(t *testing.T) {
 }
 
 // everyFixture gives visit the setup files of the tests and some lists for each. Without
-// all, few of them have the whole catalogue.
+// all, few of them have settings of the whole catalogue, and each system has a third of it.
 func everyFixture(t *testing.T, all bool, visit func(t *testing.T, path string, lists ...[2]string)) {
 	lists := func(only, filters []string) (all [][2]string) {
 		for _, only := range only {
@@ -180,7 +180,7 @@ func everyFixture(t *testing.T, all bool, visit func(t *testing.T, path string, 
 		loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
 		visit(t, setup.path, lists([]string{""}, []string{"", "apps.sibling", "apps.ripgrep,_manifest"})...)
 	})
-	for _, goos := range modules.PlatformOSes() {
+	for n, goos := range playedSystems() {
 		t.Run("every system to "+goos, func(t *testing.T) {
 			newComputer(t, goos)
 			was := captureGOOSFn
@@ -198,10 +198,14 @@ func everyFixture(t *testing.T, all bool, visit func(t *testing.T, path string, 
 			}
 			from := []string{goos}
 			if all {
-				from = modules.PlatformOSes()
+				from = playedSystems()
 			}
-			for _, source := range from {
-				for kind, path := range catalogueFiles(t, catalog, source) {
+			for m, source := range from {
+				here := func(i int) bool { return source == goos && played(i, 3) || source != goos && i%3 == (m+n)%3 }
+				if !all {
+					here = func(i int) bool { return i%3 == n && played(i/3, 3) }
+				}
+				for kind, path := range catalogueFiles(t, catalog, source, here) {
 					if !all && kind != "named" {
 						continue
 					}

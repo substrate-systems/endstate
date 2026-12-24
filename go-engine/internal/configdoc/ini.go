@@ -137,8 +137,11 @@ func parseINI(data []byte, interest *INIEntry) (*INI, error) {
 	document := &INI{sections: map[string]map[string]string{"": {}}}
 	seenSections := map[string]bool{"": true}
 	currentSection := ""
-	for lineNumber, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSuffix(line, "\r")
+	lines := strings.Split(string(data), "\n")
+	for lineNumber, line := range lines {
+		if lineNumber < len(lines)-1 {
+			line = strings.TrimSuffix(line, "\r")
+		}
 		if strings.ContainsRune(line, '\r') {
 			return nil, malformedINILine(lineNumber, "bare carriage return")
 		}

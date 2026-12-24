@@ -3,7 +3,7 @@
   "inventory": {
     "moduleCount": 400,
     "scenarioCount": 404,
-    "sha256": "4a5ce6b6405e3c1f34fa00d066e3a7ddea71d3f256aacdf9938eabc17db2a3e4",
+    "sha256": "75fc55396094f001ec6f88e4801641d2686a35b000fff09957fab3ecf3e39e0b",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -457,13 +457,13 @@
       },
       {
         "moduleId": "apps.fastrawviewer",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.faststone-image-viewer",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.fences",
@@ -487,8 +487,8 @@
       },
       {
         "moduleId": "apps.files",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.filezilla",
@@ -542,8 +542,8 @@
       },
       {
         "moduleId": "apps.freecommander",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.freefilesync",
@@ -597,8 +597,8 @@
       },
       {
         "moduleId": "apps.glasswire",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.glazewm",
@@ -647,8 +647,8 @@
       },
       {
         "moduleId": "apps.gpu-z",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.gradle",
@@ -1097,8 +1097,8 @@
       },
       {
         "moduleId": "apps.nomacs",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.nordvpn",
@@ -1137,8 +1137,8 @@
       },
       {
         "moduleId": "apps.ocenaudio",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.oh-my-posh",
@@ -1322,8 +1322,8 @@
       },
       {
         "moduleId": "apps.process-lasso",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.proton-vpn",
@@ -1437,8 +1437,8 @@
       },
       {
         "moduleId": "apps.revo-uninstaller",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.rhinoceros",
@@ -1607,8 +1607,8 @@
       },
       {
         "moduleId": "apps.ssms",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.starship",
@@ -1687,8 +1687,8 @@
       },
       {
         "moduleId": "apps.tableplus",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.tailscale",
@@ -1737,8 +1737,8 @@
       },
       {
         "moduleId": "apps.totalcommander",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.translucenttb",
@@ -1752,8 +1752,8 @@
       },
       {
         "moduleId": "apps.treesize-free",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.typora",
@@ -3277,35 +3277,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.revo-uninstaller",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.revo-uninstaller",
-          "moduleRevision": "0df04f8c7e40dfbd08bbca68587b31ab84137f209d9effc5d7b4f89739293771",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 0,
-          "rowSha256": "843c0f67316633a916b916ebf97db226dae0c4e3b71f18cffda79738a2dd2570"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.registryKeys[0].key",
-        "sha256": "5b2a718f41d32237ea8ab0a60d64493cddf6c7687ed2e7a83646113f03f54457"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.rhinoceros",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -3736,35 +3707,6 @@
         "phase": "capture",
         "coordinate": "configs",
         "sha256": "5571acd8d85bed142b71464291a9138cd8f0ab50c5774b9a667ce2e388bd5017"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.treesize-free",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.treesize-free",
-          "moduleRevision": "b9a578da16af58c10c7ff3772b9ac72ac91ecf419ae59616c2b1c354e290cdee",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "4648df3d666f83656d5ec554de7f7dd92e617d9e9d05c8bc26b00634f9e662bf",
-          "shard": 7,
-          "rowSha256": "626b9575145485f17b83e1d0d5c44bc43026744c151da26005b601059a67597b"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "operations",
-        "sha256": "b665deee01231ac0881163c2c0669bad825fc791f83e539f757741055bc82e9e"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },

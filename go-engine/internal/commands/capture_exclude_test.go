@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -267,6 +268,20 @@ func everything(t *testing.T, goos string, capture func(CaptureFlags) (savedSetu
 	}
 	return all
 }
+
+// playedSystems are the systems that a test over the whole catalogue plays. Linux plays
+// all. The others play their own, which only they have in earnest: reading files costs
+// several times as much there, and the package has a limit of time.
+func playedSystems() []string {
+	if runtime.GOOS != modules.PlatformLinux {
+		return []string{runtime.GOOS}
+	}
+	return []string{modules.PlatformWindows, modules.PlatformLinux, modules.PlatformDarwin}
+}
+
+// played reports whether a test takes its case number i here: Linux takes all, and the
+// others one of n, for the same reason.
+func played(i, n int) bool { return runtime.GOOS == modules.PlatformLinux || i%n == 0 }
 
 func onEachSystem(t *testing.T, test func(t *testing.T, goos string, capture func(CaptureFlags) (savedSetup, *envelope.Error))) {
 	for _, goos := range []string{"windows", "linux", "darwin"} {

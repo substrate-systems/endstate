@@ -93,7 +93,7 @@ A filter SHALL NOT limit what the engine does about an earlier interrupted resto
 
 ### Requirement: A filter counts an entry for a module only through the catalogue
 
-With a filter, a restore entry SHALL count for the module that it names only when that module in this engine's catalogue has, on this system, an entry of the same kind with the same target, and the entry's source stays inside the setup. Targets SHALL be compared after the expansion that the restore itself uses. Every other entry SHALL need `_manifest`. The check SHALL apply to each entry of a legacy lane by itself.
+With a filter, a restore entry SHALL count for the module that it names only when that module in this engine's catalogue has, or in a released version had, on this system, an entry of the same kind with the same target, and the entry's source stays inside the setup. Targets SHALL be compared after the expansion that the restore itself uses. Every other entry SHALL need `_manifest`. The check SHALL apply to each entry of a legacy lane by itself.
 
 #### Scenario: Same target in another spelling
 
@@ -102,7 +102,7 @@ With a filter, a restore entry SHALL count for the module that it names only whe
 
 #### Scenario: Another target
 
-- **WHEN** an entry names apps.demo and its target is not one of that module's targets on this system
+- **WHEN** an entry names apps.demo and its target is not one of that module's targets on this system, today or in a released version
 - **THEN** `--restore-filter apps.demo` does not execute it
 - **AND** the other entries of the same lane that do count are executed
 
@@ -116,6 +116,60 @@ With a filter, a restore entry SHALL count for the module that it names only whe
 - **WHEN** the catalogue cannot be loaded
 - **THEN** with a filter only `_manifest` selects restore entries
 - **AND** a restore without a filter executes all entries
+
+### Requirement: A filter brings back an older save
+
+An entry whose target a released version of the named module had SHALL count for this module like an entry with a target of today. When another module has the target now, the entry SHALL belong to that module, and either name in the filter or in `--only` SHALL select it.
+
+#### Scenario: Module that saves less now
+
+- **WHEN** a released version of apps.demo had the target `~/.demo`, today it has `~/.demo/demo.conf`, and `apply --enable-restore --restore-filter apps.demo` is run with a save of that version
+- **THEN** the entry with `~/.demo` is executed
+- **AND** its row has `module` apps.demo
+
+#### Scenario: Place that no release had
+
+- **WHEN** an entry names apps.demo with a target inside or above a former target
+- **THEN** a filter with apps.demo leaves it out
+
+#### Scenario: Target that moved to another module
+
+- **WHEN** a save has an entry of apps.demo whose target apps.other has now
+- **THEN** its row has `module` apps.other
+- **AND** a filter with apps.demo or with apps.other selects it
+
+#### Scenario: Module that gets narrower
+
+- **WHEN** a change removes a target from a module and does not write the list again
+- **THEN** a test fails and gives the command that writes it
+
+### Requirement: The list of former targets holds no shared place
+
+A former target SHALL be an exact target. The catalogue SHALL refuse one that is a home folder, or a folder or a registry key that many apps share, or that holds one of these.
+
+#### Scenario: Former target that is a home folder
+
+- **WHEN** the list gives apps.demo the former target `~`
+- **THEN** the catalogue leaves it out and reports `invalid_former_target`
+
+### Requirement: A setting of an older save that would do harm is left out with a reason
+
+The list of former targets SHALL name each exception with a reason. A filter without `_manifest` SHALL leave an exception out. The run SHALL then warn with the module and the reason when the module is selected, or when nothing else of the module is in the setup.
+
+#### Scenario: Setting that would do harm
+
+- **WHEN** a save has an entry of apps.demo that is an exception, and `apply --enable-restore --restore-filter apps.demo` is run
+- **THEN** the entry is not executed
+- **AND** the warning `restore_entries_not_selected` has `moduleId` apps.demo and the reason
+- **AND** without a filter the entry is executed
+
+#### Scenario: Registry key below a setting that comes back
+
+- **WHEN** an exception names a registry key below one that apps.demo restores, and the module does not capture that key any more
+- **AND** a save has both, and `apply --enable-restore --restore-filter apps.demo` or `--only apps.demo` is run
+- **THEN** the entry is executed without that key and the keys below it
+- **AND** `warnings` of its result has the key and the reason, also with `--dry-run`
+- **AND** without a filter and without `--only` the key is written too
 
 ### Requirement: Results list everything that a restore can write
 
@@ -359,6 +413,35 @@ A manifest SHALL NOT include a file from a network share unless the including ma
 - **WHEN** a target of `export-config --dry-run`, or a source that `validate-export` checks, leads to a network share
 - **THEN** it is not opened, and the event has the reason `network_path_not_checked`
 - **AND** `validate-export` does not count the source as valid
+
+### Requirement: Files from outside the setup are named
+
+`plan`, `apply`, `restore`, `rebuild` and `verify` SHALL name, in one warning `include_outside_setup`, each file that an include brings from outside the folder of the setup: by an absolute path, by a path with `..`, through a link, or from another include. They SHALL still load these files.
+
+#### Scenario: Include beside the setup folder
+
+- **WHEN** a setup includes `../common.jsonc`, and that file includes a file in another folder
+- **THEN** each of the commands loads both files and names both in one warning
+
+#### Scenario: Include in the setup folder
+
+- **WHEN** every include is a file in the folder of the setup, also when it is written as an absolute path
+- **THEN** there is no such warning
+
+### Requirement: Every source of an export is in the export folder
+
+`validate-export` SHALL report a source that leads out of the export folder as an error, whether its entry is optional or not and whether the file exists or not. This holds for an absolute path, for a path with `..` and for a link in the export folder. The event SHALL have the reason `outside_export`.
+
+#### Scenario: Optional source beside the export
+
+- **WHEN** an optional entry has the source `../notes` and that file exists
+- **THEN** `valid` is false and `errors` names the source
+- **AND** the event has the status `fail` and the reason `outside_export`
+
+#### Scenario: Link inside the export
+
+- **WHEN** a source is a link in the export folder to another file of the export folder
+- **THEN** it counts as valid
 
 ### Requirement: Checks on a network share belong to no module
 

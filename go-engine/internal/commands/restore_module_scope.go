@@ -43,10 +43,21 @@ func resolveRestoreEntryModule(entry manifest.RestoreEntry, catalog map[string]*
 		return ""
 	}
 	candidate := "apps." + matches[1]
-	if _, ok := catalog[candidate]; !ok {
-		return ""
+	if _, ok := catalog[candidate]; ok || formerModule(catalog, candidate) {
+		return candidate
 	}
-	return candidate
+	return ""
+}
+
+// formerModule reports a module of an earlier release that the catalogue has no more, but
+// whose targets another module has.
+func formerModule(catalog map[string]*modules.Module, id string) bool {
+	for _, module := range catalog {
+		if module != nil && slices.ContainsFunc(module.Former, func(former modules.FormerTarget) bool { return former.Module == id }) {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeRestoreSource makes a restore source comparable to the path pattern:
@@ -104,7 +115,8 @@ func restoreEntryCounts(entries []manifest.RestoreEntry, catalog map[string]*mod
 //
 // mf holds only the restore entries that can act on this system
 // (projectHostConfig). A module appears only when at least one of them resolves
-// to it, and its EntryCount is the number that did. catalog is the whole
+// to it, and its EntryCount is the number that did. An entry resolves to its
+// owner, or without one to the module that it names. owners has the whole
 // catalogue: a file in the home folder comes back on every system, also when
 // its module has nothing of its own for this one.
 //
@@ -120,16 +132,31 @@ func restoreEntryCounts(entries []manifest.RestoreEntry, catalog map[string]*mod
 // user actually selected. Attribution is decided before the restriction is
 // applied, so a subset that excludes every module is not mistaken for a profile
 // whose entries could not be attributed.
-func scopeRestoreModules(mf *manifest.Manifest, catalog map[string]*modules.Module, allowedModules map[string]bool) *restoreModuleScope {
-	if mf == nil || catalog == nil || len(mf.Restore) == 0 {
+func scopeRestoreModules(mf *manifest.Manifest, owners *restoreEntryOwners, allowedModules map[string]bool) *restoreModuleScope {
+	if mf == nil || owners.catalog == nil || len(mf.Restore) == 0 {
 		return nil
 	}
 
-	counts := restoreEntryCounts(mf.Restore, catalog)
+	catalog := owners.catalog
+	counts, allowed := map[string]int{}, map[string]bool{}
+	for _, entry := range mf.Restore {
+		names := owners.names(entry)
+		if len(names) == 0 {
+			names = []string{resolveRestoreEntryModule(entry, catalog)}
+		}
+		if names[0] == "" {
+			continue
+		}
+		counts[names[0]]++
+		if slices.ContainsFunc(names, func(id string) bool { return allowedModules[id] }) {
+			allowed[names[0]] = true
+		}
+	}
 	if len(counts) == 0 {
 		for _, moduleID := range mf.ConfigModules {
 			if _, known := catalog[moduleID]; known && !slices.Contains(mf.DroppedModules, moduleID) {
 				counts[moduleID]++
+				allowed[moduleID] = allowedModules[moduleID]
 			}
 		}
 	}
@@ -143,7 +170,7 @@ func scopeRestoreModules(mf *manifest.Manifest, catalog map[string]*modules.Modu
 
 	refs := make([]RestoreModuleRef, 0, len(counts))
 	for moduleID, count := range counts {
-		if allowedModules != nil && !allowedModules[moduleID] {
+		if allowedModules != nil && !allowed[moduleID] {
 			continue
 		}
 		mod := catalog[moduleID]

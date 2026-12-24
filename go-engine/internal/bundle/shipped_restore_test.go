@@ -103,7 +103,8 @@ func TestShippedVerifyHoldsAfterAnyPartialRestore(t *testing.T) {
 					for _, verify := range verifies {
 						asksForProgram := slices.Contains(commandsOnPath[row.module], verify.Command) ||
 							programOfDefaultInstall[row.module] == verify.Path+verify.Command ||
-							checksKeptForEarlierSaves[row.module] == verify.Command && verify.Command != ""
+							checksKeptForEarlierSaves[row.module] == verify.Command && verify.Command != "" ||
+							fileThatTheAppWrites[row.module] == verify.Path && verify.Path != ""
 						if !asksForProgram && !holdsOnMachine(t, verify, restore, machine) {
 							t.Errorf("%s %s fails after a restore of only %s", verify.Type, verify.Path+verify.Command, restore.Target)
 						}
@@ -117,11 +118,18 @@ func TestShippedVerifyHoldsAfterAnyPartialRestore(t *testing.T) {
 // commandsOnPath names the commands that every install of an app has, because
 // its installer adds them to PATH unless a person switches that off.
 var commandsOnPath = map[string][]string{
-	"cursor":       {"cursor"},
-	"gpg4win":      {"gpg"},
-	"rustup-cargo": {"rustup", "cargo"},
-	"windsurf":     {"windsurf"},
-	"yarn":         {"yarn"},
+	"cursor":             {"cursor"},
+	"bash-profile":       {"bash"},
+	"gpg4win":            {"gpg"},
+	"helix":              {"hx"},
+	"npm":                {"npm"},
+	"powershell-profile": {"pwsh"},
+	"rustup-cargo":       {"rustup", "cargo"},
+	"tmux":               {"tmux"},
+	"wezterm":            {"wezterm"},
+	"windsurf":           {"windsurf"},
+	"yarn":               {"yarn"},
+	"yazi":               {"yazi"},
 }
 
 // programOfDefaultInstall names the check of each app that asks whether the
@@ -130,24 +138,29 @@ var commandsOnPath = map[string][]string{
 // it holds after a restore without the program.
 var programOfDefaultInstall = map[string]string{
 	"3ds-max":          `%ProgramFiles%\Autodesk`,
+	"7zip":             `%ProgramFiles%\7-Zip\7z.exe`,
 	"aimp":             `%ProgramFiles%\AIMP\AIMP.exe`,
 	"autohotkey":       `%ProgramFiles%\AutoHotkey\v2\AutoHotkey64.exe`,
 	"bitwig-studio":    `%ProgramFiles%\Bitwig Studio\Bitwig Studio.exe`,
 	"cakewalk-sonar":   `%ProgramFiles%\Cakewalk\Cakewalk Core\Cakewalk.exe`,
 	"calibre":          `%ProgramFiles%\Calibre2\calibre.exe`,
 	"claude-code":      "claude",
+	"code-blocks":      `%ProgramFiles%\CodeBlocks\codeblocks.exe`,
 	"conemu":           `%ProgramFiles%\ConEmu\ConEmu64.exe`,
 	"em-client":        `%ProgramFiles(x86)%\eM Client\MailClient.exe`,
 	"emacs":            `%ProgramFiles%\Emacs`,
+	"espanso":          `%LOCALAPPDATA%\Programs\Espanso\espansod.exe`,
 	"everything":       `%ProgramFiles%\Everything\Everything.exe`,
 	"fences":           `%ProgramFiles(x86)%\Stardock\Fences\Fences.exe`,
 	"flow-launcher":    `%LOCALAPPDATA%\FlowLauncher\Flow.Launcher.exe`,
 	"foobar2000":       `%ProgramFiles%\foobar2000\foobar2000.exe`,
 	"houdini":          `%ProgramFiles%\Side Effects Software`,
+	"heidisql":         `%ProgramFiles%\HeidiSQL\heidisql.exe`,
 	"inkscape":         `%ProgramFiles%\Inkscape\bin\inkscape.exe`,
 	"jellyfin-server":  `%ProgramFiles%\Jellyfin\Server\jellyfin.exe`,
 	"krita":            `%ProgramFiles%\Krita (x64)\bin\krita.exe`,
 	"meshlab":          `%ProgramFiles%\VCG\MeshLab\meshlab.exe`,
+	"mgba":             `%ProgramFiles%\mGBA\mGBA.exe`,
 	"microsoft-office": `%ProgramFiles%\Microsoft Office\root\Office16\WINWORD.EXE`,
 	"neovim":           `%ProgramFiles%\Neovim\bin\nvim.exe`,
 	"nushell":          "nu",
@@ -156,6 +169,9 @@ var programOfDefaultInstall = map[string]string{
 	"putty":            "putty",
 	"rainmeter":        `%ProgramFiles%\Rainmeter\Rainmeter.exe`,
 	"shotcut":          `%ProgramFiles%\Shotcut\shotcut.exe`,
+	"snipaste":         "Snipaste.exe",
+	"sunshine":         `%ProgramFiles%\Sunshine\sunshine.exe`,
+	"thunderbird":      `%ProgramFiles%\Mozilla Thunderbird\thunderbird.exe`,
 	"vagrant":          "vagrant",
 	"virtualdj":        `%ProgramFiles%\VirtualDJ\virtualdj.exe`,
 }
@@ -168,6 +184,15 @@ var programOfDefaultInstall = map[string]string{
 var checksKeptForEarlierSaves = map[string]string{
 	"darktable": "darktable",
 	"dbeaver":   "dbeaver",
+	// The live proof of this module names its check exactly (internal/validationharness)
+	"notepad-plus-plus": "notepad++",
+}
+
+// fileThatTheAppWrites names the check of an app for a file that the app writes
+// at its first use. The default install puts the program in the folder of one
+// person or of all, so no path of the program is sure.
+var fileThatTheAppWrites = map[string]string{
+	"okular": `%LOCALAPPDATA%\okularrc`,
 }
 
 func holdsOnMachine(t *testing.T, verify modules.VerifyDef, restore modules.RestoreDef, machine string) bool {
@@ -269,6 +294,10 @@ func TestPowerToysTakesTheOptionsOfEveryToolItNames(t *testing.T) {
 // this computer lies in another place, so after such a restore the app no longer
 // finds it, and the person is signed out.
 func TestShippedRestoresKeepTheListsOfThisComputer(t *testing.T) {
+	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, list := range []struct {
 		module, path, source string
 		// merged: the restore adds the entries of the save to the list.
@@ -291,6 +320,12 @@ func TestShippedRestoresKeepTheListsOfThisComputer(t *testing.T) {
 				}
 				if !list.merged || entry.Type != "merge-json" {
 					t.Errorf("a restore replaces the list: %+v", entry)
+				}
+			}
+			for _, former := range catalog["apps."+list.module].Former {
+				inside := strings.HasPrefix(strings.ToLower(list.path), strings.ToLower(former.Target)+`\`)
+				if (inside || strings.EqualFold(former.Target, list.path)) && former.Reason == "" {
+					t.Errorf("a restore of an older save replaces the list: %+v", former)
 				}
 			}
 		})

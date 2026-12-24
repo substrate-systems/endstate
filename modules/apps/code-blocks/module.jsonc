@@ -1,7 +1,7 @@
 {
   // Config Module: Code::Blocks
   // Provides verify/restore/capture configuration for the Code::Blocks C/C++ IDE
-  // Curated module - captures the single settings file + user project templates
+  // Curated module - captures the user project templates; the settings file also holds typed searches
   // Code::Blocks is a wxWidgets app: it stores ALL settings in an XML .conf file,
   // not the Windows Registry.
 
@@ -16,18 +16,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\CodeBlocks\\default.conf" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\CodeBlocks\\codeblocks.exe" }
   ],
 
   "restore": [
-    {
-      // Single config file holds editor, compiler, key bindings, colour theme
-      "type": "copy",
-      "source": "./payload/apps/code-blocks/default.conf",
-      "target": "%APPDATA%\\CodeBlocks\\default.conf",
-      "backup": true,
-      "optional": true
-    },
     {
       // Custom project templates (User templates wizard)
       "type": "copy",
@@ -40,7 +32,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\CodeBlocks\\default.conf", "dest": "apps/code-blocks/default.conf", "optional": true },
       { "source": "%APPDATA%\\CodeBlocks\\UserTemplates", "dest": "apps/code-blocks/UserTemplates", "optional": true }
     ],
     "excludeGlobs": [
@@ -52,5 +43,14 @@
     ]
   },
 
-  "notes": "Captures the single Code::Blocks settings file (%APPDATA%\\CodeBlocks\\default.conf - editor, compiler, key bindings, colour theme) plus custom project templates under UserTemplates\\. Code::Blocks stores nothing in the Windows Registry. Autosave/backup (.save/.bak), logs, and temp files are excluded. A login that you type into the proxy address of default.conf is saved as it is. Confidence: high - default.conf location and UserTemplates folder confirmed by the official Code::Blocks wiki (FAQ-Settings) and multiple independent community/documentation sources."
+  "secrets": {
+    "files": [
+      // /replace_options: the searches and the replacements that a person typed
+      "%APPDATA%\\CodeBlocks\\default.conf"
+    ],
+    "warning": "Code::Blocks keeps the searches and the replacements that a person typed in default.conf, together with the options. The file can also hold the login of a proxy server. It is not captured or restored. Set the options again after a rebuild, or copy the file yourself.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the project templates of the person from %APPDATA%\\CodeBlocks\\UserTemplates. Code::Blocks keeps all its options (editor, compiler, key bindings, colours) in one file, %APPDATA%\\CodeBlocks\\default.conf, and in the same file the searches and the replacements that a person typed (replace_options). So the file is not captured. Set the options again on a new PC, or copy the file yourself while Code::Blocks is closed. Backups (.save, .bak), logs and temporary files are excluded. Confidence: high - Code::Blocks source (findreplacedlg.cpp) for the searches and the official wiki for the places."
 }

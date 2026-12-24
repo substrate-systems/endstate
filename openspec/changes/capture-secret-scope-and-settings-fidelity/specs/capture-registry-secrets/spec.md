@@ -60,3 +60,23 @@ The release test suite SHALL fail when a shipped module's registry capture contr
 
 - **WHEN** a shipped module captures a registry key that its own secret declaration covers
 - **THEN** the catalog integrity test fails
+
+### Requirement: A recorded list of what a person typed stays behind
+
+A shipped module SHALL declare as secret every place in which its app records commands, addresses, servers, query parameters or searches while a person types them. In the registry, the module names the value or the subkey of the list, so the other settings of the key still travel. A thing that a person saved on purpose, such as a bookmark, a snippet, a playlist or a connection, is no such list.
+
+#### Scenario: The list is a registry value
+
+- **WHEN** an app keeps the typed commands in one value beside its options
+- **THEN** the saved setup holds the options
+- **AND** it does not hold the value
+
+### Requirement: A file with a recorded list stays behind as a whole
+
+A shipped module SHALL withhold a file as a whole when its app keeps a list of what a person typed in it, because capture does not leave out a part of a file. The module notes SHALL name the list and say what the person has to set again.
+
+#### Scenario: The list is a part of the options file
+
+- **WHEN** an app keeps the typed searches in its options file
+- **THEN** the file is not in the saved setup
+- **AND** the other files of the module are in it

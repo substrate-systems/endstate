@@ -299,8 +299,8 @@ func TestAnExportIsNotLookedUpOnAShare(t *testing.T) {
 	data, items = answers(func() (any, *envelope.Error) {
 		return RunValidateExport(ValidateExportFlags{Manifest: path, Events: "jsonl"})
 	})
-	want := []string{"valid ", "fail " + restore.ReasonNetworkPathNotChecked, "warn " + restore.ReasonNetworkPathNotChecked}
-	if got := data.(*ValidateExportData); !slices.Equal(items, want) || got.Valid || got.ValidCount != 1 || len(got.Errors) != 1 || len(got.Warnings) != 1 {
+	want := []string{"valid ", "fail " + restore.ReasonNetworkPathNotChecked, "fail " + restore.ReasonNetworkPathNotChecked}
+	if got := data.(*ValidateExportData); !slices.Equal(items, want) || got.Valid || got.ValidCount != 1 || len(got.Errors) != 2 || len(got.Warnings) != 0 {
 		t.Errorf("the check of an export says %q, %+v", items, data)
 	}
 }

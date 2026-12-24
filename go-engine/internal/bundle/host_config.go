@@ -29,7 +29,8 @@ type HostConfigProjection struct {
 // host OS goos. On Windows it changes nothing. On another OS, each module that
 // declares platforms.<goos> has its captured restore entries replaced by
 // those entries, pointed at the same captured payload directory, and its own
-// verify entries replaced by its platforms.<goos> verify entries. Every other
+// verify entries replaced by its platforms.<goos> verify entries. A captured entry
+// with a target that the module had on goos in an earlier release stays. Every other
 // Windows-only entry (modules.WindowsOnlyRestore, modules.WindowsOnlyVerify)
 // is dropped, so the host never runs a registry entry or a literal %VAR% path. Restore stays opt-in; this only decides what an opted-in
 // restore would do.
@@ -97,6 +98,14 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 				entry := rewriteLegacyRestore(restore, layoutID)
 				entry.FromModule, entry.LegacyCaptureID = moduleID, captured[0].LegacyCaptureID
 				kept = append(kept, entry)
+			}
+			for _, entry := range captured {
+				// The entry of an older save, whose place the module does not have any more.
+				if _, former := mod.FormerTarget(goos, modules.RestoreDef{
+					Type: entry.Type, Target: entry.Target, Pattern: entry.Pattern, Key: entry.Key, ValueName: entry.ValueName,
+				}); former && !windowsOnlyEntry(entry) {
+					kept = append(kept, entry)
+				}
 			}
 			verifies = append(verifies, projectModuleVerifies(&modules.Module{Verify: platform.Verify})...)
 			report.Replaced = append(report.Replaced, moduleID)

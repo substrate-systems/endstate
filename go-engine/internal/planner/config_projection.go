@@ -60,7 +60,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		switch *projected.Reason {
 		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:
 			projected.Message += " Cause: " + set.CauseDetail
-		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved:
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved, ReasonConfigSetMissing:
 			projected.Message = set.CauseDetail
 		}
 	}
@@ -169,8 +169,8 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 		message = "The current module catalog does not contain this application module."
 		remediation = "Install or update the module catalog, then retry."
 	case ReasonConfigSetMissing:
-		message = "The current module no longer defines this config set."
-		remediation = "Update the module catalog or restore without this config set."
+		message = "This version of Endstate does not know these settings, so it does not restore them."
+		remediation = "Update Endstate. If it still does not know them, set them in the app itself. The saved files stay in the setup."
 	case ReasonSourceGenerationUnknown:
 		message = "The current module does not recognize the captured configuration generation."
 		remediation = "Update the module catalog with the captured generation history."

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -165,6 +166,9 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			id = el.ID
 			ref = realizer.PortableRef(el.Resolution)
 		} else if strings.HasPrefix(el.URL, "path:/nix/store/") || strings.HasPrefix(el.OriginalURL, "path:/nix/store/") {
+			ref = ""
+		}
+		if addresses.HoldsLogin(ref) {
 			ref = ""
 		}
 		if ref == "" {
@@ -394,6 +398,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		captured = merged
 	}
 
+	captured, loginWarnings := withoutLogins(captured)
+	provenanceWarnings = append(provenanceWarnings, loginWarnings...)
 	everything := captured
 	captured, excludeErr := leaveOut(&flags, onComputer, everything, sourceInventory, earlier)
 	if excludeErr != nil {
@@ -657,7 +663,14 @@ func recoverHomeManager(flags CaptureFlags) *manifest.HomeManagerConfig {
 	return config
 }
 
+// recoverHomeManagerWithWarnings gives the Home Manager declaration that a capture can write.
 func recoverHomeManagerWithWarnings(flags CaptureFlags, r realizer.Realizer) (*manifest.HomeManagerConfig, []CommandWarning) {
+	home, warnings := recoverHomeDeclaration(flags, r)
+	home, left := homeWithoutLogins(home)
+	return home, append(warnings, left...)
+}
+
+func recoverHomeDeclaration(flags CaptureFlags, r realizer.Realizer) (*manifest.HomeManagerConfig, []CommandWarning) {
 	if flags.Sanitize || flags.Portable {
 		return nil, nil
 	}

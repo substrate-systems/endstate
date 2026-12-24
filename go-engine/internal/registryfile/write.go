@@ -18,22 +18,61 @@ const currentUser = "HKEY_CURRENT_USER"
 // destination. It holds the keys and values that were read, each written anew, and no comments. Each
 // key must lie at or below target, and have no name that reg.exe could not export again.
 func ImportFile(data []byte, target, destination string) ([]byte, error) {
+	file, _, err := ImportFileWithout(data, target, destination, nil)
+	return file, err
+}
+
+// ImportFileWithout is ImportFile for a file whose keys at and below those in leaveOut stay behind. It
+// gives the keys of leaveOut that the file has. A file that removes a key above one of them is refused,
+// because the import would remove that key as well.
+func ImportFileWithout(data []byte, target, destination string, leaveOut []string) ([]byte, []string, error) {
 	read, err := parseFile(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(read.entries) == 0 {
-		return nil, errors.New("registry file has no key")
+		return nil, nil, errors.New("registry file has no key")
 	}
 	for _, item := range read.entries {
 		if strings.ContainsAny(item.key, "[]") {
-			return nil, fmt.Errorf("registry file has a bracket in the name of the key %q", item.key)
+			return nil, nil, fmt.Errorf("registry file has a bracket in the name of the key %q", item.key)
 		}
 		if slices.ContainsFunc(strings.Split(item.key, `\`), func(name string) bool { return length(name) > maxExportedName }) {
-			return nil, fmt.Errorf("registry file has a key with a name of more than %d characters: %q", maxExportedName, item.key)
+			return nil, nil, fmt.Errorf("registry file has a key with a name of more than %d characters: %q", maxExportedName, item.key)
 		}
 	}
-	return written(read.entries, target, destination)
+	var found []string
+	for _, key := range leaveOut {
+		for _, item := range read.entries {
+			if item.remove && !item.value && above(item.key, key) {
+				return nil, nil, fmt.Errorf("registry file removes the key %q, and with it %s, which this run leaves alone", item.key, key)
+			}
+		}
+		kept := slices.DeleteFunc(slices.Clone(read.entries), func(item entry) bool {
+			_, err := belowKey(item.key, key)
+			return err == nil
+		})
+		if len(kept) < len(read.entries) {
+			read.entries, found = kept, append(found, key)
+		}
+	}
+	file, err := written(read.entries, target, destination)
+	return file, found, err
+}
+
+// above reports whether key contains the key below, which is written as in a module.
+func above(key, below string) bool {
+	place, err := ImportPlace(below)
+	if err != nil {
+		return false
+	}
+	names := strings.Split(place.Key(), `\`)
+	for length := len(names) - 1; length > 1; length-- {
+		if rest, err := belowKey(key, strings.Join(names[:length], `\`)); err == nil {
+			return rest == ""
+		}
+	}
+	return false
 }
 
 // PutBackFile gives the file that puts export, the copy of target that reg.exe made, at destination.

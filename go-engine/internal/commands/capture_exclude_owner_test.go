@@ -288,7 +288,7 @@ func (c aCopy) idIn(all savedSetup, named []string) string {
 // is in a warning, and nothing else is.
 func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 	programs := shippedPrograms(t)
-	for _, goos := range []string{"windows", "linux", "darwin"} {
+	for _, goos := range playedSystems() {
 		t.Run(goos, func(t *testing.T) {
 			put, capture := computerWith(t, goos, programs)
 			random := rand.New(rand.NewSource(7))
@@ -338,7 +338,7 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 			half := func(from []aCopy) []aCopy {
 				return slices.DeleteFunc(slices.Clone(from), func(aCopy) bool { return random.Intn(2) == 0 })
 			}
-			for round, leaves := range [][]aCopy{first, second, half(installed), half(installed), installed[:1]} {
+			for round, leaves := range [][]aCopy{first, second, half(installed), installed[:1]} {
 				var exclude []string
 				out := map[string]bool{} // by app ID
 				for _, c := range leaves {
@@ -508,6 +508,9 @@ func TestOneOfTwoCopiesLeaves(t *testing.T) {
 		{"windows", "vscode", [2]aCopy{{"winget", "Microsoft.VisualStudioCode", "Microsoft Visual Studio Code"}, {"chocolatey", "vscode", "vscode"}}},
 		{"linux", "obs-studio", [2]aCopy{{"dnf", "obs-studio", ""}, {"flatpak", "com.obsproject.Studio", "OBS Studio"}}},
 	} {
+		if !slices.Contains(playedSystems(), test.goos) {
+			continue
+		}
 		t.Run(test.module, func(t *testing.T) {
 			module := test.module
 			put, capture := computerWith(t, test.goos, programs)

@@ -252,6 +252,15 @@ type preparedHomeManager struct {
 	// checkIncomplete is set when evaluation alone cannot list every target:
 	// a recursive declaration, or no parent configuration metadata.
 	checkIncomplete bool
+	// notEvaluated is set in a dry run when the setup brings its own configuration.
+	notEvaluated bool
+}
+
+// bringsHomeConfiguration says whether the setup has Nix code of its own for Home Manager.
+// Evaluating it can fetch from any address and read any file, so only an apply does that.
+// What the engine renders from settings uses nothing but its own pinned inputs.
+func bringsHomeConfiguration(home *manifest.HomeManagerConfig) bool {
+	return home != nil && (home.Flake != "" || home.Config != "")
 }
 
 func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer) (*preparedHomeManager, *envelope.Error) {
@@ -265,6 +274,10 @@ func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Real
 	home := &preparedHomeManager{flake: flake, generated: generated}
 	if ownershipErr := home.observeOwnership(r); ownershipErr != nil {
 		return nil, homeOwnershipError(ownershipErr)
+	}
+	if flags.DryRun && bringsHomeConfiguration(mf.HomeManager) {
+		home.notEvaluated = home.ownershipAction == nil
+		return home, nil
 	}
 	if preparer, ok := r.(realizer.HomePreparer); ok && home.ownershipAction == nil {
 		preparation, prepareErr := preparer.PrepareHome(flake, !flags.DryRun)
@@ -518,7 +531,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			context.Background(), flags, runID, emitter, configSession, preparedHome, slices.Concat(actions, brew.laneActions()),
 		)
 		var previewWarnings []CommandWarning
-		if preparedHome != nil && preparedHome.ownershipAction == nil && preparedHome.checkIncomplete {
+		if preparedHome != nil && preparedHome.notEvaluated {
+			previewWarnings = append(previewWarnings, homeManagerNotEvaluatedWarning())
+		} else if preparedHome != nil && preparedHome.ownershipAction == nil && preparedHome.checkIncomplete {
 			previewWarnings = append(previewWarnings, homeManagerCheckIncompleteWarning())
 		}
 		if configErr != nil {
@@ -552,12 +567,17 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				emitter.EmitItem(preparedHome.flake, driverName, "action_required", "external_home_manager", preparedHome.ownershipAction.Message, "home-manager")
 			} else if homeBlocked.reason != "" {
 				emitter.EmitItem(preparedHome.flake, driverName, "failed", homeBlocked.reason.String(), homeManagerBlockMessage(homeBlocked), "home-manager")
+			} else if preparedHome.notEvaluated {
+				emitter.EmitItem(preparedHome.flake, driverName, "would_configure", homeManagerNotEvaluated, homeManagerNotEvaluatedMessage, "home-manager")
 			} else {
 				emitter.EmitItem(preparedHome.flake, driverName, "would_configure", "dry_run", "Would activate home-manager configuration", "home-manager")
 			}
 			hmPreview = &ApplyHomeManager{
 				Flake: preparedHome.flake, Generated: preparedHome.generated, Activated: false,
 				OwnershipAction: preparedHome.ownershipAction,
+			}
+			if preparedHome.notEvaluated && homeBlocked.reason == "" {
+				hmPreview.Reason, hmPreview.Message = homeManagerNotEvaluated, homeManagerNotEvaluatedMessage
 			}
 		}
 

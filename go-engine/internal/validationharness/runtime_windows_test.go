@@ -62,7 +62,7 @@ func TestRunFreshBuiltEngineTrackedSchemaV1FileMerges(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
-	rows := []string{"apps.beekeeper-studio", "apps.copyq", "apps.core-temp", "apps.crystaldiskinfo", "apps.drawio-desktop", "apps.files", "apps.flameshot", "apps.mkvtoolnix", "apps.nomacs", "apps.pip", "apps.smplayer"}
+	rows := []string{"apps.beekeeper-studio", "apps.copyq", "apps.core-temp", "apps.crystaldiskinfo", "apps.drawio-desktop", "apps.flameshot", "apps.mkvtoolnix", "apps.pip", "apps.smplayer"}
 	targets := map[string]int{}
 	total := 0
 	for _, moduleID := range rows {
@@ -81,8 +81,8 @@ func TestRunFreshBuiltEngineTrackedSchemaV1FileMerges(t *testing.T) {
 		targets[moduleID] = len(definitions.Entries)
 		total += len(definitions.Entries)
 	}
-	if total != 18 {
-		t.Fatalf("merge target total = %d, want 18", total)
+	if total != 16 {
+		t.Fatalf("merge target total = %d, want 16", total)
 	}
 	for _, moduleID := range rows {
 		moduleID := moduleID
@@ -137,7 +137,7 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := make([]string, 0, 31)
+	rows := make([]string, 0, 26)
 	validationRoot := filepath.Join(t.TempDir(), "endstate-validation-registry-contract")
 	for moduleID, mod := range catalog.Modules {
 		if mod.Capture == nil || len(mod.Capture.RegistryKeys) == 0 && len(mod.Capture.RegistryValues) == 0 {
@@ -159,7 +159,7 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 		if failure != nil {
 			validFailure := false
 			switch moduleID {
-			case "apps.ccleaner", "apps.revo-uninstaller", "apps.tableplus":
+			case "apps.ccleaner":
 				validFailure = failure.Coordinate == "capture.registryKeys[0].key"
 			case "apps.kleopatra":
 				validFailure = failure.Coordinate == "capture.files[4].dest" && failure.Detail == "capture destinations collide after the production flattened payload rewrite"
@@ -172,8 +172,8 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 		rows = append(rows, moduleID)
 	}
 	sort.Strings(rows)
-	if len(rows) != 31 {
-		t.Fatalf("safe registry rows = %d, want 31 (%v)", len(rows), rows)
+	if len(rows) != 26 {
+		t.Fatalf("safe registry rows = %d, want 26 (%v)", len(rows), rows)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
 	for _, moduleID := range rows {

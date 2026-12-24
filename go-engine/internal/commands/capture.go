@@ -1140,6 +1140,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	// After the merge, so --exclude also takes out what only the earlier capture
 	// has. The warnings and the item events below then skip an excluded app.
+	captured, loginWarnings := withoutLogins(captured)
+	warnings = append(warnings, loginWarnings...)
 	everything := captured
 	captured, excludeErr := leaveOut(&flags, onComputer, everything, nil, earlier)
 	if excludeErr != nil {
@@ -1214,7 +1216,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	capturedTimestamp := time.Now().UTC().Format(time.RFC3339)
 	outManifest := captureManifestOutput{
 		CaptureOS:    captureGOOSFn(),
-		AdditiveOnly: flags.incompleteInventory || flags.Only != "" || flags.exclusion.partial(),
+		AdditiveOnly: flags.incompleteInventory || len(loginWarnings) > 0 || flags.Only != "" || flags.exclusion.partial(),
 		Version:      1,
 		Name:         manifestName,
 		Captured:     capturedTimestamp,

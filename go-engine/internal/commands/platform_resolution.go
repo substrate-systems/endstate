@@ -430,17 +430,34 @@ func (p *hostPlacement) decorate(result interface{}) {
 // needsHostConfigProjection reports whether the manifest's config entries
 // must be projected for a non-Windows host.
 func needsHostConfigProjection(mf *manifest.Manifest) bool {
-	goos := placementGOOS()
+	return needsConfigProjection(mf, placementGOOS())
+}
+
+func needsConfigProjection(mf *manifest.Manifest, goos string) bool {
 	return mf.DroppedConfig || goos != "" && goos != modules.PlatformWindows && len(mf.Restore)+len(mf.Verify) > 0
 }
 
 // projectHostConfig rewrites the manifest's config entries for the host OS
 // and returns a warning for what it could not carry.
 func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module) []CommandWarning {
+	return projectConfig(mf, catalog, placementGOOS())
+}
+
+// notCarriedOn returns the warnings of projectConfig for a file that says no system,
+// and leaves mf as it is.
+func notCarriedOn(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) []CommandWarning {
+	if mf.CaptureOS != "" || !needsConfigProjection(mf, goos) {
+		return nil
+	}
+	host := *mf
+	return projectConfig(&host, catalog, goos)
+}
+
+func projectConfig(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) []CommandWarning {
 	if mf.DroppedConfig {
 		return []CommandWarning{{Code: WarningConfigNotCarried, Message: "Local configuration and checks not carried to this system."}}
 	}
-	report := bundle.ProjectConfigForHost(mf, catalog, placementGOOS())
+	report := bundle.ProjectConfigForHost(mf, catalog, goos)
 	acts := restoreEntryCounts(mf.Restore, catalog)
 	for _, entry := range report.Unnamed {
 		if id := resolveRestoreEntryModule(entry, catalog); id != "" && acts[id] == 0 && !slices.Contains(report.NotCarried, id) {
@@ -453,13 +470,13 @@ func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module
 		warnings = append(warnings, CommandWarning{
 			Code: WarningConfigNotCarried,
 			Message: fmt.Sprintf("Settings of %s have no restore entries for %s and are not restored",
-				strings.Join(report.NotCarried, ", "), placementGOOS()),
+				strings.Join(report.NotCarried, ", "), goos),
 		})
 	}
 	if report.DroppedEntries > 0 {
 		warnings = append(warnings, CommandWarning{
 			Code:    WarningConfigNotCarried,
-			Message: fmt.Sprintf("%d config entries name a Windows path and are skipped on %s", report.DroppedEntries, placementGOOS()),
+			Message: fmt.Sprintf("%d config entries name a Windows path and are skipped on %s", report.DroppedEntries, goos),
 		})
 	}
 	return warnings

@@ -1,7 +1,7 @@
 {
   // Config Module: Total Commander
-  // Provides verify/restore/capture configuration for Total Commander (file manager)
-  // Curated module - captures main config (wincmd.ini), excludes FTP credentials
+  // Install-only: the options file wincmd.ini also holds the commands that a person typed,
+  // so nothing is captured or restored.
 
   "id": "apps.totalcommander",
   "displayName": "Total Commander",
@@ -17,38 +17,23 @@
     { "type": "file-exists", "path": "%APPDATA%\\GHISLER\\wincmd.ini" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/totalcommander/wincmd.ini",
-      "target": "%APPDATA%\\GHISLER\\wincmd.ini",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\GHISLER\\wincmd.ini", "dest": "apps/totalcommander/wincmd.ini", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\wcx_ftp.ini",
-      "**\\History\\**",
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\*.tmp"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // [Command line history] and the lists of the dialogs: what a person typed
+      "%APPDATA%\\GHISLER\\wincmd.ini",
       "%APPDATA%\\GHISLER\\wcx_ftp.ini"
     ],
-    "warning": "wcx_ftp.ini contains FTP connection details including passwords (obfuscated but reversible). This file MUST NOT be captured or restored automatically.",
+    "warning": "wincmd.ini holds the commands that a person typed, together with the options, and wcx_ftp.ini holds the passwords of the FTP connections in a form that anyone can undo. Neither is captured or restored. Copy wincmd.ini yourself, and enter the connections again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Total Commander main configuration (wincmd.ini) which contains UI layout, keyboard shortcuts, viewer settings, and plugin associations. wcx_ftp.ini is explicitly excluded - it contains FTP passwords. Config at %APPDATA%\\GHISLER\\.",
+  "notes": "Install-only. Total Commander keeps its options in %APPDATA%\\GHISLER\\wincmd.ini, and in the same file the commands that a person typed (section Command line history). A capture cannot leave out one section of a file, so the file is not captured. To keep your options, copy wincmd.ini to the new PC yourself while Total Commander is closed. The FTP connections (wcx_ftp.ini) are not captured, because they hold passwords in a form that anyone can undo. Confidence: high - the wiki of the vendor for wincmd.ini and its sections.",
 
   "curation": {
     "seed": {

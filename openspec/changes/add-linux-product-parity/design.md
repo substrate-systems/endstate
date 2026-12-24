@@ -1192,6 +1192,8 @@ The projection also reports whether any enabled declaration is recursive. When
 the selected input has a recursive declaration or no parent configuration
 metadata, preview adds one `home_manager_collision_check_incomplete` warning to
 `data.warnings`. Its engine-authored message names apply as the complete check.
+A configuration that the setup brings is not evaluated in a preview, which warns
+`home_manager_not_evaluated` instead.
 Preview never presents the check as complete and adds no refusal.
 
 A wrong collision refusal prevents legitimate combined settings work, including

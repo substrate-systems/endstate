@@ -132,6 +132,7 @@ cd go-engine && go run ./cmd/endstate capture --dry-run --json
 ## Common Mistakes
 
 - Forgetting `"optional": true` on restore entries (causes failure if payload not yet captured)
+- Removing or changing a restore target without `cd go-engine && go run ./cmd/endstate-former-targets`: an older save still has the old target, and `catalog/former-targets.json` lets a filter bring it back
 - Using `\` instead of `\\` in JSON paths
 - Missing `excludeGlobs` for cache/log directories (bloats capture bundles)
 - Not creating matching `payload/apps/<id>/` directory

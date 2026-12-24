@@ -15,6 +15,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -41,6 +42,9 @@ type RestoreAction struct {
 	ValueName string `json:"valueName,omitempty"`
 	ValueType string `json:"valueType,omitempty"`
 	Data      string `json:"data,omitempty"`
+
+	// LeaveOut are the keys that a registry-import does not write.
+	LeaveOut []manifest.RegistryKeyLeftOut `json:"-"`
 }
 
 // requiredSourceMissingMessage is the failure message for a required restore

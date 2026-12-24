@@ -95,6 +95,9 @@ func applyHomeBesideDirectRestores(t *testing.T, root string, backend *expectati
 	flags.configRestoreRuntime.notes = &commandNotes{}
 	mf := nixManifest(nixApp("tool", "nixpkgs#tool"))
 	mf.HomeManager = &manifest.HomeManagerConfig{Flake: "path:/fixture#profile"}
+	if dryRun { // which evaluates only what the engine renders
+		mf.HomeManager = &manifest.HomeManagerConfig{Settings: &manifest.HomeManagerSettings{Direnv: &manifest.ProgramToggle{Enable: true}}}
+	}
 	raw, err := runApplyRealizer(flags, mf, backend, noopEmitter(), "leaves", nil, nil, nil, nil, nil)
 	result, ok := raw.(*ApplyResult)
 	if !ok {

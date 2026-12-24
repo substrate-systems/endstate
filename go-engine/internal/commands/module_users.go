@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -28,6 +29,20 @@ type moduleNames struct {
 	listed []*regexp.Regexp // in the list of installed software
 }
 
+// installedNames holds the compiled patterns: one run asks for all of the catalogue
+// several times.
+var installedNames sync.Map
+
+// installedName compiles pattern, or gives nil when it is none.
+func installedName(pattern string) *regexp.Regexp {
+	if known, ok := installedNames.Load(pattern); ok {
+		return known.(*regexp.Regexp)
+	}
+	compiled, _ := regexp.Compile(pattern)
+	installedNames.Store(pattern, compiled)
+	return compiled
+}
+
 // newModuleUsers reads catalog. settings are saved preferences, and each of them says
 // itself which app and which module it is of.
 func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.PortableSetting) moduleUsers {
@@ -43,7 +58,7 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 		n := moduleNames{same: []string{nameKey(moduleDirName(id)), nameKey(m.DisplayName)}}
 		if w := windows[id]; w != nil {
 			for _, pattern := range w.Matches.UninstallDisplayName {
-				if listed, err := regexp.Compile(pattern); err == nil {
+				if listed := installedName(pattern); listed != nil {
 					n.listed = append(n.listed, listed)
 				}
 			}

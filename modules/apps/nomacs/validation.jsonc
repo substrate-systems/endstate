@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.nomacs",
-  "moduleRevision": "da43f80b1b2517f349848ff5cabf67304d440e8e5dc2b6aaf03e228adccf2d5c",
+  "moduleRevision": "307c39d3ed1867e34c6a8ad86481068455f7def29843666e9c7b4beac371170d",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

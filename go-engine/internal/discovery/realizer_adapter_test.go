@@ -6,14 +6,22 @@ package discovery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	realizernix "github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
+
+type runnerFunc func(context.Context, Command) ([]byte, error)
+
+func (run runnerFunc) Run(ctx context.Context, command Command) ([]byte, error) {
+	return run(ctx, command)
+}
 
 type inventoryRealizer struct {
 	set realizer.Set
@@ -136,5 +144,32 @@ func TestRealizerInventoryNamesAndVersionsAppsThatEndstateInstalled(t *testing.T
 	}
 	if len(inventory.Items) != 1 || inventory.Items[0].Ref != "p1" || inventory.Items[0].DisplayName != "ripgrep" || inventory.Items[0].Version != "14.1.1" {
 		t.Fatalf("items = %+v, want p1 shown as ripgrep 14.1.1", inventory.Items)
+	}
+}
+
+// Neither package profile gives out an address with a login: not as the package, not in its
+// evidence, not in the warning.
+func TestProfilesGiveOutNoAddressWithALogin(t *testing.T) {
+	const url = "git+https://user:sample-word@example.com/owner/tool?rev=0123456789abcdef0123456789abcdef01234567"
+	profile := []byte(`{"version":3,"elements":{"tool":{"active":true,"attrPath":"packages.x86_64-linux.default","originalUrl":"` + url + `","url":"` + url + `","storePaths":["/nix/store/00000000000000000000000000000000-tool-1.0"]}}}`)
+	set, err := realizernix.ParseProfileList(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned, err := (RealizerInventoryAdapter{Realizer: inventoryRealizer{set: set}}).Inventory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := (NixUserProfileAdapter{Runner: runnerFunc(func(context.Context, Command) ([]byte, error) { return profile, nil })}).Inventory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, inventory := range map[string]AdapterInventory{"owned": owned, "user": user} {
+		if strings.Contains(fmt.Sprintf("%+v", inventory), "sample-word") {
+			t.Errorf("%s profile: the login is in the inventory: %+v", name, inventory)
+		}
+		if len(inventory.Items) != 1 || len(inventory.Warnings) != 1 || inventory.Warnings[0].Code != "input_provenance_unavailable" || inventory.Warnings[0].ItemID != "tool" {
+			t.Errorf("%s profile: want the package by name with a warning: %+v", name, inventory)
+		}
 	}
 }

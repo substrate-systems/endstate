@@ -87,11 +87,29 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "7zip",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\7-Zip\Extraction`, "PathHistory"}, "ip7z/7zip CPP/7zip/UI/Common/ZipRegistry.cpp: the folders that a person typed for an extraction"},
+			{registryValue{`HKCU\Software\7-Zip\Compression`, "ArcHistory"}, "ip7z/7zip CPP/7zip/UI/Common/ZipRegistry.cpp: the archive names that a person typed"},
+			{registryValue{`HKCU\Software\7-Zip\FM`, "FolderHistory"}, "ip7z/7zip CPP/7zip/UI/FileManager/ViewSettings.cpp: the addresses that a person opened"},
+			{registryValue{`HKCU\Software\7-Zip\FM`, "CopyHistory"}, "ip7z/7zip CPP/7zip/UI/FileManager/ViewSettings.cpp: the targets that a person typed for a copy"},
+			{registryValue{`HKCU\Software\7-Zip\FM`, "PanelPath0"}, "ip7z/7zip CPP/7zip/UI/FileManager/ViewSettings.cpp: the last folder of a panel"},
+			{registryValue{`HKCU\Software\7-Zip\FM`, "PanelPath1"}, "ip7z/7zip CPP/7zip/UI/FileManager/ViewSettings.cpp: the last folder of a panel"},
+		},
+		portableValues: []portableValue{
+			{registryValue{`HKCU\Software\7-Zip\Compression`, "Level"}, "ip7z/7zip CPP/7zip/UI/Common/ZipRegistry.cpp: the level of the compression"},
+		},
+	},
+	{
 		module: "acrobat-reader",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\Adobe\Acrobat\DC\Security\ExampleId.pfx`, noSource},
 			{`%APPDATA%\Adobe\Acrobat\DC\Security\ExampleId.P12`, noSource},
 			{`%APPDATA%\Adobe\Acrobat\DC\Security\addressbook.acrodata`, "adamdecaf/trustprune docs/research/pdf-readers.md: addressbook.acrodata is the store of the trusted identities"},
+		},
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\Adobe\Acrobat Reader\DC\AVGeneral\cRecentFiles\c1`, "sDI"}, "Velocidex/registry_hunter: the files that a person opened"},
+			{registryValue{`HKCU\Software\Adobe\Acrobat Reader\DC\AVGeneral\cRecentFolders\c1`, "sDI"}, "Velocidex/registry_hunter: the folders that a person opened"},
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\Adobe\Acrobat\DC\Stamps\Example.pdf`, "Adobe Acrobat help, custom stamps: a stamp file is a PDF document"},
@@ -227,10 +245,44 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "avidemux",
+		portableFiles: []portableFile{
+			{`%APPDATA%\avidemux\config3`, "mean00/avidemux2 avidemux_core/ADM_coreUtils/src/prefs2.conf: the list of the options and the last files, without a login"},
+			{`%APPDATA%\avidemux\pluginSettings\x264\3\example.json`, "mean00/avidemux2 avidemux_plugins/cmake/ve_settings_plugin.cmake: the presets of an encoder"},
+			{`%APPDATA%\avidemux\custom\example.py`, "Avidemux wiki, custom scripts: a script of the person"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\avidemux\custom`,
+		},
+	},
+	{
 		module: "aws-cli",
 		credentialFiles: []credentialFile{
 			{`%USERPROFILE%\.aws\config`, "aws/aws-cli awscli/customizations/configure/configure.py:58: aws_access_key_id and aws_secret_access_key"},
 			{`%USERPROFILE%\.aws\credentials`, "aws/aws-cli awscli/customizations/configure/configure.py:58: aws_access_key_id and aws_secret_access_key"},
+		},
+	},
+	{
+		module: "azure-data-studio",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\azuredatastudio\User\globalStorage\state.vscdb`, "microsoft/vscode src/vs/platform/secrets/common/secrets.ts: the secrets of extensions are in the application storage"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\azuredatastudio\User\settings.json`, "microsoft/azuredatastudio src/sql/platform/connection/common/connectionStore.ts: the options and the connections, with the passwords in the credential store"},
+			{`%APPDATA%\azuredatastudio\User\keybindings.json`, "VS Code documentation, keybindings: the shortcuts"},
+			{`%APPDATA%\azuredatastudio\User\snippets\example.json`, "VS Code documentation, snippets: a snippet file of the person"},
+		},
+	},
+	{
+		module: "bash-profile",
+		credentialFiles: []credentialFile{
+			{`~/.bash_history`, "GNU Bash manual, HISTFILE: the commands that a person typed"},
+			{`~/.zsh_history`, "Zsh manual, HISTFILE: the commands that a person typed"},
+		},
+		portableFiles: []portableFile{
+			{`~/.bashrc`, "GNU Bash manual, startup files: a start file of the person"},
+			{`~/.zshrc`, "Zsh manual, startup files: a start file of the person"},
+			{`~/.inputrc`, "GNU Readline manual, init file: the key bindings"},
 		},
 	},
 	{
@@ -321,6 +373,19 @@ var shippedCredentialRows = []shippedCredentialRow{
 		namedFolders: []string{
 			`%APPDATA%\calibre`,
 			`%APPDATA%\calibre\plugins`,
+		},
+	},
+	{
+		module: "cemu",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\Cemu\keys.txt`, "cemu-project/Cemu src/Cafe/Filesystem/FST/KeyCache.cpp: the keys of the titles"},
+			{`%APPDATA%\Cemu\otp.bin`, "Cemu wiki, online play: the keys of a console"},
+			{`%APPDATA%\Cemu\seeprom.bin`, "Cemu wiki, online play: the keys of a console"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\Cemu\settings.xml`, "cemu-project/Cemu src/config/CemuConfig.cpp: the options, with proxy_server as the person typed it"},
+			{`%APPDATA%\Cemu\controllerProfiles\example.xml`, "Cemu wiki, controllers: an input profile"},
+			{`%APPDATA%\Cemu\gameProfiles\example.ini`, "Cemu wiki, game profiles: the options of a game"},
 		},
 	},
 	{
@@ -425,6 +490,15 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "code-blocks",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\CodeBlocks\default.conf`, "Code::Blocks src/sdk/findreplacedlg.cpp: /replace_options/last, the searches that a person typed"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\CodeBlocks\UserTemplates\example\example.cbp`, "Code::Blocks wiki, user templates: a project that the person saved as a template"},
+		},
+	},
+	{
 		module: "conda",
 		credentialFiles: []credentialFile{
 			{`~/.condarc`, "conda/conda docs/source/user-guide/configuration/settings.rst:350: proxy_servers with user name and password"},
@@ -440,6 +514,8 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\ConEmu\.Vanilla`, "Update.ProxyPassword"}, "ConEmu/ConEmu src/ConEmu/Options.cpp:3938: Update.ProxyPassword"},
+			{registryValue{`HKCU\Software\ConEmu\.Vanilla`, "CmdLineHistory"}, "ConEmu/ConEmu src/ConEmu/Options.cpp:4203: the commands that a person typed"},
+			{registryValue{`HKCU\Software\ConEmu\.Vanilla`, "FindText"}, "ConEmu/ConEmu src/ConEmu/Options.cpp:2978: the text that a person searched for last"},
 		},
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\ConEmu\.Vanilla`, "FontName"}, "ConEmu source, Options.cpp: the font"},
@@ -638,6 +714,13 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "espanso",
+		portableFiles: []portableFile{
+			{`%APPDATA%\espanso\config\default.yml`, "espanso/website docs/configuration/basics.md: the options"},
+			{`%APPDATA%\espanso\match\base.yml`, "espanso/website docs/configuration/basics.md: the texts of the person"},
+		},
+	},
+	{
 		module: "everything",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\Everything\Everything.ini`, "voidtools/etp_server src/etp_server.c: the password of the ETP server"},
@@ -648,6 +731,25 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%APPDATA%\Everything`,
+		},
+	},
+	{
+		module: "fastrawviewer",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\LibRaw LLC\FastRawViewer\Prefs`, "Example"}, noSource},
+		},
+		namedKeys: []string{
+			`HKCU\Software\LibRaw LLC\FastRawViewer`,
+		},
+	},
+	{
+		module: "faststone-image-viewer",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\FastStone\FSIV\FSSettings.db`, noSource},
+			{`%APPDATA%\FastStone\FSIV\HisFolderList.db`, "ScoopInstaller/Extras bucket/fsviewer.json names the file: the folders that a person opened"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\FastStone\FSIV`,
 		},
 	},
 	{
@@ -680,10 +782,20 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot`, "osdb.user"}, "Chronial/filebot source/net/filebot/WebServices.java:248: user name and password"},
+			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot\ui\rename`, "format.sample.file"}, "FileBot net/filebot/ui/rename/FormatDialog.java:108: the path of the last file"},
+			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot\ui\rename`, "format.sample.episode"}, "FileBot net/filebot/ui/rename/FormatDialog.java:137: the last title"},
+			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot\ui\rename`, "format.sample.movie"}, "FileBot net/filebot/ui/rename/FormatDialog.java:137: the last title"},
+			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot\ui\rename`, "format.sample.music"}, "FileBot net/filebot/ui/rename/FormatDialog.java:137: the last title"},
 		},
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot\ui`, "panel.selected"}, "FileBot net/filebot/ui/MainFrame.java stores the number of the open panel"},
 			{registryValue{`HKCU\Software\JavaSoft\Prefs\net\filebot\ui\rename`, "rename.format"}, "FileBot net/filebot/ui/rename/RenamePanel.java stores the name format"},
+		},
+	},
+	{
+		module: "files",
+		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\Packages\Files_1y0xx7n9077q4\LocalState\settings\user_settings.json`, "files-community/Files src/Files.App/Services/Settings/GeneralSettingsService.cs: PathHistoryList and PreviousSearchQueriesList"},
 		},
 	},
 	{
@@ -698,6 +810,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%APPDATA%\FileZilla`,
+		},
+	},
+	{
+		module: "flameshot",
+		portableFiles: []portableFile{
+			{`%APPDATA%\flameshot\flameshot.ini`, "flameshot-org/flameshot src/utils/confighandler.cpp: the list of the options, with the public client ID of an upload service"},
 		},
 	},
 	{
@@ -741,6 +859,17 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\FreeCAD\Macro\example.FCMacro`, "FreeCAD documentation, macros: a Python script of the person"},
+		},
+	},
+	{
+		module: "freecommander",
+		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\FreeCommanderXE\Settings\FreeCommander.ftp`, "FreeCommander documentation, configuration folder: the FTP connections"},
+			{`%LOCALAPPDATA%\FreeCommanderXE\Settings\FreeCommander.ftp.ini`, "FreeCommander documentation, configuration folder: the FTP options"},
+			{`%LOCALAPPDATA%\FreeCommanderXE\Settings\FreeCommander.ini`, noSource},
+		},
+		namedFolders: []string{
+			`%LOCALAPPDATA%\FreeCommanderXE\Settings`,
 		},
 	},
 	{
@@ -788,6 +917,14 @@ var shippedCredentialRows = []shippedCredentialRow{
 		portableFiles: []portableFile{
 			{`%APPDATA%\GIMP\2.10\toolrc`, "GIMP manual, configuration files: the order of the tools"},
 			{`%APPDATA%\GIMP\2.10\scripts\example.scm`, "GIMP manual, installing scripts: a script of the person"},
+		},
+	},
+	{
+		module: "glasswire",
+		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\GlassWire\glasswire.conf`, "GlassWire user guide, remote access and VirusTotal: a password and an API key; no source says which file holds them"},
+			{`%LOCALAPPDATA%\GlassWire\glasswire_rules.conf`, noSource},
+			{`%PROGRAMDATA%\GlassWire\glasswire.conf`, "GlassWire user guide, remote access and VirusTotal: a password and an API key; no source says which file holds them"},
 		},
 	},
 	{
@@ -852,9 +989,35 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "gpu-z",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\techPowerUp\GPU-Z`, "Example"}, noSource},
+		},
+		namedKeys: []string{
+			`HKCU\Software\techPowerUp\GPU-Z`,
+		},
+	},
+	{
 		module: "greenshot",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\Greenshot\Greenshot.ini`, "greenshot/greenshot src/Greenshot.Plugin.Box/Api/BoxUtils.cs: the refresh token of a service in the options"},
+		},
+	},
+	{
+		module: "heidisql",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\HeidiSQL\tabs.ini`, "HeidiSQL/HeidiSQL source/main.pas: BindParams, the values that a person typed for the parameters of a query"},
+		},
+		portableFiles: []portableFile{
+			{`%USERPROFILE%\Documents\HeidiSQL\Snippets\example.sql`, "HeidiSQL help, snippets: a query that the person saved"},
+		},
+	},
+	{
+		module: "helix",
+		portableFiles: []portableFile{
+			{`%APPDATA%\helix\config.toml`, "helix-editor/helix book/src/configuration.md: the options that a person writes"},
+			{`%APPDATA%\helix\languages.toml`, "helix-editor/helix book/src/languages.md: the languages and their servers"},
+			{`%APPDATA%\helix\themes\example.toml`, "helix-editor/helix book/src/themes.md: a theme"},
 		},
 	},
 	{
@@ -1050,10 +1213,16 @@ var shippedCredentialRows = []shippedCredentialRow{
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\kicad\9.0\template\example.kicad_httplib`, "KiCad/kicad-source-mirror common/http_lib/http_lib_settings.cpp:40: token"},
 			{`%APPDATA%\kicad\9.0\template\example.kicad_dbl`, "KiCad/kicad-source-mirror common/database/database_lib_settings.cpp:433: password"},
+			{`%APPDATA%\kicad\9.0\eeschema.json`, "KiCad/kicad-source-mirror common/settings/app_settings.cpp:102: find_replace.find_history"},
+			{`%APPDATA%\kicad\8.0\symbol_editor.json`, "KiCad/kicad-source-mirror common/settings/app_settings.cpp:102: find_replace.find_history"},
+			{`%APPDATA%\kicad\9.0\pcbnew.json`, "KiCad/kicad-source-mirror common/settings/app_settings.cpp:102: find_replace.find_history"},
+			{`%APPDATA%\kicad\7.0\fpedit.json`, "KiCad/kicad-source-mirror common/settings/app_settings.cpp:102: find_replace.find_history"},
+			{`%APPDATA%\kicad\9.0\pl_editor.json`, "KiCad/kicad-source-mirror common/settings/app_settings.cpp:102: find_replace.find_history"},
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\kicad\9.0\user.hotkeys`, "KiCad documentation, hotkeys: the shortcuts"},
 			{`%APPDATA%\kicad\9.0\colors\example.json`, "KiCad documentation, colour themes: one theme"},
+			{`%APPDATA%\kicad\9.0\kicad_common.json`, "KiCad/kicad-source-mirror common/settings/common_settings.cpp: the options that all programs share"},
 		},
 		namedFolders: []string{
 			`%APPDATA%\kicad\9.0`,
@@ -1094,6 +1263,14 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%APPDATA%\krita`,
+		},
+	},
+	{
+		module: "kvirc",
+		credentialFiles: []credentialFile{
+			{`%USERPROFILE%\KVIrc\config\serverdb.kvc`, "kvirc/KVIrc src/kvirc/kernel/KviIrcServerDataBase.cpp: the servers with their passwords"},
+			{`%USERPROFILE%\KVIrc\config\proxydb.kvc`, "kvirc/KVIrc src/kvilib/irc/KviProxyDataBase.cpp: the proxies with their passwords"},
+			{`%USERPROFILE%\KVIrc\config\main.kvc`, "kvirc/KVIrc src/kvirc/kernel/KviOptions.cpp: the options of the program"},
 		},
 	},
 	{
@@ -1202,10 +1379,21 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_dp`, "SketchFab Code"}, "cnr-isti-vclab/meshlab src/meshlabplugins/filter_sketchfab/filter_sketchfab.cpp:184"},
 			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_dp`, "UID"}, "cnr-isti-vclab/meshlab src/meshlab/mainwindow_Init.cpp:1081: the identifier of one PC"},
 			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_dp`, "ToDeletePlugins"}, "cnr-isti-vclab/meshlab src/meshlab/mainwindow_Init.cpp:65: files that the next start deletes"},
+			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_fp`, "recentFileList"}, "cnr-isti-vclab/meshlab src/meshlab/mainwindow_Init.cpp: the files that a person opened"},
+			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_fp`, "recentProjList"}, "cnr-isti-vclab/meshlab src/meshlab/mainwindow_Init.cpp: the projects that a person opened"},
+			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_dp`, "recentFileList"}, "cnr-isti-vclab/meshlab src/meshlab/mainwindow_Init.cpp: the files that a person opened"},
+			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_dp`, "recentProjList"}, "cnr-isti-vclab/meshlab src/meshlab/mainwindow_Init.cpp: the projects that a person opened"},
 		},
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_fp`, "MeshLab::System::highPrecisionRendering"}, "cnr-isti-vclab/meshlab mainwindow.h: a rendering option"},
 			{registryValue{`HKCU\Software\VCG\MeshLab_64bit_dp`, "MeshLab::System::highPrecisionRendering"}, "cnr-isti-vclab/meshlab mainwindow.h: a rendering option"},
+		},
+	},
+	{
+		module: "mgba",
+		portableFiles: []portableFile{
+			{`%APPDATA%\mGBA\config.ini`, "mgba-emu/mgba src/core/config.c: the options of the emulator"},
+			{`%APPDATA%\mGBA\qt.ini`, "mgba-emu/mgba src/platform/qt/ConfigController.cpp: the options of the window, the shortcuts and the recent files"},
 		},
 	},
 	{
@@ -1215,6 +1403,7 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%LOCALAPPDATA%\Microsoft\Office\16.0\Licensing\example`, "learn.microsoft.com/en-us/troubleshoot/microsoft-365-apps/activation/reset-activation-state: the licence token files"},
 		},
 		portableFiles: []portableFile{
+			{`%APPDATA%\Microsoft\Office\MSO1033.acl`, "Microsoft Learn, UE-V templates for Office: an AutoCorrect list"},
 			{`%LOCALAPPDATA%\Microsoft\Office\Word.officeUI`, "Microsoft Learn, UE-V templates for Office: the ribbon and the quick access toolbar"},
 			{`%LOCALAPPDATA%\Microsoft\Office\olkmailitem.officeUI`, "Microsoft Learn, Outlook ribbon: the ribbon of a new message"},
 			{`%LOCALAPPDATA%\Microsoft\Office\olkmailread.officeUI`, "Microsoft Learn, Outlook ribbon: the ribbon of an opened message"},
@@ -1222,6 +1411,17 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%LOCALAPPDATA%\Microsoft\Office`,
+			`%APPDATA%\Microsoft\Office`,
+		},
+	},
+	{
+		module: "minikube",
+		credentialFiles: []credentialFile{
+			{`%USERPROFILE%\.minikube\profiles\example\client.key`, "minikube documentation, the .minikube folder: the key of a cluster"},
+			{`%USERPROFILE%\.minikube\machines\example\id_rsa`, "minikube documentation, the .minikube folder: the SSH key of a machine"},
+		},
+		portableFiles: []portableFile{
+			{`%USERPROFILE%\.minikube\config\config.json`, "kubernetes/minikube cmd/minikube/cmd/config/config.go: the list of the options, without a login"},
 		},
 	},
 	{
@@ -1231,6 +1431,7 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%APPDATA%\mIRC\servers.ini`, "mirc.co.uk/versions.txt 7.48, item 30: a server password in plain text"},
 			{`%APPDATA%\mIRC\remote.ini`, "LukeThompsonUK/mIRC-Scripts AutoIdentify.mrc:66: a script keeps a password in a variable"},
 			{`%APPDATA%\mIRC\vars.ini`, "LukeThompsonUK/mIRC-Scripts AutoIdentify.mrc:66: a script keeps a password in a variable"},
+			{`%APPDATA%\mIRC\urls.ini`, "mIRC help, address catcher: the addresses that other people sent in a chat"},
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\mIRC\aliases.ini`, "mIRC help, aliases: the short commands of the person"},
@@ -1312,6 +1513,18 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "mpc-be",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\MPC-BE\Settings`, "LastOpenFile"}, "Aleksoid1978/MPC-BE src/apps/mplayerc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-BE\Settings`, "LastOpenDir"}, "Aleksoid1978/MPC-BE src/apps/mplayerc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-BE\Settings`, "LastOpenFilterDir"}, "Aleksoid1978/MPC-BE src/apps/mplayerc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-BE\Settings`, "LastSavedPlaylistDir"}, "Aleksoid1978/MPC-BE src/apps/mplayerc/SettingsDefines.h: the file or the folder that a person opened last"},
+		},
+		portableValues: []portableValue{
+			{registryValue{`HKCU\Software\MPC-BE\Settings`, "Volume"}, "Aleksoid1978/MPC-BE src/apps/mplayerc/AppSettings.cpp: the volume as a number"},
+		},
+	},
+	{
 		module: "mpc-hc",
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Settings`, "SubtitlesProviders"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h:76: the logins of the subtitle services"},
@@ -1322,6 +1535,11 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Recent File List`, "File1"}, "clsid2/mpc-hc src/mpc-hc/AppSettings.cpp:78: each opened address, also one with a login"},
 			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Recent Dub List`, "Dub1"}, "clsid2/mpc-hc src/mpc-hc/AppSettings.cpp:78: each opened address, also one with a login"},
 			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Favorites\Files`, "Name0"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h:40: a saved address, also one with a login"},
+			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Settings`, "LastQuickOpenPath"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Settings`, "LastFileOpenDirPath"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Settings`, "LastFileSaveCopyPath"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Settings`, "LastOpenDir"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h: the file or the folder that a person opened last"},
+			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Dialogs\DebugShaders`, "LastFile"}, "clsid2/mpc-hc src/mpc-hc/SettingsDefines.h:404: the file that a person opened last"},
 		},
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\MPC-HC\MPC-HC\Settings`, "Volume"}, "MPC-HC AppSettings.cpp: the volume as a number"},
@@ -1352,6 +1570,14 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%APPDATA%\mpv\input.conf`, "mpv manual, input.conf: a key and its command on each line"},
 			{`%APPDATA%\mpv\scripts\example.lua`, "mpv manual, Lua scripting: a script of the person"},
 			{`%APPDATA%\mpv\script-opts\osc.conf`, "mpv manual, script options: the options of one script"},
+		},
+	},
+	{
+		module: "mullvad-browser",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\mullvad-browser\Browser\TorBrowser\Data\Browser\profile.default\prefs.js`, "Mozilla Support, profiles: the options, also those of extensions"},
+			{`%APPDATA%\mullvad-browser\Browser\TorBrowser\Data\Browser\profile.default\logins.json`, "Mozilla Support, profiles: the saved logins"},
+			{`%APPDATA%\mullvad-browser\Browser\TorBrowser\Data\Browser\profile.default\cookies.sqlite`, "Mozilla Support, profiles: the cookies"},
 		},
 	},
 	{
@@ -1450,6 +1676,29 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "nomacs",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\nomacs\Image Lounge\settings.ini`, "nomacs/nomacs ImageLounge/src/DkCore/DkSettings.cpp: searchHistory, the searches that a person typed"},
+		},
+	},
+	{
+		module: "notepad-plus-plus",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\Notepad++\config.xml`, "notepad-plus-plus/notepad-plus-plus PowerEditor/src/Parameters.cpp: FindHistory, the searches, replacements and folders that a person typed"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\Notepad++\shortcuts.xml`, "Notepad++ manual, shortcuts.xml: the shortcuts, macros and run commands that the person saved"},
+			{`%APPDATA%\Notepad++\stylers.xml`, "Notepad++ manual, style configurator: the colours and fonts"},
+			{`%APPDATA%\Notepad++\userDefineLangs\example.xml`, "Notepad++ manual, user defined languages: one language"},
+		},
+	},
+	{
+		module: "npm",
+		credentialFiles: []credentialFile{
+			{`~/.npmrc`, "npm/cli docs/lib/content/configuring-npm/npmrc.md: the tokens and the passwords of the registries"},
+		},
+	},
+	{
 		module: "nuke",
 		credentialFiles: []credentialFile{
 			{`%USERPROFILE%\.nuke\genfill\config.json`, "iconnorthomas/GenFill nuke/python/genfill/config.py: the API key"},
@@ -1486,11 +1735,40 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "obsidian",
+		portableFiles: []portableFile{
+			{`%APPDATA%\obsidian\obsidian.json`, "Yakitrak/obsidian-cli pkg/config/obsidian_path.go and pkg/obsidian/vault.go: the list of the vaults"},
+		},
+	},
+	{
+		module: "ocenaudio",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\ocenaudio\ocenaudio.conf`, noSource},
+			{`%APPDATA%\ocenaudio\plugins.xml`, noSource},
+		},
+	},
+	{
 		module: "oh-my-posh",
 		credentialFiles: []credentialFile{
 			{`~/.mytheme.omp.json`, "ohmyposh.dev/docs/segments/health/strava: access_token and refresh_token in the theme"},
 			{`~/.mytheme.omp.toml`, "ohmyposh.dev/docs/segments/health/strava: access_token and refresh_token in the theme"},
 			{`~/.mytheme.omp.yaml`, "ohmyposh.dev/docs/segments/health/strava: access_token and refresh_token in the theme"},
+		},
+	},
+	{
+		module: "okular",
+		portableFiles: []portableFile{
+			{`%LOCALAPPDATA%\okularrc`, "KDE/okular shell/shell.cpp: the window and the recent documents"},
+			{`%LOCALAPPDATA%\okular\okularpartrc`, "KDE/okular conf/okular.kcfg: the list of the options, without a login"},
+		},
+	},
+	{
+		module: "onecommander",
+		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\OneCommander\Settings\OneCommanderV3.json`, "a published OneCommanderV3.json: ActivationKey and ActivationKeyStore, the licence"},
+		},
+		portableFiles: []portableFile{
+			{`%LOCALAPPDATA%\OneCommander\Settings\Themes\example.json`, "OneCommander help, settings: a theme of the person"},
 		},
 	},
 	{
@@ -1513,6 +1791,8 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\OpenSCAD\OpenSCAD\printing`, "octoPrintApiKey"}, "openscad/openscad src/core/Settings.cc:235"},
+			{registryValue{`HKCU\Software\OpenSCAD\OpenSCAD`, "recentFileList"}, "openscad/openscad src/gui/MainWindow.cc:727: the files that a person opened"},
+			{registryValue{`HKCU\Software\OpenSCAD\OpenSCAD`, "lastOpenDirName"}, "openscad/openscad src/gui/MainWindow.cc: the folder that a person opened last"},
 		},
 		portableFiles: []portableFile{
 			{`%LOCALAPPDATA%\OpenSCAD\templates\example.json`, "openscad/openscad ScintillaEditor.cc: a code template of the person"},
@@ -1523,6 +1803,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%USERPROFILE%\Documents\OpenSCAD\libraries\example\.git`,
+		},
+	},
+	{
+		module: "openshot",
+		portableFiles: []portableFile{
+			{`%USERPROFILE%\.openshot_qt\openshot.settings`, "OpenShot/openshot-qt src/settings/_default.settings: the list of the options, without a login"},
 		},
 	},
 	{
@@ -1547,6 +1833,15 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		portableFiles: []portableFile{
 			{`%ProgramFiles%\paint.net\Effects\example.dll`, "paint.net documentation, plug-ins: the program file of an effect"},
+		},
+	},
+	{
+		module: "parsec",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\Parsec\auth`, noSource},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\Parsec\config.txt`, "adryd325/adryd-dotfiles extra/mitmproxy/parsec_config.txt: the options, with app_proxy_address as the person typed it"},
 		},
 	},
 	{
@@ -1674,6 +1969,13 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "powershell-profile",
+		portableFiles: []portableFile{
+			{`%USERPROFILE%\Documents\PowerShell\profile.ps1`, "Microsoft Learn, about_Profiles: a start file of the person"},
+			{`%USERPROFILE%\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`, "Microsoft Learn, about_Profiles: a start file of the person"},
+		},
+	},
+	{
 		module: "powertoys",
 		credentialFiles: []credentialFile{
 			{`%LOCALAPPDATA%\Microsoft\PowerToys\MouseWithoutBorders\settings.json`, "microsoft/PowerToys src/settings-ui/Settings.UI.Library/MouseWithoutBordersProperties.cs:20: SecurityKey"},
@@ -1716,13 +2018,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 	},
 	{
 		module: "process-lasso",
-		portableFiles: []portableFile{
-			{`%LOCALAPPDATA%\ProcessLasso\config\prolasso.ini`, "okibcn/ScoopMaster bucket/process-lasso.json: the options and the rules"},
-			{`%LOCALAPPDATA%\ProcessLasso\config\Example Mode\prolasso.ini`, "Kareem-Shabaka/stutter-guard: a configuration profile"},
+		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\ProcessLasso\prolasso.ini`, "zbynekdrlik/dasio config/baseline-pc-profile.toml: ConfigPasswordMD5, the password of the configuration"},
+			{`%LOCALAPPDATA%\ProcessLasso\config\Example Mode\prolasso.ini`, "zbynekdrlik/dasio config/baseline-pc-profile.toml: ConfigPasswordMD5, the password of the configuration"},
 		},
 		namedFolders: []string{
 			`%LOCALAPPDATA%\ProcessLasso`,
-			`%LOCALAPPDATA%\ProcessLasso\config`,
 		},
 	},
 	{
@@ -1736,10 +2037,13 @@ var shippedCredentialRows = []shippedCredentialRow{
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Sessions\Example`, "ProxyPassword"}, "github/putty settings.c:587: ProxyPassword and ProxyTelnetCommand"},
 			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Sessions\Example`, "ProxyTelnetCommand"}, "github/putty settings.c:587: ProxyPassword and ProxyTelnetCommand"},
+			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Sessions\Example`, "SSHManualHostKeys"}, "github/putty settings.c:789: the host keys that a person entered for a session"},
+			{registryValue{`HKCU\Software\SimonTatham\PuTTY\SshHostKeys`, "ssh-ed25519@22:example.test"}, "PuTTY windows/winstore.c: the servers that a person connected to, each with the key that PuTTY trusts"},
+			{registryValue{`HKCU\Software\SimonTatham\PuTTY\SshHostCAs\Example`, "PublicKey"}, "PuTTY windows/storage.c: a certificate authority that PuTTY trusts"},
+			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Jumplist`, "Recent sessions"}, "PuTTY windows/winstore.c: the sessions that a person opened last"},
 		},
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Sessions\Example`, "TermWidth"}, "PuTTY settings.c stores the number of columns"},
-			{registryValue{`HKCU\Software\SimonTatham\PuTTY\SshHostKeys`, "ssh-ed25519@22:example.test"}, "PuTTY windows/winstore.c stores the public key of a host"},
 		},
 	},
 	{
@@ -1886,6 +2190,15 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "revo-uninstaller",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\VS Revo Group\Revo Uninstaller Pro`, "Example"}, noSource},
+		},
+		namedKeys: []string{
+			`HKCU\Software\VS Revo Group`,
+		},
+	},
+	{
 		module: "rider",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\JetBrains\Rider2026.1\options\proxy.settings.pwd`, "JetBrains/intellij-community platform/platform-api/src/com/intellij/util/net/HttpConfigurable.java:60"},
@@ -2024,6 +2337,13 @@ var shippedCredentialRows = []shippedCredentialRow{
 		module: "shotcut",
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\Meltytech\Shotcut\coproducer`, "apiKey"}, "mltframework/shotcut src/settings.cpp:2196: coproducer/apiKey"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut`, "recent"}, "mltframework/shotcut src/settings.cpp:125: the recent files and addresses of older versions"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut`, "openPath"}, "mltframework/shotcut src/settings.cpp:213: the folder that a person opened last"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut`, "savePath"}, "mltframework/shotcut src/settings.cpp:231: the folder that a person saved to last"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut`, "projectsFolder"}, "mltframework/shotcut src/settings.cpp:1801: the folder that a person chose for a new project"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut`, "lastBackupDateTimeMap"}, "mltframework/shotcut src/settings.cpp:2245: the paths of the projects"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut\encode`, "path"}, "mltframework/shotcut src/settings.cpp:505: the folder of the last export"},
+			{registryValue{`HKCU\Software\Meltytech\Shotcut\files`, "currentDir"}, "mltframework/shotcut src/settings.cpp:537: the last folder of the file list"},
 		},
 		portableFiles: []portableFile{
 			{`%LOCALAPPDATA%\Meltytech\Shotcut\presets\example\Example`, "Shotcut documentation, presets: the values of one filter"},
@@ -2049,10 +2369,27 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "snipaste",
+		portableFiles: []portableFile{
+			{`%LOCALAPPDATA%\Snipaste\config.ini`, "moonfruit/macOSenv preferences/snipaste/config.ini: the options, the shortcuts and the commands of the person"},
+			{`%LOCALAPPDATA%\Packages\45479liulios.17062D84F7C46_p7pnf6hceqser\LocalState\config.ini`, "moonfruit/macOSenv preferences/snipaste/config.ini: the options, the shortcuts and the commands of the person"},
+		},
+	},
+	{
 		module: "sqlitestudio",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\SQLiteStudio\settings3`, "pawelsalawa/sqlitestudio Plugins/DbSqliteCipher/dbsqlitecipher.cpp:28, SQLiteStudio3/coreSQLiteStudio/services/impl/configimpl.cpp:23: the key of an encrypted database"},
 			{`%USERPROFILE%\.config\SQLiteStudio\settings3`, "pawelsalawa/sqlitestudio Plugins/DbSqliteCipher/dbsqlitecipher.cpp:28, SQLiteStudio3/coreSQLiteStudio/services/impl/configimpl.cpp:23: the key of an encrypted database"},
+		},
+	},
+	{
+		module: "ssh-config",
+		credentialFiles: []credentialFile{
+			{`%USERPROFILE%\.ssh\id_ed25519`, "OpenSSH manual, ssh-keygen: a private key"},
+			{`%USERPROFILE%\.ssh\example.pem`, "OpenSSH manual, ssh-keygen: a private key in PEM form"},
+		},
+		portableFiles: []portableFile{
+			{`%USERPROFILE%\.ssh\config`, "OpenSSH manual, ssh_config: the hosts and the options; it has no option for a password"},
 		},
 	},
 	{
@@ -2062,10 +2399,13 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%APPDATA%\Microsoft\SQL Server Management Studio\RegSrvr17.xml`, "devchristian1337/quervio crates/quervio-core/src/ssms.rs:4, :59: the saved password of a registered server"},
 			{`%APPDATA%\Microsoft\SQL Server Management Studio\18.0\UserSettings.xml`, "HermesSilva/C-Otter src/db/connection_import.hpp:16: SSMS 18 and 19 keep the encrypted password in this file; later versions keep it in the Windows Credential Manager"},
 			{`%APPDATA%\Microsoft\SQL Server Management Studio\19.0\UserSettings.xml`, "HermesSilva/C-Otter src/db/connection_import.hpp:16: SSMS 18 and 19 keep the encrypted password in this file; later versions keep it in the Windows Credential Manager"},
+			{`%APPDATA%\Microsoft\SQL Server Management Studio\20.0\UserSettings.xml`, "HermesSilva/C-Otter src/db/connection_import.hpp:16: the servers and logins that a person typed"},
+			{`%APPDATA%\Microsoft\SQL Server Management Studio\21.0\UserSettings.xml`, "HermesSilva/C-Otter src/db/connection_import.hpp:16: the servers and logins that a person typed"},
 			{`%APPDATA%\Microsoft\SQL Server Management Studio\20.0\SqlStudio.bin`, "0x727/MetasploitModules_0x727 post/windows/gather/credentials/ssms.rb:76: the saved passwords"},
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\Microsoft\SQL Server Management Studio\19.0\NewSettings.vssettings`, "Microsoft Learn, SSMS environment settings: an exported settings file"},
+			{`%APPDATA%\Microsoft\SQL Server Management Studio\21.0\NewSettings.vssettings`, "Microsoft Learn, SSMS environment settings: an exported settings file"},
 		},
 	},
 	{
@@ -2132,10 +2472,36 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "sunshine",
+		credentialFiles: []credentialFile{
+			{`%ProgramFiles%\Sunshine\config\sunshine_state.json`, "LizardByte/Sunshine src/httpcommon.cpp: the login of the web page"},
+			{`%ProgramFiles%\Sunshine\config\credentials\cakey.pem`, "LizardByte/Sunshine docs/configuration.md, pkey: the private key"},
+		},
+		portableFiles: []portableFile{
+			{`%ProgramFiles%\Sunshine\config\sunshine.conf`, "LizardByte/Sunshine docs/configuration.md: the options"},
+			{`%ProgramFiles%\Sunshine\config\apps.json`, "LizardByte/Sunshine docs/app_examples.md: the apps and their commands"},
+		},
+	},
+	{
+		module: "syncbackfree",
+		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\2BrightSparks\SyncBackFree\example.ini`, noSource},
+		},
+	},
+	{
 		module: "syncthing",
 		credentialFiles: []credentialFile{
 			{`%LOCALAPPDATA%\Syncthing\config.xml`, "syncthing/syncthing lib/config/guiconfiguration.go:26, :30, lib/locations/locations.go:119: the password and the API key"},
 			{`%APPDATA%\SyncTrayzor\config.xml`, "canton7/SyncTrayzor src/SyncTrayzor/Services/Config/Configuration.cs:37: typed variables of the program"},
+		},
+	},
+	{
+		module: "tableplus",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\TablePlus\TablePlus`, "Example"}, noSource},
+		},
+		namedKeys: []string{
+			`HKCU\Software\TablePlus\TablePlus`,
 		},
 	},
 	{
@@ -2146,10 +2512,48 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "thunderbird",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\Thunderbird\Profiles\example.default-release\logins.json`, "Mozilla Support, profiles in Thunderbird: the saved logins"},
+			{`%APPDATA%\Thunderbird\Profiles\example.default-release\key4.db`, "Mozilla Support, profiles in Thunderbird: the key of the saved logins"},
+		},
+	},
+	{
+		module: "tigervnc",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\TigerVNC\vncviewer`, "Password"}, noSource},
+			{registryValue{`HKCU\Software\TigerVNC\vncviewer\history`, "0"}, "TigerVNC/tigervnc vncviewer/parameters.cxx:523: the servers that a person typed"},
+			{registryValue{`HKCU\Software\TigerVNC\vncviewer`, "ServerName"}, "TigerVNC/tigervnc vncviewer/parameters.cxx:564: the server that a person typed last"},
+		},
+		portableValues: []portableValue{
+			{registryValue{`HKCU\Software\TigerVNC\vncviewer`, "FullScreen"}, "TigerVNC/tigervnc vncviewer/parameters.cxx: the full screen"},
+		},
+	},
+	{
 		module: "tixati",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\tixati\settings.dat`, noSource},
 			{`%APPDATA%\tixati\channels.dat`, noSource},
+		},
+	},
+	{
+		module: "tmux",
+		portableFiles: []portableFile{
+			{`~/.tmux.conf`, "tmux/tmux tmux.1, files: the options that a person writes"},
+			{`~/.config/tmux/tmux.conf`, "tmux/tmux tmux.1, files: the options that a person writes"},
+		},
+	},
+	{
+		module: "totalcommander",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\GHISLER\wincmd.ini`, "ghisler.ch/wiki, wincmd.ini: the section Command line history"},
+			{`%APPDATA%\GHISLER\wcx_ftp.ini`, "ghisler.ch/wiki, wcx_ftp.ini: the passwords of the FTP connections"},
+		},
+	},
+	{
+		module: "treesize-free",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\JAM Software\TreeSize Free`, "example"}, noSource},
 		},
 	},
 	{
@@ -2213,13 +2617,27 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "vmware-workstation",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\VMware\preferences.ini`, noSource},
+			{`%APPDATA%\VMware\preferences-private.ini`, "xmcyber.com, passwords in VMware products: the keys of encrypted machines"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\VMware\inventory.vmls`, "VMware support, inventory.vmls: the list of the machines"},
+		},
+	},
+	{
 		module: "wave-link",
 		credentialFiles: []credentialFile{
 			{`%LOCALAPPDATA%\Packages\Elgato.WaveLink_g54w8ztgkx496\LocalState\Settings.json`, "help.elgato.com article 50514969952401: the password of OBS Studio, and each backup is a full copy"},
 			{`%LOCALAPPDATA%\Packages\Elgato.WaveLink_g54w8ztgkx496\LocalState\Backup\example.json`, "help.elgato.com article 50514969952401: the password of OBS Studio, and each backup is a full copy"},
 		},
 		portableFiles: []portableFile{
-			{`%APPDATA%\Elgato\WaveLink\example.json`, "Elgato help, Wave Link release notes: the versions that use this folder are older than the link to OBS Studio"},
+			{`%APPDATA%\Elgato\WaveLink\MixerConfiguration.json`, "Elgato help, Wave Link: the channels and the levels; the versions that use this folder are older than the link to OBS Studio"},
+			{`%APPDATA%\Elgato\WaveLink\AppRoutingInfo.json`, "Elgato help, Wave Link: which program plays on which channel; the versions that use this folder are older than the link to OBS Studio"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\Elgato\WaveLink`,
 		},
 	},
 	{
@@ -2277,6 +2695,20 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "wezterm",
+		credentialFiles: []credentialFile{
+			{`~/.config/wezterm/example/.git/config`, "git-scm.com/docs/git-clone: the address of a repository, also one with a token"},
+		},
+		portableFiles: []portableFile{
+			{`~/.wezterm.lua`, "wezterm/wezterm docs/config/files.md: the options that a person writes"},
+			{`~/.config/wezterm/wezterm.lua`, "wezterm/wezterm docs/config/files.md: the options that a person writes"},
+			{`~/.config/wezterm/colors/example.toml`, "wezterm/wezterm docs/config/appearance.md: a colour scheme"},
+		},
+		namedFolders: []string{
+			`~/.config/wezterm`,
+		},
+	},
+	{
 		module: "winamp",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\Winamp\winamp.ini`, "alexfreud/winamp Src/Winamp/Config.cpp:200: the proxy with its login"},
@@ -2317,6 +2749,7 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{registryValue{`HKCU\Software\WinRAR\Passwords`, "Data"}, "Nissen96/nc3-challs-2024 forensics/rudolf_er_ren: the saved passwords"},
 			{registryValue{`HKCU\Software\WinRAR\Profiles\0`, "PasswordData"}, "farag2/Utilities Apps/WinRAR/WinRAR.ini:96"},
 			{registryValue{`HKCU\Software\WinRAR\Profiles\1`, "PasswordWide"}, "tarokeitaro/Yamaha_PSR-SX Settings.reg"},
+			{registryValue{`HKCU\Software\WinRAR\General`, "LastFolder"}, "public WinRAR settings export: the folder that a person opened last"},
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\WinRAR\Themes\Example\theme.ini`, "RARLAB, WinRAR themes: a theme is icons and their list"},
@@ -2445,6 +2878,15 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%USERPROFILE%\.config\yasb`,
+		},
+	},
+	{
+		module: "yazi",
+		portableFiles: []portableFile{
+			{`%APPDATA%\yazi\config\yazi.toml`, "yazi-rs/yazi-rs.github.io docs/configuration/overview.md: the options"},
+			{`%APPDATA%\yazi\config\keymap.toml`, "yazi-rs/yazi-rs.github.io docs/configuration/overview.md: the shortcuts"},
+			{`%APPDATA%\yazi\config\theme.toml`, "yazi-rs/yazi-rs.github.io docs/configuration/overview.md: the colours"},
+			{`%APPDATA%\yazi\config\init.lua`, "yazi-rs/yazi-rs.github.io docs/plugins/overview.md: the start script of the person"},
 		},
 	},
 	{

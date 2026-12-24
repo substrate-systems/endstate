@@ -29,6 +29,7 @@ type pinnedCompatibilityModule struct {
 	mappings            []modules.PlatformMappingDef
 	secrets             *modules.SecretsDef
 	processPatterns     []string
+	retired             map[string]string
 }
 
 // NewCompatibilityResolver copies and indexes the supplied catalog snapshot
@@ -52,6 +53,12 @@ func NewCompatibilityResolver(catalog map[string]*modules.Module, diagnostics []
 			mappings:            modules.ClonePlatformMappings(current.Mappings),
 			secrets:             cloneSecretsDef(current.Secrets),
 			processPatterns:     sortedUniqueStrings(current.Matches.Exe),
+			retired:             make(map[string]string),
+		}
+		for _, former := range current.Former {
+			if former.ConfigSet != "" {
+				pinned.retired[former.ConfigSet] = former.Reason
+			}
 		}
 		if current.SourceSchemaVersion == 3 && pinned.settingsStrategy == "" {
 			// A missing schema-v3 strategy cannot inherit the legacy writer.
@@ -218,6 +225,10 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 	}
 	set, ok := current.sets[source.ConfigSetID]
 	if !ok {
+		if reason := current.retired[source.ConfigSetID]; reason != "" {
+			plan.CauseDetail = "Endstate does not restore these settings any more, and this computer keeps its own. " + reason
+			plan.ExecutionRemediation = "The saved file stays in the setup. The rest of the setup is not affected."
+		}
 		return finishCompatibility(plan, ResolutionUnknown, ReasonConfigSetMissing, StatusSkipped)
 	}
 	sourceGeneration := findGeneration(&set, source.Generation)

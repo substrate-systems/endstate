@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	realizernix "github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
@@ -104,7 +105,16 @@ func profileAttribute(name string, element realizer.Element) string {
 	return attribute
 }
 
+// profileInstallable gives the address that a capture can write for element, or "" when
+// there is none or when it holds a login.
 func profileInstallable(attribute string, element realizer.Element, defaultInput string) string {
+	if ref := profileAddress(attribute, element); !addresses.HoldsLogin(ref) {
+		return ref
+	}
+	return ""
+}
+
+func profileAddress(attribute string, element realizer.Element) string {
 	if element.Resolution != nil {
 		return realizer.PortableRef(element.Resolution)
 	}

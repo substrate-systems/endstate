@@ -383,11 +383,12 @@ func moduleMatchesPinnedSnapshot(mod *modules.Module) bool {
 			return false
 		}
 	}
-	// Catalog loading adds only host-location metadata after parsing. Align
+	// Catalog loading adds only host-location metadata and former targets after parsing. Align
 	// those loader fields before comparing the complete declarative snapshot.
 	pinned.FilePath = mod.FilePath
 	pinned.ModuleDir = mod.ModuleDir
 	pinned.Tier = mod.Tier
+	pinned.Former = mod.Former
 	return reflect.DeepEqual(pinned, mod)
 }
 

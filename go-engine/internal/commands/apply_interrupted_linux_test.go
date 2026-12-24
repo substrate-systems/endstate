@@ -89,6 +89,17 @@ func (k interruptedKDE) manifest(t *testing.T, mf manifest.Manifest) string {
 	return path
 }
 
+// declareHomeStep gives a preview the settings that the engine renders itself, the only Home
+// Manager configuration that it evaluates, and an apply a configuration of the setup.
+func declareHomeStep(t *testing.T, path string, dryRun bool) {
+	t.Helper()
+	home := map[string]any{"flake": "path:/fixture#profile"}
+	if dryRun {
+		home = map[string]any{"settings": map[string]any{"direnv": map[string]any{"enable": true}}}
+	}
+	declareInManifest(t, path, map[string]any{"homeManager": home})
+}
+
 // An interrupted restore that recovery cannot undo yet still owns its targets. A lane
 // that wrote over one would make the next recovery take that write for the person's
 // choice, and the state before the restore would be lost. The preview says the same.
@@ -132,6 +143,9 @@ func TestNoApplyLaneWritesOverAnInterruptedRestore(t *testing.T) {
 				}
 				system := map[string]string{"Remove the lock": "[Windows][$i]\n"}[step.cause]
 				k.plasma.WriteSystem("kwinrc", system)
+				if name == "Home Manager" {
+					declareHomeStep(t, path, step.dryRun)
+				}
 				k.plasma.MissingTool["kwriteconfig6"] = step.cause == "kwriteconfig6"
 				result, applyErr, events := k.run(t, ApplyFlags{Manifest: path, DryRun: step.dryRun})
 				if got := k.plasma.Content("kwinrc"); got != kdeUserFile("false") {

@@ -229,16 +229,14 @@ func TestCompileRegistryDefinitionsClassifiesProductionCatalog(t *testing.T) {
 			t.Fatalf("registry module %q changed file fixture failure = %+v", id, fileFailure)
 		}
 	}
-	if acceptedModules != 21 || acceptedDefinitions != 48 || existingFileCaptures != 19 {
-		t.Fatalf("registry catalog = %d modules, %d definitions, %d file captures; want 21, 48, 19", acceptedModules, acceptedDefinitions, existingFileCaptures)
+	if acceptedModules != 18 || acceptedDefinitions != 43 || existingFileCaptures != 19 {
+		t.Fatalf("registry catalog = %d modules, %d definitions, %d file captures; want 18, 43, 19", acceptedModules, acceptedDefinitions, existingFileCaptures)
 	}
 	wantRejected := map[string]string{
-		"apps.ccleaner":         "capture.registryKeys[0].key",
-		"apps.revo-uninstaller": "capture.registryKeys[0].key",
+		"apps.ccleaner": "capture.registryKeys[0].key",
 	}
 	wantDetails := map[string]string{
-		"apps.ccleaner":         "registry capture overlaps a declared secret",
-		"apps.revo-uninstaller": "registry capture overlaps a declared secret",
+		"apps.ccleaner": "registry capture overlaps a declared secret",
 	}
 	if len(rejected) != len(wantRejected) {
 		t.Fatalf("rejected registry modules = %+v, want %+v", rejected, wantRejected)

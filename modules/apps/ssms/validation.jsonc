@@ -1,23 +1,22 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ssms",
-  "moduleRevision": "92b85a6f43ecc4619a98c39a939325147c5642999bcdc808c13235aa31736772",
+  "moduleRevision": "ef927c5f2455f538a52edd063d3b5b52aa871172ed105b6e64f53ddb30e174c9",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "fixture": {
-          "type": "declarative",
-          "path": "modules/apps/ssms/validation-fixtures/capture-contract-v1.jsonc",
-          "sha256": "687d5488915f332617edd77d3e467d64578f0c3372c694ec113bb4cb004d6d63"
-        },
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "restore-would-replace-accounts",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-12-22",
-          "evidence": "Authored module notes: the recent connections (UserSettings.xml) of version 20 and 21 are captured without their passwords. Their restore would replace the connections of the target computer, whose passwords are in Windows Credential Manager, so these files stay in the save. The environment settings are restored."
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1",
+        "minimumAssertions": {
+          "captured": 1,
+          "content": 1,
+          "nestedSummary": 1,
+          "payload": 1,
+          "provenance": 1,
+          "rebuild": 1,
+          "revert": 1,
+          "rewrittenRestore": 1,
+          "verify": 2
         }
       }
     ]

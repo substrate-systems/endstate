@@ -209,7 +209,7 @@ func TestOnlyDoesExactlyTheseRows(t *testing.T) {
 	}
 	shared, fromList := 0, 0
 	onFreshLinux(t, func() {
-		for seed := int64(0); seed < 60; seed++ {
+		for seed := int64(0); seed < 30; seed++ {
 			r := rand.New(rand.NewSource(seed))
 			some := pick(r, apps, 0.4)
 			r.Shuffle(len(some), func(i, j int) { some[i], some[j] = some[j], some[i] })

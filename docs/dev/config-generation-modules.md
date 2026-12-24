@@ -208,6 +208,8 @@ Each migration edge needs validation, and the target generation needs final vali
 - `json-parse`, `json-path-exists`
 - `ini-parse`, `ini-key-exists`
 
+A check applies to a file that the save holds. A capture leaves out an optional file that the source computer does not have, and a save of an earlier release can hold other files than one of today, so a direct restore passes over the check for a file that is not in the save. A migration edge has to make its output, so its checks and those after it are for every file.
+
 Migration runs only in a disposable staging tree. The source bundle is immutable, every edge is validated in order, and target files are not touched until staging and transaction preflight succeed.
 
 ## Stable IDs and released fingerprints
@@ -235,6 +237,8 @@ Otherwise introduce a new generation ID and an explicit forward migration.
 For each generation:
 
 - Every restore source must come from that generation's captured payload or from a declared migration output.
+- A top-level `file-exists` check for a settings file goes into a save only when the save holds that file. Name a file that the app always has.
+- When you retire a config set, add its reason to the exceptions of `catalog/former-targets.json` with `configSet`, so that a person with an older save reads why the settings stay behind.
 - Every validation path must map unambiguously through a restore declaration to a concrete target.
 - Preserve nested relative paths; do not collapse files to basenames.
 - Keep secrets, credentials, caches, logs, locks, machine-bound license files, and volatile databases excluded just as strictly as in schema v1.

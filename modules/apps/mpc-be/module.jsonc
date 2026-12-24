@@ -16,7 +16,7 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\MPC-BE\\Settings" }
+    { "type": "registry-key-exists", "path": "HKCU:\\Software\\MPC-BE" }
   ],
 
   "restore": [
@@ -76,5 +76,17 @@
     ]
   },
 
-  "notes": "MPC-BE stores settings in the Windows Registry under HKCU\\Software\\MPC-BE by default. Captures Settings (renderer/audio/video/UI preferences), Commands2 (keyboard shortcuts), FileFormats (associations), Filters, and Shaders. Recent-files history, favorites, dialog/window state, capture, and DVB scan data are intentionally excluded as transient state. The optional portable mpc-be64.ini (beside the executable) is not captured because it lives in the install directory rather than a per-user, env-var-addressable path. Confidence: high - registry root HKCU\\Software\\MPC-BE and subkey structure confirmed by community .reg exports and the portablefreeware/VideoHelp documentation."
+  "secrets": {
+    "registryValues": [
+      // The file and the folders that a person opened last
+      { "key": "HKCU\\Software\\MPC-BE\\Settings", "valueName": "LastOpenFile" },
+      { "key": "HKCU\\Software\\MPC-BE\\Settings", "valueName": "LastOpenDir" },
+      { "key": "HKCU\\Software\\MPC-BE\\Settings", "valueName": "LastOpenFilterDir" },
+      { "key": "HKCU\\Software\\MPC-BE\\Settings", "valueName": "LastSavedPlaylistDir" }
+    ],
+    "warning": "The settings of MPC-BE name the file and the folders that a person opened last. These values are not captured.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "MPC-BE stores settings in the Windows Registry under HKCU\\Software\\MPC-BE by default. Captures Settings (renderer/audio/video/UI preferences), Commands2 (keyboard shortcuts), FileFormats (associations), Filters, and Shaders. The last file and the last folders (LastOpenFile, LastOpenDir, LastOpenFilterDir and LastSavedPlaylistDir of Settings) stay behind. Recent-files history, favorites, dialog/window state, capture, and DVB scan data are intentionally excluded as transient state. The optional portable mpc-be64.ini (beside the executable) is not captured because it lives in the install directory rather than a per-user, env-var-addressable path. Confidence: high - registry root HKCU\\Software\\MPC-BE and subkey structure confirmed by community .reg exports and the portablefreeware/VideoHelp documentation."
 }

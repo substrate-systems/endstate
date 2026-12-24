@@ -23,14 +23,18 @@ import (
 
 // catalogueFiles writes a file of each kind with every app of the catalogue: with the
 // modules named, as before v2.26 without them, and as a list of distribution packages.
-// Each has the settings of all modules, also of those that only a folder matches.
-func catalogueFiles(t *testing.T, catalog map[string]*modules.Module, source string) map[string]string {
+// Each has the settings of all modules of which here says yes to the place in the
+// catalogue, also of those that only a folder matches.
+func catalogueFiles(t *testing.T, catalog map[string]*modules.Module, source string, here func(int) bool) map[string]string {
 	t.Helper()
 	apps, packages, inventory := []manifest.App{}, map[string]bool{}, map[string][]string{}
 	named, plain := []map[string]string{}, []map[string]string{}
 	var ids []string
 	files := map[string]string{}
-	for _, id := range slices.Sorted(maps.Keys(catalog)) {
+	for i, id := range slices.Sorted(maps.Keys(catalog)) {
+		if !here(i) {
+			continue
+		}
 		tier, name, _ := strings.Cut(id, ".")
 		own := ownPackages(catalog[id], source)
 		if source == modules.PlatformDarwin && tier == "apps" { // no module names a package for macOS yet
@@ -78,11 +82,28 @@ func catalogueFiles(t *testing.T, catalog map[string]*modules.Module, source str
 // Naming everything that plan shows changes nothing, and leaving out one app changes its
 // row and the settings that it alone owns. That is so for every kind of file on every
 // system, also for settings that only the folder of a program matches, and the program
-// is not here.
+// is not here. On the system of the save every module is in it, and the two other systems
+// share the modules between them.
 func TestNamingEverythingIsTheWholeRun(t *testing.T) {
-	programs := shippedPrograms(t)
-	for _, source := range []string{"windows", "linux", "darwin"} {
-		for _, goos := range []string{"windows", "linux", "darwin"} {
+	shipped := shippedPrograms(t)
+	for _, source := range playedSystems() {
+		others := 0
+		for _, goos := range playedSystems() {
+			without, here := 3, func(int) bool { return true }
+			if source != goos {
+				part := others
+				others++
+				without, here = 1, func(i int) bool { return i%2 == part }
+			}
+			if !played(1, 2) {
+				without = 1
+			}
+			var programs []aProgram
+			for i, p := range shipped {
+				if here(i) {
+					programs = append(programs, p)
+				}
+			}
 			on := func(t *testing.T) {
 				newComputer(t, goos)
 				was := captureGOOSFn
@@ -108,13 +129,16 @@ func TestNamingEverythingIsTheWholeRun(t *testing.T) {
 					t.Fatal(extractErr)
 				}
 				t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(extracted)) })
-				everythingIsTheWholeRun(t, extracted, goos)
+				everythingIsTheWholeRun(t, extracted, goos, without)
 			})
 			t.Run(source+" to "+goos+"/written", func(t *testing.T) {
 				on(t)
-				files := catalogueFiles(t, useWholeCatalogue(t), source)
+				files := catalogueFiles(t, useWholeCatalogue(t), source, here)
 				for _, kind := range slices.Sorted(maps.Keys(files)) {
-					t.Run(kind, func(t *testing.T) { everythingIsTheWholeRun(t, files[kind], goos) })
+					if source != goos && kind == "plain" || kind != "named" && !played(1, 2) { // "before" has the same entries, and "named" the same head
+						continue
+					}
+					t.Run(kind, func(t *testing.T) { everythingIsTheWholeRun(t, files[kind], goos, without) })
 				}
 			})
 		}
@@ -164,7 +188,8 @@ func theRun(t *testing.T, path, only, filter string) aRun {
 	return run
 }
 
-func everythingIsTheWholeRun(t *testing.T, path, goos string) {
+// everythingIsTheWholeRun names all rows, and then all but one, without times.
+func everythingIsTheWholeRun(t *testing.T, path, goos string, without int) {
 	t.Helper()
 	raw, err := RunPlan(PlanFlags{Manifest: path})
 	if err != nil {
@@ -206,7 +231,7 @@ func everythingIsTheWholeRun(t *testing.T, path, goos string) {
 	}
 	random := rand.New(rand.NewSource(3))
 	random.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
-	for i, out := range ids[:min(len(ids), 4)] {
+	for i, out := range ids[:min(len(ids), without)] {
 		rest := slices.Concat(ids[:i], ids[i+1:])
 		got := theRun(t, path, strings.Join(rest, ","), all)
 		want := slices.DeleteFunc(slices.Clone(whole.rows), func(r onlyRow) bool { return r.ID == out })

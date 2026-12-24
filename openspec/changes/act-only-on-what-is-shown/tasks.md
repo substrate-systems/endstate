@@ -54,6 +54,15 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.20 A preview of a `copy` whose source is a link gives the refusal of the run
 - [x] 5.21 Name the module of an entry in an archive by the archive alone, and read no source behind a link beside it
 - [x] 5.22 Look up no path of an export on a network share in `export-config --dry-run` and `validate-export`
+- [x] 5.23 A dry run evaluates no `homeManager.flake` or `homeManager.config`, and says so in the row, the result and one warning
+- [x] 5.24 `validate-export` reports a source outside the export folder as an error, also for an optional entry
+- [x] 5.25 Name in one warning the files that includes bring from outside the folder of the setup
+- [x] 5.26 Refuse `--target` for every command but `plan`, and read a value after an equals sign for each option that has one
+
+- [x] 5.27 Count an entry of an older save for the module that had its target in a released version, with a list that a tool writes and a test checks
+- [x] 5.28 Give the reason for each setting of an older save that a restore leaves alone
+- [x] 5.29 Check a config set and a restored computer only for the files that the save holds
+- [x] 5.30 Leave a registry key alone that an exception names below a target of today
 
 ## 6. Release
 

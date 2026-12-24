@@ -45,19 +45,23 @@ type onlySettings struct {
 	warnings []CommandWarning
 }
 
-// owner is the module that entry belongs to, or "" for an entry of the setup's own part.
-func (chosen onlySettings) owner(entry manifest.RestoreEntry) string {
-	if chosen.owners == nil {
-		return resolveRestoreEntryModule(entry, chosen.catalog)
+// names gives the module that entry belongs to, and the one that an older save has for it.
+// It is empty for an entry of the setup's own part.
+func (chosen onlySettings) names(entry manifest.RestoreEntry) []string {
+	if chosen.owners != nil {
+		return chosen.owners.names(entry)
 	}
-	return chosen.owners.owner(entry)
+	if id := resolveRestoreEntryModule(entry, chosen.catalog); id != "" {
+		return []string{id}
+	}
+	return nil
 }
 
 // owns reports whether entry belongs to a chosen module, or to the setup's own part when
 // that is chosen.
 func (chosen onlySettings) owns(entry manifest.RestoreEntry) bool {
-	if id := chosen.owner(entry); id != "" {
-		return chosen.modules[id]
+	if ids := chosen.names(entry); len(ids) > 0 {
+		return slices.ContainsFunc(ids, func(id string) bool { return chosen.modules[id] })
 	}
 	return chosen.own
 }
@@ -69,10 +73,13 @@ func (chosen *onlySettings) waitsFor(module string) bool {
 }
 
 // entries are those of all that the run owns. It only takes entries away,
-// so what a restore filter left out stays out.
+// so what a restore filter left out stays out, and sets the registry keys to leave alone.
 func (chosen onlySettings) entries(all []manifest.RestoreEntry) (some []manifest.RestoreEntry) {
 	for _, entry := range all {
 		if chosen.owns(entry) {
+			if chosen.owners != nil {
+				entry = chosen.owners.leavingOut(entry)
+			}
 			some = append(some, entry)
 		}
 	}
@@ -135,7 +142,7 @@ func limitToOnly(mf *manifest.Manifest, r onlyRequest) (*manifest.Manifest, only
 		chosen.owners = r.owners(chosen.catalog)
 	}
 	for _, entry := range mf.Restore {
-		saved = append(saved, resolveRestoreEntryModule(entry, chosen.catalog))
+		saved = append(append(saved, resolveRestoreEntryModule(entry, chosen.catalog)), chosen.names(entry)...)
 	}
 	for _, s := range mf.Settings {
 		saved = append(saved, s.ModuleID)
@@ -206,11 +213,18 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 	var ids []string
 	nobody := 0
 	for _, entry := range runs {
-		id := chosen.owner(entry)
-		if id == "" {
+		names := chosen.names(entry)
+		switch {
+		case len(names) > 0:
+			if !slices.ContainsFunc(names, func(id string) bool { return chosen.modules[id] || len(owned[id]) > 0 }) {
+				ids = append(ids, names[0])
+			}
+		case chosen.owners == nil || chosen.owners.withheld(entry) == nil:
 			nobody++
 		}
-		ids = append(ids, id)
+	}
+	if !chosen.own && !filtered && chosen.owners != nil {
+		chosen.warnings = append(chosen.warnings, chosen.owners.withheldWarnings(WarningOnlySettingsLeftOut, runs, func(id string) bool { return chosen.modules[id] })...)
 	}
 	for _, set := range mf.ConfigCaptures {
 		ids = append(ids, set.ModuleID)
@@ -226,7 +240,7 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 	}
 	bring := " Name " + manifestEntriesWord + " in --restore-filter, beside the modules that you want, to bring %s too."
 	if nobody > 0 {
-		chosen.warn("", fmt.Sprintf("--only left out %d restore %s to no module of the catalogue."+bring,
+		chosen.warn("", fmt.Sprintf("--only left out %d restore %s to no module of the catalogue. "+staysInSetup+bring,
 			nobody, plural(nobody, "entry that belongs", "entries that belong"), plural(nobody, "it", "them")))
 	}
 	if mf.HomeManager != nil {

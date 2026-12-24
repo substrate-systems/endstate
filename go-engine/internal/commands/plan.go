@@ -118,9 +118,10 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
-	fileApps := appIDs(mf.Apps)
+	fileApps, outside := appIDs(mf.Apps), outsideIncludes(mf)
 	defer func() {
 		describePackages(result, mf.Apps, hostOSFn())
+		appendCommandWarnings(result, outside)
 		if p, ok := result.(*PlanResult); ok && p != nil {
 			p.fileApps = fileApps
 		}
@@ -202,6 +203,8 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		mf, only = limited, &settings
 		unattributed = append(ownEntries(settings.entries(runs)), settings.warnings...)
 	}
+	notCarried := notCarriedOn(mf, catalog, placementGOOS())
+	defer func() { appendCommandWarnings(result, notCarried) }()
 	if placed {
 		placement, choiceErr := placeOnHost(mf, catalog, flags.Choices, true)
 		if choiceErr != nil {

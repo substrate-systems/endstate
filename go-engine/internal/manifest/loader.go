@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -151,6 +152,7 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 	}
 	m.Hash = hashManifest(data, m.Hash)
 	if root {
+		m.OutsideIncludes = outsideFolder(filepath.Dir(absPath), m.included)
 		m.Apps, m.ExcludedApps = PartitionApps(m.Apps, m.Exclude)
 		seen := make(map[[2]string]bool)
 		for _, s := range m.Settings {
@@ -229,6 +231,7 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 			return fmt.Errorf("%w: use a different system capture as its own input", ErrValidation)
 		}
 		m.Hash += included.Hash
+		m.included = append(append(m.included, filepath.Clean(inclPath)), included.included...)
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
 		m.Settings = append(m.Settings, included.Settings...)
@@ -243,6 +246,27 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	}
 
 	return nil
+}
+
+// outsideFolder gives each of files that is not below dir, once, as the place that its links
+// lead to. The files were read, so what cannot be resolved counts by its text.
+func outsideFolder(dir string, files []string) []string {
+	resolved := func(path string) string {
+		if place, err := filepath.EvalSymlinks(path); err == nil {
+			return place
+		}
+		return path
+	}
+	var outside []string
+	root := resolved(dir)
+	for _, file := range files {
+		place := resolved(file)
+		relative, err := filepath.Rel(root, place)
+		if (err != nil || !filepath.IsLocal(relative)) && !slices.Contains(outside, place) {
+			outside = append(outside, place)
+		}
+	}
+	return outside
 }
 
 // PartitionApps splits apps into those an exclusion keeps and those it removes.

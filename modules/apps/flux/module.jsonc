@@ -33,5 +33,5 @@
     ]
   },
 
-  "notes": "Captures three options of f.lux from HKCU\\Software\\Michael Herf\\flux\\Preferences: the wake time (waketime) and the location (Latitude, Longitude). f.lux works out the change of the colours from them. No other value is captured, because no public source lists them: set the colour temperatures and the disabled programs again on a new PC. The location is a private fact, so think of it before you share a save. Confidence: medium - the forum of f.lux and public scripts for the three values."
+  "notes": "Captures three options of f.lux from HKCU\\Software\\Michael Herf\\flux\\Preferences: the wake time (waketime) and the location (Latitude, Longitude). f.lux works out the change of the colours from them. No other value is captured, because no public source lists them: set the colour temperatures and the disabled programs again on a new PC. The location is the place where you live, so a save made with --share leaves f.lux out. Confidence: medium - the forum of f.lux and public scripts for the three values."
 }

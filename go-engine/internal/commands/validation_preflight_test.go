@@ -1006,13 +1006,13 @@ func TestPreflightValidationProductionModuleRejectsNonExactProvenance(t *testing
 		}, wantCoordinate: "restore"},
 		{name: "duplicate restore", mutate: func(_ *modules.Module, input *validationProductionModulePreflight) {
 			input.Manifest.Restore = append(input.Manifest.Restore, input.Manifest.Restore[0])
-		}, wantCoordinate: "restore[6]"},
+		}, wantCoordinate: "restore[5]"},
 		{name: "arbitrary restore", mutate: func(mod *modules.Module, input *validationProductionModulePreflight) {
 			input.Manifest.Restore = append(input.Manifest.Restore, manifest.RestoreEntry{
 				Type: "registry-set", FromModule: mod.ID, Key: `HKCU\Software\Arbitrary`,
 				ValueName: "token", Data: "registry-value-secret",
 			})
-		}, wantCoordinate: "restore[6]"},
+		}, wantCoordinate: "restore[5]"},
 		{name: "wrong restore module", mutate: func(_ *modules.Module, input *validationProductionModulePreflight) {
 			input.Manifest.Restore[0].FromModule = "apps.extra"
 		}, wantCoordinate: "restore[0].fromModule"},

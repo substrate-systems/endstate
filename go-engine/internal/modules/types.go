@@ -63,6 +63,13 @@ type Module struct {
 	Realization         string                     `json:"-"`
 	Mappings            []PlatformMappingDef       `json:"-"`
 	HomeManagerAdapter  *HomeManagerAdapterBinding `json:"-"`
+	// Former lists the targets that saves of earlier releases have for this module and that
+	// it does not declare any more (set at load time).
+	Former []FormerTarget `json:"-"`
+	// LeaveOut lists the registry keys below a target of this module that a save of an
+	// earlier release can have and that a restore of a selection leaves alone (set at load
+	// time).
+	LeaveOut []FormerException `json:"-"`
 	// canonicalSnapshot pins the parsed declarative module bytes at catalog load.
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte

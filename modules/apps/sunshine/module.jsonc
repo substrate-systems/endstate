@@ -19,7 +19,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%ProgramFiles%\\Sunshine\\config\\sunshine.conf" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Sunshine\\sunshine.exe" }
   ],
 
   "restore": [

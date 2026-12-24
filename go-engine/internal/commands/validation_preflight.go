@@ -127,6 +127,7 @@ func validationModuleAuthorityIsPinned(mod *modules.Module) bool {
 	liveDeclarations, pinnedDeclarations := *mod, *pinned
 	liveDeclarations.FilePath, liveDeclarations.ModuleDir, liveDeclarations.Tier = "", "", ""
 	pinnedDeclarations.FilePath, pinnedDeclarations.ModuleDir, pinnedDeclarations.Tier = "", "", ""
+	liveDeclarations.Former = nil // the catalogue adds them, not the module
 	return reflect.DeepEqual(liveDeclarations, pinnedDeclarations)
 }
 
@@ -321,8 +322,8 @@ func validationModuleDeclaresCaptureOnlyProvenance(mod *modules.Module) bool {
 }
 
 // validationContractKey is one manifest entry that a module projects. An
-// optional entry is a capture-bound registry value: capture leaves it out when
-// the value was not set on the captured PC.
+// optional entry is a capture-bound registry value or a check for a settings file:
+// capture leaves it out when the captured PC did not have the value or the file.
 type validationContractKey struct {
 	key      string
 	optional bool
@@ -617,7 +618,7 @@ func projectModuleVerifies(mod *modules.Module) []validationContractKey {
 			Type: value.Type, Command: value.Command, Path: value.Path,
 			ValueName: value.ValueName, ValueType: value.ValueType, Data: value.Data,
 		})
-		result = append(result, validationContractKey{key: key, optional: bound})
+		result = append(result, validationContractKey{key: key, optional: bound || mod.ChecksSettings(value)})
 	}
 	return result
 }

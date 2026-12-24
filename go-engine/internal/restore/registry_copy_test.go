@@ -19,6 +19,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -697,4 +698,59 @@ func TestNoExportOfARestoreHasALongerPathThanACopy(t *testing.T) {
 			}
 		}
 	})
+}
+
+// An import leaves the keys of LeaveOut alone and says so, also in a dry run, but only when the save has
+// one.
+func TestARegistryImportLeavesAKeyAlone(t *testing.T) {
+	const known = "\r\n[HKEY_CURRENT_USER\\Software\\Vendor\\App\\Known]\r\n\"Host\"=\"x\"\r\n"
+	const kept = registryTestHeader + registryTestKey + "\"Kept\"=\"y\"\r\n"
+	for name, test := range map[string]struct {
+		text   string
+		dryRun bool
+		warns  int
+	}{
+		"with the key": {kept + known, false, 1}, "dry run": {kept + known, true, 1}, "without the key": {kept, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeRegistry(t)
+			source := filepath.Join(t.TempDir(), "settings.reg")
+			if err := os.WriteFile(source, []byte(test.text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			result, err := RestoreRegistryImport(RestoreAction{Type: "registry-import", Source: source, Target: registryTestTarget,
+				LeaveOut: []manifest.RegistryKeyLeftOut{{Key: registryTestTarget + `\Known`, Reason: "It is a list."}}},
+				source, RestoreOptions{DryRun: test.dryRun, BackupDir: filepath.Join(t.TempDir(), "backups", "run")})
+			if err != nil || result.Status == "failed" {
+				t.Fatalf("result = %+v, error = %v", result, err)
+			}
+			if len(result.Warnings) != test.warns || test.warns > 0 && result.Warnings[0] != `This run does not restore HKCU\Software\Vendor\App\Known. It is a list.` {
+				t.Errorf("warnings = %q", result.Warnings)
+			}
+			if imported := strings.Join(fake.imported, "\n"); strings.Contains(imported, "Known") || !test.dryRun && !strings.Contains(imported, "Kept") {
+				t.Errorf("imported %q", imported)
+			}
+		})
+	}
+}
+
+// An import that would remove a key of LeaveOut with the key above it fails before it writes.
+func TestARegistryImportThatRemovesAKeyLeftAloneFails(t *testing.T) {
+	text := registryTestHeader + strings.Replace(registryTestKey, "[", "[-", 1) + "\r\n" + registryTestKey + "\"Kept\"=\"y\"\r\n"
+	for _, dryRun := range []bool{false, true} {
+		fake := newFakeRegistry(t)
+		source := filepath.Join(t.TempDir(), "settings.reg")
+		if err := os.WriteFile(source, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result, err := RestoreRegistryImport(RestoreAction{Type: "registry-import", Source: source, Target: registryTestTarget,
+			LeaveOut: []manifest.RegistryKeyLeftOut{{Key: registryTestTarget + `\Known`, Reason: "It is a list."}}},
+			source, RestoreOptions{DryRun: dryRun, BackupDir: filepath.Join(t.TempDir(), "backups", "run")})
+		if err != nil || result.Status != "failed" || !strings.Contains(result.Error, "removes the key") {
+			t.Errorf("dry run %v: result = %+v, error = %v", dryRun, result, err)
+		}
+		if len(fake.imported) > 0 {
+			t.Errorf("dry run %v: imported %q", dryRun, fake.imported)
+		}
+	}
 }

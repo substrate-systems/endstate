@@ -68,7 +68,13 @@ When `success` is `false`, the `error` field contains:
 
 ### Options that a command does not have
 
-`apply`, `capture`, `rebuild`, `restore` and `revert` refuse an option that they cannot follow, because without it the run could do more than the person asked for. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. This holds for an option that the engine does not know, such as a misspelt `--dry-run`, and for `--only`, `--exclude` and `--restore-filter` with a command of these five that does not limit itself by them (`capture --restore-filter` is ignored). Other commands ignore an unknown option. Engines before this version ignored it everywhere, so check `commands.<command>.flags` in `capabilities` before you send a newer option.
+`apply`, `capture`, `rebuild`, `restore` and `revert` refuse an option that they cannot follow, because without it the run could do more than the person asked for. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. This holds for an option that the engine does not know, such as a misspelt `--dry-run`, and for `--only`, `--exclude` and `--restore-filter` with a command of these five that does not limit itself by them (`capture --restore-filter` is ignored). Other commands ignore an unknown option.
+
+`--target` belongs to `plan` alone. Every other command refuses it with the same error, because its answer would be about this computer.
+
+An option with a value takes it as the next argument or after an equals sign: `--manifest setup.jsonc` or `--manifest=setup.jsonc`. `rollback` and `native` take only the first form and refuse the other one.
+
+Engines before this version ignored an option that they did not know everywhere, so check `commands.<command>.flags` in `capabilities` before you send a newer option.
 
 ### Error Fields
 
@@ -166,7 +172,7 @@ The defined warning codes are:
 - `source_inventory_unmapped` (`plan`, `apply`, `verify`): `sourceInventory` packages that nothing explains on this system: no module, package catalogue entry, `leftBehind` note, suggestion or dependency section. The message ends with the package list.
 - `source_inventory_dependencies` (`plan`, `apply`, `verify`): `sourceInventory` packages that the capture filed under a library, font or debug section (see `sourceInventorySections`). Other programs pull these in, so the engine does not install them by name. The message ends with the package list. It is advisory: it does not make the outcome `partial`.
 - `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The reserved word `_manifest` is no such entry. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the catalog cannot be loaded or is empty.
-- `restore_entries_not_selected` (`plan`, and `apply`, `restore`, `rebuild` with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. The message gives their number and the modules that they name, and says that `_manifest` selects them. See *Which restore entries a filter selects*.
+- `restore_entries_not_selected` (`plan`, and `apply`, `restore`, `rebuild` with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. One warning gives their number and the modules that they name, and says that their files stay in the setup and that `_manifest` selects them. For each module with settings of an older save that a restore leaves alone, a warning with `moduleId` names them and gives the reason. A run with one of these warnings did not restore everything, also when its status is a success. See *Which restore entries a filter selects*.
 - `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` leads to a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
 - `restore_without_module` (`plan`): the file holds restore entries that name no config module, and `apply` with restore on would run them on this system, or on the system of `--target`. One warning gives their number and every destination as the file writes it: the target path, or the registry key and the value name. It never gives the saved value. Additive in schema `1.0`; see **Plan for Another System**.
 - `only_settings_left_out` (`plan`, `apply`, `rebuild`): `--only` left out settings that belong to no app of the file. The `moduleId` field carries the module to add to `--only`, and is absent when no ID brings them; the message then says what does. Additive in schema `1.0`; see **App-Subset Selection (`--only`)**.
@@ -174,13 +180,16 @@ The defined warning codes are:
 - `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
 - `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
-- `home_manager_collision_check_incomplete` (`apply --dry-run`): the selected Home Manager input has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
+- `home_manager_collision_check_incomplete` (`apply --dry-run`): the configuration that the engine renders has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
+- `home_manager_not_evaluated` (`apply --dry-run`; for `rebuild --dry-run` in `data.apply.warnings`): the setup brings its own Home Manager configuration (`homeManager.flake` or `homeManager.config`), and the dry run did not evaluate it. So neither the configuration nor the captured settings that go into the same activation were checked against each other or against other owners. Exactly one warning per run, in place of `home_manager_collision_check_incomplete`. It does not come when a filter leaves the configuration out or when the person has a Home Manager configuration of their own. Additive in schema `1.0`.
+- `include_outside_setup` (`plan`, also with `--target`; `apply`, `restore`, `rebuild`, `verify`; for `rebuild` in `data.apply.warnings`): an `includes` entry brought at least one file from outside the folder of the setup. The message names each of these files by its full path, also a file that another include names and one that a link in the folder leads to. The files are loaded and count as a part of the setup. Exactly one warning per run. A client that shows a setup before it runs shows this message. Additive in schema `1.0`.
 - `backend_setup_required` (`plan`, `apply`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. `apply` reports it when neither `--bootstrap-backends` nor `--no-bootstrap` is given. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
 - `backend_setup_manual` (`plan`, `apply`, `verify`; Linux): the same, on a host where this process cannot run the setup. The message ends with the command for a terminal. Additive in schema `1.0`.
 - `backend_setup_cancelled` (`apply`; Linux): the person closed the authorization window. Additive in schema `1.0`.
 - `backend_setup_not_authorized` (`apply`; Linux): authorization was refused, or nothing on the host could ask for it. KDE reports a closed window this way too. The message ends with the command for a terminal. Additive in schema `1.0`.
 - `backend_setup_blocked` (`apply`; Linux): a staged or downloaded system update comes first; the message says how to finish it. The engine asked for no authorization. Additive in schema `1.0`.
 - `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
+- `input_provenance_unavailable` (`capture`): a package, or the Home Manager declaration, was left out because it has no address that a setup file can carry. Either no portable source is known, or the address holds a password or a token (as user information before the host, or in the query or the fragment). The message names the package or the part of Home Manager and never the address. Of recorded Home Manager settings only the named program, file or field is missing. A plain user name such as `git@` is no login. The capture is then `additiveOnly`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 - `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
 - `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
@@ -581,7 +590,7 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 
 Neither field holds a path of the computer or the value of a setting.
 
-`configModules[].neverShared` is in every entry. `true` means that a file made with `--share` never holds the files of this module, because they belong to an account or a device. A capture without `--share` saves them as usual, so an app can say this before anyone shares. An older engine does not send the key, and then the answer is unknown.
+`configModules[].neverShared` is in every entry. `true` means that a file made with `--share` never holds the files of this module, because they belong to an account, a device or a person (such as the place in f.lux). A capture without `--share` saves them as usual, so an app can say this before anyone shares. An older engine does not send the key, and then the answer is unknown.
 
 **Note:** `configsIncluded`, `configsSkipped`, and `configsCaptureErrors` are only present when `outputFormat` is `"zip"`. Legacy `configModuleMap` remains Winget-only and always present. `packageModuleMap` is its driver-aware companion, uses `(driver, ref)` identity, and retains every matching module ID in a deterministic array. Capture never suppresses a cross-driver entry based on equal refs, versions, or display-name similarity; exact case-insensitive display-name equality emits `possible_duplicate` and retains both entries. One package manager can list one installed program under two sources, for example winget under both `winget` and `msstore`. When two rows of the same package manager carry install fingerprints whose `key`, `publisher`, and `version` are all non-empty and equal, capture keeps one entry: the default-source (`winget`) entry when one exists, because it installs without a Microsoft Store sign-in, and otherwise the first row in capture order. The program counts once in `totalFound` and `included`, so `totalFound == included + skipped` still holds. Rows without a full fingerprint, and rows from different package managers, are never collapsed.
 
@@ -652,12 +661,12 @@ For one file and the same options, `plan` and `apply --dry-run` give the same ro
 
 ### Paths on a network share
 
-`plan`, `apply --dry-run` and a restore preview open nothing that lies on another computer, because a lookup contacts the server. It does not matter how the setup writes the place: as a network path, with `..`, as an absolute path, or through a link on the way, for which a junction of Windows counts too. The engine reads only the text of a link. They answer with the reason `network_path_not_checked`. `plan --target` looks up no path at all, so it does not use this reason:
+`plan`, `apply --dry-run` and a restore preview open nothing that lies on another computer, because a lookup contacts the server. It does not matter how the setup writes the place: as a network path, with `..`, as an absolute path, or through a link on the way, for which a junction of Windows counts too. The engine reads only the text of a link. It does not recognise a mapped drive letter of Windows or a network folder that is mounted on Linux or macOS: such a place is read like a local one. These commands answer with the reason `network_path_not_checked`. They also run no code that the setup brings: a dry run does not evaluate `homeManager.flake` or `homeManager.config`, which can fetch from any address (see *Dry run of a configuration of the setup*). `plan --target` looks up no path at all, so it does not use this reason:
 
 - A manual app whose `manual.verifyPath` leads to a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
 - A restore entry whose `source` leads to a share, or whose `target` names one, has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look. A `target` behind a link is refused, as in the run.
 - A restore entry whose `source` lies behind a link that cannot be followed, for example one that leads to itself, has the status `failed` and an `error`. A manual app behind such a link counts as not installed.
-- `export-config --dry-run` counts an entry whose `target` leads to a share as one that it would export. `validate-export` looks at no source of the export folder that leads to another share: it reports a required one in `errors` and an optional one in `warnings`, because nobody knows whether it is there. The events of both have the reason.
+- `export-config --dry-run` counts an entry whose `target` leads to a share as one that it would export. `validate-export` looks at no source that leads to another share: it reports it in `errors`, whether the entry is `optional` or not. The events of both have the reason.
 
 The relative sources of a setup that lies on a share itself are read as before, also through a link to the same share where the system follows such a link. Windows by default does not follow a link from one network path to another.
 
@@ -680,11 +689,21 @@ A restore entry names a module in `fromModule`, else by the folder of its `sourc
 - the same kind: a file that is written, `delete-glob` with the same `pattern`, a registry key, or a registry value;
 - the same target after expansion, not one inside or above it;
 
-and when its `source` stays inside the setup, after its links are followed: those in its parent folders and the source itself. Otherwise `sourceLeadsTo` names the place. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
+or when a released version of the module had such an entry (see *Settings of an older save*), and when its `source` stays inside the setup, after its links are followed: those in its parent folders and the source itself. Otherwise `sourceLeadsTo` names the place. Every other entry belongs to no module, whatever it names: it runs only when the filter contains `_manifest`. Without a catalogue no entry belongs to a module.
 
 A filter that names nothing, because its value is missing, empty or has only separators, fails with `MANIFEST_VALIDATION_ERROR` before anything changes. The value can also follow an equals sign, as in `--restore-filter=apps.demo`. No module can take a reserved word as its name: the catalogue refuses a module whose `id`, or its part after `apps.`, starts with `_`.
 
 The check is for each entry. When a filter without `_manifest` leaves out entries that belong to no module, the warning `restore_entries_not_selected` gives their number and the modules that they name. An entry that the filter leaves out has `selected: false` in `restoreEntries`; when a filter leaves out all entries of a module, its `configResolutions` row has the reason `restore_filtered`. `--only` limits the entries as well, so a run with both options writes only what both select. The word `_manifest` counts for both: see *The setup's own part*.
+
+**Settings of an older save.** A save has the targets that its modules had when it was made. `catalog/former-targets.json` lists each target that a module of a released version had and that it does not have now. Such an entry belongs to its module as before, so a filter brings back what the version that made the save restored. When another module has the target now, `module` and `restoreModulesAvailable` name that one, and a filter or `--only` with either of the two selects the entry.
+
+One limit: a save that v2.21, v2.22 or v2.23 made does not name the module of a single registry value. This concerns 17 entries of 8 modules of Windows settings. With a filter or `--only` they need the word `_manifest`; without both options they are restored as before.
+
+The same file lists exceptions: settings whose restore does harm on the computer that gets them, such as a list of accounts that would replace the one there. They belong to no module. `restoreEntries` gives them with `claimedModule`, a filter without `_manifest` leaves them out, and a warning gives the reason when the module is selected or when nothing else of it is in the setup. The code of the warning is `restore_entries_not_selected`, and `only_settings_left_out` for `--only` without a filter.
+
+An exception can also name a registry key below one that its module still restores, when the module does not capture that key any more, such as the list of the servers that a client trusts. The entry then stays with its module and runs with a filter or `--only`, but it does not write that key and the keys below it. When the saved file has the key, `warnings` of the result of this entry names the key and gives the reason, also in a dry run. When the saved file removes a key above it, as in `[-HKEY_CURRENT_USER\Software\Example]`, the entry fails and writes nothing, because Windows would remove the key as well.
+
+An exception with `configSet` names a config set that its module does not have any more. The `configResolutions` row of a saved set of that name has the reason `config_set_missing`, and its `message` says why these settings stay behind.
 
 Without a filter and without `--only` the engine does not ask which module owns an entry: every entry runs.
 
@@ -888,7 +907,8 @@ validated against the catalog, else from the manifest's declared
 an entry with a Windows path or a registry value cannot run, and one under `~/`
 can, also when the module has nothing for that system in the catalog. When none
 of a module's entries can run, the module is not in the list, and a
-`config_not_carried` warning names it. A save whose `captureOs` is another
+`config_not_carried` warning names it. For a save without `captureOs`, `plan` gives
+the same warning as the dry run of `apply`, also with `--target`. A save whose `captureOs` is another
 system brings no files, so the field is absent, and `modules[]` of
 `plan --target` names them. When `--only` is active the
 list is further restricted to the selected subset. Omitted when empty.
@@ -1866,6 +1886,20 @@ when evaluation cannot list every target; then the warning about the incomplete 
 applies. Package results and direct restores still complete. Without both options this
 check does not run.
 
+#### Dry run of a configuration of the setup
+
+A dry run does not evaluate Nix code that a setup brings, because that code can fetch from
+any address and read any file. This holds for `homeManager.flake` and `homeManager.config`,
+with and without captured sets that Home Manager places beside them. The `home-manager` item
+has the status `would_configure` with `reason: "home_manager_not_evaluated"`, the `homeManager`
+object has the same `reason` and a `message`, and one warning with that code says that nothing
+of it was checked. The dry run still finds a collision that needs no evaluation: between two
+captured sets, or with an entry of `restore`. `apply` without `--dry-run` evaluates and checks
+the configuration before it writes settings.
+
+What the engine renders from `homeManager.settings`, or for captured sets alone, uses only
+the pinned inputs of the engine. A dry run evaluates it as before.
+
 #### Generated flake (the `homeManager.config` wrapper)
 
 When the manifest uses `homeManager.config`, the engine generates a wrapper flake and prepares its frozen activation through the same native resolution path:
@@ -1879,7 +1913,7 @@ When the manifest uses `homeManager.config`, the engine generates a wrapper flak
 - **Engine-generated and pinned.** The engine renders a `flake.nix` that pins `nixpkgs` (`ENDSTATE_NIXPKGS_PIN`) and `home-manager` (`ENDSTATE_HOME_MANAGER_PIN`, with `nixpkgs` following), pins `pkgs` to the host system, and injects the machine identity — `home.username`, `home.homeDirectory`, and `home.stateVersion` (the last overridable via `ENDSTATE_HM_STATE_VERSION`) — so the user's `home.nix` never hardcodes machine-specific values.
 - **Inspectable and importable.** Each generated flake has a distinct persistent directory below `state/home-manager/<name>/`. The engine copies the source configuration into `home.nix`. The shared `default.nix` entry imports that file and any generated secret references. The generated flake and an external owner use that same entry. Later generation preserves earlier modules and staged payloads.
 - **Recorded under the generated flakeref.** A successful activation records the generated `<dir>#<name>` flakeref (and the resulting home-manager generation) in the Provisioning Generation, exactly as a direct `homeManager.flake` is recorded.
-- **`--dry-run` reveals without activating.** On `--dry-run` the engine still generates the inspectable flake and reports it in the apply result (`homeManager.generated: true`, `homeManager.activated: false`), but activates nothing.
+- **`--dry-run` reveals without evaluating.** On `--dry-run` the engine still generates the inspectable flake and reports it in the apply result (`homeManager.generated: true`, `homeManager.activated: false`), but evaluates and activates nothing.
 
 Generated directories remain after successful generation, including dry runs and external ownership actions. Retention uses disk space; the engine does not prune imports that an external owner might still use. A failed generation removes only its incomplete directory and returns no import path.
 
@@ -1889,7 +1923,7 @@ The `modulePath` in an external ownership action identifies `default.nix`. Impor
 
 The `homeManager.config` wrapper copies one configuration file. It does not relocate that file's relative imports or other source-graph dependencies. This limit does not affect files that `homeManager.settings.files` explicitly stages.
 
-The apply result carries a `homeManager` object when the config stage runs: `{ "flake": "<flakeref>", "generated": <bool>, "activated": <bool> }` — `generated` is `true` for an engine-generated input (`homeManager.settings` or `homeManager.config`) and `false` for a direct `homeManager.flake`; `activated` is `false` on `--dry-run`. (Optional, omitted when no config stage runs; additive in schema 1.x.)
+The apply result carries a `homeManager` object when the config stage runs: `{ "flake": "<flakeref>", "generated": <bool>, "activated": <bool> }` — `generated` is `true` for an engine-generated input (`homeManager.settings` or `homeManager.config`) and `false` for a direct `homeManager.flake`; `activated` is `false` on `--dry-run`. When a dry run did not evaluate the configuration, the object also has `reason: "home_manager_not_evaluated"` and a `message` for people; both are absent otherwise. (Optional, omitted when no config stage runs; additive in schema 1.x.)
 
 #### Generated activation ownership
 
@@ -2158,6 +2192,8 @@ A known failure takes precedence over unchecked operations; unchecked operations
 Configuration items contribute to the same result counts and final verify summary event as package and manifest checks.
 Standalone verify preserves ambiguous target selection. Rebuild passes its existing configuration filter and explicit target selection to its fresh post-restore comparison.
 These semantics are additive in schema `1.0`; legacy registry verification retains the scope described below.
+
+A capture copies a `file-exists` check for a settings file only when the save holds that file. A settings file is a path in the folders of a person that is no program, or a path that the module restores, captures or withholds.
 
 A manifest verify entry may carry `fromModule`. Capture sets it on a `registry-value-equals` entry whose expected type and data come from the old PC. Such an entry holds only after the same run restored that value, so verify evaluates it only when the run restored it; `rebuild` passes its restore results to its verify step. Otherwise the result item has `status: "skipped"`, `reason: "not_restored"`, and a plain-language `message`, and `summary.skipped` counts it. A standalone `verify` restores nothing, so it skips every such entry. Additive in schema `1.0`.
 

@@ -863,7 +863,7 @@ func liveRestoreInventory(definition LiveDefinition) (map[string]liveRestoreItem
 	}
 	// The production module also restores this directory, which is intentionally
 	// absent from the exact-file comparator because it is not a single file.
-	if definition.ModuleID == "apps.notepad-plus-plus" && len(definition.Comparator.Mappings) == 5 {
+	if definition.ModuleID == "apps.notepad-plus-plus" && len(definition.Comparator.Mappings) == 4 {
 		source := "configs/notepad-plus-plus/userDefineLangs"
 		inventory[source] = liveRestoreItemExpectation{identity: "apps/notepad-plus-plus/userDefineLangs", target: `%APPDATA%\Notepad++\userDefineLangs`}
 	}

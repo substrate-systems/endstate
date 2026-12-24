@@ -53,11 +53,16 @@
       { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "valueName": "ToDeletePlugins" },
       { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "SketchFab Code" },
       { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "UID" },
-      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "ToDeletePlugins" }
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "ToDeletePlugins" },
+      // The files and the projects that a person opened
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "valueName": "recentFileList" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_fp", "valueName": "recentProjList" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "recentFileList" },
+      { "key": "HKCU\\Software\\VCG\\MeshLab_64bit_dp", "valueName": "recentProjList" }
     ],
-    "warning": "The settings key of MeshLab can hold the API token of a Sketchfab account, an identifier for the usage statistics and a list of files that MeshLab deletes. They are not captured. Enter the token again after a rebuild.",
+    "warning": "The settings key of MeshLab can hold the API token of a Sketchfab account, an identifier for the usage statistics and a list of files that MeshLab deletes, and it names the last files and projects. They are not captured. Enter the token again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the MeshLab preferences from HKCU\\Software\\VCG. The key name holds the word size and the number type: MeshLab_64bit_fp for the usual edition and MeshLab_64bit_dp for the edition with double precision. The API token of a Sketchfab account (value SketchFab Code) and the identifier for the usage statistics (value UID) are not captured: enter the token again on a new PC. The value ToDeletePlugins is not captured either: it lists plug-in files of the old PC, and MeshLab deletes the listed files at its next start. The preferences can name recent files of the old PC. Confidence: high - MeshLab source (src/common/mlapplication.h, mainwindow_Init.cpp, dialogs/plugin_info_dialog.cpp and the Sketchfab plug-in) and the published installers."
+  "notes": "Captures and restores the MeshLab preferences from HKCU\\Software\\VCG. The key name holds the word size and the number type: MeshLab_64bit_fp for the usual edition and MeshLab_64bit_dp for the edition with double precision. The API token of a Sketchfab account (value SketchFab Code) and the identifier for the usage statistics (value UID) are not captured: enter the token again on a new PC. The value ToDeletePlugins is not captured either: it lists plug-in files of the old PC, and MeshLab deletes the listed files at its next start. The lists of the last files and projects (recentFileList, recentProjList) stay behind too. Confidence: high - MeshLab source (src/common/mlapplication.h, mainwindow_Init.cpp, dialogs/plugin_info_dialog.cpp and the Sketchfab plug-in) and the published installers."
 }

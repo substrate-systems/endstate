@@ -50,5 +50,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Parsec user preferences (config.txt) from %APPDATA%\\Parsec - display, codec, decoder, and streaming settings. Session tokens and auth state are excluded via secrets block. Confidence: medium - config.txt path known from community documentation; exact auth token filename may vary by client version. Nothing is restored: config.txt names the old PC as a host and its audio device, and current versions of Parsec keep their settings in config.json."
+  "notes": "Captures Parsec user preferences (config.txt) from %APPDATA%\\Parsec - display, codec, decoder, and streaming settings. Session tokens and auth state are excluded via secrets block. Confidence: medium - config.txt path known from community documentation; exact auth token filename may vary by client version. The address of a proxy (app_proxy_address) is saved as it is, with a login that you typed into it. Nothing is restored: config.txt names the old PC as a host and its audio device, and current versions of Parsec keep their settings in config.json."
 }

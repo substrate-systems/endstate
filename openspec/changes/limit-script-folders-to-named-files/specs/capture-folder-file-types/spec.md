@@ -47,3 +47,18 @@ A folder named `.git`, `.hg` or `.svn` inside a captured folder SHALL NOT be sav
 
 - **WHEN** a captured folder, or a folder below it, holds a folder named `.git`
 - **THEN** no file of that `.git` folder is in the saved setup
+
+### Requirement: A place that no source describes is not captured whole
+
+A shipped module SHALL capture a whole settings folder or registry key only when a public source says what the app keeps there. When a source names only some files or values, the module SHALL capture these alone. When no source describes the content, the module SHALL capture nothing from the place, and its notes SHALL say so and name another way to move the settings.
+
+#### Scenario: A source names two files of a folder
+
+- **WHEN** a source names two files of a settings folder and says nothing about the others
+- **THEN** the saved setup holds these two files
+- **AND** no other file of the folder is in it
+
+#### Scenario: No source describes the content
+
+- **WHEN** no source says what a settings database holds
+- **THEN** the module captures nothing and its notes give the reason

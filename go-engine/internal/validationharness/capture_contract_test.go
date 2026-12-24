@@ -306,10 +306,7 @@ func TestCompileSelectionRoutesReviewedCaptureContractExplicitly(t *testing.T) {
 // a declarative fixture, and the number of their capture entries.
 var reviewedMultiTargetCaptureContracts = map[string]int{
 	"apps.azure-data-studio": 3,
-	"apps.glasswire":         2,
 	"apps.mysql-workbench":   3,
-	"apps.ocenaudio":         3,
-	"apps.ssms":              6,
 }
 
 func TestCompileSelectionBindsReviewedMultiFileCaptureContracts(t *testing.T) {

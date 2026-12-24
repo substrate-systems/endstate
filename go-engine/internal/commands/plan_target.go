@@ -73,6 +73,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	placement.decorate(result)
 	describePackages(result, mf.Apps, goos)
 	result.Target, result.fileApps = goos, fileApps
+	appendCommandWarnings(result, outsideIncludes(&whole))
 
 	// Each app that placement left installs, or no module names its package.
 	for _, seen := range portable.Catalog(catalog).InspectNew(goos, mf.Apps, mf.Settings) {
@@ -98,6 +99,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 		runs = chosen.entries(runs)
 		appendCommandWarnings(result, chosen.warnings)
 	}
+	appendCommandWarnings(result, notCarriedOn(mf, catalog, goos))
 	appendCommandWarnings(result, restoreWithoutModule(runs))
 	appendCommandWarnings(result, homeSecretsWarning(mf, catalog, goos, nil))
 	if mf.DroppedConfig {
