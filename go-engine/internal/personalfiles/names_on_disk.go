@@ -45,6 +45,19 @@ func (f *flushes) known(err error) error {
 func (f *flushes) folder(path string) error { return f.known(durable.FlushFolder(path)) }
 func (f *flushes) name(path string) error   { return f.known(durable.FlushName(path)) }
 
+// newFolder brings a folder that this run made to the disk. One driver of Linux for NTFS
+// leaves a folder that nobody can open when only its name is there, so the whole volume is
+// flushed where the system can do that.
+func (f *flushes) newFolder(path string) error {
+	if err := f.name(path); err != nil {
+		return err
+	}
+	if err := durable.SyncVolume(path); !errors.Is(err, durable.ErrNoVolumeSync) {
+		return err
+	}
+	return nil
+}
+
 const (
 	kindFile   = "f:"
 	kindFolder = "d:"
@@ -153,7 +166,11 @@ func (s *storedNames) make(stored string) error {
 	if err != nil || s.flushed[stored] && !made {
 		return err
 	}
-	if err := s.sync.name(s.full(stored)); err != nil {
+	flush := s.sync.name
+	if made {
+		flush = s.sync.newFolder
+	}
+	if err := flush(s.full(stored)); err != nil {
 		return err
 	}
 	s.flushed[strings.Clone(stored)] = true

@@ -748,10 +748,9 @@ func (r *copier) begin(header *record) error {
 	}
 	r.names = newStoredNames(files, r.index)
 	// Also for a folder that is there: a run that stopped can have made it a moment ago.
-	for _, folder := range []string{top, r.folder, files} {
-		if err := r.names.sync.name(folder); err != nil {
-			return err
-		}
+	// The last one flushes the volume, and with it everything that such a run left.
+	if err := errors.Join(r.names.sync.name(top), r.names.sync.name(r.folder), r.names.sync.newFolder(files)); err != nil {
+		return err
 	}
 	temporary := filepath.Join(r.folder, temporaryName(r.run, 0))
 	list, err := openLines(temporary, os.O_CREATE|os.O_EXCL)
