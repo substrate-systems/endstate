@@ -208,7 +208,13 @@ jobs:
           set -o pipefail
           go test -count=1 -v -timeout 40m ./internal/personalfiles ./internal/durable ./internal/checkpoint ./internal/bundle > "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
           go test -count=1 -v -timeout 20m ./internal/commands -run Files >> "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
-          grep -aE -A25 '^ *--- FAIL|^panic|^FAIL|_test.go:[0-9]+' "$RUNNER_TEMP/tests.log" | head -400 || true
+          grep -aE '^ *--- FAIL|^panic|_test.go:[0-9]+' "$RUNNER_TEMP/tests.log" | grep -avE 'cut at .*, step|: PROOF ' | cut -c1-3000 | head -300 || true
           grep -aE '^(ok|FAIL)[[:space:]]' "$RUNNER_TEMP/tests.log" || true
           grep -aE '^--- (PASS|FAIL)' "$RUNNER_TEMP/tests.log" | sed -E 's/^--- (.*) \((.*)s\)$/\2 s \1/' | sort -rn | head -20
           exit "${failed:-0}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tests-${{ matrix.os }}
+          path: ${{ runner.temp }}/tests.log
+          retention-days: 3

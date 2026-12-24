@@ -54,7 +54,9 @@ func (d *pulledDisk) diskpart(lines ...string) {
 func (d *pulledDisk) chosen() string { return `select vdisk file="` + d.image + `"` }
 
 func newPulledDisk(t testing.TB, fileSystem string) *pulledDisk {
-	d := &pulledDisk{t: t, path: pulledLetter + `:\`, image: filepath.Join(t.TempDir(), "disk.vhd")}
+	folder, err := filepath.EvalSymlinks(t.TempDir()) // diskpart does not find a disk again by a short name
+	must(t, err)
+	d := &pulledDisk{t: t, path: pulledLetter + `:\`, image: filepath.Join(folder, "disk.vhd")}
 	d.diskpart(`create vdisk file="`+d.image+`" maximum=256 type=fixed`, d.chosen(), "attach vdisk",
 		"create partition primary", "format fs="+fileSystem+" quick", "assign letter="+pulledLetter)
 	d.wait()

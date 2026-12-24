@@ -58,7 +58,7 @@ func (w *world) computer(folder, name, account string) *Computer {
 		SystemFolder: filepath.Join(w.root, folder), SystemOwn: []string{"home", "state"},
 		now: func() time.Time { return testTime }, fromWeb: func(string) bool { return false }, markWeb: func(string) error { return nil },
 		readBack: func(path string) (io.ReadCloser, bool, error) { file, err := os.Open(path); return file, true, err },
-		canCheck: func(string) bool { return true }}
+		canCheck: func(string) bool { return true }, connection: func(string) string { return "" }}
 	for _, usual := range usualPlaces {
 		c.Places = append(c.Places, Place{ID: usual.id, Folder: usual.folder, Path: filepath.Join(home, usual.folder)})
 	}

@@ -37,7 +37,7 @@ func diskWorld(t *testing.T, fileSystem string) (*world, *pulledDisk) {
 	w := &world{t: t, root: root, disk: disk.path, room: 100 << 20, free: 1 << 40}
 	w.old, w.new = w.computer("old", "Old laptop", "Anna"), w.computer("new", "New laptop", "Anna")
 	for _, c := range []*Computer{w.old, w.new} {
-		c.readBack, c.canCheck = nil, nil
+		c.readBack, c.canCheck, c.connection = nil, nil, nil
 	}
 	return w, disk
 }
