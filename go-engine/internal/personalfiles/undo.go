@@ -52,10 +52,17 @@ type UndoResult struct {
 	// TerminalHint gives a person at a terminal the command that goes on with this run. It is empty
 	// when nothing is left to do. An app does not show it.
 	TerminalHint string `json:"terminalHint,omitempty"`
+	dry          bool
 }
 
 // AgainCommand goes on with this undo. Without the ID, the next one can take an older restore.
-func (r *UndoResult) AgainCommand() string { return "endstate files undo --run-id " + r.RunID }
+func (r *UndoResult) AgainCommand() string {
+	command := "endstate files undo --run-id " + r.RunID
+	if r.dry {
+		return command + " --dry-run"
+	}
+	return command
+}
 
 func (r *UndoResult) hint() { r.TerminalHint = "To go on, run " + r.AgainCommand() + "." }
 
@@ -123,7 +130,7 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 		return nil, ErrWasUndone
 	}
 	u := &undoer{c: c, ctx: ctx, journal: j, folders: map[string]string{}, flushed: map[string]bool{}, dry: options.DryRun,
-		result: &UndoResult{State: StatePlanned, RunID: run, Date: j.head.Date, Folders: []string{}, KeptFiles: []KeptFile{}, Warnings: []string{}}}
+		result: &UndoResult{dry: options.DryRun, State: StatePlanned, RunID: run, Date: j.head.Date, Folders: []string{}, KeptFiles: []KeptFile{}, Warnings: []string{}}}
 	var files []*brought
 	for _, b := range j.files {
 		if b.placed {
@@ -225,9 +232,7 @@ func (u *undoer) stop(err error) (*UndoResult, error) {
 	u.sync.failed(err)
 	u.result.State, u.result.Stopped = StateStopped, StopReason(err)
 	u.result.Warnings = u.sync.warn(u.result.Warnings)
-	if !u.dry {
-		u.result.hint()
-	}
+	u.result.hint()
 	return u.result, err
 }
 

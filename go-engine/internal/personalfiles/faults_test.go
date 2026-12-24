@@ -286,6 +286,42 @@ func TestAnUndoWithAnIDLeavesOlderRestoresAlone(t *testing.T) {
 	}
 }
 
+// stoppedAfter is a context that somebody stops after it was asked some times.
+type stoppedAfter struct {
+	context.Context
+	left int
+}
+
+func (s *stoppedAfter) Err() error {
+	if s.left--; s.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// A plan that the person stopped does not name the command that moves files.
+func TestAStoppedPlanOfAnUndoStaysAPlan(t *testing.T) {
+	w := newWorld(t)
+	w.copied(map[string]string{"Documents/a.txt": "a"})
+	w.restore()
+	named := 0
+	for n := 0; ; n++ {
+		result, err := w.new.Undo(&stoppedAfter{context.Background(), n}, UndoOptions{DryRun: true})
+		if err == nil {
+			break
+		}
+		if result == nil {
+			continue // no restore was chosen yet
+		}
+		if named++; result.State != StateStopped || !strings.HasSuffix(result.TerminalHint, "--run-id "+result.RunID+" --dry-run.") {
+			t.Errorf("stopped after %d: %+v", n, result)
+		}
+	}
+	if named == 0 {
+		t.Error("no plan stopped after its restore was chosen")
+	}
+}
+
 // A file that the person saved in the last moment moves back, and the flush of that move fails.
 func TestAFlushThatFailsWhenAFileMovesBack(t *testing.T) {
 	w := newWorld(t)
