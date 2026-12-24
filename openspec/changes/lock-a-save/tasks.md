@@ -1,39 +1,51 @@
-Agent hours are estimates for writing, tests and their runs together. Each slice updates `readme.md`, `docs/contracts/`, the usage text and the advertised commands in the same commit. The app repository mirrors the contract.
+Agent hours are estimates for writing, tests and their runs together. All slices go into one release: a version that locks also unlocks. Each slice updates `readme.md`, `docs/contracts/`, the usage text and the advertised commands in the same commit. The app repository mirrors the contract.
 
-## 1. Slice: open a locked save (6 to 8 hours, first release)
+## 1. Slice: open a locked save (6 to 8 hours)
 
-- [ ] 1.1 Wait for the change that reads every save through one function with size limits. Let that function also read from an open file, not only from a path.
-- [ ] 1.2 Add `filippo.io/age`. Record its licence and the new indirect modules, and check the size of the program before and after.
-- [ ] 1.3 Recognise a locked save by its first line in that one function, and return `SAVE_LOCKED`. Test every command in the table of the design. A test lists all callers that open an archive another way, and fails for a new one.
-- [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step, readable only by the person.
-- [ ] 1.5 Test the format with the public age test vectors for passwords, and with files that an independent age program wrote.
-- [ ] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before.
+- [ ] 1.1 Wait for the three changes that the proposal names. Let the function that opens every save also read from an open file, not only from a path.
+- [ ] 1.2 Add `filippo.io/age` 1.4.0 or newer: older versions do not limit the size of a header. Add `golang.org/x/term` for the hidden question. Record the licences and new indirect modules, and check the size of the program before and after.
+- [ ] 1.3 Recognise a locked save by its first line before the ending of the name decides, and return `SAVE_LOCKED`. Give `schedule enable` a check of its own. Test every row of the table in the design. A test lists every command and option that takes a path of a save, and fails for a new one without a row.
+- [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows and Linux, and what is left after a stop during the writing.
+- [ ] 1.5 Test the format with the public age test vectors for passwords, and with files that independent age programs wrote, also with the costs 2^19 and 2^20. Test that 2^21 is refused before the work, and that a run without enough memory leaves no file.
+- [ ] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before. These files use a low cost, so that a case takes no second.
 - [ ] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
-- [ ] 1.8 Let `files copy --setup` and `files` handle a locked setup.
-- [ ] 1.9 Change the texts that forbid a password: the change `endstate-file-extension`, INV-BUNDLE-5 and the non-goal in `capture-bundle-zip.md`, INV-CAPTURE-5, and `docs/workflows`.
+- [ ] 1.8 Let `files copy --setup` and `files` handle a locked setup. Test that `backup push` and `backup pull` return the same bytes.
+- [ ] 1.9 Change the texts that stand against a password:
+  - the change `endstate-file-extension`, first requirement
+  - `openspec/specs/capture-bundle-zip.md`, INV-BUNDLE-5 and the non-goal "No encryption or signing"
+  - `docs/contracts/capture-artifact-contract.md`, INV-CAPTURE-5 (another document uses the same number for another rule)
+  - `docs/contracts/profile-contract.md`, "opens in any archiver"
+  - `docs/contracts/gui-integration-contract.md`, "never asks for, reads or forwards a password": this is about the password of the administrator
+  - the requirement of `carry-files` about the record of the disk: except for a locked setup
+  - `docs/what-a-save-holds.md`: what a password covers
 
-## 2. Slice: the app opens it (3 to 4 hours, first release)
+  `docs/workflows` speaks of plain folders and `export-config`, and stays.
+- [ ] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS` and `SAVE_COST_TOO_HIGH` to the contract. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
 
-- [ ] 2.1 Recognise a locked file in the app's own reader. Ask for the password, then call `unlock` into the app's folder. This covers opening, double click, and drag and drop.
-- [ ] 2.2 Show the texts for a wrong and a forgotten password. Say where the readable copy is.
-- [ ] 2.3 Test keyboard, screen reader, a wrong password followed by the right one, and closing the window in between.
+## 2. Slice: the app opens it (4 to 6 hours)
 
-## 3. Slice: lock a save (3 to 5 hours, second release)
+- [ ] 2.1 Recognise a locked file in the app's own reader, for opening, double click, and drag and drop. Check that the engine names `unlock`, and ask for an update if it does not.
+- [ ] 2.2 Unlock and unpack into a local folder of the app, delete the ZIP, and remove the folder when the setup is finished or cancelled and at each start. Test each of these ways, a stop of the app in between, and that nothing is ever written to the documents folder. Test that an undo still works after the folder is gone.
+- [ ] 2.3 Show the texts for a wrong password, a forgotten one and too little memory.
+- [ ] 2.4 Test keyboard, screen reader, a wrong password followed by the right one, and closing the window in between.
 
-- [ ] 3.1 Add `lock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
+## 3. Slice: lock a save (3 to 5 hours)
+
+- [ ] 3.1 Add `lock`: the warning at a terminal, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and the oldest version that opens the file in the result. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
 - [ ] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
-- [ ] 3.3 Mark the modules that can hold private text: all with `high`, and the `medium` ones after one look at each. A test fails when a `high` module has no mark. Add `privateContent[]` to `capture`.
+- [ ] 3.3 Turn "What can still hold a login" into a list that a test can read, mark those modules, and keep page and marks equal by test. Then look once at each `high` and `medium` module, and add what is missing to both. Add `privateContent[]` to `capture`.
 - [ ] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.
-- [ ] 3.5 Give the released older engine a locked save. It must fail and change nothing.
+- [ ] 3.5 Give the released older engine and app a locked save. Compare what they say with the sentence that stands after locking.
 
-## 4. Slice: the app offers it (2 to 3 hours, second release)
+## 4. Slice: the app offers it (2 to 3 hours)
 
-- [ ] 4.1 Add the choice when saving, the suggestion, the warning, and the sentence about documents. Capture first, keep the capture, then lock.
-- [ ] 4.2 Have somebody who does not know this design read each screen text and say what it means. Rewrite what they get wrong.
+- [ ] 4.1 When the engine names `lock`, add the choice when saving, the suggestion, the warning, the sentence about the version, and the one about documents. Capture into the app's folder, keep the capture, then lock to the chosen place.
+- [ ] 4.2 Watch the chosen place during a save with a password, also with a full disk and a failed locking: no ordinary save ever appears there. The locked file never becomes the baseline of scheduled checks.
+- [ ] 4.3 Have somebody who does not know this design read each screen text and say what it means. Rewrite what they get wrong.
 
 ## 5. Proof (2 to 4 hours)
 
 - [ ] 5.1 One run from end to end on Windows and one on Linux: save, lock, copy to a disk, unlock on a clean computer, apply.
 - [ ] 5.2 Two independent reviews of the password path and the file handling, by reviewers who did not write it. The second one starts from the code and not from this design.
 
-The long parts are the damage tests, the look at each `medium` module and the runs on three systems. The encryption itself is short, because the library does it.
+The long parts are the damage tests, the folders that the app must clear, the look at each module and the runs on three systems. The encryption itself is short, because the library does it.

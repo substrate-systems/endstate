@@ -7,17 +7,43 @@
 - **WHEN** a person saves a computer and chooses no password
 - **THEN** the save is a ZIP file that any archiver opens
 
-#### Scenario: Locking keeps the source
+#### Scenario: Locking at a terminal keeps the source
 - **WHEN** `lock --from a.endstate --out b.endstate` succeeds
 - **THEN** `a.endstate` is unchanged
 - **AND** the result names it as a copy that is still readable
 
 #### Scenario: The output exists
 - **WHEN** `--out` of `lock` or `unlock` names an existing file, also the source
-- **THEN** the command fails and changes no file
+- **THEN** the command fails with `SAVE_OUTPUT_EXISTS` and changes no file
+
+### Requirement: The app leaves no ordinary save beside a locked one
+When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails.
+
+#### Scenario: Save with a password
+- **WHEN** a person saves to a USB stick and chooses a password
+- **THEN** the locked file is the only file that the app ever wrote to the stick
+
+#### Scenario: Locking fails
+- **WHEN** the stick is full or is pulled out during the locking
+- **THEN** no ordinary save and no file that looks finished is on it
+
+#### Scenario: Together with documents
+- **WHEN** the save with a password goes to a disk with documents
+- **THEN** the app locks in its own folder and `files copy` carries the locked file
+
+### Requirement: The app removes what it unlocked
+The app SHALL unlock and unpack a locked save only into a local folder of its own that no service syncs, and SHALL delete the unlocked ZIP after unpacking. It SHALL remove the unpacked folder when the setup is finished or cancelled, and SHALL remove any such folder at its next start.
+
+#### Scenario: A person only looks
+- **WHEN** a person opens a locked save and leaves without a setup
+- **THEN** no readable copy of the save is left on the computer
+
+#### Scenario: The app ends unexpectedly
+- **WHEN** the app stopped while an unpacked folder was there
+- **THEN** its next start removes the folder and asks for the password again
 
 ### Requirement: A locked save is an age file with a password
-A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt recipient, and its content SHALL be the unchanged ZIP container. The engine SHALL recognise it by its first line and not by its name.
+A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt recipient, and its content SHALL be the unchanged ZIP container. The engine SHALL recognise it by its first line, whatever its name. `lock` SHALL write only names that end in `.endstate`.
 
 #### Scenario: Same bytes after unlocking
 - **WHEN** a save is locked and then unlocked with the same password
@@ -27,9 +53,25 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** an independent age program gets the file and the password
 - **THEN** it returns the ZIP container
 
+#### Scenario: Another name
+- **WHEN** a locked save has the ending `.zip`, `.jsonc` or none
+- **THEN** a command that reads it answers `SAVE_LOCKED` and not that it cannot parse the file
+
+### Requirement: The cost of a password try has a limit
+`lock` SHALL write the scrypt cost 2^18. `unlock` SHALL accept a cost up to 2^20 and SHALL refuse a higher one before the work. A lack of memory SHALL NOT leave a file behind.
+
+#### Scenario: Another program chose a higher cost
+- **WHEN** a file has the cost 2^20 and the password is right
+- **THEN** `unlock` opens it
+
 #### Scenario: The file asks for too much work
-- **WHEN** a received file states a higher scrypt cost than the engine accepts
-- **THEN** `unlock` refuses it before it spends that memory
+- **WHEN** a received file states a cost of 2^21 or more
+- **THEN** `unlock` fails with `SAVE_COST_TOO_HIGH` before it spends that memory
+
+#### Scenario: Not enough memory
+- **WHEN** the engine ends without an answer during the work on the password
+- **THEN** no file was written
+- **AND** the app says that there is not enough free memory, and not that the password is wrong
 
 ### Requirement: The password enters only through standard input
 `lock` and `unlock` SHALL read the password as one line of UTF-8 from standard input, without its line ending. At a terminal they SHALL ask for it without showing it, and `lock` SHALL ask twice. `lock` SHALL refuse fewer than 12 characters. The password SHALL NOT appear in an argument, environment variable, output, event, error, log or file.
@@ -42,6 +84,10 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** a person adds `--password` with a value
 - **THEN** the command fails and does not repeat the value
 
+#### Scenario: Short password
+- **WHEN** `lock` gets a password with 11 characters
+- **THEN** it fails with `SAVE_PASSWORD_TOO_SHORT` and writes nothing
+
 #### Scenario: Accented letters from two systems
 - **WHEN** the same password arrives composed on one system and decomposed on another
 - **THEN** both open the save
@@ -51,16 +97,32 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 
 #### Scenario: Changed content
 - **WHEN** one byte of the encrypted content was changed, or two parts changed places
-- **THEN** `unlock` fails with the error for a damaged save
+- **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR`, the error for a damaged save
 - **AND** no file was written, not even a temporary one
 
 #### Scenario: Cut file
 - **WHEN** the end of the file is missing, also exactly at the border of a part
-- **THEN** `unlock` fails with the error for a damaged save and writes nothing
+- **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and writes nothing
 
 #### Scenario: The content is no save
 - **WHEN** the password is right and the content is not a save
-- **THEN** `unlock` fails and writes nothing
+- **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and writes nothing
+
+#### Scenario: The file is not locked
+- **WHEN** `unlock` gets an ordinary save
+- **THEN** it fails with `SAVE_NOT_LOCKED` before it asks for a password
+
+### Requirement: The unlocked file belongs to the person alone
+On a file system that knows permissions, only the person, and on Windows also the system and its administrators, SHALL be able to read the file that `unlock` writes and its temporary file. The next `unlock` into the same folder SHALL remove a temporary file that an interrupted one left, and no other file.
+
+#### Scenario: Another account on the computer
+- **WHEN** `unlock` has written a save into a folder that other accounts can read
+- **THEN** another account without administrator rights cannot read the save
+
+#### Scenario: Power cut while writing
+- **WHEN** an `unlock` was interrupted and another one runs into the same folder
+- **THEN** the temporary file of the first is gone
+- **AND** the temporary file of an `unlock` that is still running stays
 
 ### Requirement: A wrong password has its own error
 `unlock` SHALL report `SAVE_PASSWORD_WRONG` when the password does not open the key of the file. Its text SHALL also name damage as a possible cause. Nothing SHALL be written.
@@ -73,36 +135,63 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** the salt or the wrapped key in the header was changed
 - **THEN** the error is the same, and its text says that the file may be damaged
 
-### Requirement: Other commands refuse a locked save
-Every command that reads a save, except `unlock` and `files`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. The text SHALL say that the save is not damaged and name `unlock`. No command SHALL wait for a password that nobody was asked for.
+### Requirement: Commands that read a save refuse a locked one
+Every command that reads the content of a save, except `unlock` and `files`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL say that the save is not damaged and name `unlock`. No command SHALL wait for a password that nobody was asked for.
 
 #### Scenario: Apply on a locked save
 - **WHEN** `apply --manifest <locked save>` runs
 - **THEN** it ends at once with `SAVE_LOCKED`
 - **AND** no app is installed and no setting is changed
 
-#### Scenario: Upload of a locked save
-- **WHEN** `backup push --profile <locked save>` runs
-- **THEN** it fails with `SAVE_LOCKED` and uploads nothing
+#### Scenario: Scheduled checks
+- **WHEN** `schedule enable --manifest <locked save>` runs
+- **THEN** it fails with `SAVE_LOCKED` and changes no schedule
+
+#### Scenario: The app sets the baseline
+- **WHEN** a person saves with a password and scheduled checks are on
+- **THEN** the app does not make the locked file the baseline
+
+#### Scenario: Locking twice
+- **WHEN** `lock` gets a file that is locked already
+- **THEN** it fails with `SAVE_LOCKED` and writes nothing
+
+### Requirement: Commands that only carry a file carry a locked save
+`backup push`, `backup estimate` and `files copy --setup` SHALL treat a locked save as a file and SHALL NOT change its bytes.
+
+#### Scenario: Upload and download
+- **WHEN** a locked save is pushed and pulled again
+- **THEN** the same bytes come back, and they still need the password
 
 #### Scenario: Locked setup beside documents
 - **WHEN** `files copy --setup <locked save>` runs
 - **THEN** the documents and the unchanged locked file arrive on the disk
-- **AND** the result says that the setup holds no note about the documents
+- **AND** the result says that the setup holds no record of the documents
 
-### Requirement: The person learns the consequences before locking
-Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. The app SHALL also say that the password does not cover documents on a disk when the save goes along with them.
+### Requirement: The person learns the consequences
+Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. After locking, the app and the result of `lock` SHALL name the oldest version that opens the file, and SHALL say that an older one calls it damaged.
 
 #### Scenario: Before the password
 - **WHEN** a person chooses to lock a save
 - **THEN** the warning stands beside the password fields, before the file is written
 
+#### Scenario: After locking
+- **WHEN** a save was locked
+- **THEN** the person reads which version the other computer needs and that it must be updated first
+
 #### Scenario: Save together with documents
 - **WHEN** a locked save goes to a disk with photos and documents
 - **THEN** the screen says that anybody with the disk can open those files
 
+#### Scenario: Forgotten password
+- **WHEN** a person says that the password is forgotten
+- **THEN** the app names the ways that are left: a new or kept save on the old computer, and the Cloud
+
 ### Requirement: Capture names what can hold private text
-`capture` SHALL report `privateContent[]` with each app that has saved files which can hold private text, and a reason code. It SHALL include kept settings that the engine cannot check. No client SHALL present an empty list as proof that a save holds nothing private.
+`capture` SHALL report `privateContent[]` with each app that has saved files which can hold private text, and a reason code. The marks SHALL cover every app that `docs/what-a-save-holds.md` names under "What can still hold a login", whatever its `sensitivity`. The list SHALL include kept settings that the engine cannot check. No client SHALL present an empty list as proof that a save holds nothing private.
+
+#### Scenario: A token in a script
+- **WHEN** the shell profile of a module with the sensitivity `low` is saved
+- **THEN** `privateContent[]` names that app
 
 #### Scenario: A suggestion that can be declined
 - **WHEN** `privateContent[]` is not empty
@@ -113,9 +202,10 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 - **WHEN** a file is known to hold a login
 - **THEN** it is left out of the save, also when the person chooses a password
 
-### Requirement: Reading is released before writing
-A release that can `unlock` SHALL be public before the release that offers `lock`. The capabilities of the engine SHALL name both commands separately, and the app SHALL offer only what its engine names.
+### Requirement: The app offers only what its engine can do
+The capabilities of the engine SHALL name `lock` and `unlock`, and the app SHALL offer a password only when its engine names both.
 
-#### Scenario: Engine that only reads
-- **WHEN** the engine names `unlock` and not `lock`
-- **THEN** the app opens locked saves and offers no password when saving
+#### Scenario: Older engine
+- **WHEN** the engine does not name the two commands
+- **THEN** the app offers no password when saving
+- **AND** for a locked file it says that Endstate must be updated, and not that the file is damaged
