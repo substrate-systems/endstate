@@ -28,9 +28,9 @@ func TestPrepareGuardsAndToolsMaterializesRegistryKeyExistsVerifier(t *testing.T
 		// A verifier in front of the shipped ones moves the registry verifier.
 		leading []modules.VerifyDef
 	}{
-		{name: "first verifier", moduleID: "apps.heidisql"},
-		{name: "second verifier", moduleID: "apps.heidisql", leading: []modules.VerifyDef{
-			{Type: "file-exists", Path: `%ProgramFiles%\HeidiSQL\heidisql.exe`},
+		{name: "first verifier", moduleID: "apps.mediainfo"},
+		{name: "second verifier", moduleID: "apps.mediainfo", leading: []modules.VerifyDef{
+			{Type: "file-exists", Path: `%ProgramFiles%\MediaInfo\MediaInfo.exe`},
 		}},
 		{name: "other module", moduleID: "apps.mobaxterm"},
 	} {
