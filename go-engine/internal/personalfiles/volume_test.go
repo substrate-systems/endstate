@@ -30,13 +30,12 @@ import (
 type volume struct {
 	t       testing.TB
 	root    string                    // of everything: the disk and both computers
-	disk    string                    // what a flush of the whole volume covers
 	content map[int]diskFile          // by the number of the file, whatever its name is
 	names   map[string]map[string]int // the names in each folder, with the number of the file or folder
 	files   []os.FileInfo             // by number
 	shadow  string                    // holds a link to each file, so that the system gives no number twice
 	listing bool                      // the newest list is of the run that goes on
-	whole   bool                      // a flush of the whole volume works, as on Linux
+	whole   bool                      // a flush of the whole volume works, and one of a folder is an empty promise
 	before  func()                    // runs before each flush
 }
 
@@ -48,9 +47,12 @@ type diskFile struct {
 }
 
 // newVolume starts with everything that is there now on the disk. All folders of the test
-// lie on it.
+// lie on it. With whole it plays the harder of two systems: a flush of a folder says yes and does
+// nothing, as with some drivers for FAT and NTFS, and only a flush of a file brings its name along.
+// Without it, a flush of a folder is honest, and nobody can flush the whole volume. No file system
+// on macOS was seen to do the first, and the engine cannot flush a volume there.
 func newVolume(w *world, whole bool) *volume {
-	v := &volume{t: w.t, root: w.root, disk: w.disk, whole: whole}
+	v := &volume{t: w.t, root: w.root, whole: whole}
 	v.start()
 	return v
 }
@@ -66,19 +68,38 @@ func (v *volume) play() (stop func()) {
 		if v.before != nil {
 			v.before()
 		}
-		if !whole {
-			v.flush(path)
-			return nil
-		}
-		if !v.whole {
+		info, err := os.Lstat(path)
+		must(v.t, err)
+		switch {
+		case whole && !v.whole:
 			return durable.ErrNoVolumeSync
+		case whole:
+			v.flushAll(v.volumeOf(path))
+		case !info.IsDir():
+			v.flush(path)
+			if v.whole {
+				v.nameOf(path)
+			}
+		case !v.whole || runtime.GOOS == "darwin":
+			v.flush(path)
 		}
-		if folder, err := filepath.Rel(v.disk, path); err != nil || !filepath.IsLocal(folder) {
-			return fmt.Errorf("a flush of another volume: %s", path)
-		}
-		v.flushAll(v.disk)
 		return nil
 	})
+}
+
+// volumeOf gives the top of the volume with path: the disk, or one of the computers.
+func (v *volume) volumeOf(path string) string {
+	below := strings.Split(v.short(path), "/")
+	return filepath.Join(v.root, below[0])
+}
+
+// nameOf brings the name of a file to the disk. Another name that it had can still be there too.
+func (v *volume) nameOf(path string) {
+	folder := filepath.Dir(path)
+	if v.names[folder] == nil {
+		v.names[folder] = map[string]int{}
+	}
+	v.names[folder][filepath.Base(path)] = v.number(path)
 }
 
 func (v *volume) number(path string) int {
@@ -660,7 +681,7 @@ func TestAKilledRunAndThenACut(t *testing.T) {
 	} {
 		for _, whole := range []bool{true, false} {
 			if whole && runtime.GOOS == "windows" {
-				continue // Windows has no such flush, and files are slow there
+				continue // files are slow there, and the other tests play this disk too
 			}
 			t.Run(fmt.Sprintf("%s, whole %v", name, whole), func(t *testing.T) {
 				for n, ended := 1, false; !ended && !t.Failed(); n++ {

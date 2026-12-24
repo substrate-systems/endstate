@@ -131,23 +131,46 @@ func TestWhatBringsANameToTheDisk(t *testing.T) {
 		name    string
 		relied  bool // the engine takes the word of this one
 		flushes func(top, folder, file string) error
+		give    func(temporary, file string) error // os.Rename without it
 	}
+	link := func(flush func(file string) error) func(temporary, file string) error {
+		return func(temporary, file string) error {
+			return errors.Join(os.Link(temporary, file), flush(file), os.Remove(temporary))
+		}
+	}
+	none := func(string, string, string) error { return nil }
 	ways := []way{
-		{"nothing more", false, func(string, string, string) error { return nil }},
-		{"the file once more", false, func(_, _, file string) error { return durable.SyncFile(file) }},
-		{"the top folder", false, func(top, _, _ string) error { return durable.SyncDirectory(top) }},
+		{"nothing more", false, none, nil},
+		{"the file once more", false, func(_, _, file string) error { return durable.SyncFile(file) }, nil},
+		{"the top folder", false, func(top, _, _ string) error { return durable.SyncDirectory(top) }, nil},
 		{"its folder", false, func(top, folder, _ string) error {
 			return errors.Join(durable.SyncDirectory(folder), durable.SyncDirectory(filepath.Dir(folder)))
+		}, nil},
+		{"the volume", true, func(top, _, _ string) error { return flushVolume(top) }, nil},
+		{"the way of the engine", true, none, durable.RenameNoReplace},
+	}
+	// A restore gives a file its name with a link, where the system has links.
+	links := []way{
+		{"a link, nothing more", false, none, link(func(string) error { return nil })},
+		{"a link, its folder", false, none, link(func(file string) error {
+			return errors.Join(durable.SyncDirectory(filepath.Dir(file)), durable.SyncDirectory(filepath.Dir(filepath.Dir(file))))
+		})},
+		{"a link, the file", false, none, link(durable.SyncFile)},
+		{"a link, the way of the engine", true, none, func(temporary, file string) error {
+			_, err := durable.PublishNoReplace(temporary, file)
+			return err
 		}},
-		{"the volume", true, func(top, _, _ string) error { return flushVolume(top) }},
-		{"the way of the engine", true, func(string, string, string) error { return nil }},
 	}
 	eachFileSystem(t, func(t *testing.T, fileSystem string) {
+		ways := ways
+		if runtime.GOOS == "linux" && slices.Contains(homeFileSystems, fileSystem) {
+			ways = append(slices.Clone(ways), links...)
+		}
 		for _, way := range ways {
 			t.Run(way.name, func(t *testing.T) {
-				rename := os.Rename
-				if way.name == "the way of the engine" {
-					rename = durable.RenameNoReplace
+				give := way.give
+				if give == nil {
+					give = os.Rename
 				}
 				disk := newPulledDisk(t, fileSystem)
 				old := filepath.Join(disk.path, "there", "deep")
@@ -161,14 +184,14 @@ func TestWhatBringsANameToTheDisk(t *testing.T) {
 					temporary, file := filepath.Join(folder, "unfinished"), filepath.Join(folder, "photo.txt")
 					must(t, os.WriteFile(temporary, []byte("content"), 0o644))
 					must(t, durable.SyncFile(temporary))
-					must(t, rename(temporary, file))
+					must(t, give(temporary, file))
 					refused = errors.Join(refused, way.flushes(disk.path, folder, file))
 				}
 				how := disk.cut()
 				var missing []string
 				for _, folder := range []string{old, fresh} {
 					if data, err := os.ReadFile(filepath.Join(folder, "photo.txt")); err != nil || string(data) != "content" {
-						missing = append(missing, fmt.Sprintf("the file in the folder %s (%v)", filepath.Base(folder), err))
+						missing = append(missing, "the file in the folder "+filepath.Base(folder))
 					}
 				}
 				t.Logf("PROOF %s, %s: answer %v, %d of 2 files, missing %q, after %s", fileSystem, way.name, refused, 2-len(missing), missing, how)
@@ -431,7 +454,7 @@ func TestADiskThatIsPulledAfterAnUndo(t *testing.T) {
 // A restore that is cut has each file that it gave a name, and the next one ends the work.
 func TestADiskThatIsPulledWhileARestoreRuns(t *testing.T) {
 	eachHome(t, func(t *testing.T, fileSystem string) {
-		for _, at := range []moment{{"arrived", 5, ""}, {"planned", 9, ""}, {"placed", 9, ""}, {"placed", 42, ""}} {
+		for _, at := range []moment{{"arrived", 5, ""}, {"planned", 9, ""}, {"placed", 1, ""}, {"placed", 9, ""}, {"placed", 42, ""}} {
 			t.Run(at.String(), func(t *testing.T) {
 				w, disk := homeWorld(t, fileSystem)
 				want, placed := w.wanted(), map[string]string{"Documents/own.txt": "own"}
