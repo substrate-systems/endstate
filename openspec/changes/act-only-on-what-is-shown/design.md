@@ -7,13 +7,13 @@ restore" means only with `--enable-restore`. **New** marks what this change adds
 |---|---|---|---|---|
 | Package | all | `apply` | yes; `version` and `otherSource` **new** | `--only` |
 | Source inventory, mapped to apps | Linux, macOS | `apply` | yes, as apps | `--only` |
-| File entry, `delete-glob`, with a module name | all | on restore | **new** | filter |
-| `registry-set`, `registry-import` (HKCU only), with a module name | Windows | on restore | **new** | filter |
-| The same entries without a module | as above | on restore | **new** | filter **new** |
-| Entries of a schema 2 legacy lane | all | on restore | **new**, each entry | filter |
-| Config sets (`configCaptures`) | all | on restore | **new** | filter |
-| App and desktop `settings` | all | on restore | yes | filter |
-| `homeManager` | Linux, macOS | on restore | **new** | filter **new** |
+| File entry, `delete-glob`, with a module name | all | on restore | **new** | filter and `--only` |
+| `registry-set`, `registry-import` (HKCU only), with a module name | Windows | on restore | **new** | filter and `--only` |
+| The same entries without a module | as above | on restore | **new** | filter and `--only` **new** |
+| Entries of a schema 2 legacy lane | all | on restore | **new**, each entry | filter and `--only` |
+| Config sets (`configCaptures`) | all | on restore | **new** | filter and `--only` |
+| App and desktop `settings` | all | on restore | yes | filter and `--only` |
+| `homeManager` | Linux, macOS | on restore | **new** | filter and `--only` **new** |
 | `verify` | all | only reads, in `verify` and `rebuild` | paths on a network share, in a warning **new** | filter and `--only`, with its module or as the own part **new** |
 | `manual.verifyPath` | all | only reads, in `apply` and `verify` | in the row of its app, where `plan` has one | `--only` |
 | `includes` | all | only reads, on load | - | bundles refuse them; network shares **new** |
@@ -120,16 +120,16 @@ with `_`. The loader will refuse such an id for schema 1 too, and a test reads t
 catalogue. The word needs no quotes in sh, cmd or PowerShell.
 
 A filter that names nothing is an error, like an empty `--only`. Both flags also accept their
-value after an equals sign. The parser ignores an argument that it does not know, so that form
-would otherwise select everything.
+value after an equals sign, as every option with a value does. The parser used to ignore that
+form, and the run then selected everything.
 
 ### 5. Which entries a filter selects
 
-Only a filter asks for ownership. Without one, lanes, `--only` and result rows keep the
-name that the entry gives, and everything runs as before. `restoreModulesAvailable` stays.
+Only a filter or `--only` asks for ownership. Without both, every entry runs as before, and
+lanes keep the name that the entry gives. `restoreModulesAvailable` stays.
 
 The name comes from `fromModule`, else from the folder in `source` (`configs/<module>/`).
-With a filter it counts when the catalogue's module has, on this system, an entry with
+With one of the two options it counts when the catalogue's module has, on this system, an entry with
 
 - the same kind: file write; `delete-glob` with the same pattern; registry key; registry value;
 - the same target, not one inside or above it;
@@ -173,6 +173,9 @@ that record, so it needs no tags. Whoever changes a target sees the test fail an
 command. A list in each module was the other choice: it needs a change of the schema, and
 the person who removes a target would have to know to add it there.
 
+A config set that its module no longer has is listed there too. A restore skips a saved set of
+that name with the reason `config_set_missing` and says why.
+
 **Checks of an older save.** The files that a save holds depend on the source computer and on
 the module of that time. The checks of today's module are for the files of today. So a
 direct restore, and the capture before it, pass over the check for a file that the save does
@@ -186,8 +189,9 @@ module and the place, and the source rule holds. The catalogue refuses a former 
 is a home folder, a folder or a registry key that many apps share, or one that holds such a
 place, both when the list is written and when it is read.
 
-`verify` follows the same filter. It still checks the manifest's own `verify` entries, except
-those on a network share (section 8).
+`verify` follows the filter and `--only`. An entry of `verify` belongs to each module of the
+catalogue that has the same check, and comes with it. An entry that no module has is of the
+setup's own part, and so is one on a network share (section 8).
 
 `--only` limits entries too, by the module that the catalogue confirms. A run with both options
 writes only what both select. Everything else is the setup's own part: entries of no confirmed

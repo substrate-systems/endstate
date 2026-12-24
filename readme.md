@@ -383,7 +383,7 @@ Endstate prioritizes safety over speed:
 |---------|----------|
 | **Backup before overwrite** | Existing files are backed up before restoration |
 | **Non-destructive** | No deletions unless explicitly configured |
-| **Dry-run support** | `apply`, `rebuild`, `restore`, `revert`, `rollback`, `native` and `export-config` take `--dry-run` to preview changes |
+| **Dry-run support** | `apply`, `rebuild`, `restore`, `revert`, `rollback`, `native` and `export-config` take `--dry-run` to preview changes; the other commands that write refuse it |
 | **Explicit destructive ops** | Destructive operations require explicit flags |
 | **Atomic operations** | Failed operations roll back where possible |
 | **Checksum verification** | Restored files are verified against expected hashes |

@@ -9,7 +9,7 @@
 
 ### Requirement: A restore filter limits everything that a restore writes
 
-The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter, ownership SHALL NOT influence what runs. With `--only` too, a restore SHALL write only what both options select.
+The apply, restore, rebuild and verify commands SHALL support a `--restore-filter` flag that limits everything a restore writes to what the filter names. A filter names config modules, and with the reserved word `_manifest` everything that belongs to no module. A filter that names nothing SHALL be an error before anything changes. Without a filter and without `--only`, ownership SHALL NOT influence what runs. With both options, a restore SHALL write only what both options select.
 
 #### Scenario: Filter restricts restore to listed modules
 

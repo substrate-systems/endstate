@@ -63,7 +63,7 @@ Per-command flags:
                        Alias: --profile <path> (apply, verify, plan)
   --target <system>    Answer for a new computer with windows, linux or darwin (plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
-  --dry-run            Preview changes without applying them (apply, restore, revert)
+  --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config)
   --expect-manifest-hash <hash>
                        Start only when the setup file has this manifest.hash, as plan gives it (apply)
   --show-left-out      List also what --only and --restore-filter leave out (plan, apply --dry-run)
@@ -605,10 +605,11 @@ func splitOptionValues(args []string) []string {
 }
 
 // unusableFlag returns a flag that the command cannot follow, for a command that changes the
-// computer or writes a save: one that the engine does not know, or one that would limit
-// another command. Without it the run could do more than the person asked for, such as a
+// computer, writes a save or exports: one that the engine does not know, or one that would
+// limit another command. Without it the run could do more than the person asked for, such as a
 // live run for a misspelt --dry-run. The other commands go on without such a flag, but for
-// three whose answer the caller would take for something that it is not.
+// three whose answer the caller would take for something that it is not, and for --dry-run
+// with a command that writes and has no dry run.
 func unusableFlag(p parsedArgs) string {
 	switch {
 	case p.showLeftOut && p.command != "plan" && p.command != "apply":
@@ -619,19 +620,25 @@ func unusableFlag(p parsedArgs) string {
 		return "--target"
 	}
 	switch p.command {
-	case "apply", "capture", "rebuild", "restore", "revert":
+	case "capture", "import", "bootstrap", "backup", "account", "schedule":
+		if p.dryRun {
+			return "--dry-run"
+		}
+	}
+	switch p.command {
+	case "apply", "capture", "rebuild", "restore", "revert", "export-config":
 	default:
 		return ""
 	}
-	undoes := p.command == "revert"
+	wholeOnly := p.command == "revert" || p.command == "export-config"
 	switch {
 	case p.unknownFlag != "":
 		return p.unknownFlag
-	case (undoes || p.command == "restore") && (p.only != "" || p.onlyMissingValue):
+	case (wholeOnly || p.command == "restore") && (p.only != "" || p.onlyMissingValue):
 		return "--only"
 	case p.command != "capture" && (p.exclude != "" || p.excludeMissing):
 		return "--exclude"
-	case undoes && p.restoreFilterGiven:
+	case wholeOnly && p.restoreFilterGiven:
 		return "--restore-filter"
 	}
 	return ""

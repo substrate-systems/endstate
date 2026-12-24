@@ -43,7 +43,7 @@ The `kconfig` format SHALL accept the entries, comments, nested groups, translat
 - **AND** they SHALL NOT say so for a marked, locked or out-of-bounds value
 
 ### Requirement: A marked key is refused and its neighbours are not
-A wanted key SHALL NOT be read or written when it has a marker or a translation, or when its group or its file is locked with `[$i]`. Capture SHALL report `setting_value_not_carried`; plan and apply SHALL report `setting_unreadable`. A marker on another key or group SHALL NOT stop it, unless it locks the whole file.
+A wanted key SHALL NOT be read or written when it has a marker or a translation, or when its group or its file is locked with `[$i]`. Capture, plan and apply SHALL report `setting_unreadable`, and the message of capture SHALL say that Endstate does not carry the value. A marker on another key or group SHALL NOT stop it, unless it locks the whole file.
 
 #### Scenario: Recent files carry a marker
 - **WHEN** `[RecentFiles]` holds `File1[$e]=$HOME/a.kra` and the wanted key is plain

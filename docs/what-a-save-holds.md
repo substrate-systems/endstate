@@ -112,6 +112,7 @@ A `.git` folder never travels.
 > 3ds Max, Ardour, Aseprite, AutoHotkey, Avidemux, Claude Code, Clink, Cursor, Gajim, GIMP, GNU Emacs, Godot, Hyper, Keypirinha, KiCad, Mixxx, Neovim, Nuke, Nushell, paint.net, QuickLook, Renoise, WezTerm, Windsurf
 
 GNU Emacs also leaves `init.el`, `.emacs` and `custom.el` behind, because Customize writes logins into them. Copy your start file yourself.
+Gajim, KiCad and QuickLook save no plug-ins: install them again.
 
 ### What you typed stays behind
 

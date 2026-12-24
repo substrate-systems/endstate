@@ -12,7 +12,7 @@ The portable-settings lane reads an INI value only by a section and a key. Some 
 - The `krita` module names the distribution's package, the snap and the Nix program, so a second copy gets `two_copies_installed`.
 - `docs/contracts/cli-json-contract.md` describes all of this.
 
-The `ini` format of a target with a section reads exactly what it read before. The manifest schema, the envelope and the events do not change.
+The `ini` format of a target with a section reads what it read before, except that a file whose last line ends in a carriage return alone is now refused, as such a line elsewhere in the file always was. The manifest schema, the envelope and the events do not change.
 
 ## Capabilities
 

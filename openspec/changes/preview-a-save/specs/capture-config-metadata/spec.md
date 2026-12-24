@@ -15,6 +15,16 @@ A `configModules[]` entry SHALL have a `reason` when some or all of the module's
 - **WHEN** the files of a module are saved and one of its registry values cannot be read
 - **THEN** the entry has the status `captured` and the reason `not_readable`
 
+### Requirement: A part that stays behind on purpose can have no reason
+
+A file, registry key or value that `secrets` or `includeGlobs` leaves out MAY give no `reason` when the rest of the module was saved. `counts.sensitiveExcludedCount` SHALL count what `secrets` kept back.
+
+#### Scenario: One of two files is private
+
+- **WHEN** a module has one settings file that is saved and one that `secrets` names
+- **THEN** the entry has the status `captured` and no reason
+- **AND** `counts.sensitiveExcludedCount` is 1
+
 ### Requirement: Settings left out by rule are not failures
 
 An entry SHALL have the status `skipped` when a rule left its settings out. The reason SHALL be `account_bound` for a module that `--share` leaves out. It SHALL be `duplicate_settings` when another saved module restores the same place. It SHALL be `no_restore` when the bundle takes only settings that it can restore.

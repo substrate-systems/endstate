@@ -345,13 +345,12 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 #### Scenario: Undo returns an INI settings file
 - **WHEN** nothing else changed an INI file since apply and undo reverses every preference of the run
 - **THEN** the file SHALL hold its earlier bytes, including its byte order mark, line endings and missing final line break
-
-#### Scenario: An INI file with a carriage return alone
-
-- **WHEN** a line of the file, also the last one, has a carriage return without a line feed after it
-- **THEN** the engine SHALL refuse the file before it writes anything
 - **AND** a file that apply created SHALL be removed
 - **AND** in a file that did change, undo SHALL remove a section header only when apply added it and the section is empty
+
+#### Scenario: An INI file with a carriage return alone
+- **WHEN** a line of the file, also the last one, has a carriage return without a line feed after it
+- **THEN** the engine SHALL refuse the file before it writes anything
 
 #### Scenario: A capture names a preference that the catalogue lacks
 - **WHEN** the destination catalogue does not declare a captured module or setting ID
@@ -384,3 +383,16 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** a Windows capture with a schema-v2 `configCaptures` set is applied on Linux with `--enable-restore`
 - **THEN** apply SHALL NOT rewrite the set's generation entries for Linux
 - **AND** a generation target that does not resolve to an absolute host path SHALL NOT be written
+
+### Requirement: VLC and Audacity carry named preferences between Windows and Linux
+The `vlc` module SHALL carry the display preferences that it names from the file `vlc-qt-interface`, and no value of `vlcrc`. The `audacity` module SHALL carry the preferences of appearance, automatic saving, view and playback that it names from `Audacity4.ini`, and no value of `audacity.cfg`. No path, recent file, window geometry, device, account or key SHALL cross.
+
+#### Scenario: A person transfers the preferences of VLC
+- **WHEN** a transfer moves VLC between Windows and Linux and the status bar is shown on the source
+- **THEN** apply SHALL set the status bar to shown in `vlc-qt-interface` of the destination and SHALL keep the other keys of that file
+- **AND** when VLC runs, apply SHALL write none of its preferences and SHALL report `app_running`
+
+#### Scenario: A person transfers the preferences of Audacity
+- **WHEN** a transfer moves Audacity 4 between Windows and Linux and automatic saving is off on the source
+- **THEN** apply SHALL turn automatic saving off in `Audacity4.ini` of the destination and SHALL keep the other keys of that file
+- **AND** when the installed Audacity is older than 4, capture and apply SHALL leave its preferences alone and report `app_version_unsupported`

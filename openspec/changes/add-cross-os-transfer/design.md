@@ -170,6 +170,8 @@ A row gives the answer for the state that it names, when no check before it stop
 | The module no longer places it on this system | drops it and warns `setting_unavailable` | | | | `TestUpdateSaysThatAnUnplacedValueIsLeftOut` |
 | The catalogue cannot be loaded | keeps all of them and warns once | | | | `TestUpdateWithoutTheCatalogueKeepsEarlierValues` |
 
+LibreOffice and Krita differ in the rows without a settings file: apply creates one only for a distribution package on Linux. On Windows, for the Flatpak and for the Nix package their preferences wait with `app_migration_pending` until the app has made its file.
+
 Flatpak sets `XDG_CONFIG_HOME` to `~/.var/app/<app>/config`, and a copy without a sandbox uses the person's own. One rule therefore gives the second file from the first, and no module repeats it.
 A distribution package counts only when the module's `equivalents` name it. The package catalogue also joins programs that share a name and not a settings file, such as Code - OSS on Arch.
 The host check asks for the packages that the module names on the destination, whatever system the capture comes from. A capture records only the names of its own distribution.
@@ -218,14 +220,12 @@ VS Code, VSCodium, Cursor and Zed use these types for tab width, tabs or spaces,
 The names and words are each editor's own. Cursor is closed source, so its keys are taken to be those of VS Code.
 Zed's minimap is an object and its gutter line-number switch is nested, so neither crosses.
 
-Flameshot, KeePassXC and OBS Studio use the same lane with their INI files. libobs starts its files with a byte order mark on Windows, so the INI lane reads past it and writes it back.
-Their preferences cover appearance, tray behaviour, snapping and the capture overlay. No path, recent file, account, key, network, update or security setting crosses.
-Two apps stay out of this lane:
+Flameshot, KeePassXC, OBS Studio, VLC and Audacity use the same lane with their INI files. libobs starts its files with a byte order mark on Windows, so the INI lane reads past it and writes it back.
+Their preferences cover appearance, tray behaviour, snapping, the capture overlay, the view, automatic saving and playback. No path, recent file, account, key, network, update or security setting crosses.
+qBittorrent stays out of this lane: it treats a settings file that exists before its first run as an upgrade and then changes a default.
+Of VLC only `vlc-qt-interface` is read. Its `vlcrc` has a description after every section name, which the strict INI reader rejects.
 
-- VLC writes a description after every section name, which the strict INI reader rejects.
-- qBittorrent treats a settings file that exists before its first run as an upgrade and then changes a default.
-
-OBS Studio writes its whole settings file from memory, so a value written while it runs is lost. Its module sets `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. A process list that cannot be read counts as a running app in both, because a write that the app may undo must not be reported as done. Qt apps merge the keys that they did not change into the file, so Flameshot and KeePassXC have no check; a check for every module with `matches.exe` would block writes that are safe.
+OBS Studio, VLC, LibreOffice and Krita write their preferences from memory, so a value written while one of them runs can be lost. Their modules set `portableSettingsRequireAppClosed`, and apply, plan and undo use the process check of the config restore lane with the names in `matches.exe`. Apply leaves the running app's preferences unwritten. Undo reverts the other apps and keeps its record, because a closed run would leave no way back for the app's preferences. A process list that cannot be read counts as a running app in both, because a write that the app may undo must not be reported as done. Flameshot and KeePassXC write only the keys that they changed, so they have no check; a check for every module with `matches.exe` would block writes that are safe.
 
 These rules are module data, so another app with the same shape needs no engine change.
 

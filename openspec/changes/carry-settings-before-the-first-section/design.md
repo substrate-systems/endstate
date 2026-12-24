@@ -33,17 +33,17 @@ KConfig itself lets the last of two equal keys win and merges two equal groups. 
 
 The reader looks each name up once and counts a key's group by number, so its work grows with the size of the file and not with its square, also when a group's name is as long as the file.
 
-**D4. A marker on the wanted key is refused, a marker beside it is not.** With `[$e]`, the value depends on the environment. With `[$i]`, an administrator fixed it and the app would not change it. With `[$d]`, the file says that there is no value. With a language, the app shows another value than the plain one. None of these is the plain choice of a person, and a write would drop the marker. So the key is reported like a value outside its type: capture says `setting_value_not_carried`, plan and apply say `setting_unreadable`, and nothing is written. The same holds for a key that is absent from a locked group or a locked file.
+**D4. A marker on the wanted key is refused, a marker beside it is not.** With `[$e]`, the value depends on the environment. With `[$i]`, an administrator fixed it and the app would not change it. With `[$d]`, the file says that there is no value. With a language, the app shows another value than the plain one. None of these is the plain choice of a person, and a write would drop the marker. So the key is reported like a value outside its type: capture, plan and apply say `setting_unreadable`, the message of capture says that Endstate does not carry the value, and nothing is written. The same holds for a key that is absent from a locked group or a locked file.
 
 A key beside a marked one keeps its meaning, because KConfig keeps the marker per entry. Krita writes `[$e]` on each recent file below the home directory, so refusing the whole file would make the format useless for it.
 
 **D5. Values stay bare.** The types are whole numbers, `true` and `false`, and listed words of letters, digits, dot, underscore and hyphen. KConfig writes these without escapes. KConfig also reads `on` or `1` as true, and drops blank space around a value; the engine does not guess and leaves such a value alone.
 
-**D6. Krita.** `KisConfig` reads and writes its preferences in the group without a name of `kritarc`. That file is in `%LOCALAPPDATA%` on Windows and in the configuration directory on Linux. The module carries whole numbers and switches that the settings dialog shows. It leaves out:
+**D6. Krita.** `KisConfig` reads and writes its preferences in the group without a name of `kritarc`. That file is in `%LOCALAPPDATA%` on Windows and in the configuration directory on Linux. The module carries whole numbers and switches that the settings dialog shows. The preferences that cross between systems leave out:
 
 - the theme, because its names hold spaces (`Krita dark`) and a listed word must not;
 - colours, fonts, the display and tablet pages, resource and swap folders, and the backup suffix, because they depend on the machine or are free text;
-- everything in `kritadisplayrc`, which describes the graphics hardware.
+- everything in `kritadisplayrc`, which describes the graphics hardware. A save for the same system still holds that file.
 
 Krita merges its changes into the file when it saves, but it holds the older values until then and its settings dialog writes all of them at once. A value that apply writes while Krita runs can be lost, so the module sets `portableSettingsRequireAppClosed`.
 

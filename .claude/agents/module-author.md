@@ -120,13 +120,13 @@ For directory copy with exclusions:
 After creating/modifying a module:
 ```powershell
 $env:ENDSTATE_ALLOW_DIRECT = '1'
-.\bin\endstate.ps1 capture --dry-run --json 2>&1 | Select-Object -Last 1
+.\bin\endstate.ps1 capture --only apps.<id> --out <folder>\module-check.endstate --json 2>&1 | Select-Object -Last 1
 ```
 
 For engine-source verification, use:
 
 ```bash
-cd go-engine && go run ./cmd/endstate capture --dry-run --json
+cd go-engine && go run ./cmd/endstate capture --only apps.<id> --out <folder>/module-check.endstate --json
 ```
 
 ## Common Mistakes

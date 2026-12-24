@@ -3,7 +3,7 @@
 The desktop app already captures into its cache folder, shows the result, and saves that same capture. So the preview is exact. But the result leaves four questions open:
 
 - **What arrives on another system?** `plan` answers only for the system it runs on.
-- **Is everything that was saved restored?** No. 38 catalogue modules save files and restore none, and four editors save an extension list that nothing restores.
+- **Is everything that was saved restored?** No. Six catalogue modules save files or registry values and restore none, and four editors save an extension list that nothing restores.
 - **Why were some settings not saved?** The cause is raw text, which can hold a path of the computer.
 - **How does a person leave something out?** `--only` also drops everything that nobody named.
 

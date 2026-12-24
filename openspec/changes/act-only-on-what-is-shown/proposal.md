@@ -25,12 +25,16 @@ name everything that the setup can change, and a filter has to limit all of it.
 - `plan` takes `--restore-filter` and selects as `apply` does.
 - `capabilities` gives the word in `features.restoreFilter`.
 
-Without a filter a restore writes the same as before, also for older saves.
+Without a filter and without `--only` a restore writes the same as before, also for older saves,
+except for what the list below names.
 
 **Changed on purpose:**
 
 - A command with a filter no longer runs entries without a module, nor entries whose module
   no longer has their target in the catalogue. Add `_manifest` to the filter to keep them.
+- `apply` and `rebuild` with `--only` alone no longer run restore entries of no confirmed module,
+  nor `homeManager`. They used to. A warning says so. To bring them, add `--restore-filter` with
+  the wanted modules and `_manifest`.
 - A filter that names nothing is an error. It used to select everything.
 - A manifest that includes a file from another network share no longer loads.
 - `verify` and `rebuild` with `--no-restore` no longer check the manifest's own `verify` entries

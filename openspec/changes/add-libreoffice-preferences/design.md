@@ -145,13 +145,13 @@ out of scope.
 
 ### Package names
 
-The module and `catalog/packages/libreoffice.jsonc` name only packages found at
+The module and `catalog/packages/libreoffice.jsonc` name packages found at
 their source: the index of the Ubuntu archive for `apt`, the package recipe of
 CentOS Stream 9 for `dnf`, and the recipes of Arch Linux for `pacman`. A capture
 that finds one of them reads the preferences. The catalogue also names the
 Flatpak, which joins the Nix package to the module. The name `libreoffice` for `zypper`
-in the module was proven later. The names in Fedora itself come
-without such a source.
+in the module was proven later. Whether Fedora itself uses the
+same names was not checked at a source.
 
 ## Risks
 

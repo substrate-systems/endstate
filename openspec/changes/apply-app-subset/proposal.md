@@ -5,8 +5,11 @@
 ## What Changes
 
 - **New `apply --only <id[,id...]>` flag** — limits the run to manifest apps whose manifest `id` is in the comma-separated list. Filtering happens at the manifest level before planning, so every downstream stage (plan, drivers, config-module expansion, restore scoping, verify, events, summary counts) behaves as if the manifest contained only the selected apps.
-- **Validation before execution** — ids that match no manifest app fail the run with a validation error listing the unknown ids (typo protection); a selection that yields zero apps is likewise rejected. No partial execution on invalid input.
+- **Validation before execution** — ids that match no row of `plan` and no module with settings in the file fail the run with a validation error listing the unknown ids (typo protection); a selection that yields zero apps is likewise rejected. No partial execution on invalid input.
 - **Guarded composition** — `--only` combined with `--prune` is rejected: prune converges to the exact manifest set, and pruning against a deliberate subset would classify every unselected app as drift. `--only` with `--dry-run` works and is the GUI preview path.
+- **The other commands** — `plan`, `verify` and `rebuild` take `--only` too. An id can also name a row from the source inventory, or a module with settings in the file.
+- **The setup's own part** — what the setup writes itself (entries of no confirmed module, and `homeManager`) stays out with `--only`, unless `--restore-filter` contains `_manifest`.
+- **What a preview can show and a run can check** — `plan` and `apply --dry-run` take `--show-left-out`, which also lists what the options leave out. `apply` takes `--expect-manifest-hash` and fails with `MANIFEST_CHANGED` when the setup file is another one.
 - **Capability advertisement** — `--only` appears in `commands.apply.flags` (the documented probe for flag support).
 - **Mark on rows that the engine makes** — a row for the settings of an app that the file does not list names the module in `standsFor`, in `plan` and `apply`.
 

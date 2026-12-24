@@ -70,7 +70,7 @@ cd go-engine && go test ./internal/modules/...
 cd go-engine && go test ./internal/commands/...
 
 # Load all modules and check for load errors
-cd go-engine && go run ./cmd/endstate capture --dry-run --json 2>&1
+cd go-engine && go run ./cmd/endstate plan --manifest ../manifests/examples/catalog-test.jsonc --json 2>&1
 ```
 
 ## Expected Output Format

@@ -873,7 +873,7 @@ func TestDryRunTakesAValueAfterAnEqualsSign(t *testing.T) {
 
 // Without a flag that it does not know, a command could do more than the person asked for.
 func TestUnknownFlagStopsACommandThatWrites(t *testing.T) {
-	for _, command := range []string{"apply", "capture", "rebuild", "restore", "revert"} {
+	for _, command := range []string{"apply", "capture", "rebuild", "restore", "revert", "export-config"} {
 		for arg, name := range map[string]string{
 			"--dryrun": "--dryrun", "-DryRun": "-DryRun", "--sanitise": "--sanitise", "--manifesto=example-private-name": "--manifesto",
 		} {
@@ -888,6 +888,7 @@ func TestUnknownFlagStopsACommandThatWrites(t *testing.T) {
 	for _, args := range [][]string{
 		{"restore", "--only", "apps.example"}, {"revert", "--only", "apps.example"}, {"revert", "--restore-filter", "apps.example"},
 		{"apply", "--exclude", "example"}, {"rebuild", "--exclude=example"}, {"restore", "--exclude"},
+		{"export-config", "--only", "apps.example"}, {"export-config", "--exclude=example"}, {"export-config", "--restore-filter", "apps.example"},
 	} {
 		flag, _, _ := strings.Cut(args[1], "=")
 		if _, eerr := dispatch(parseArgs(args)); eerr == nil || !strings.Contains(eerr.Message, `has no option "`+flag+`"`) {
@@ -906,6 +907,43 @@ func TestUnknownFlagStopsACommandThatWrites(t *testing.T) {
 	}
 	if _, eerr := dispatch(parseArgs([]string{"capabilities", "--example-flag", "--json"})); eerr != nil {
 		t.Errorf("capabilities with an unknown flag: %+v, want an answer", eerr)
+	}
+}
+
+// Somebody who asks for a dry run expects that nothing is written.
+func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
+	keepRealRunsOut(t)
+	parsed := parseArgs([]string{"capture", "--dry-run=false"})
+	if flag := unusableFlag(parsed); flag != "" {
+		t.Errorf("capture --dry-run=false refuses %s", flag)
+	}
+	for _, args := range [][]string{
+		{"capture"}, {"capture", "--out", filepath.Join(t.TempDir(), "example.endstate")}, {"import", "--from", "unigetui"}, {"bootstrap"},
+		{"backup", "logout"}, {"account", "delete", "--confirm"}, {"schedule", "disable"},
+	} {
+		for _, flag := range []string{"--dry-run", "--dry-run=true"} {
+			line := append(slices.Clone(args), flag)
+			// Ask first without the command: were the refusal missing, it would run.
+			if unusableFlag(parseArgs(line)) != "--dry-run" {
+				t.Errorf("%v: --dry-run is not refused", line)
+				continue
+			}
+			_, eerr := dispatch(parseArgs(line))
+			if eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, `has no option "--dry-run"`) {
+				t.Errorf("%v: error = %+v, want a refusal that names --dry-run", line, eerr)
+			}
+		}
+	}
+	// A command that takes a dry run, or that writes nothing, goes on.
+	data, eerr := commands.RunCapabilities()
+	if eerr != nil {
+		t.Fatal(eerr)
+	}
+	for command, supported := range data.(commands.CapabilitiesData).Commands {
+		writes := slices.Contains([]string{"capture", "import", "bootstrap", "backup", "account", "schedule"}, command)
+		if refused := unusableFlag(parseArgs([]string{command, "--dry-run"})) != ""; refused != writes || refused && slices.Contains(supported.Flags, "--dry-run") {
+			t.Errorf("%s --dry-run: refused %v, want %v", command, refused, writes)
+		}
 	}
 }
 
