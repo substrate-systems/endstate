@@ -74,10 +74,13 @@ func (f *flushes) all(path string) error {
 }
 
 // left brings to the disk that path has gone from its folder. That folder can be gone too.
-func (f *flushes) left(path string) error {
+func (f *flushes) left(path string) error { return nearestAbove(path, f.folder) }
+
+// nearestAbove calls flush for the nearest folder above path that is there.
+func nearestAbove(path string, flush func(folder string) error) error {
 	for {
 		above := filepath.Dir(path)
-		if err := f.folder(above); !gone(err) || filepath.Dir(above) == above {
+		if err := flush(above); !gone(err) || filepath.Dir(above) == above {
 			return err // the drive itself can be gone
 		}
 		path = above

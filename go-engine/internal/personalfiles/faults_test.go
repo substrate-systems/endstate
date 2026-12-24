@@ -318,15 +318,15 @@ func TestAFlushThatFailsWhenAFileMovesBack(t *testing.T) {
 
 // Under Windows nothing is above a drive, and the drive can be gone too.
 func TestAWholeDriveIsGone(t *testing.T) {
-	folder, count := t.TempDir(), 0
-	defer checkpoint.FlushInstead(func(path string, _ bool) error {
+	count := 0
+	err := nearestAbove(filepath.Join(t.TempDir(), "Documents", "a.txt"), func(path string) error {
 		if count++; count > 1000 {
 			t.Fatal("the search for a folder that is there has no end")
 		}
 		return &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
-	})()
-	if err := new(flushes).left(filepath.Join(folder, "Documents", "a.txt")); err == nil {
-		t.Error("nothing was flushed, and there is no error")
+	})
+	if !gone(err) {
+		t.Errorf("no folder is there, and the error is %v", err)
 	}
 }
 
