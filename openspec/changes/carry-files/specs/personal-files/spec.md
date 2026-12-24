@@ -291,7 +291,7 @@ Before it copies, the engine SHALL compare the free space of the target with wha
 
 ### Requirement: A copy can continue after an interruption
 
-The engine SHALL give a file its real name on the disk only when it is complete and flushed. An entry of the list SHALL reach the disk only after the content of its file and the names of all folders above it. The engine SHALL bring everything that the list names to the disk before it writes that the check passed, and that line SHALL be the last one. It SHALL NOT rely on a flush that the system accepts but that brings no name to the disk. A later run SHALL skip complete files and copy a file again that changed since. The result SHALL account for each selected file.
+The engine SHALL give a file its real name on the disk only when it is complete and flushed. An entry of the list SHALL reach the disk only after the content of its file and the names of all folders above it. The engine SHALL flush the volume before it writes that the check passed, and that line SHALL be the last one. A later run SHALL skip complete files and copy a file again that changed since. The result SHALL account for each selected file.
 
 #### Scenario: The disk is pulled out
 
@@ -303,15 +303,19 @@ The engine SHALL give a file its real name on the disk only when it is complete 
 - **WHEN** the disk is pulled out at any step of a run, or right after a run said `complete`
 - **THEN** each file that a list on the disk names as finished is there with its whole content and all its folders, except the one that the run was working on, which is named
 
-#### Scenario: A second run replaced files on a disk with exFAT or FAT32
-
-- **WHEN** a second run brought new versions of files to the disk and said `complete`, and the disk is pulled out at once
-- **THEN** the disk holds the new version of each file
-
 #### Scenario: A file is in use, changes or disappears
 
 - **WHEN** a selected file is held open by another program, changes during two attempts, or is deleted before its turn
 - **THEN** the result names it as `in_use`, `changed_while_copying` or `gone`, and the other files are copied
+
+### Requirement: An empty promise of the system is not enough
+
+The engine SHALL NOT rely on a flush that the system accepts but that brings no name to the disk. On such a disk it SHALL use another way that does, before it says `complete`.
+
+#### Scenario: A second run replaced files on a disk with exFAT or FAT32
+
+- **WHEN** a second run brought new versions of files to the disk and said `complete`, and the disk is pulled out at once
+- **THEN** the disk holds the new version of each file
 
 ### Requirement: Every copy is checked from the disk
 
