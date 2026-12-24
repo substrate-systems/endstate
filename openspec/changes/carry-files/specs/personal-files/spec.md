@@ -551,6 +551,20 @@ Each list on the disk SHALL hold the state of the check of its run as `passed`, 
 - **WHEN** the person chooses to delete that folder while the disk with the copy is not connected
 - **THEN** the app warns that it can be the only copy, and deletes only after a second click
 
+### Requirement: An undo that did not end names its restore
+
+After a flush that failed, and after a stop, the answer of `files undo` SHALL name the ID of the restore that it worked on, and the message and the hint for the terminal SHALL name the command with `--run-id`. `files undo` with that ID SHALL NOT touch the files of another restore.
+
+#### Scenario: A flush fails, and an older restore is there
+
+- **WHEN** a computer has two restores, a flush fails during the undo of the newer one, and the person repeats `files undo` with the ID in the answer
+- **THEN** the files of the newer one are taken back, and those of the older one stay
+
+#### Scenario: The person stops an undo after a flush that failed
+
+- **WHEN** a flush failed during `files undo`, and the person stops the run after it
+- **THEN** the state is `stopped`, and the warnings name `disk_not_flushed`
+
 ### Requirement: Taking back can be repeated
 
 `files undo` SHALL be repeatable until nothing is left that it could still take, and SHALL then say so. It SHALL keep files in a folder that is not there open as `place_missing`. A restore that was tried, and of which nothing can be taken now, SHALL NOT stand in the way of an older one.

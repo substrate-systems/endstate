@@ -25,6 +25,7 @@ Each slice ships alone, with its engine part and its app part. The app part of a
 - [x] 2.7i Engine: an error of a flush is never hidden. Let each flush of a copy, a restore and an undo fail once, also after a run that stopped, and look at the result.
 - [x] 2.7j Engine: a usual place whose path leads out of the home folder, and that is not there, is `place_missing` in the first run too.
 - [x] 2.7k Engine: an undo on FAT32 and exFAT under Windows takes the files back, although a move gives them a new identity there.
+- [x] 2.7l Engine: an undo that did not end names its restore and the command that goes on, and says `disk_not_flushed` also when the person stopped it. Test with two restores, and with the home folder on a volume of its own.
 - [ ] 2.7g On a Mac: find a number that changes only when a disk is connected again, and show that a check after it reads from the disk. Until then `copy` never says `complete` there.
 - [ ] 2.8 Engine: save the setup beside the files with the field in `metadata.json`. Test that a shared setup never has it and that a release without the field opens the file.
 - [ ] 2.9 App: the block of the proposal on the Save screen. The proposed disk appears without a click. Then progress, stop, continue and the last sentence. Test that "are on the disk" never appears before the check has finished.
