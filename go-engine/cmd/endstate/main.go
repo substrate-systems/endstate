@@ -50,6 +50,7 @@ Commands:
   bootstrap       Bootstrap Endstate installation
   backup          Endstate Cloud commands (login, logout, status, ...)
   account         Endstate Cloud account management (delete)
+  files           Take documents and photos along on a disk (places, scan, copy, restore, undo)
   schedule        Scheduled drift-check commands (enable, disable, status, run, discard-upload)
 
 Global flags:
@@ -198,6 +199,8 @@ type parsedArgs struct {
 	approval          string
 	nativeInvalid     bool
 	rollbackInvalid   bool
+	files             commands.FilesFlags
+	filesInvalid      *envelope.Error
 	only              string // apply --only: comma-separated app id subset to process
 	onlyMissingValue  bool   // --only was present but had no value (next token was a flag or EOL)
 	onlyNamesNothing  bool   // the last --only had a value, and it names nothing
@@ -238,6 +241,10 @@ func parseArgs(args []string) parsedArgs {
 		i = 1
 	}
 
+	if p.command == "files" {
+		parseFiles(&p, args[i:])
+		return p
+	}
 	if p.command != "rollback" && p.command != "native" { // these two check their own form
 		args = splitOptionValues(args)
 	}
@@ -687,6 +694,8 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate profile <subcommand> [args] [--json]\n\nSubcommands:\n  list              List discovered profiles\n  path <name>       Resolve profile path from name\n  validate <path>   Validate a profile manifest\n  inspect <manifest-path>  Inspect an extracted manifest read-only, without machine evaluation\n"
 	case "backup":
 		return "Usage: endstate backup <subcommand> [flags] [--json] [--events jsonl]\n\nSubcommands:\n  signup --email <addr> --save-recovery-to <path>\n                              Create account (passphrase + optional 24-word phrase via stdin)\n  claim --token <token> --save-recovery-to <path>\n                              Attach credentials to a pre-account using the bearer claim token\n                              from the buyer's purchase email (passphrase via stdin).\n                              Replaces any existing local session on success.\n  login --email <addr>          Sign in (passphrase via stdin)\n  logout                        Clear local session\n  status                        Report current session state\n  subscribe                     Start an Endstate Cloud subscription checkout (returns checkoutUrl for the GUI to open)\n  browser-session               Mint a 60s /account portal handoff token (returns sessionToken + accountUrl for the GUI to open)\n  push --profile <path> [--backup-id <id>] [--name <label>]\n                              Encrypt and upload a profile\n  pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]\n                              Download and restore a profile\n  list                          List backups\n  versions --backup-id <id>     List versions of a backup\n  delete --backup-id <id> --confirm\n                              Permanently delete a backup\n  delete-version --backup-id <id> --version-id <id> --confirm\n                              Soft-delete a backup version\n  recover --email <addr>        Reset passphrase using recovery phrase (stdin: phrase, then new passphrase)\n\nEnv vars:\n  ENDSTATE_OIDC_ISSUER_URL    Backend issuer URL (default: https://substratesystems.io)\n  ENDSTATE_OIDC_AUDIENCE      JWT audience (default: endstate-backup)\n  ENDSTATE_BACKUP_CONCURRENCY Worker pool size for chunk transfer (default 4, clamp 1..16)\n"
+	case "files":
+		return filesUsage
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -716,6 +725,7 @@ var knownCommands = map[string]struct{}{
 	"catalog-plan": {}, "native": {},
 	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
+	"files": {},
 }
 
 // runCLI is the process entrypoint without os.Exit. Keeping cleanup visible
@@ -1034,6 +1044,9 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	if p.rollbackInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Invalid rollback arguments. Use at most one nonempty selector and specify jsonl with --events.")
 	}
+	if p.filesInvalid != nil {
+		return nil, p.filesInvalid
+	}
 	if p.nativeInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use native with --ref or --run-id and either --dry-run or --approve <digest>.")
 	}
@@ -1059,6 +1072,11 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		return commands.RunNative(p.nativeRefs, p.runID, p.approval, p.dryRun)
 	case "capabilities":
 		return commands.RunCapabilities()
+
+	case "files":
+		flags := p.files
+		flags.Events, flags.EnvelopeID = p.events, p.envelopeRunID
+		return runFilesFn(flags)
 
 	case "apply":
 		if p.onlyMissingValue {

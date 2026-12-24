@@ -30,6 +30,8 @@ type ProfileInspectResult struct {
 	SettingsApps []ProfileInspectSettingsApp `json:"settingsApps"`
 	Warnings     []ProfileInspectWarning     `json:"warnings"`
 	Summary      ProfileInspectSummary       `json:"summary"`
+	// PersonalFiles names the disk with the files that were chosen together with this setup.
+	PersonalFiles *bundle.PersonalFiles `json:"personalFiles,omitempty"`
 }
 
 type ProfileInspectProfile struct {
@@ -264,7 +266,7 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 		}
 		return warnings[i].Code < warnings[j].Code
 	})
-	result := &ProfileInspectResult{Profile: ProfileInspectProfile{Name: name, CapturedAt: capturedAt, ManifestVersion: profileInspectManifestVersion(mf), ManifestPath: path}, Apps: apps, SettingsApps: settings, Warnings: warnings}
+	result := &ProfileInspectResult{Profile: ProfileInspectProfile{Name: name, CapturedAt: capturedAt, ManifestVersion: profileInspectManifestVersion(mf), ManifestPath: path}, Apps: apps, SettingsApps: settings, Warnings: warnings, PersonalFiles: metadata.PersonalFiles}
 	result.Summary.AppCount = len(result.Apps)
 	result.Summary.SettingsRowCount = len(result.SettingsApps)
 	for _, row := range result.SettingsApps {

@@ -33,6 +33,11 @@ const (
 	ErrTestModeInvalid            ErrorCode = "TESTMODE_INVALID"
 	ErrTestModeIsolationViolation ErrorCode = "TESTMODE_ISOLATION_VIOLATION"
 	ErrTestModeCommandForbidden   ErrorCode = "TESTMODE_COMMAND_FORBIDDEN"
+	// The commands for the files of a person.
+	ErrNotEnoughSpace  ErrorCode = "NOT_ENOUGH_SPACE"
+	ErrDiskUnavailable ErrorCode = "DISK_UNAVAILABLE"
+	ErrCopyNotFound    ErrorCode = "COPY_NOT_FOUND" // the folder holds no copy that Endstate made
+	ErrCancelled       ErrorCode = "CANCELLED"
 
 	// Provisioning-generation rollback codes (nix-native-rollback). The package
 	// `rollback` command surfaces these; they are distinct from install/restore

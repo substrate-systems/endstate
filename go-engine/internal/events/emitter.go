@@ -163,6 +163,18 @@ func (e *Emitter) EmitProgress(phase, stage string) {
 	})
 }
 
+// EmitFilesProgress emits how far a files command is. counted says that the totals are known.
+func (e *Emitter) EmitFilesProgress(phase string, filesDone, bytesDone, filesTotal, bytesTotal int64, counted bool) {
+	if !e.enabled {
+		return
+	}
+	event := FilesProgressEvent{BaseEvent: e.base("files-progress"), Phase: phase, FilesDone: filesDone, BytesDone: bytesDone}
+	if counted {
+		event.FilesTotal, event.BytesTotal = &filesTotal, &bytesTotal
+	}
+	e.emit(event)
+}
+
 // EmitItem emits an item progress event. reason and message may be empty
 // strings; reason is always serialised (including as "") to satisfy the
 // contract requirement that the field is present (set to null in PS engine

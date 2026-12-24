@@ -236,6 +236,22 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.desktopSettings` is the canonical gate for text about GNOME and KDE Plasma settings. `supported` is true on Linux and `backends` lists `gsettings` and `kconfig`. The GUI MUST treat an absent object as unsupported, MUST NOT look at the session itself, and renders the cause that the engine puts in a diagnostic or resolution message. Desktop modules use the id prefix `desktop.`.
 
+`features.personalFiles` is the canonical gate for taking documents and photos along on a disk. When it is absent, the GUI offers nothing of it.
+
+- The GUI says "are on the disk" or "are on this computer" only for `state: "complete"`, and names the files of `leftOut` in the same place. For `incomplete` and `stopped` it names what is missing, from `notCopied`, `notOnDisk`, `leftOut`, `notBrought`, `notFinished`, `olderVersions` and `stillOpen`. `success: true` alone is no such proof.
+- For an entry of `stillOpen` on the old computer, the GUI offers a run that includes that place, because only a later run over the place closes it. For an added folder it passes `path` to `--add`. For `place_missing` it first asks the person to turn the drive on, or to put the folder back. On the new computer it says that the old computer can finish the copy.
+- The GUI names `placesMissing` and `notInCopy` as places that this computer or the copy does not have, and not as a loss. A place that is also in `stillOpen` counts as missing.
+- For each file in `notOnDisk` the GUI says that the disk does not hold it any more. It never says that the file is safe elsewhere.
+- For the warning `check_not_possible` the GUI does not ask to connect the disk again. It says that this computer cannot prove that the files are on the disk, and that the new computer compares each one.
+- For `check_needs_reconnect` the GUI asks to take the disk out as usual, to connect it again and to start the same copy again.
+- For the warning `disk_not_flushed` the GUI asks to use "Safely remove" before the disk is pulled out.
+- A failed run can have `data`. The GUI shows it together with the error.
+- To stop a run, the GUI ends the engine process that it started. This is safe at any moment, and the same command goes on.
+- `files copy`, `files restore`, `files undo`, `apply` and `rollback` exclude each other. The GUI runs them one after another. When the setup also goes to Endstate Cloud, the upload runs after `files copy --setup`, because that command writes the record of the disk into the setup file.
+- `personalFiles` of `profile inspect` names the disk and what was chosen. The GUI MUST NOT read it as a proof that the files arrived.
+- The GUI says before the first copy that anybody who has the disk can read the files.
+- `files undo` moves files into the folders in `folders`. Deleting such a folder is a separate step of the person.
+
 `features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
 
 - What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.

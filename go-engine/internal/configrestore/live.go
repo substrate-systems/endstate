@@ -384,7 +384,7 @@ func publishStoreRecordWithBoundary(directory, name string, data []byte, boundar
 	if _, err := temporary.Write(data); err != nil {
 		return err
 	}
-	if err := checkpoint.Flush(temporary.Sync); err != nil {
+	if err := checkpoint.Flush(temporary.Name(), temporary.Sync); err != nil {
 		return err
 	}
 	if err := temporary.Close(); err != nil {

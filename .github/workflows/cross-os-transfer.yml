@@ -1,6 +1,12 @@
 name: Cross-OS transfer
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to try
+        type: choice
+        options: [transfer, pulled-disks]
+        default: transfer
   schedule:
     - cron: '17 5 * * 0'
   pull_request:
@@ -24,6 +30,7 @@ permissions:
 
 jobs:
   source:
+    if: inputs.run != 'pulled-disks'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
+    if: inputs.run != 'pulled-disks'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -123,3 +131,45 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
+  # branch only when the default branch has its file. See docs/testing/pulled-disks.md.
+  pulled-disks:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'pulled-disks'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *setup
+      - name: Install the file systems
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ntfs-3g exfatprogs dosfstools "linux-modules-extra-$(uname -r)"
+      - name: Pull disks out in the middle of a copy and right after it
+        working-directory: go-engine
+        env:
+          TESTS: ^(TestWhatBringsANameToTheDisk|TestADiskThatIsPulled.*)$
+        run: |
+          set -o pipefail
+          go test -c -tags pulleddisk -o "$RUNNER_TEMP/pulleddisk.exe" ./internal/personalfiles
+          run=("$RUNNER_TEMP/pulleddisk.exe" -test.v -test.timeout 50m -test.run "$TESTS")
+          if [ "$RUNNER_OS" = Linux ]; then
+            run=(sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" "${run[@]}")
+          fi
+          "${run[@]}" 2>&1 | tee "$RUNNER_TEMP/pulleddisk.log"
+      - name: Show the results on the page of the run
+        if: always()
+        run: |
+          {
+            echo '```'
+            grep -oE 'PROOF .*|--- (PASS|FAIL): .*' "$RUNNER_TEMP/pulleddisk.log" || echo 'NOT proven: the tests did not run'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

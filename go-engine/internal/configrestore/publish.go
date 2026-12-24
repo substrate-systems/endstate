@@ -7,21 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
-)
 
-type publicationState uint8
-
-const (
-	publicationNotDurable publicationState = iota
-	publicationDurable
-	publicationAmbiguous
+	"github.com/Artexis10/endstate/go-engine/internal/durable"
 )
 
 // ErrPublicationAmbiguous marks a fail-stop result: publication returned an
 // error and the destination could not subsequently be proven absent or equal
 // to the intended immutable record. Callers must not infer that rollback is
 // safe from this error.
-var ErrPublicationAmbiguous = errors.New("journal publication outcome is ambiguous")
+var ErrPublicationAmbiguous = durable.ErrAmbiguous
 
 func publicationFailure(state publicationState, publishErr, reconciliationErr error) error {
 	if state != publicationAmbiguous && (reconciliationErr == nil || os.IsNotExist(reconciliationErr)) {

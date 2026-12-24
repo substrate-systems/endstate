@@ -38,6 +38,17 @@ type ProgressEvent struct {
 	Stage string `json:"stage"`
 }
 
+// FilesProgressEvent says how far a files command is. The totals are absent while the engine
+// still counts. It names no file.
+type FilesProgressEvent struct {
+	BaseEvent
+	Phase      string `json:"phase"`
+	FilesDone  int64  `json:"filesDone"`
+	FilesTotal *int64 `json:"filesTotal,omitempty"`
+	BytesDone  int64  `json:"bytesDone"`
+	BytesTotal *int64 `json:"bytesTotal,omitempty"`
+}
+
 // ItemEvent tracks progress of a single installable item.
 type ItemEvent struct {
 	BaseEvent

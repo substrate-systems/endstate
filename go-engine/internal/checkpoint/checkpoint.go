@@ -23,21 +23,36 @@ func Observe(fn func(step, path string)) (stop func()) {
 	return func() { observer = previous }
 }
 
-var skipsFlush bool
+var flushInstead func(path string, volume bool) error
 
-// Flush runs flush, which brings a file or a folder to the disk. The engine always does.
-func Flush(flush func() error) error {
-	if skipsFlush {
-		return nil
+// Flush runs flush, which brings the file or the folder at path to the disk. The engine always
+// does.
+func Flush(path string, flush func() error) error {
+	if flushInstead != nil {
+		return flushInstead(path, false)
 	}
 	return flush()
+}
+
+// FlushVolume is Flush for the whole volume with folder.
+func FlushVolume(folder string, flush func() error) error {
+	if flushInstead != nil {
+		return flushInstead(folder, true)
+	}
+	return flush()
+}
+
+// FlushInstead calls fn for each flush until the returned function runs. It is for tests: one
+// that plays a disk needs to know what the engine brought to it.
+func FlushInstead(fn func(path string, volume bool) error) (stop func()) {
+	previous := flushInstead
+	flushInstead = fn
+	return func() { flushInstead = previous }
 }
 
 // WithoutFlush lets Flush do nothing until the returned function runs. It is for tests: they look at
 // the files, which are the same without a flush, and a test that stops at each step flushes thousands
 // of times.
 func WithoutFlush() (stop func()) {
-	previous := skipsFlush
-	skipsFlush = true
-	return func() { skipsFlush = previous }
+	return FlushInstead(func(string, bool) error { return nil })
 }

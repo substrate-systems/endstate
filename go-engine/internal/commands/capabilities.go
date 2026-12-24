@@ -15,6 +15,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/backup"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/personalfiles"
 	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
@@ -59,6 +60,14 @@ type FeaturesInfo struct {
 	// KDE Plasma settings.
 	DesktopSettings DesktopSettingsFeature `json:"desktopSettings"`
 	RestoreFilter   RestoreFilterFeature   `json:"restoreFilter"`
+	PersonalFiles   PersonalFilesFeature   `json:"personalFiles"`
+}
+
+// PersonalFilesFeature says that this engine takes the files of a person along on a disk.
+type PersonalFilesFeature struct {
+	Supported bool     `json:"supported"`
+	Commands  []string `json:"commands"`
+	Places    []string `json:"places"`
 }
 
 // RestoreFilterFeature says that --restore-filter limits everything that a restore
@@ -226,6 +235,10 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--from", "--path", "--out", "--pin", "--json"},
 			},
+			"files": {
+				Supported: true,
+				Flags:     []string{"--path", "--disk", "--only", "--add", "--setup", "--from", "--to", "--run-id", "--dry-run", "--json", "--events"},
+			},
 		},
 		Features: FeaturesInfo{
 			Streaming:         false,
@@ -252,6 +265,8 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			LinuxDiscovery:  linuxDiscoveryFeatureFor(runtime.GOOS),
 			DesktopSettings: desktopSettingsFeatureFor(runtime.GOOS),
 			RestoreFilter:   RestoreFilterFeature{ManifestEntries: manifestEntriesWord},
+			PersonalFiles: PersonalFilesFeature{Supported: true, Commands: []string{"places", "scan", "copy", "restore", "undo"},
+				Places: personalfiles.PlaceIDs()},
 		},
 		Platform:           platformInfoFor(runtime.GOOS),
 		GitCommit:          nil,

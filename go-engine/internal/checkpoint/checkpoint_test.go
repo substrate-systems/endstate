@@ -12,14 +12,14 @@ import (
 func TestFlush(t *testing.T) {
 	failed := errors.New("disk full")
 	flush := func() error { return failed }
-	if err := Flush(flush); err != failed {
+	if err := Flush("file", flush); err != failed {
 		t.Errorf("Flush = %v, want %v", err, failed)
 	}
 	stop := WithoutFlush()
-	if err := Flush(flush); err != nil {
+	if err := Flush("file", flush); err != nil {
 		t.Errorf("without a flush: %v", err)
 	}
-	if stop(); Flush(flush) != failed {
+	if stop(); Flush("file", flush) != failed {
 		t.Error("no flush after the stop")
 	}
 }

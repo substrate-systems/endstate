@@ -121,6 +121,14 @@ An unknown manager produces `UNSUPPORTED_PACKAGE_MANAGER`. The engine rejects pr
 - No warnings, no errors for missing configs
 - Matches UX guardrail: install-only profiles are successful outcomes
 
+#### The record of files on a disk
+
+`files copy --setup <file.endstate>` adds the optional object `personalFiles` to `metadata.json` of a saved setup: `disk`, `folder`, `runId`, `files`, `bytes` and `date`.
+
+- It names what was chosen and where. It holds no path and no name of a file, and it is no proof that the files arrived.
+- It changes nothing else in the setup. An engine that does not know it ignores it.
+- A setup that was made with `--share` never has it; the command refuses to add it.
+
 ### INV-CAPTURE-8: Module Schemas Remain Distinct
 
 **Existing modules without `moduleSchemaVersion` remain schema v1 and retain flat capture/restore behavior.**

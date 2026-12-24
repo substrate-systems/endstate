@@ -1082,7 +1082,7 @@ func writeDurableJSON(path string, value any, publish func(temporary, destinatio
 	if _, err := file.Write(data); err != nil {
 		return err
 	}
-	if err := checkpoint.Flush(file.Sync); err != nil {
+	if err := checkpoint.Flush(file.Name(), file.Sync); err != nil {
 		return err
 	}
 	if err := file.Close(); err != nil {

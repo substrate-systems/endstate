@@ -46,7 +46,7 @@ Every event **MUST** include:
 | `version` | integer | Event schema version (always `1` for this contract) |
 | `runId` | string | Run identifier, unique per run (e.g., `"apply-20250101-120000-123-9f3a1c2e"`) |
 | `timestamp` | string | RFC3339 UTC timestamp (informational; NDJSON line order is authoritative) |
-| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"` |
+| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"`, `"files-progress"` |
 
 ### Event Types
 
@@ -65,7 +65,7 @@ Signals transition between engine phases.
 ```
 
 **Fields:**
-- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"`
+- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"` | `"files-scan"` | `"files-copy"` | `"files-check"` | `"files-check-earlier"` | `"files-restore"` | `"files-undo"`
 
 **Guarantees:**
 - First event in stream is always a phase event
@@ -571,6 +571,37 @@ Reports engine-owned progress for staging, each ordered migration edge, validati
 - When failure occurs after target mutation, rollback start and terminal outcome are emitted for the same capture ID.
 - Streaming progress may be in-progress; authoritative envelope terminal status remains exactly `planned`, `restored`, `skipped`, `failed`, `rolled_back`, or `rollback_failed`.
 - A `rollback_failed` outcome is followed by no later config-set mutation in that run.
+
+---
+
+#### 11. Files-Progress Event
+
+Emitted by `files scan`, `files copy`, `files restore` and `files undo`. It says how far the run is. It never names a file or a folder.
+
+```json
+{
+  "version": 1,
+  "runId": "files-20250101-120000-MACHINE",
+  "timestamp": "2025-01-01T12:00:00.123Z",
+  "event": "files-progress",
+  "phase": "files-copy",
+  "filesDone": 1200,
+  "filesTotal": 4812,
+  "bytesDone": 1048576,
+  "bytesTotal": 4194304
+}
+```
+
+**Fields:**
+- `phase`: the phase that the numbers belong to. `files copy` goes through `files-scan`, `files-copy` and `files-check`, each with its own numbers from zero. When the disk also holds files that only earlier runs brought, `files-check-earlier` follows and reads those too. It can take longer than all phases before it.
+- `filesTotal`, `bytesTotal`: absent in `files-scan`, while the engine still counts. An absent total is unknown, not 0.
+
+**Guarantees:**
+- At most about four events in a second, and one when a counted phase has ended.
+- The numbers of a phase never go down.
+- The end of `files-copy` does not mean that the files are safe. Only `state: "complete"` in the envelope says that each chosen file was compared with its original.
+
+`files places` emits no event.
 
 ---
 
