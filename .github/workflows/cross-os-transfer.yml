@@ -1,6 +1,16 @@
 name: Cross-OS transfer
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to try
+        type: choice
+        options: [transfer, whole-move-linux, linux-names]
+        default: transfer
+      version:
+        description: Release for the whole move, as in v1.2.3. Empty takes the newest.
+        type: string
+        default: ''
   schedule:
     - cron: '17 5 * * 0'
   pull_request:
@@ -24,6 +34,7 @@ permissions:
 
 jobs:
   source:
+    if: inputs.run == '' || inputs.run == 'transfer'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +70,7 @@ jobs:
           if-no-files-found: error
 
   apt:
+    if: inputs.run == '' || inputs.run == 'transfer'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -123,3 +135,139 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # A whole move to five Linux systems, started by hand. It measures a released
+  # program. A job is red when a contract is broken; its table has every finding.
+  linux-first:
+    if: inputs.run == 'whole-move-linux'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows, debian, ubuntu, fedora, arch, opensuse]
+    runs-on: ${{ matrix.system == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    env: &release
+      ENGINE: ${{ inputs.version }}
+    steps:
+      - *checkout
+      - name: Prepare WinGet
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -AllUsers
+          }
+      - name: Set up the first Windows computer and save it
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/smoke/whole-move-linux.sh first-windows
+      - &computer
+        name: Install what starts a virtual computer
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          df -h "$RUNNER_TEMP"
+      - name: Set up the first Linux computer and save it
+        if: runner.os == 'Linux'
+        run: bash scripts/smoke/linux-computer.sh ${{ matrix.system }} first
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: save-${{ matrix.system }}
+          path: ${{ runner.temp }}/move/saves
+          retention-days: 3
+      - &answers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: answers-${{ github.job }}-${{ matrix.system }}
+          path: |
+            ${{ runner.temp }}/move/said
+            ${{ runner.temp }}/move/rows.md
+          retention-days: 14
+
+  linux-second:
+    needs: linux-first
+    if: ${{ !cancelled() && inputs.run == 'whole-move-linux' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: debian, from: fedora }
+          - { system: ubuntu, from: arch }
+          - { system: fedora, from: ubuntu }
+          - { system: arch, from: opensuse }
+          - { system: opensuse, from: debian }
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: *release
+    steps:
+      - *checkout
+      - *computer
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: save-{windows,${{ matrix.from }}}
+          path: ${{ runner.temp }}/incoming
+          merge-multiple: true
+      - name: Bring both setups onto a new Linux computer
+        env:
+          FROM: ${{ matrix.from }}
+        run: bash scripts/smoke/linux-computer.sh ${{ matrix.system }} second
+      - *answers
+
+  # Every Linux name of scripts/smoke/linux-names.txt, started by hand.
+  linux-names:
+    if: inputs.run == 'linux-names'
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [flathub]
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
+        of: [8]
+        include:
+          - { source: nixpkgs, group: 1, of: 3 }
+          - { source: nixpkgs, group: 2, of: 3 }
+          - { source: nixpkgs, group: 3, of: 3 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - *checkout
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache /opt/ghc
+          df -h "$HOME"
+      - name: Install Flatpak
+        if: matrix.source == 'flathub'
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq flatpak
+      - name: Install Nix
+        if: matrix.source == 'nixpkgs'
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        with:
+          github-token: ''
+          diagnostic-endpoint: ''
+      - name: Install and remove each name
+        run: bash scripts/smoke/linux-names.sh group ${{ matrix.source }} ${{ matrix.group }} ${{ matrix.of }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: names-${{ matrix.source }}-${{ matrix.group }}
+          path: ${{ runner.temp }}/names
+          retention-days: 14
+
+  linux-names-table:
+    needs: linux-names
+    if: ${{ !cancelled() && inputs.run == 'linux-names' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: names-*
+          path: ${{ runner.temp }}/groups
+      - name: One table of all names
+        run: bash scripts/smoke/linux-names.sh table "$RUNNER_TEMP/groups"
