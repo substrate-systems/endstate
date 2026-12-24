@@ -90,7 +90,12 @@ ask() {
 }
 
 # words <name>: what a person reads.
-words() { cat "$said/$1.out" "$said/$1.err" 2> /dev/null | head -c 2000; }
+words() { cat "$said/$1.err" "$said/$1.out" 2> /dev/null | head -c 2000; }
+
+# unpack <zip> <folder>: hosted Windows has 7z and no unzip.
+unpack() {
+  if [ "$os" = windows ]; then 7z x -y -o"$2" "$1" > /dev/null; else unzip -q "$1" -d "$2"; fi
+}
 
 # answer <name> <filter>: a value of a JSON answer, or a short word for "not JSON".
 answer() { jq -rc "$2" "$said/$1.out" 2> /dev/null || printf 'no JSON answer: %s' "$(words "$1" | head -c 500)"; }
@@ -133,7 +138,7 @@ get_endstate() {
   mkdir -p distribution
   if [ "$os" = windows ]; then
     archive=endstate-windows-amd64.zip
-    curl -sSfL -o "$archive" "$base/$archive" && unzip -q "$archive" -d distribution
+    curl -sSfL -o "$archive" "$base/$archive" && unpack "$archive" distribution
     cli="$work/distribution/endstate.exe"
   else
     archive="endstate-$os-$arch.tar.gz"
@@ -156,7 +161,11 @@ get_endstate() {
   if [ "$os" != windows ]; then
     cli="$(answer bootstrap '.data.shimPath')"
     [ -x "$cli" ] || cli="$work/distribution/endstate"
-    say fresh-shell "${SHELL:-/bin/zsh}" -lc 'command -v endstate || { echo "endstate: not found"; echo "$PATH"; exit 1; }'
+    ask bootstrap-person bootstrap
+    row look 'bootstrap, for a person' "exit $status; $(words bootstrap-person)"
+    # A new terminal has the login files and nothing of this job.
+    # shellcheck disable=SC2016
+    say fresh-shell env -i HOME="$HOME" "$([ "$os" = darwin ] && echo /bin/zsh || echo /bin/bash)" -lic 'command -v endstate || { echo "endstate: not found"; echo "$PATH"; exit 1; }'
     if [ "$status" -eq 0 ]; then row works 'a new terminal finds endstate' "$(words fresh-shell)"; else row breaks 'a new terminal finds endstate' "$(words fresh-shell)"; fi
   fi
   ask capabilities capabilities --json
@@ -220,7 +229,7 @@ look_into() {
   fi
   rm -rf "$folder"
   mkdir "$folder"
-  unzip -q "$1" -d "$folder"
+  unpack "$1" "$folder"
   (cd "$folder" && find . -type f | sort) > "$said/$name.files"
   echo "::group::$name holds"
   cat "$said/$name.files"
@@ -373,7 +382,7 @@ SETUP_END
 
 # receive <save> <label> [named]: preview, install with settings, check.
 receive() {
-  local save="$1" label="$2" run=(ask) how=''
+  local save="$1" label="$2" run=(ask) how='' counts
   if [ ! -s "$save" ]; then
     row breaks "$label: the save arrived" 'no file'
     return
@@ -390,6 +399,12 @@ receive() {
   judge "$label-preview" "$label$how: preview" "$per_app"
   "${run[@]}" "$label-apply" apply --manifest "$save" --no-bootstrap --enable-restore --json
   judge "$label-apply" "$label$how: apply with settings, by app" "$per_app"
+  # A run that brings nothing still succeeds, so count what arrived.
+  counts="$(answer "$label-apply" '[.data.actions[]?.status] | group_by(.) | map("\(length) \(.[0])") | join(", ")')"
+  case "$counts" in
+    *installed* | *present*) row works "$label$how: something arrived" "$counts; $(answer "$label-apply" '[.data.actions[]? | select(.status == "installed") | .id] | join(", ")')" ;;
+    *) row breaks "$label$how: something arrived" "$counts" ;;
+  esac
   row look "$label$how: apply, its words about apps" "$(answer "$label-apply" "$app_words")"
   row look "$label$how: apply, its answer about settings" "$(answer "$label-apply" "$settings_words")"
   row look "$label$how: apply, warnings" "$(answer "$label-apply" '[.data.warnings[]? | "\(.code): \(.message)"] | join("; ")')"
@@ -517,7 +532,8 @@ received() {
     sudo apt-get update -q > /dev/null
     sudo apt-get install -y -q --no-install-recommends flatpak > /dev/null
     receive "$incoming/from-mac.endstate" mac-to-linux
-    receive "$incoming/from-mac-named.endstate" mac-named-to-linux
+    name_mac_packages
+    receive "$incoming/from-mac-named.endstate" mac-to-linux-named named
     row look 'font size of VSCodium on Linux (18 was saved)' "$(value_of "$HOME/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json" editor.fontSize)"
     return
   fi
@@ -567,6 +583,7 @@ first_opening() {
   mkdir "$folder"
   cp "$program" "$folder/endstate"
   xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" "$folder/endstate"
+  row look 'the mark is on the program' "$(xattr -p com.apple.quarantine "$folder/endstate" 2>&1)"
   say marked with_limit 25 "$folder/endstate" capabilities --json
   if [ "$status" -eq 0 ]; then
     row look 'the program with the mark of a browser starts' "yes, on this runner: $(answer marked .success)"

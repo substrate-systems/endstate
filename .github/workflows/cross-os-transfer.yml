@@ -222,12 +222,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: mac-arm64, os: macos-latest }
-          - { name: mac-intel, os: macos-26-intel }
+          - { name: mac-arm64, os: macos-latest, bundle: '' }
+          - { name: mac-intel, os: macos-26-intel, bundle: '' }
+          # The identity "-" seals the whole app without a certificate.
+          - { name: mac-arm64-sealed, os: macos-latest, bundle: ',"macOS":{"signingIdentity":"-"}' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       DESKTOP: ${{ github.workspace }}/desktop
+      BUNDLE: ${{ matrix.bundle }}
     steps:
       - *checkout
       - *setup
@@ -247,7 +250,7 @@ jobs:
           cd desktop
           npm ci
           ENDSTATE_ENGINE_DIR="$RUNNER_TEMP/engine/go-engine" npm run tauri build -- \
-            --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}' 2>&1 |
+            --bundles app,dmg --config "{\"bundle\":{\"createUpdaterArtifacts\":false$BUNDLE}}" 2>&1 |
             tee "$RUNNER_TEMP/move/said/desktop-build.out"
       - name: Look at the app and open it
         run: bash scripts/smoke/whole-move-mac.sh desktop
