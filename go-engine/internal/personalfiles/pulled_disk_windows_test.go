@@ -62,14 +62,19 @@ func asPerson(t *testing.T, fn func()) {
 	fn()
 }
 
-// Only an administrator can flush a volume by its letter. A person gets to "complete" without it.
+// A person who is no administrator gets to "complete" too. The volume by its letter is only
+// written down: Windows documents its flush for administrators, and the engine does not use it.
 func TestAPersonWithoutRights(t *testing.T) {
 	eachFileSystem(t, func(t *testing.T, fileSystem string) {
 		w, disk := diskWorld(t, fileSystem)
 		w.manyFiles()
-		var volume, top error
+		var volume, top, system error
 		var result *CopyResult
 		asPerson(t, func() {
+			probe := filepath.Join(os.Getenv("SystemRoot"), "endstate-probe.txt")
+			if system = os.WriteFile(probe, nil, 0o644); system == nil {
+				_ = os.Remove(probe)
+			}
 			volume, top = flushVolume(disk.path), durable.SyncVolume(disk.path)
 			result = w.copy()
 		})
@@ -77,8 +82,8 @@ func TestAPersonWithoutRights(t *testing.T) {
 		broken := w.brokenOnDisk()
 		t.Logf("PROOF %s, without rights: the volume by its letter: %v; by the engine: %v; %s, warnings %v, %d files are not there after %s",
 			fileSystem, volume, top, result.State, result.Warnings, len(broken), how)
-		if !os.IsPermission(volume) {
-			t.Error("this person has the rights of an administrator")
+		if !os.IsPermission(system) {
+			t.Errorf("this person can write to the folder of Windows: %v", system)
 		}
 		if result.State != StateComplete || len(broken) > 0 {
 			t.Errorf("%+v, not on the disk: %v", result, broken)

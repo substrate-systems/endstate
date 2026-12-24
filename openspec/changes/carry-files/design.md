@@ -79,7 +79,7 @@ Sources: Microsoft `GetDriveTypeW`, `IsReparseTagNameSurrogate`; macOS `sys/stat
   | A flush of its folder | no error, the name is lost | no error, the name is lost |
   | A flush of the top folder of the disk | the name is there | no error, the name is lost |
   | A flush of the file under its new name | the name is there | the name is there, but `vfat` can lose a new folder above it |
-  | A flush of the volume | the name is there, only for an administrator | the name is there |
+  | A flush of the volume | the name is there; Windows documents it for administrators only | the name is there |
   | A move that writes through (`MOVEFILE_WRITE_THROUGH`) | the name is there | does not exist |
 
   NTFS on Windows, and exFAT, ext4 and `ntfs-3g` on Linux, kept the name after each of these flushes. So on Windows each move on the disk writes through, also one that replaces an older version, and before the last line the engine flushes the top folder of a disk with exFAT or FAT32. On Linux it flushes each file once more under its new name, and flushes the volume after each new folder and before the last line. `ntfs3` otherwise left a new folder that nobody could open after the cut. **Best alternative: flush only at the end.** Then `complete` is as true, but a disk that is pulled in the middle loses finished files, and a folder can block the next run. When Windows refuses the flush of the top folder, the result says `disk_not_flushed` and not `complete`.
