@@ -80,7 +80,7 @@ type RestoreResult struct {
 	RegistryValueName string `json:"-"`
 	// Record is the number of the record that was published before the write, or 0.
 	Record int `json:"-"`
-	// Untouched says that the entry failed or skipped a locked file, and that its target still is
+	// Untouched says that the entry failed, and that its target still is
 	// as it was before, so there is nothing to undo.
 	Untouched bool `json:"-"`
 	// recorded says that the entry was ready to write its target, so TargetExistedBefore

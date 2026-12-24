@@ -9,14 +9,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 )
 
 // RestoreCopy implements the copy restore strategy. It handles both file and
-// directory copy, with exclude glob matching, up-to-date detection, backup,
-// and locked file handling.
+// directory copy, with exclude glob matching, up-to-date detection and backup.
 func RestoreCopy(entry RestoreAction, source, target string, opts RestoreOptions) (*RestoreResult, error) {
 	result := &RestoreResult{
 		Source: source,
@@ -89,15 +87,8 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 
 	// Copy file.
 	if err := boundary.atomicCopy("target-atomic-copy", source, target); err != nil {
-		// Check for sharing violation (locked file).
-		if isSharingViolation(err) {
-			finished()
-			result.Status = "restored"
-			result.Warnings = append(result.Warnings, fmt.Sprintf("WARN: Skipped locked file (sharing violation): %s", target))
-			return result, nil
-		}
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("copy failed: %v", err)
+		result.Error = writeFailure("copy failed", err, target)
 		return result, nil
 	}
 	finished()
@@ -107,7 +98,8 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 }
 
 // restoreCopyDir copies a directory tree from source to target, supporting
-// exclude patterns and locked file handling.
+// exclude patterns. A file that a program holds open does not stop the others, but the
+// entry then failed and names it.
 func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOptions) (*RestoreResult, error) {
 	result := &RestoreResult{
 		Source: source,
@@ -152,7 +144,8 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 	}
 
 	// Walk source and copy.
-	var warnings []string
+	var open []string
+	written := false
 	err = walkTreeWithBoundary(source, boundary, "copy", func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -190,28 +183,36 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 			return boundary.mkdirAll("copy-target-member-mkdir", destPath, info.Mode())
 		}
 
-		// Copy file, handle locked files.
-		copyErr := boundary.atomicCopy("copy-target-member", path, destPath)
-		if copyErr != nil {
-			if isSharingViolation(copyErr) {
-				warnings = append(warnings, fmt.Sprintf("WARN: Skipped locked file (sharing violation): %s", relPath))
-				return nil
+		if err := boundary.atomicCopy("copy-target-member", path, destPath); err != nil {
+			if !heldOpen(err, destPath) {
+				return err
 			}
-			return copyErr
+			if same, err := isUpToDateWithBoundary(path, destPath, boundary); err != nil || !same {
+				open = append(open, filepath.ToSlash(relPath))
+			}
+			return nil
 		}
-
+		written = true
 		return nil
 	})
 
-	if err != nil {
+	if err != nil || len(open) > 0 {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("directory copy failed: %v", err)
+		switch {
+		case err == nil && written:
+			result.Error = openFiles(open) + othersStay
+		case err == nil:
+			result.Error = openFiles(open)
+		case len(open) > 0:
+			result.Error = fmt.Sprintf("directory copy failed: %v. %s", err, openFiles(open))
+		default:
+			result.Error = fmt.Sprintf("directory copy failed: %v", err)
+		}
 		return result, nil
 	}
 	finished()
 
 	result.Status = "restored"
-	result.Warnings = warnings
 	return result, nil
 }
 
@@ -371,17 +372,4 @@ func isPathExcluded(relPath string, patterns []string) bool {
 	}
 
 	return false
-}
-
-// isSharingViolation checks if an error is a Windows sharing violation.
-// On non-Windows platforms this always returns false.
-func isSharingViolation(err error) bool {
-	if err == nil {
-		return false
-	}
-	// Windows sharing violation errors contain specific HRESULT text.
-	msg := err.Error()
-	return strings.Contains(msg, "sharing violation") ||
-		strings.Contains(msg, "being used by another process") ||
-		strings.Contains(msg, "locked")
 }

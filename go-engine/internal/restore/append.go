@@ -44,7 +44,7 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 		targetData, readErr := boundary.readFile("target-snapshot-read", target)
 		if readErr != nil {
 			result.Status = "failed"
-			result.Error = fmt.Sprintf("cannot read target: %v", readErr)
+			result.Error = readFailure("cannot read target", readErr, target)
 			return result, nil
 		}
 		targetContent = string(targetData)
@@ -108,7 +108,7 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 
 	if err := boundary.atomicWrite("target-atomic-write", target, []byte(mergedContent), 0o644); err != nil {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("write failed: %v", err)
+		result.Error = writeFailure("write failed", err, target)
 		return result, nil
 	}
 	finished()

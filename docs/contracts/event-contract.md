@@ -333,7 +333,7 @@ Tracks progress of individual restore actions during apply with `--EnableRestore
   - `"restored"` - The action changed the target. In a dry run, the action would change the target and nothing was changed.
   - `"skipped_up_to_date"` - The target already has the desired state, so nothing needed to change. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete.
   - `"skipped_missing_source"` - An optional input is not included in the saved setup.
-  - `"failed"` - The action could not complete. A required input that the saved setup does not include fails with the message "The saved setup does not include this required file."; `source` carries the path.
+  - `"failed"` - The action could not complete. A required input that the saved setup does not include fails with the message "The saved setup does not include this required file."; `source` carries the path. A file that is open in another program fails with a message that names it.
 - `reason` (string | null, required): Reason for skip/failure, or null. The codes are `already_up_to_date`, `source_missing`, and `restore_failed`. In a dry run, `restored` has the additive code `network_path_not_checked` when the source or the target is on a network share: the dry run did not look at it.
 - `backupPath` (string | null, required): Path to backup if created, or null
 - `targetExisted` (boolean, required): Whether the target file existed before restore

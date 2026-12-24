@@ -1,6 +1,12 @@
 name: Cross-OS transfer
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to try
+        type: choice
+        options: [transfer, open-files]
+        default: transfer
   schedule:
     - cron: '17 5 * * 0'
   pull_request:
@@ -24,6 +30,7 @@ permissions:
 
 jobs:
   source:
+    if: inputs.run != 'open-files'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
+    if: inputs.run != 'open-files'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -123,3 +131,40 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
+  # branch only when the default branch has its file.
+  open-files:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'open-files'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *setup
+      - name: Add the German texts of Windows
+        id: german
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          Install-Language de-DE | Format-List | Out-String | Write-Host
+          Get-ChildItem C:\Windows\System32\de-DE\kernel*.mui | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+      - name: Restore while another program holds a file open
+        shell: bash
+        working-directory: go-engine
+        run: |
+          set -o pipefail
+          status=0
+          go vet ./internal/restore ./internal/commands || status=1
+          go test -count=1 -v -timeout 15m ./internal/restore 2>&1 | tee "$RUNNER_TEMP/open-files.log" || status=1
+          go test -count=1 -v -timeout 15m -run '^TestARunWithAnOpenFileIsNotComplete$' ./internal/commands 2>&1 | tee -a "$RUNNER_TEMP/open-files.log" || status=1
+          exit "$status"
+      - name: Show the results on the page of the run
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '```'
+            grep -E 'PROOF|(PASS|FAIL): .*(Open|NobodyElse|SKIP)|--- FAIL|^(ok|FAIL)' "$RUNNER_TEMP/open-files.log" || echo 'NOT proven: the tests did not run'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1245,6 +1245,14 @@ Each `restoreItems[]` entry has a `status` from this unchanged vocabulary, and e
 | `skipped_missing_source` | An optional input is not included in the saved setup. |
 | `failed` | The action could not complete; `error` says why. A required input that the saved setup does not include fails with `error` "The saved setup does not include this required file."; `source` carries the path. |
 
+**A file that is open in another program.** Windows does not replace or delete a file that a program holds open. An entry of any type that writes files is then `failed`, never `restored`, and it leaves the open file as it was. The engine goes by the error number of Windows, so the language of Windows changes nothing. `error` is one of these plain texts, which a consumer shows as it is:
+
+- For one file: "settings.json is open in another program. Close it and set up again."
+- For a `copy` of a folder: each file that was not written, by its path in the folder, with `/`. The other files of the folder are written and stay: "a/one is open in another program. Close it and set up again. The other files of this folder were set up." Several files read "These files are open in another program: a/one, a/two. Close them and set up again." An open file that already has the saved content is not named, and does not make the entry fail.
+- When the program does not let others read the file, the engine cannot copy it for the undo. It then writes nothing for the entry, and names that file.
+
+Such an entry makes the `outcome` of `apply` `partial`. A revert undoes what the entry wrote. A dry run does not write, so it does not find such a file.
+
 A `copy` whose source is itself a link, or a folder that holds one, is `failed` in a dry run too, with the `error` of the run, unless a file behind such a link already equals the target. The run then writes nothing for the entry. Every other type reads the file that the link leads to. A link among the folders on the way to a source file is followed.
 
 A dry run decides each outcome before any backup write, so it writes no file under the backup root, and each dry-run item reports `backupCreated: false` and no `backupPath`. The streamed `restore-item` events carry the same statuses with an engine-authored plain-language `message`. In a dry run, that message says what would happen and never claims a restore; `event-contract.md` lists the messages.

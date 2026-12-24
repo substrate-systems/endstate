@@ -71,7 +71,7 @@ func RestoreDeleteGlob(entry RestoreAction, target string, opts RestoreOptions) 
 
 		if err := boundary.remove("delete-glob-member-remove", f); err != nil {
 			r.Status = "failed"
-			r.Error = fmt.Sprintf("delete failed: %v", err)
+			r.Error = writeFailure("delete failed", err, f)
 			results = append(results, r)
 			continue
 		}

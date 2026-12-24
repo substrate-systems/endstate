@@ -56,7 +56,7 @@ func recordWrite(entry RestoreAction, result *RestoreResult, opts RestoreOptions
 func beginFileWrite(entry RestoreAction, target string, result *RestoreResult, opts RestoreOptions) (finished func(), ok bool) {
 	fail := func(err error) (func(), bool) {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("backup failed: %v", err)
+		result.Error = readFailure("backup failed", err, target)
 		return nil, false
 	}
 	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
@@ -146,11 +146,11 @@ func syncWrittenCopy(path, root string) error {
 // reachedWritten tells a test that path was removed or changed.
 func reachedWritten(path string) { checkpoint.Reached("written", path) }
 
-// leftUntouched compares the target of a file entry that failed, or that skipped a locked file, with
-// its copy. A target that cannot be compared counts as changed, because then its undo is the safe
-// side: a revert copies what it replaces.
+// leftUntouched compares the target of a file entry that failed with its copy. A target that cannot
+// be compared counts as changed, because then its undo is the safe side: a revert copies what it
+// replaces.
 func leftUntouched(entry RestoreAction, result RestoreResult, opts RestoreOptions) bool {
-	if result.Record == 0 || result.Status != "failed" && len(result.Warnings) == 0 ||
+	if result.Record == 0 || result.Status != "failed" ||
 		entry.Type == "registry-set" || entry.Type == "registry-import" {
 		return false
 	}
