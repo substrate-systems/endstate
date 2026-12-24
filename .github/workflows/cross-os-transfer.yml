@@ -1,6 +1,12 @@
 name: Cross-OS transfer
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to try
+        type: choice
+        options: [transfer, whole-move-mac]
+        default: transfer
   schedule:
     - cron: '17 5 * * 0'
   pull_request:
@@ -24,6 +30,7 @@ permissions:
 
 jobs:
   source:
+    if: inputs.run != 'whole-move-mac'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
+    if: inputs.run != 'whole-move-mac'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -123,3 +131,124 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # A whole move to a Mac, started by hand only. It measures the released program:
+  # every step writes a row and goes on, so a green job is no proof. Read its table.
+  first:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'whole-move-mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-arm64, os: macos-latest, leg: first-mac }
+          - { name: mac-intel, os: macos-26-intel, leg: first-mac }
+          - { name: linux, os: ubuntu-latest, leg: first-linux }
+          - { name: windows, os: windows-latest, leg: first-windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - name: Prepare WinGet
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -AllUsers
+          }
+      - name: Set up the first computer and save it
+        shell: bash
+        run: bash scripts/smoke/whole-move-mac.sh ${{ matrix.leg }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: save-${{ matrix.name }}
+          path: ${{ runner.temp }}/move/saves
+          retention-days: 3
+      - &answers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: answers-${{ github.job }}-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/move/said
+            ${{ runner.temp }}/move/rows.md
+          retention-days: 14
+
+  second:
+    needs: first
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run == 'whole-move-mac' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-arm64, os: macos-latest, leg: second-mac, saves: save-mac-arm64 }
+          - { name: mac-intel, os: macos-26-intel, leg: second-mac, saves: save-mac-intel }
+          - { name: mac-to-linux, os: ubuntu-latest, leg: received, saves: save-mac-arm64 }
+          - { name: others-to-mac, os: macos-latest, leg: received, saves: 'save-{linux,windows}' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: ${{ matrix.saves }}
+          path: ${{ runner.temp }}/incoming
+          merge-multiple: true
+      - name: Bring the setup onto a fresh computer
+        run: bash scripts/smoke/whole-move-mac.sh ${{ matrix.leg }}
+      - *answers
+
+  opening:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'whole-move-mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-arm64, os: macos-latest }
+          - { name: mac-intel, os: macos-26-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - name: Ask macOS about the released program
+        run: bash scripts/smoke/whole-move-mac.sh first-opening
+      - *answers
+
+  # The desktop app has no Mac release. This builds it from its public source, unchanged.
+  desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'whole-move-mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-arm64, os: macos-latest }
+          - { name: mac-intel, os: macos-26-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      DESKTOP: ${{ github.workspace }}/desktop
+    steps:
+      - *checkout
+      - *setup
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: substrate-systems/endstate-gui
+          path: desktop
+          persist-credentials: false
+      - name: Build the desktop app
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/move/said"
+          version="$(tr -d '[:space:]' < desktop/ENGINE_VERSION)"
+          git clone --quiet --depth 1 --branch "v$version" "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/engine"
+          rustc --version
+          cd desktop
+          npm ci
+          ENDSTATE_ENGINE_DIR="$RUNNER_TEMP/engine/go-engine" npm run tauri build -- \
+            --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}' 2>&1 |
+            tee "$RUNNER_TEMP/move/said/desktop-build.out"
+      - name: Look at the app and open it
+        run: bash scripts/smoke/whole-move-mac.sh desktop
+      - *answers
