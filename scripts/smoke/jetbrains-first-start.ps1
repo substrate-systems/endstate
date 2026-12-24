@@ -94,10 +94,10 @@ $settings = [ordered]@{
 '@
 }
 # One value of each file. The IDE may write a file again in its own form, so the test looks for the
-# value. It may leave out FONT_SIZE or FONT_SIZE_2D and add decimals.
+# value, and takes the keys of a shortcut in each order. It may leave out FONT_SIZE or FONT_SIZE_2D and add decimals.
 $kept = @{
     'options/windows/keymap.xml' = 'active_keymap name="Example keys"'
-    'keymaps/Example keys.xml'   = 'ctrl alt shift f12'
+    'keymaps/Example keys.xml'   = '"(?=[^"]*ctrl)(?=[^"]*alt)(?=[^"]*shift)[^"]*\bf12"'
     'options/editor-font.xml'    = 'name="FONT_SIZE(_2D)?" value="37(\.0+)?"'
     'options/code.style.schemes.xml' = 'name="CURRENT_SCHEME_NAME" value="Example style"'
     'codestyles/Example style.xml' = 'name="RIGHT_MARGIN" value="77"'
