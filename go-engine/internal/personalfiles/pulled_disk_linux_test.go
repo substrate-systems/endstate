@@ -77,10 +77,11 @@ func (d *pulledDisk) eject() {
 func (d *pulledDisk) cut() string {
 	after := d.image + " after"
 	d.run("cp", "--sparse=always", d.image, after)
+	driver := d.run("findmnt", "--noheadings", "--output", "FSTYPE", d.path)
 	d.away()
 	must(d.t, os.Rename(after, d.image))
 	d.attach()
-	return "a copy of the device at that moment"
+	return "a copy of the device at that moment (driver " + driver + ")"
 }
 
 // away also works while the engine still holds a file open.

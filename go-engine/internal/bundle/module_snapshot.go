@@ -84,7 +84,7 @@ func WriteModuleSnapshot(stagingRoot string, mod *modules.Module) (ModuleSnapsho
 	if _, err := file.Write(canonical); err != nil {
 		return ModuleSnapshot{}, integrityError(IntegritySnapshotConflict, portablePath, "write snapshot: %v", err)
 	}
-	if err := checkpoint.Flush(file.Sync); err != nil {
+	if err := checkpoint.Flush(file.Name(), file.Sync); err != nil {
 		return ModuleSnapshot{}, integrityError(IntegritySnapshotConflict, portablePath, "sync snapshot: %v", err)
 	}
 	if err := file.Close(); err != nil {

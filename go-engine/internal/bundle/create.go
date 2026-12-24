@@ -400,7 +400,7 @@ func createZipFromDirFile(srcDir string, zipFile *os.File) error {
 		return errors.Join(copyErr, closeErr)
 	})
 	writerCloseErr := w.Close()
-	syncErr := checkpoint.Flush(zipFile.Sync)
+	syncErr := checkpoint.Flush(zipFile.Name(), zipFile.Sync)
 	fileCloseErr := zipFile.Close()
 	return errors.Join(walkErr, writerCloseErr, syncErr, fileCloseErr)
 }

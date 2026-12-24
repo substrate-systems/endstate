@@ -749,7 +749,7 @@ func copyRegularFile(source, destination string, expectedDigest [sha256.Size]byt
 	if err := verifyConfigCaptureSourceIdentity(source, preOpenInfo, info); err != nil {
 		return err
 	}
-	if err := checkpoint.Flush(output.Sync); err != nil {
+	if err := checkpoint.Flush(output.Name(), output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

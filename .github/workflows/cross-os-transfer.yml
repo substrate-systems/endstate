@@ -152,7 +152,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ntfs-3g exfatprogs dosfstools "linux-modules-extra-$(uname -r)"
+          sudo apt-get install -y --no-install-recommends ntfs-3g exfatprogs dosfstools
+          # Some kernels of the runner have these drivers in a package of their own.
+          extra="linux-modules-extra-$(uname -r)"
+          if apt-cache show "$extra" >/dev/null 2>&1; then sudo apt-get install -y --no-install-recommends "$extra"; fi
+          for driver in exfat vfat ntfs3 ext4 fuse; do
+            if sudo modprobe "$driver"; then echo "The kernel has $driver"; else echo "::warning::The kernel has no $driver"; fi
+          done
+          # Without a driver of the kernel, a mount of exFAT goes through FUSE. A test of a format
+          # that nothing can mount fails.
+          if ! grep -qw exfat /proc/filesystems; then sudo apt-get install -y --no-install-recommends exfat-fuse; fi
+          cat /proc/filesystems
       - name: Pull disks out in the middle of a copy and right after it
         working-directory: go-engine
         env:
@@ -173,3 +183,32 @@ jobs:
             grep -oE 'PROOF .*|--- (PASS|FAIL): .*' "$RUNNER_TEMP/pulleddisk.log" || echo 'NOT proven: the tests did not run'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The ordinary tests of the same code, on each system, with the time of each.
+  personal-files:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'pulled-disks'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: go-engine
+    steps:
+      - *checkout
+      - *setup
+      - name: Vet
+        run: go vet ./... && go vet -tags pulleddisk ./internal/personalfiles
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          go test -count=1 -v -timeout 40m ./internal/personalfiles ./internal/durable ./internal/checkpoint ./internal/bundle > "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
+          go test -count=1 -v -timeout 20m ./internal/commands -run Files >> "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
+          grep -aE -A25 '^ *--- FAIL|^panic|^FAIL|_test.go:[0-9]+' "$RUNNER_TEMP/tests.log" | head -400 || true
+          grep -aE '^(ok|FAIL)[[:space:]]' "$RUNNER_TEMP/tests.log" || true
+          grep -aE '^--- (PASS|FAIL)' "$RUNNER_TEMP/tests.log" | sed -E 's/^--- (.*) \((.*)s\)$/\2 s \1/' | sort -rn | head -20
+          exit "${failed:-0}"
