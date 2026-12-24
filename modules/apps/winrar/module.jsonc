@@ -138,9 +138,11 @@
     "registryValues": [
       { "key": "HKCU\\Software\\WinRAR\\Profiles", "valueName": "PasswordData", "subkeys": true },
       // The name of the same value in older versions
-      { "key": "HKCU\\Software\\WinRAR\\Profiles", "valueName": "PasswordWide", "subkeys": true }
+      { "key": "HKCU\\Software\\WinRAR\\Profiles", "valueName": "PasswordWide", "subkeys": true },
+      // The folder that a person opened last
+      { "key": "HKCU\\Software\\WinRAR\\General", "valueName": "LastFolder" }
     ],
-    "warning": "The Passwords key holds the saved archive passwords of WinRAR, and a compression profile can hold an archive password (PasswordData, or PasswordWide in older versions), which Endstate leaves out of the capture. rarreg.key is the paid license. None of this is captured or restored. Enter the passwords and apply your license again after a rebuild.",
+    "warning": "The Passwords key holds the saved archive passwords of WinRAR, and a compression profile can hold an archive password (PasswordData, or PasswordWide in older versions), which Endstate leaves out of the capture. rarreg.key is the paid license. General names the last folder (LastFolder). None of this is captured or restored. Enter the passwords and apply your license again after a rebuild.",
     "restorer": "warn-only"
   },
 
@@ -152,5 +154,5 @@
     }
   },
 
-  "notes": "Captures these subkeys of HKCU\\Software\\WinRAR: Compression, Extraction, FileList, General, Interface, Paths, Profiles (compression profiles), Setup (file associations) and Viewer, plus custom interface themes under %APPDATA%\\WinRAR\\Themes. The saved passwords (Passwords) and the archive password of a profile (PasswordData, or PasswordWide in older versions) are left out: enter them again on a new PC. The archive and dialog histories, the favorites and the license file are not captured. Confidence: high - registry location and themes folder confirmed by official WinRAR documentation."
+  "notes": "Captures these subkeys of HKCU\\Software\\WinRAR: Compression, Extraction, FileList, General, Interface, Paths, Profiles (compression profiles), Setup (file associations) and Viewer, plus custom interface themes under %APPDATA%\\WinRAR\\Themes. The saved passwords (Passwords) and the archive password of a profile (PasswordData, or PasswordWide in older versions) are left out: enter them again on a new PC. The last folder (LastFolder), the archive and dialog histories, the favorites and the license file are not captured. Confidence: high - registry location and themes folder confirmed by official WinRAR documentation."
 }

@@ -3,6 +3,22 @@
   "generations": [
     {
       "moduleId": "apps.owncloud",
+      "configSetId": "ignored-files",
+      "generationId": "g1",
+      "fingerprints": [
+        "e28b80a07e0619f15853eb176c91c0e7fb7b1758ddb61b90b0eb0684f6c2b183"
+      ]
+    },
+    {
+      "moduleId": "apps.owncloud",
+      "configSetId": "ignored-files",
+      "generationId": "g2",
+      "fingerprints": [
+        "28fb0dfc61a9b013717f687e85ad6e955a596e802c76d93b324dddff6de12681"
+      ]
+    },
+    {
+      "moduleId": "apps.owncloud",
       "configSetId": "preferences",
       "generationId": "g1",
       "fingerprints": [
@@ -69,6 +85,7 @@
       "generationId": "g1",
       "fingerprints": [
         "61e9f6f3c25454a210cf6ad4e5d304ab61667f82b20bf92208c0bc47cbd0c84f",
+        "a272e7cb5957dbb401cdc0f6cfab114452dbb61c9d27b7d13ff0fd27abfbabd0",
         "abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444"
       ]
     },

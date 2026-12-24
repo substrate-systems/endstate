@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	realizernix "github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
@@ -55,7 +56,12 @@ func (adapter RealizerInventoryAdapter) Inventory(ctx context.Context) (AdapterI
 		attribute := profileAttribute(name, element)
 		installable := profileInstallable(attribute, element, adapter.DefaultInput)
 		if installable == "" {
-			items = append(items, InventoryItem{Source: adapter.ID(), Kind: EvidencePackage, Ref: id, DisplayName: id, Explicit: true, UserFacing: true})
+			// Without an app ID only the store path says which package this is.
+			displayName, version := realizernix.ElementPackage(element)
+			if element.ID != "" || displayName == "" {
+				displayName = id
+			}
+			items = append(items, InventoryItem{Source: adapter.ID(), Kind: EvidencePackage, Ref: id, DisplayName: displayName, Version: version, Explicit: true, UserFacing: true})
 			warnings = append(warnings, Warning{Code: "input_provenance_unavailable", Source: adapter.ID(), ItemID: id, Message: "The installed native runtime entry has no portable immutable source."})
 			continue
 		}
@@ -68,7 +74,7 @@ func (adapter RealizerInventoryAdapter) Inventory(ctx context.Context) (AdapterI
 			MappingRevision: "endstate-profile-v1",
 			Evidence: []Evidence{{
 				Source: "endstate-profile", Kind: EvidencePackage, Ref: installable,
-				Version: realizerNixVersion(element), DisplayName: name, UserFacing: true,
+				Version: realizerNixVersion(element), DisplayName: id, UserFacing: true,
 			}},
 		})
 	}
@@ -99,7 +105,16 @@ func profileAttribute(name string, element realizer.Element) string {
 	return attribute
 }
 
+// profileInstallable gives the address that a capture can write for element, or "" when
+// there is none or when it holds a login.
 func profileInstallable(attribute string, element realizer.Element, defaultInput string) string {
+	if ref := profileAddress(attribute, element); !addresses.HoldsLogin(ref) {
+		return ref
+	}
+	return ""
+}
+
+func profileAddress(attribute string, element realizer.Element) string {
 	if element.Resolution != nil {
 		return realizer.PortableRef(element.Resolution)
 	}
@@ -125,5 +140,6 @@ func profileInstallable(attribute string, element realizer.Element, defaultInput
 }
 
 func realizerNixVersion(element realizer.Element) string {
-	return realizernix.StorePathVersion(element.Name, element.StorePaths)
+	_, version := realizernix.ElementPackage(element)
+	return version
 }

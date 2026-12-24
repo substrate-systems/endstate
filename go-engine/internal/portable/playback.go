@@ -20,8 +20,8 @@ import (
 // preserving a card index that can change after a reboot.
 var alsaID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// soundRoot is where the kernel lists sound cards. Tests replace it.
-var soundRoot = "/proc/asound"
+// SoundRoot is where the kernel lists sound cards. Tests replace it.
+var SoundRoot = "/proc/asound"
 
 func playbackDevices(root string) ([]string, error) {
 	if _, err := os.ReadDir(root); os.IsNotExist(err) {

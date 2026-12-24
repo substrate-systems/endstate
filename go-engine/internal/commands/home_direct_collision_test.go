@@ -269,6 +269,9 @@ func TestApplyHomeAncestorAliasCollision(t *testing.T) {
 			t.Cleanup(func() { newRealizerFn = old })
 			mf := nixManifest()
 			mf.HomeManager = &manifest.HomeManagerConfig{Flake: "path:/fixture#profile"}
+			if preview { // which evaluates only what the engine renders
+				mf.HomeManager = &manifest.HomeManagerConfig{Settings: &manifest.HomeManagerSettings{Direnv: &manifest.ProgramToggle{Enable: true}}}
+			}
 			mf.Restore = []manifest.RestoreEntry{{Type: "copy", Source: "payload", Target: target}}
 			data, err := json.Marshal(mf)
 			if err != nil {

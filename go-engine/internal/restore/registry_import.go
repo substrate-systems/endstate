@@ -12,8 +12,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -31,6 +33,24 @@ var (
 		return exec.Command("reg", "import", path).Run()
 	}
 )
+
+// ReplaceRegistryImportForTest gives each file that a restore imports to imported, in place of the
+// registry of this computer, which then has no key. The returned function takes that back.
+func ReplaceRegistryImportForTest(imported func(file []byte)) func() {
+	supported, query, apply := registryImportSupported, registryImportQueryNative, registryImportApplyNative
+	registryImportSupported = true
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return false, nil }
+	registryImportApplyNative = func(path string) error {
+		file, err := os.ReadFile(path)
+		if err == nil {
+			imported(file)
+		}
+		return err
+	}
+	return func() {
+		registryImportSupported, registryImportQueryNative, registryImportApplyNative = supported, query, apply
+	}
+}
 
 // exportWholeRegistryKey exports the key at place to path, for a restore, its preview and a revert. No
 // other function exports a key that something then writes or deletes. reg.exe leaves out what it cannot
@@ -93,20 +113,46 @@ func isHKCUKey(target string) bool {
 // stays at or below the action's declared HKCU target. This makes the target usable as the complete
 // collision and rollback scope for the import.
 func ValidateRegistryImportScope(source, target string) error {
-	_, err := readRegistryImport(source, target)
+	_, _, err := readRegistryImport(source, target, nil)
 	return err
 }
 
-// readRegistryImport reads source once and gives the file to import in its place.
-func readRegistryImport(source, target string) ([]byte, error) {
+// readRegistryImport reads source once and gives the file to import in its place, and a
+// warning for each key of leaveOut that source has.
+func readRegistryImport(source, target string, leaveOut []manifest.RegistryKeyLeftOut) ([]byte, []string, error) {
 	if _, err := registryfile.ImportPlace(target); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	data, _, err := safepath.ReadRegularFile(source)
 	if err != nil {
-		return nil, fmt.Errorf("read registry import safely: %w", err)
+		return nil, nil, fmt.Errorf("read registry import safely: %w", err)
 	}
-	return registryfile.ImportFile(data, target, target)
+	return importWithout(data, target, target, leaveOut)
+}
+
+// RegistryKeysLeftOut gives the keys that action leaves alone and that data, the content of its
+// source, has.
+func RegistryKeysLeftOut(data []byte, action RestoreAction) []manifest.RegistryKeyLeftOut {
+	_, found, _ := importWithoutKeys(data, action.Target, action.Target, action.LeaveOut) // the restore itself reports an unusable file
+	return found
+}
+
+func importWithoutKeys(data []byte, target, destination string, leaveOut []manifest.RegistryKeyLeftOut) ([]byte, []manifest.RegistryKeyLeftOut, error) {
+	keys := make([]string, 0, len(leaveOut))
+	for _, left := range leaveOut {
+		keys = append(keys, left.Key)
+	}
+	file, found, err := registryfile.ImportFileWithout(data, target, destination, keys)
+	return file, slices.DeleteFunc(slices.Clone(leaveOut), func(left manifest.RegistryKeyLeftOut) bool { return !slices.Contains(found, left.Key) }), err
+}
+
+func importWithout(data []byte, target, destination string, leaveOut []manifest.RegistryKeyLeftOut) ([]byte, []string, error) {
+	file, found, err := importWithoutKeys(data, target, destination, leaveOut)
+	var warnings []string
+	for _, left := range found {
+		warnings = append(warnings, fmt.Sprintf("This run does not restore %s. %s", left.Key, left.Reason))
+	}
+	return file, warnings, err
 }
 
 // ValidateRegistryImportActionScope resolves an import source exactly as a
@@ -117,8 +163,8 @@ func ValidateRegistryImportActionScope(action RestoreAction, opts RestoreOptions
 	if _, err := registryfile.ImportPlace(action.Target); err != nil {
 		return err
 	}
-	if previewLeavesAlone(action.Source, opts) {
-		return nil
+	if leaves, err := previewLeavesSource(action.Source, sourceDirs(opts), opts); leaves || err != nil {
+		return err
 	}
 	source, err := resolveRestoreSource(action.Source, opts)
 	if err != nil {
@@ -166,7 +212,8 @@ func RestoreRegistryImport(entry RestoreAction, source string, opts RestoreOptio
 		result.Error = requiredSourceMissingMessage
 		return result, nil
 	}
-	imported, err := readRegistryImport(source, entry.Target)
+	imported, warnings, err := readRegistryImport(source, entry.Target, entry.LeaveOut)
+	result.Warnings = warnings
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()
@@ -360,7 +407,8 @@ func restoreRegistryImportValidation(result *RestoreResult, place registryfile.P
 		result.Error = err.Error()
 		return result, nil
 	}
-	mappedImport, err := registryfile.ImportFile(semanticDesired, semanticKey, mappedKey)
+	mappedImport, warnings, err := importWithout(semanticDesired, semanticKey, mappedKey, entry.LeaveOut)
+	result.Warnings = warnings
 	if err != nil {
 		result.Status = "failed"
 		result.Error = err.Error()

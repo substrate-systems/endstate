@@ -128,6 +128,8 @@ type captureConfigFinalizeRequest struct {
 	// HasInventory marks a capture whose manifest lists distribution packages,
 	// so a capture with no configuration files is still worth publishing.
 	HasInventory bool
+	// MustHold refuses a save without settings, because --exclude left no app.
+	MustHold bool
 	// Prepared is populated only by active validation mode so command preflight
 	// can run before the intermediate manifest write. Ordinary capture keeps the
 	// established single finalize call and byte-identical ordering.
@@ -331,6 +333,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 			delete(catalog, authority.ModuleID)
 		}
 	}
+	catalog = request.Flags.exclusion.kept(catalog)
 	outputPath, err := captureBundleOutputPath(request.Flags, request.ManifestPath)
 	if err != nil {
 		return nil, err
@@ -638,7 +641,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		EndstateVersion:        config.ReadVersion(prepared.RepoRoot),
 		Modules:                planning.Modules,
 		GenerationPlans:        planning.GenerationPlans,
-		RequireUsefulPayload:   request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0 && !request.HasInventory,
+		RequireUsefulPayload:   request.MustHold || request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0 && !request.HasInventory,
 		IncidentalModules:      incidentalDesktopModules(request.Flags, planning.GenerationPlans),
 		PreplanningDiagnostics: planning.PreplanningDiagnostics,
 		Share:                  request.Flags.Share,
@@ -687,6 +690,17 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,
 	}, nil
+}
+
+// intermediateManifest makes an empty file beside output for the manifest that a
+// bundle is built from. The caller removes it.
+func intermediateManifest(output string) (string, *envelope.Error) {
+	file, err := os.CreateTemp(filepath.Dir(output), ".endstate-capture-*.jsonc")
+	if err != nil {
+		return "", envelope.NewError(envelope.ErrManifestWriteFailed, "The intermediate capture manifest could not be created.")
+	}
+	_ = file.Close()
+	return file.Name(), nil
 }
 
 // captureCatalogUnavailableWarning is the warning surfaced when a capture could
@@ -904,6 +918,11 @@ func buildCaptureModuleResults(planning captureConfigPlanning, result *bundle.Ca
 		captures[capture.ModuleID] = append(captures[capture.ModuleID], capture)
 	}
 
+	diagnostics := make(map[string][]bundle.CaptureBundleDiagnostic)
+	for _, diagnostic := range result.Diagnostics {
+		diagnostics[diagnostic.ModuleID] = append(diagnostics[diagnostic.ModuleID], diagnostic)
+	}
+
 	moduleResults := make([]CaptureModuleResult, 0, len(planning.Modules))
 	included := []string{}
 	skipped := []string{}
@@ -956,6 +975,8 @@ func buildCaptureModuleResults(planning captureConfigPlanning, result *bundle.Ca
 		moduleResults = append(moduleResults, CaptureModuleResult{
 			ID: mod.ID, AppID: shortID, DisplayName: mod.DisplayName, WingetRefs: safeStringSlice(mod.Matches.Winget), ChocolateyRefs: safeStringSlice(mod.Matches.Chocolatey),
 			Paths: uniqueSortedStrings(paths), FilesCaptured: filesCaptured, Status: status, Warnings: warnings,
+			Reason: captureModuleReason(status, legacy[mod.ID].Reason, diagnostics[mod.ID]), ByHand: legacy[mod.ID].ByHand,
+			NeverShared: bundle.ShareModuleDenied(mod.ID),
 		})
 	}
 	for _, legacyResult := range result.LegacyModules {
@@ -1090,7 +1111,7 @@ func matchedPackageRef(mod *modules.Module, app manifest.App) (platform, ref str
 		selectedDriver := strings.ToLower(strings.TrimSpace(app.Driver))
 		if selectedDriver == "" {
 			selectedDriver = strings.ToLower(strings.TrimSpace(app.Backend))
-			if selectedDriver != "brew" && selectedDriver != "nix" {
+			if !slices.Contains([]string{"brew", "nix", "flatpak", modules.NativeDriver}, selectedDriver) {
 				selectedDriver = "winget"
 			}
 		}
@@ -1098,7 +1119,7 @@ func matchedPackageRef(mod *modules.Module, app manifest.App) (platform, ref str
 		case "winget":
 		case "chocolatey":
 			declaredRefs = mod.Matches.Chocolatey
-		case "brew", "nix":
+		case "brew", "nix", "flatpak", modules.NativeDriver:
 			break
 		default:
 			return "", "", false
@@ -1125,7 +1146,11 @@ func matchedPackageRef(mod *modules.Module, app manifest.App) (platform, ref str
 	if len(platforms) == 0 {
 		return "", "", false
 	}
-	return platforms[0], app.Refs[platforms[0]], true
+	platform = platforms[0]
+	if host := hostOSFn(); slices.Contains(platforms, host) {
+		platform = host // the package that this computer has
+	}
+	return platform, app.Refs[platform], true
 }
 
 func planningDiagnostic(candidate captureConfigCandidate, status, code, detail string) bundle.CaptureBundleDiagnostic {

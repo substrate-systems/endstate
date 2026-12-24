@@ -50,10 +50,10 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		ref := app.Refs[hostOSFn()]
 		name := realizerItemName(app)
 		switch {
+		case installedByHand(app, hostOSFn()):
+			entries = append(entries, restEntry{app: app, isManual: true, name: name})
 		case ref != "":
 			entries = append(entries, restEntry{app: app, name: name, ref: ref})
-		case app.Manual != nil && app.Manual.VerifyPath != "":
-			entries = append(entries, restEntry{app: app, isManual: true, name: name})
 		default:
 			// No host ref and not a manual app: nothing to do (matches realizer path).
 		}

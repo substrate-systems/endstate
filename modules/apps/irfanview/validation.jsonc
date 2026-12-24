@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.irfanview",
-  "moduleRevision": "15a69f792e82b5f74065b5ea7ab962ba0aee58e9e119b3d8ecfc0064cd68cfa9",
+  "moduleRevision": "b327e77652da61fd2cbf805d4c1fb833ca91d70f442f3bd6a8afefff9a87cd14",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
@@ -396,7 +397,7 @@ func createZipFromDirFile(srcDir string, zipFile *os.File) error {
 		return errors.Join(copyErr, closeErr)
 	})
 	writerCloseErr := w.Close()
-	syncErr := zipFile.Sync()
+	syncErr := checkpoint.Flush(zipFile.Sync)
 	fileCloseErr := zipFile.Close()
 	return errors.Join(walkErr, writerCloseErr, syncErr, fileCloseErr)
 }

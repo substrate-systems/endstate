@@ -30,7 +30,7 @@
   "secrets": {
     "files": [
       "~/.config/remmina/remmina.pref",
-      "~/.local/share/remmina/"
+      "~/.local/share/remmina"
     ],
     "warning": "Remmina connection profiles (*.remmina) can embed saved passwords and credentials, and remmina.pref / its keyring may hold secrets. These live inside the WSL/Linux filesystem and MUST NOT be captured or auto-restored by the Windows engine.",
     "restorer": "warn-only"

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.kvirc",
-  "moduleRevision": "5324e52061cade6738498cf0d52b04dcee2e3fe10d191220b95ffc3dca3b4f56",
+  "moduleRevision": "f081b2e1c6c10a27bfbd7cae91cce49e52fcbf3cb438c803c9e7ba01b4ba19bf",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

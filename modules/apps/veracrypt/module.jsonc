@@ -26,22 +26,12 @@
       "target": "%APPDATA%\\VeraCrypt\\Configuration.xml",
       "backup": true,
       "optional": true
-    },
-    {
-      // Favorite volumes list (auto-mount targets, per-volume mount options).
-      // References paths to volume containers, NOT the containers themselves.
-      "type": "copy",
-      "source": "./payload/apps/veracrypt/Favorite Volumes.xml",
-      "target": "%APPDATA%\\VeraCrypt\\Favorite Volumes.xml",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\VeraCrypt\\Configuration.xml", "dest": "apps/veracrypt/Configuration.xml", "optional": true },
-      { "source": "%APPDATA%\\VeraCrypt\\Favorite Volumes.xml", "dest": "apps/veracrypt/Favorite Volumes.xml", "optional": true }
+      { "source": "%APPDATA%\\VeraCrypt\\Configuration.xml", "dest": "apps/veracrypt/Configuration.xml", "optional": true }
     ],
     "excludeGlobs": [
       // Keyfile settings reference credential material - never capture
@@ -58,11 +48,13 @@
   "secrets": {
     "files": [
       "%APPDATA%\\VeraCrypt\\Default Keyfiles.xml",
-      "%APPDATA%\\VeraCrypt\\History.xml"
+      "%APPDATA%\\VeraCrypt\\History.xml",
+      // pim: the personal iterations multiplier is part of the secret of a volume
+      "%APPDATA%\\VeraCrypt\\Favorite Volumes.xml"
     ],
-    "warning": "Default Keyfiles.xml references keyfile paths used as encryption credentials, and History.xml records recently mounted volumes (sensitive user activity). Neither is captured or restored. Volume containers themselves are never touched by this module.",
+    "warning": "Favorite Volumes.xml can hold the PIM of a volume, which is part of its secret. Default Keyfiles.xml names the key files, and History.xml names the volumes that you opened. None of them is captured or restored. Add the favourite volumes again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures VeraCrypt application preferences (Configuration.xml: settings, hotkeys, mount/security options) and the favorite-volume list (Favorite Volumes.xml). Keyfile settings, mount history, and all temporary/in-progress state files are excluded; encrypted volume containers are never touched. Settings live in %APPDATA%\\VeraCrypt\\ (XML files; VeraCrypt does not use HKCU for these). Confidence: high - file locations confirmed by official VeraCrypt documentation (veracrypt.io / VeraCrypt System Files)."
+  "notes": "Captures the options, the hotkeys and the mount options (Configuration.xml) of VeraCrypt from %APPDATA%\\VeraCrypt. The favourite volumes (Favorite Volumes.xml) are not captured, because the list can hold the PIM of a volume, which is part of its secret. The key file list (Default Keyfiles.xml), the history and temporary files are excluded. Encrypted volumes are never touched. VeraCrypt keeps nothing in HKCU. Confidence: high - VeraCrypt documentation (VeraCrypt System Files) and source."
 }

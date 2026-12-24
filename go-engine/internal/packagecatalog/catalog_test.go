@@ -146,6 +146,7 @@ func TestReleaseLinuxCorpusMappings(t *testing.T) {
 		"kitty":         {attribute: "kitty"},
 		"alacritty":     {attribute: "alacritty", configModule: "apps.alacritty"},
 		"keepassxc":     {attribute: "keepassxc", configModule: "apps.keepassxc"},
+		"libreoffice":   {attribute: "libreoffice", configModule: "apps.libreoffice"},
 		"lazydocker":    {attribute: "lazydocker", configModule: "apps.lazydocker"},
 		"lazygit":       {attribute: "lazygit", configModule: "apps.lazygit"},
 		"poetry":        {attribute: "poetry", configModule: "apps.poetry"},

@@ -179,7 +179,7 @@ The engine SHALL include the selected Home Manager activation's targets in its e
 - **AND** direct restores and package outcomes SHALL continue
 
 #### Scenario: Preview cannot see recursive leaves
-- **WHEN** preview selects a Home Manager input with recursive declarations or without parent configuration metadata
+- **WHEN** preview evaluates the Home Manager input that Endstate generates, and it has recursive declarations or no parent configuration metadata
 - **THEN** it SHALL report the evaluated flat claims and add the `home_manager_collision_check_incomplete` warning
 - **AND** it SHALL NOT build, claim a complete inventory, or refuse the activation for that reason
 

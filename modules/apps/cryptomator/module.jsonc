@@ -1,7 +1,7 @@
 {
   // Config Module: Cryptomator
-  // Provides verify/restore/capture configuration for Cryptomator (encrypted vaults)
-  // Curated module - captures the vault registry + UI preferences, EXCLUDES the password keychain
+  // Install-only: settings.json of Cryptomator (encrypted vaults) can hold the licence key,
+  // and keychain.json holds the vault passwords, so nothing is captured or restored.
 
   "id": "apps.cryptomator",
   "displayName": "Cryptomator",
@@ -17,43 +17,22 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Cryptomator\\settings.json" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Cryptomator\\Cryptomator.exe" }
   ],
 
-  "restore": [
-    {
-      // Vault list, drive-letter/mount preferences, UI options.
-      // NOT the encrypted vault data - only the registry of where vaults live.
-      "type": "copy",
-      "source": "./payload/apps/cryptomator/settings.json",
-      "target": "%APPDATA%\\Cryptomator\\settings.json",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Cryptomator\\settings.json", "dest": "apps/cryptomator/settings.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Password keychain (DPAPI/Windows Hello protected salted passwords) - NEVER capture
-      "**\\keychain.json",
-      // Logs, lock files, IPC metadata, caches
-      "**\\*.log",
-      "**\\logs\\**",
-      "**\\*.lock",
-      "**\\ipcMetadata*",
-      "**\\Cache\\**",
-      "**\\Temp\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // licenseKey: the supporter certificate of the person
+      "%APPDATA%\\Cryptomator\\settings.json",
       "%APPDATA%\\Cryptomator\\keychain.json"
     ],
-    "warning": "Cryptomator's keychain.json holds vault passwords encrypted with Windows DPAPI/Windows Hello (machine- and account-bound) plus salts. It is a credential store, is not portable across machines, and MUST NOT be captured or auto-restored. Re-enter vault passwords after restore.",
+    "warning": "settings.json can hold the licence key of the person (licenseKey). keychain.json holds the vault passwords, encrypted for one Windows account. Neither is captured or restored. Add the vaults, the licence and the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
@@ -64,5 +43,5 @@
     }
   },
 
-  "notes": "Captures Cryptomator's vault registry and UI/mount preferences from %APPDATA%\\Cryptomator\\settings.json (vault IDs, paths, drive-letter/mount-point options) so configured vaults reappear after a rebuild. The encrypted vault contents are NOT touched. The password keychain (keychain.json) is explicitly excluded - it is DPAPI/Windows Hello protected and account-bound, so users re-enter vault passwords after restore. Confidence: high - settings.json path and keychain.json password-store location confirmed by official docs reference and multiple Cryptomator community sources."
+  "notes": "Install-only. Cryptomator keeps the vault list and its options in %APPDATA%\\Cryptomator\\settings.json, and the same file holds the licence key of the person (licenseKey). So the file is not captured. On a new PC, add each vault again from its folder, enter the licence key and set the options. The vault passwords (keychain.json) are encrypted for one Windows account and are never captured. The vaults themselves are not touched. Confidence: high - Cryptomator source (SettingsJson.java)."
 }

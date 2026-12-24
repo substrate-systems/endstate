@@ -1,7 +1,6 @@
 {
   // Config Module: Mullvad Browser
-  // Capture-only — captures user.js / prefs.js overrides and extension settings from the default profile.
-  // Full profile directories are excluded; only portable preference files are in scope.
+  // The whole profile is withheld (see secrets), so nothing is captured or restored.
 
   "id": "apps.mullvad-browser",
   "displayName": "Mullvad Browser",
@@ -80,17 +79,17 @@
       // Full profile directory catch-all
       "%APPDATA%\\mullvad-browser\\Browser\\TorBrowser\\Data\\Browser\\profile.default\\**"
     ],
-    "warning": "Mullvad Browser profile contains cookies, session tokens, saved logins, and certificate stores. These MUST NOT be auto-restored. Only preference files explicitly listed in capture.files are in scope.",
+    "warning": "The profile of Mullvad Browser holds cookies, sign-ins, saved logins and certificates, and prefs.js can hold the logins of extensions. The whole profile is withheld: nothing is captured or restored. Set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
   "platforms": {
     "linux": {
-      "class": "lossy",
+      "class": "exact",
       "note": "the captured profile preferences are not restored on any OS",
       "install": { "ref": "net.mullvad.MullvadBrowser", "driver": "flatpak" }
     }
   },
 
-  "notes": "Capture-only. Captures prefs.js, user.js, and extension metadata from the default profile at %APPDATA%\\mullvad-browser\\Browser\\TorBrowser\\Data\\Browser\\profile.default\\. Cookies, logins, key databases, and SQLite state are excluded. Profile path inferred from Mullvad Browser 13.x Windows layout; confidence medium (no in-situ verification)."
+  "notes": "Captures nothing. The profile of Mullvad Browser (%APPDATA%\\mullvad-browser\\Browser\\TorBrowser\\Data\\Browser\\profile.default) holds cookies and saved logins, and its prefs.js can hold the logins of extensions. So the whole profile stays behind. Set the options again on a new PC, and export the bookmarks in the browser itself. Confidence: medium - the place of the profile is that of version 13 on Windows."
 }

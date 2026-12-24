@@ -2,7 +2,7 @@
 
 ### Requirement: restoreModulesAvailable Is Scoped To Profile Contents
 
-`restoreModulesAvailable` SHALL list only modules for which the manifest carries restorable payload. It SHALL NOT list every catalog module matching the manifest's app list. A module SHALL appear only when at least one restore entry in the manifest resolves to it.
+`restoreModulesAvailable` SHALL list exactly the modules to which at least one restore entry of the manifest resolves that can run on the host system. That holds for a manifest of every version. It SHALL NOT list every catalog module matching the manifest's app list. When a manifest without `captureOs` has only entries of a module that cannot run on the host system, a warning SHALL name this module.
 
 #### Scenario: Module with restore entries is listed
 
@@ -13,6 +13,13 @@
 
 - **WHEN** `apply --dry-run --json` is run against a manifest listing app `Docker.DockerDesktop` with no restore entry resolving to `apps.docker-desktop`
 - **THEN** `restoreModulesAvailable` SHALL NOT contain `apps.docker-desktop`
+
+#### Scenario: An old Windows save on Linux
+
+- **WHEN** a manifest without `captureOs` declares `apps.writer` and `apps.player` in `configModules`, its entries have no `fromModule`, the target of `apps.writer` is under `%APPDATA%` and that of `apps.player` under `~/`, and `apply` runs on Linux
+- **THEN** `restoreModulesAvailable` SHALL contain `apps.player` only, also when `apps.player` has nothing for Linux in the catalog
+- **AND** the warning `config_not_carried` SHALL name `apps.writer`
+- **AND** on Windows `restoreModulesAvailable` SHALL contain both
 
 #### Scenario: Manifest with no restore entries offers no modules
 
@@ -52,7 +59,7 @@ The engine SHALL resolve each restore entry to a module using this precedence, s
 
 #### Scenario: Fallback to declared configModules
 
-- **WHEN** no restore entry resolves by `fromModule` or source-path derivation
+- **WHEN** at least one restore entry can run on the host system, and none resolves by `fromModule` or source-path derivation
 - **AND** the manifest declares `configModules` containing `apps.windsurf`
 - **THEN** `restoreModulesAvailable` SHALL be derived from `configModules`
 

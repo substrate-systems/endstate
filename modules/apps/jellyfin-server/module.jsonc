@@ -19,21 +19,10 @@
   },
 
   "verify": [
-    // Server preferences live in the config subfolder of the data directory.
-    // Default data dir is %LOCALAPPDATA%\jellyfin (server launched directly) or
-    // %PROGRAMDATA%\Jellyfin\Server (tray app / service). Either is acceptable.
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\jellyfin\\config\\system.xml" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Jellyfin\\Server\\jellyfin.exe" }
   ],
 
   "restore": [
-    // --- %LOCALAPPDATA% data directory layout ---
-    {
-      "type": "copy",
-      "source": "./payload/apps/jellyfin-server/local/system.xml",
-      "target": "%LOCALAPPDATA%\\jellyfin\\config\\system.xml",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/jellyfin-server/local/encoding.xml",
@@ -55,32 +44,23 @@
       "backup": true,
       "optional": true
     },
-
-    // --- %PROGRAMDATA% data directory layout (tray app / Windows service) ---
     {
       "type": "copy",
-      "source": "./payload/apps/jellyfin-server/programdata/system.xml",
-      "target": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\system.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/jellyfin-server/programdata/encoding.xml",
+      "source": "./payload/apps/jellyfin-server/programdata-encoding.xml",
       "target": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\encoding.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/jellyfin-server/programdata/dlna.xml",
+      "source": "./payload/apps/jellyfin-server/programdata-dlna.xml",
       "target": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\dlna.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/jellyfin-server/programdata/branding.xml",
+      "source": "./payload/apps/jellyfin-server/programdata-branding.xml",
       "target": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\branding.xml",
       "backup": true,
       "optional": true
@@ -89,17 +69,14 @@
 
   "capture": {
     "files": [
-      // Portable server preferences from the %LOCALAPPDATA% data directory.
-      { "source": "%LOCALAPPDATA%\\jellyfin\\config\\system.xml", "dest": "apps/jellyfin-server/local/system.xml", "optional": true },
       { "source": "%LOCALAPPDATA%\\jellyfin\\config\\encoding.xml", "dest": "apps/jellyfin-server/local/encoding.xml", "optional": true },
       { "source": "%LOCALAPPDATA%\\jellyfin\\config\\dlna.xml", "dest": "apps/jellyfin-server/local/dlna.xml", "optional": true },
       { "source": "%LOCALAPPDATA%\\jellyfin\\config\\branding.xml", "dest": "apps/jellyfin-server/local/branding.xml", "optional": true },
-
-      // Same files from the %PROGRAMDATA% data directory (tray app / service install).
-      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\system.xml", "dest": "apps/jellyfin-server/programdata/system.xml", "optional": true },
-      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\encoding.xml", "dest": "apps/jellyfin-server/programdata/encoding.xml", "optional": true },
-      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\dlna.xml", "dest": "apps/jellyfin-server/programdata/dlna.xml", "optional": true },
-      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\branding.xml", "dest": "apps/jellyfin-server/programdata/branding.xml", "optional": true }
+      // Same files from the %PROGRAMDATA% data directory (tray app / service install). A bundle
+      // keeps only the last part of dest, so each file has a name of its own.
+      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\encoding.xml", "dest": "apps/jellyfin-server/programdata-encoding.xml", "optional": true },
+      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\dlna.xml", "dest": "apps/jellyfin-server/programdata-dlna.xml", "optional": true },
+      { "source": "%PROGRAMDATA%\\Jellyfin\\Server\\config\\branding.xml", "dest": "apps/jellyfin-server/programdata-branding.xml", "optional": true }
     ],
     "excludeGlobs": [
       // Databases hold user accounts, password hashes, device/API tokens - never capture.
@@ -130,11 +107,14 @@
       "%LOCALAPPDATA%\\jellyfin\\config\\network.xml",
       "%PROGRAMDATA%\\Jellyfin\\Server\\data\\jellyfin.db",
       "%PROGRAMDATA%\\Jellyfin\\Server\\data\\library.db",
-      "%PROGRAMDATA%\\Jellyfin\\Server\\config\\network.xml"
+      "%PROGRAMDATA%\\Jellyfin\\Server\\config\\network.xml",
+      // CertificatePassword: versions before 10.7 kept the certificate password here
+      "%LOCALAPPDATA%\\jellyfin\\config\\system.xml",
+      "%PROGRAMDATA%\\Jellyfin\\Server\\config\\system.xml"
     ],
-    "warning": "Jellyfin's SQLite databases (jellyfin.db / library.db) contain user accounts, PBKDF2 password hashes, and device/API access tokens. network.xml may hold a TLS certificate password. These MUST NOT be auto-restored - recreate users and re-enter the certificate password after restore.",
+    "warning": "jellyfin.db and library.db hold the user accounts, the password hashes and the device tokens. network.xml, and system.xml of versions before 10.7, can hold the password of the TLS certificate. None of them is captured or restored. Create the users again and enter the certificate password after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Jellyfin Server's portable preference XML (system.xml, encoding.xml, dlna.xml, branding.xml) from the config subfolder of either data directory (%LOCALAPPDATA%\\jellyfin or %PROGRAMDATA%\\Jellyfin\\Server). The SQLite databases (user accounts, password hashes, device/API tokens), network.xml (possible TLS cert password), migrations.xml, caches, logs, metadata, transcodes, and plugin binaries are excluded. Confidence: medium - config/data directory layout and XML filenames confirmed by official Jellyfin docs and multiple community sources, but the exact data-root (%LOCALAPPDATA% vs %PROGRAMDATA%) depends on install/launch method, so both are captured optionally."
+  "notes": "Captures encoding.xml, dlna.xml and branding.xml of Jellyfin Server from the config folder of either data directory: %LOCALAPPDATA%\\jellyfin or %PROGRAMDATA%\\Jellyfin\\Server. The general options (system.xml) are not captured, because versions before 10.7 kept the password of the TLS certificate there (CertificatePassword), and the file stays after an update. The databases (user accounts, password hashes, device tokens), network.xml, migrations.xml, caches, logs, metadata, transcodes and plugin binaries are excluded. Set the general options again on a new PC. Confidence: medium - Jellyfin documentation and source; the data directory depends on the way of installation, so both are captured."
 }

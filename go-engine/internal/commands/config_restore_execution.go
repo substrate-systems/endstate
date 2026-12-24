@@ -23,6 +23,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/migration"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
@@ -98,6 +99,8 @@ type configRestoreExecutionOptions struct {
 	// The check calls it after PrepareHomeManager chose the final activation.
 	HomeManagerDconfKeys func() []string
 	PrepareHomeManager   func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
+	// HomeManagerNotEvaluated says that PrepareHomeManager evaluated nothing.
+	HomeManagerNotEvaluated bool
 }
 
 // HomeManagerBlock is why the selected Home Manager activation must not run; it is
@@ -208,10 +211,12 @@ func (session *configRestoreExecutionSession) Execute(
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
 		result.HomeManagerBlock = collisions.homeManagerBlock
-		if collisions.homeManagerBlock.reason != "" {
-			// Preview reports the row outcome that apply would, before it emits the resolutions.
-			for index := range consumerOwned {
+		for index := range consumerOwned {
+			if collisions.homeManagerBlock.reason != "" {
+				// Preview reports the row outcome that apply would, before it emits the resolutions.
 				collisions.homeManagerBlock.mark(&result.Plan.Sets[index])
+			} else if options.HomeManagerNotEvaluated {
+				markConfigRestoreFailure(&result.Plan.Sets[index], planner.ReasonNotChecked, planner.StatusSkipped)
 			}
 		}
 		applyLegacyConcreteConfigRestoreCollisions(&legacyPreview, collisions)
@@ -1589,7 +1594,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 
 func configRestoreActionOptions(options configRestoreExecutionOptions) restore.RestoreOptions {
 	return restore.RestoreOptions{
-		DryRun: options.DryRun, BackupDir: options.BackupDir, ManifestDir: options.ManifestDir,
+		DryRun: options.DryRun, BackupDir: options.BackupDir, ManifestDir: options.ManifestDir, Archive: manifest.IsBundlePath(options.ManifestPath),
 		ExportRoot: options.ExportRoot, RunID: options.RunID, ValidationContext: options.ValidationContext,
 		Recorder: options.recorder,
 	}

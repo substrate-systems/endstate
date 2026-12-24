@@ -102,5 +102,5 @@
     }
   },
 
-  "notes": "Captures Flameshot's single settings file %APPDATA%\\flameshot\\flameshot.ini ([General] UI/draw/save preferences + [Shortcuts] key bindings). savePath is machine-specific and should be re-checked after restore (merge-ini preserves the target's existing value when absent from payload). Flameshot stores no settings in HKCU; only HKLM integration entries exist (not captured). Any custom Imgur Client ID in the INI is an anonymous upload quota key, not account credentials. Confidence: high - config path and INI structure confirmed by official Flameshot docs and the upstream flameshot.example.ini."
+  "notes": "Captures Flameshot's single settings file %APPDATA%\\flameshot\\flameshot.ini ([General] UI/draw/save preferences + [Shortcuts] key bindings). savePath is machine-specific and should be re-checked after restore (merge-ini preserves the target's existing value when absent from payload). Flameshot stores no settings in HKCU; only HKLM integration entries exist (not captured). An own Imgur client ID (uploadClientSecret) is saved as it is; it is a public ID and opens no account. Confidence: high - config path and INI structure confirmed by official Flameshot docs and the upstream flameshot.example.ini."
 }

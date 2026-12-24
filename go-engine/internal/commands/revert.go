@@ -169,12 +169,13 @@ func movedAsideNote(paths []string) (note string) {
 	return note
 }
 
-// cutTextsNote names the texts that a copy of an older Endstate has only in part.
+// cutTextsNote names the texts that a copy of an older Endstate can have only in part. An app that made a
+// text longer after the restore looks the same.
 func cutTextsNote(texts []string) string {
 	if len(texts) == 0 {
 		return ""
 	}
-	return "; the copy that the restore made holds only the first part of " + strings.Join(texts, ", ") + ", and the copy that this revert made of the key holds all of it"
+	return "; the copy that the restore made may hold only the first part of " + strings.Join(texts, ", ") + ". The copy that this revert made of the key holds the whole text"
 }
 
 // keptFolderNote says which folder the restore created that the revert leaves
@@ -571,7 +572,7 @@ func legacyRevertFailure(err error) *envelope.Error {
 	var unusable *restore.UnusableCopyError
 	named := errors.As(err, &unusable)
 	var lack *registryfile.LackError
-	if errors.As(err, &lack) && (!named || atOrBelow(lack.Key, unusable.Target)) {
+	if errors.As(err, &lack) && (!named || ofTarget(lack.Key, unusable.Target)) {
 		what := "the registry key " + lack.Key
 		if lack.Value != nil {
 			what = fmt.Sprintf("the value %q of the registry key %s", *lack.Value, lack.Key)
@@ -590,14 +591,15 @@ func legacyRevertFailure(err error) *envelope.Error {
 			"not possible, move the copy to another place and revert again. Endstate then does not undo this change of " + unusable.Target + ", and undoes the rest.")
 }
 
-// atOrBelow reports whether key is the key target or lies below it.
-func atOrBelow(key, target string) bool {
+// ofTarget reports whether key is the key target, lies below it, or is what a revert moved aside for it.
+func ofTarget(key, target string) bool {
 	place, err := registryfile.ImportPlace(target)
 	if err != nil {
 		return false
 	}
 	target = place.Key()
-	return len(key) >= len(target) && registryfile.SameKey(key[:len(target)], target) && (len(key) == len(target) || key[len(target)] == '\\')
+	below := len(key) >= len(target) && registryfile.SameKey(key[:len(target)], target) && (len(key) == len(target) || key[len(target)] == '\\')
+	return below || place.MovedAside(key)
 }
 
 // generationRevertFailure reports a failed generation-aware revert or preview.

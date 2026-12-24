@@ -4,8 +4,7 @@
     { "coordinate": "capture.files[0]", "kind": "file" },
     { "coordinate": "capture.files[1]", "kind": "file" },
     { "coordinate": "capture.files[2]", "kind": "file" },
-    { "coordinate": "capture.files[3]", "kind": "file" },
-    { "coordinate": "capture.files[4]", "kind": "directory" },
-    { "coordinate": "capture.files[5]", "kind": "file" }
+    { "coordinate": "capture.files[3]", "kind": "directory" },
+    { "coordinate": "capture.files[4]", "kind": "file" }
   ]
 }

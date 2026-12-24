@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -142,6 +143,27 @@ func BundleHasFolder(bundlePath string) (func(path string) bool, error) {
 		names = append(names, name)
 	}
 	return bundleFolders(runtime.GOOS, names), nil
+}
+
+// ReadBundleFile gives the content of the file that an extraction of the bundle puts at path,
+// which is relative to the bundle. The error is fs.ErrNotExist when the bundle has none.
+func ReadBundleFile(bundlePath, path string) ([]byte, error) {
+	archive, err := zip.OpenReader(bundlePath)
+	if err != nil {
+		return nil, fmt.Errorf("manifest: cannot read bundle %q: %w", bundlePath, err)
+	}
+	defer func() { _ = archive.Close() }()
+	wanted := filepath.FromSlash(bundleEntryPath(runtime.GOOS, filepath.ToSlash(path)))
+	for _, file := range archive.File {
+		name, err := BundleEntryPath(file.Name)
+		if err != nil {
+			return nil, err
+		}
+		if name == wanted || runtime.GOOS != "linux" && strings.EqualFold(name, wanted) {
+			return readBundleEntry(&archive.Reader, bundlePath, name)
+		}
+	}
+	return nil, fs.ErrNotExist
 }
 
 // CheckExtractedBundle refuses an extraction whose manifest or metadata is not the one that

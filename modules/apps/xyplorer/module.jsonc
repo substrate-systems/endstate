@@ -5,9 +5,8 @@
 
   "id": "apps.xyplorer",
   "displayName": "XYplorer",
-  // medium: XYplorer.ini embeds the paid license key in its [Register] section
-  // (Name=/Code=/dc=, vendor-marked "PLEASE KEEP THIS PART PRIVATE"). The license
-  // is interleaved with settings in the main .ini and cannot be excluded by file glob.
+  // medium: the data folder names files and folders of the person. The .ini files hold the
+  // licence ([Register]) and are withheld.
   "sensitivity": "medium",
 
   "matches": {
@@ -20,48 +19,132 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\XYplorer\\XYplorer.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\XYplorer" }
   ],
 
   "restore": [
     {
-      // Whole data folder (idempotent dir copy); excludes regenerable caches/temp below
+      // Shortcuts, user commands, tags and folder views
       "type": "copy",
-      "source": "./payload/apps/xyplorer/XYplorer",
-      "target": "%APPDATA%\\XYplorer",
+      "source": "./payload/apps/xyplorer/ks.dat",
+      "target": "%APPDATA%\\XYplorer\\ks.dat",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\Thumbnails\\**",
-        "**\\Fresh\\**",
-        "**\\action.dat",
-        "**\\*.log",
-        "**\\*.tmp"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/udc.dat",
+      "target": "%APPDATA%\\XYplorer\\udc.dat",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/tag.dat",
+      "target": "%APPDATA%\\XYplorer\\tag.dat",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/fvs.dat",
+      "target": "%APPDATA%\\XYplorer\\fvs.dat",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // The folders of the program with files of the person
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/Catalogs",
+      "target": "%APPDATA%\\XYplorer\\Catalogs",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/FindTemplates",
+      "target": "%APPDATA%\\XYplorer\\FindTemplates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/NewItems",
+      "target": "%APPDATA%\\XYplorer\\NewItems",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/Panes",
+      "target": "%APPDATA%\\XYplorer\\Panes",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/Paper",
+      "target": "%APPDATA%\\XYplorer\\Paper",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/Scripts",
+      "target": "%APPDATA%\\XYplorer\\Scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/xyplorer/Icons",
+      "target": "%APPDATA%\\XYplorer\\Icons",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Entire registry-free data folder; excludeGlobs strips caches/temp
-      { "source": "%APPDATA%\\XYplorer", "dest": "apps/xyplorer/XYplorer", "optional": true }
+      // Shortcuts, user commands, tags and folder views
+      { "source": "%APPDATA%\\XYplorer\\ks.dat", "dest": "apps/xyplorer/ks.dat", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\udc.dat", "dest": "apps/xyplorer/udc.dat", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\tag.dat", "dest": "apps/xyplorer/tag.dat", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\fvs.dat", "dest": "apps/xyplorer/fvs.dat", "optional": true },
+      // The folders of the program with files of the person
+      { "source": "%APPDATA%\\XYplorer\\Catalogs", "dest": "apps/xyplorer/Catalogs", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\FindTemplates", "dest": "apps/xyplorer/FindTemplates", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\NewItems", "dest": "apps/xyplorer/NewItems", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\Panes", "dest": "apps/xyplorer/Panes", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\Paper", "dest": "apps/xyplorer/Paper", "optional": true },
+      { "source": "%APPDATA%\\XYplorer\\Scripts", "dest": "apps/xyplorer/Scripts", "optional": true, "includeGlobs": ["*.xys", "*.xyi", "*.ico", "*.png"] },
+      { "source": "%APPDATA%\\XYplorer\\Icons", "dest": "apps/xyplorer/Icons", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Thumbnails\\**",   // regenerable thumbnail cache (XYThumbs/.dbits)
       "**\\Fresh\\**",        // temporary "fresh" profile
       "**\\action.dat",       // undo/redo history (transient)
       "**\\*.log",
-      "**\\*.tmp"
+      "**\\*.tmp",
+      // Copies of XYplorer.ini with the licence. The secrets block withholds each other .ini in
+      // the top folder, because "Save Configuration As" writes such a copy with a free name.
+      "**\\AutoBackup\\**"
     ]
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\XYplorer\\XYplorer.ini"
+      // The licence ([Register])
+      "%APPDATA%\\XYplorer\\XYplorer.ini",
+      // The same section, in a copy with another name and in the automatic backups
+      "%APPDATA%\\XYplorer\\*.ini",
+      "%APPDATA%\\XYplorer\\AutoBackup",
+      // The permanent variables of every script, also logins
+      "%APPDATA%\\XYplorer\\pv.dat"
     ],
-    "warning": "XYplorer.ini embeds the paid license key in its [Register] section (Name=, Code=, dc=) which XYplorer marks 'PLEASE KEEP THIS PART PRIVATE'. Because the license is interleaved with the main settings in the same .ini, it cannot be excluded by file glob. Treat the captured XYplorer.ini as sensitive; do not share captures publicly.",
+    "warning": "XYplorer.ini holds the licence of the person ([Register]), and other .ini files of the folder and the automatic backups can be copies of it. pv.dat holds the permanent variables of every script, and a script can keep a login there. None of them is captured or restored. Set the options and enter the licence again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures XYplorer's entire registry-free data folder at %APPDATA%\\XYplorer (XYplorer.ini main settings plus ks.dat keyboard shortcuts, udc.dat user-defined commands, pv.dat permanent variables, tag.dat tags/labels, fvs.dat folder views, and the Catalogs/FindTemplates/NewItems/Panes/Paper/Scripts/Icons folders). Excludes the regenerable Thumbnails cache, the temporary Fresh profile, transient action.dat undo/redo history, and logs. XYplorer is explicitly registry-free. NOTE: XYplorer.ini embeds the paid license key in its [Register] section (see sensitive block); the license is interleaved with settings in the main .ini and cannot be stripped by exclusion, so the file is flagged sensitive and restore is warn-only. Confidence: high - official migrate FAQ directs copying the whole %APPDATA%\\XYplorer folder and the .dat/.ini file roles (including the [Register] license section) are confirmed by multiple independent forum sources."
+  "notes": "Captures named files and folders of XYplorer from %APPDATA%\\XYplorer: the shortcuts (ks.dat), the user commands (udc.dat), the tags (tag.dat), the folder views (fvs.dat) and the folders Catalogs, FindTemplates, NewItems, Panes, Paper, Scripts and Icons. The options (XYplorer.ini) are not captured, because the file holds the licence of the person ([Register]). For the same reason no other .ini file of the top folder and no automatic backup (AutoBackup) is captured. The permanent variables (pv.dat) are not captured, because a script keeps what it likes there, also a login. Set the options and enter the licence again on a new PC. XYplorer keeps nothing in the registry. A login that you type into a script or a user command is saved as it is. From the folder Scripts only scripts (.xys, .xyi) and icons travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - the pages and the forum of the vendor."
 }

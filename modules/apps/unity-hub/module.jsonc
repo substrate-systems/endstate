@@ -18,7 +18,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\UnityHub\\hubConfig.json" }
+    { "type": "file-exists", "path": "%APPDATA%\\UnityHub" }
   ],
 
   "restore": [
@@ -37,15 +37,6 @@
       "target": "%APPDATA%\\UnityHub\\languageConfig.json",
       "backup": true,
       "optional": true
-    },
-    {
-      // Unity Editor preferences (EditorPrefs): theme, external script editor, cache server, etc.
-      // NOTE: value names carry a per-machine/per-version hash suffix; general prefs carry over.
-      "type": "registry-import",
-      "source": "./payload/apps/unity-hub/UnityEditor.reg",
-      "target": "HKCU\\Software\\Unity Technologies\\Unity Editor 5.x",
-      "backup": true,
-      "optional": true
     }
   ],
 
@@ -53,9 +44,6 @@
     "files": [
       { "source": "%APPDATA%\\UnityHub\\hubConfig.json", "dest": "apps/unity-hub/hubConfig.json", "optional": true },
       { "source": "%APPDATA%\\UnityHub\\languageConfig.json", "dest": "apps/unity-hub/languageConfig.json", "optional": true }
-    ],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\Unity Technologies\\Unity Editor 5.x", "dest": "apps/unity-hub/UnityEditor.reg", "optional": true }
     ],
     "excludeGlobs": [
       // Auth tokens / sessions - account-bound, sensitive
@@ -85,9 +73,13 @@
       "%PROGRAMDATA%\\Unity\\config\\services-config.json",
       "%PROGRAMDATA%\\Unity\\Unity_lic.ulf"
     ],
-    "warning": "Unity Hub stores sign-in access/refresh tokens and license activation blobs that are account- and machine-bound. These MUST NOT be auto-restored; sign in again and re-activate the license after restore.",
+    "registryKeys": [
+      // kharma.sessionid_h<number>: the session of the Asset Store; add-ons use the same key
+      "HKCU\\Software\\Unity Technologies\\Unity Editor 5.x"
+    ],
+    "warning": "The registry key with the preferences of the Unity Editor can hold the session of the Asset Store (kharma.sessionid) and the keys of editor add-ons. Unity Hub keeps its sign-in tokens and the licence files, which belong to one account and one computer. None of them is captured or restored. Sign in and activate the licence again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures portable Unity Hub preferences (hubConfig.json: default editor, install/download paths, appearance, projects list; languageConfig.json) plus Unity Editor preferences from HKCU\\Software\\Unity Technologies\\Unity Editor 5.x. Sign-in tokens (accessToken/refreshToken), the secret.key, and license blobs are explicitly excluded - re-authenticate and re-activate after restore. EditorPrefs registry value names carry a per-machine/per-version hash suffix, so some entries may not apply on a different machine or Unity version. Confidence: medium - Hub config path and EditorPrefs registry root confirmed by official Unity docs, but exact Hub JSON filenames (hubConfig.json/languageConfig.json) and the registry hash caveat are corroborated by community sources rather than a single authoritative file listing."
+  "notes": "Captures the options of Unity Hub: hubConfig.json (default editor, install and download folders, appearance, project list) and languageConfig.json from %APPDATA%\\UnityHub. The preferences of the Unity Editor in HKCU\\Software\\Unity Technologies\\Unity Editor 5.x are not captured, because the key can hold the session of the Asset Store (kharma.sessionid), and editor add-ons keep their own keys there. Set the editor preferences again on a new PC. The sign-in tokens, secret.key and the licence files are never captured. Confidence: medium - Unity documentation for the folders and the registry key, and the source of an editor package for the session."
 }

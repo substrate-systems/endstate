@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math/rand"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -602,5 +603,52 @@ func TestContentKeepsNamesApartThatWindowsKeepsApart(t *testing.T) {
 	}
 	if halves := [2]string{asciiLower("A\xed\xa0\x80"), asciiLower("A\xed\xa0\x81")}; halves != [2]string{"a\xed\xa0\x80", "a\xed\xa0\x81"} {
 		t.Errorf("the halves of a surrogate pair became %q", halves)
+	}
+}
+
+// A key that is left out stays behind with its values and the keys below it, in each spelling that
+// Windows takes for the same key. A key that only starts with the same letters stays in.
+func TestImportFileWithoutLeavesAKeyOut(t *testing.T) {
+	const (
+		kept = testKey + "\"One\"=dword:00000001\r\n" + "\r\n" + `[HKEY_CURRENT_USER\Software\Vendor\App\Known2]` + "\r\n\"Two\"=dword:00000002\r\n"
+		gone = "\r\n" + `[HKEY_CURRENT_USER\software\vendor\APP\known]` + "\r\n\"Host\"=dword:00000003\r\n" +
+			"\r\n" + `[HKEY_CURRENT_USER\Software\Vendor\App\Known\Below]` + "\r\n\"Host\"=dword:00000004\r\n"
+	)
+	keys := []string{testTarget + `\Known`, testTarget + `\Other`}
+	want, err := ImportFile([]byte(testHeader+kept), testTarget, testTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := ImportFileWithout([]byte(testHeader+kept+gone), testTarget, testTarget, keys)
+	if err != nil || !bytes.Equal(got, want) || !slices.Equal(found, keys[:1]) {
+		t.Errorf("found %q, error %v, file:\n%s", found, err, got)
+	}
+	got, found, err = ImportFileWithout([]byte(testHeader+kept), testTarget, testTarget, keys)
+	if err != nil || !bytes.Equal(got, want) || len(found) > 0 {
+		t.Errorf("a file without the key: found %q, error %v, file:\n%s", found, err, got)
+	}
+}
+
+// Windows removes a key with everything below it, so a file that removes a key above one that
+// stays alone is refused. Any other removal goes on.
+func TestImportFileWithoutRefusesToRemoveAKeyAboveOne(t *testing.T) {
+	keys := []string{testTarget + `\Deep\Known`}
+	for removed, refused := range map[string]bool{
+		`HKEY_CURRENT_USER\Software\Vendor\App`:                  true,
+		`HKCU\software\VENDOR\app\`:                              true,
+		`HKEY_CURRENT_USER\Software\Vendor\App\deep`:             true,
+		`HKEY_CURRENT_USER\Software\Vendor\App\Deep\Known`:       false,
+		`HKEY_CURRENT_USER\Software\Vendor\App\Deep\Known\Below`: false,
+		`HKEY_CURRENT_USER\Software\Vendor\App\Deep\Known2`:      false,
+		`HKEY_CURRENT_USER\Software\Vendor\App\Other`:            false,
+	} {
+		data := []byte(testHeader + "[-" + removed + "]\r\n\r\n" + testKey + "\"One\"=dword:00000001\r\n")
+		if _, err := ImportFile(data, testTarget, testTarget); err != nil {
+			t.Errorf("without keys that stay: %s: %v", removed, err)
+		}
+		_, _, err := ImportFileWithout(data, testTarget, testTarget, keys)
+		if (err != nil) != refused || refused && !strings.Contains(err.Error(), "removes the key") {
+			t.Errorf("%s: %v, refused = %v", removed, err, refused)
+		}
 	}
 }

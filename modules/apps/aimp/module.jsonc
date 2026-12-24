@@ -14,18 +14,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\AIMP\\AIMP.ini" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\AIMP\\AIMP.exe" }
   ],
 
   "restore": [
-    {
-      // Master preferences file (player, UI, audio engine, hotkeys, radio stations)
-      "type": "copy",
-      "source": "./payload/apps/aimp/AIMP.ini",
-      "target": "%APPDATA%\\AIMP\\AIMP.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       // Equalizer preset library
       "type": "copy",
@@ -55,7 +47,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\AIMP\\AIMP.ini", "dest": "apps/aimp/AIMP.ini", "optional": true },
       { "source": "%APPDATA%\\AIMP\\EQPresetsLibrary.ini", "dest": "apps/aimp/EQPresetsLibrary.ini", "optional": true },
       { "source": "%APPDATA%\\AIMP\\PlayLists", "dest": "apps/aimp/PlayLists", "optional": true },
       { "source": "%APPDATA%\\AIMP\\Skins", "dest": "apps/aimp/Skins", "optional": true }
@@ -71,5 +62,14 @@
     ]
   },
 
-  "notes": "Captures AIMP user preferences from %APPDATA%\\AIMP: AIMP.ini (player/UI/audio/hotkey settings), EQPresetsLibrary.ini (equalizer presets), PlayLists (.aimppl4 playlists), and user Skins. AIMP stores preferences in INI/files, not user-preference registry keys. Auto-generated backups (!Backup), album-art/plugin caches, and .bak files are excluded. Confidence: high - %APPDATA%\\AIMP and EQPresetsLibrary.ini confirmed by official AIMP forum; AIMP.ini and PlayLists confirmed by multiple independent sources."
+  "secrets": {
+    "files": [
+      // The options of AIMP and of every plug-in (IAIMPServiceConfig), also logins
+      "%APPDATA%\\AIMP\\AIMP.ini"
+    ],
+    "warning": "AIMP.ini holds the options of AIMP and of every plug-in, and a plug-in can keep the login of an online service there. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the equaliser presets (EQPresetsLibrary.ini), the playlists (PlayLists) and the skins (Skins) of AIMP from %APPDATA%\\AIMP. The options file AIMP.ini is not captured, because plug-ins keep their options there through the interface of AIMP, also the login of an online service. Set the options again on a new PC. The automatic backups (!Backup), the caches and the logs are excluded. Confidence: high for the folder and the presets (forum of the vendor), medium for the options of the plug-ins (the interface of the vendor; no public source names the file that it writes)."
 }

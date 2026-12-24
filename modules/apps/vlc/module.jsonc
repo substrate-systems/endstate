@@ -1,7 +1,7 @@
 {
   // Config Module: VLC Media Player
   // Install-only: the preferences of VLC can hold logins and the addresses of recent streams, so
-  // nothing is captured or restored.
+  // no file is captured or restored. The preferences named below travel on their own.
 
   "id": "apps.vlc",
   "displayName": "VLC Media Player",
@@ -17,11 +17,55 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\VideoLAN\\VLC\\vlc.exe" }
   ],
 
+  // vlc-qt-interface holds what the View menu and the toolbar editor set. The preferences
+  // dialog writes vlcrc, whose section headers carry a comment that the engine does not read.
+  // VLC writes these keys from memory each time it closes.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "window.statusBar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/vlc/vlc-qt-interface.ini", "section": "MainWindow", "key": "status-bar-visible" },
+        "linux": { "format": "ini", "file": ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf", "section": "MainWindow", "key": "status-bar-visible" }
+      }
+    },
+    // VLC stores 0 for off and its flag 4 for on, and reads every other number as on.
+    "controls.advanced": {
+      "type": "integer", "minimum": 0, "maximum": 4,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/vlc/vlc-qt-interface.ini", "section": "MainWindow", "key": "adv-controls" },
+        "linux": { "format": "ini", "file": ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf", "section": "MainWindow", "key": "adv-controls" }
+      }
+    },
+    "controls.aboveVideo": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/vlc/vlc-qt-interface.ini", "section": "MainWindow", "key": "ToolbarPos" },
+        "linux": { "format": "ini", "file": ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf", "section": "MainWindow", "key": "ToolbarPos" }
+      }
+    },
+    "controls.remainingTime": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/vlc/vlc-qt-interface.ini", "section": "MainWindow", "key": "ShowRemainingTime" },
+        "linux": { "format": "ini", "file": ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf", "section": "MainWindow", "key": "ShowRemainingTime" }
+      }
+    },
+    "playlist.docked": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/vlc/vlc-qt-interface.ini", "section": "MainWindow", "key": "pl-dock-status" },
+        "linux": { "format": "ini", "file": ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf", "section": "MainWindow", "key": "pl-dock-status" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
       "install": { "ref": "org.videolan.VLC", "driver": "flatpak" },
-      "equivalents": { "dnf": ["vlc"] }
+      "equivalents": { "apt": ["vlc"], "dnf": ["vlc"] },
+      "matches": { "exe": ["vlc"] }
     }
   },
 
@@ -41,5 +85,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Install-only. VLC keeps its preferences in %APPDATA%\\vlc\\vlcrc, together with the passwords of shares, proxies and the web interface. The interface file vlc-qt-interface.ini holds the addresses of recent media, which can include a login. The module captures neither. Set the preferences again on a new PC."
+  "notes": "Install-only. VLC keeps its preferences in %APPDATA%\\vlc\\vlcrc, together with the passwords of shares, proxies and the web interface. The interface file vlc-qt-interface.ini holds the addresses of recent media, which can include a login. The module captures neither. Named preferences of the main window, its controls and the docked playlist still move between systems on their own. Set the other preferences again on a new PC."
 }

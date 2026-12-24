@@ -15,25 +15,12 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Bitwig Studio\\prefs" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Bitwig Studio\\Bitwig Studio.exe" }
   ],
 
   "restore": [
     {
-      // Application preferences (dashboard/interface settings, audio + MIDI I/O config)
-      "type": "copy",
-      "source": "./payload/apps/bitwig-studio/prefs",
-      "target": "%LOCALAPPDATA%\\Bitwig Studio\\prefs",
-      "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\.activation*",
-        "**\\*.bwreg",
-        "**\\*.bwrequest"
-      ]
-    },
-    {
-      // User controller scripts (default "My Library" location under Documents)
+      // The controller scripts of the person
       "type": "copy",
       "source": "./payload/apps/bitwig-studio/Controller Scripts",
       "target": "%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts",
@@ -44,8 +31,8 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\Bitwig Studio\\prefs", "dest": "apps/bitwig-studio/prefs", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts", "dest": "apps/bitwig-studio/Controller Scripts", "optional": true }
+      // The controller scripts of the person
+      { "source": "%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts", "dest": "apps/bitwig-studio/Controller Scripts", "optional": true, "includeGlobs": ["*.js", "*.bwextension"] }
     ],
     "excludeGlobs": [
       // Caches, indexes, temp projects, and large sample/metadata stores
@@ -67,11 +54,13 @@
     "files": [
       "%LOCALAPPDATA%\\Bitwig Studio\\.activation-1-1",
       "%LOCALAPPDATA%\\Bitwig Studio\\activation.bwreg",
-      "%LOCALAPPDATA%\\Bitwig Studio\\activation-request.bwrequest"
+      "%LOCALAPPDATA%\\Bitwig Studio\\activation-request.bwrequest",
+      // The options of the program and of every controller script, also typed text
+      "%LOCALAPPDATA%\\Bitwig Studio\\prefs"
     ],
-    "warning": "Bitwig Studio activation/license files (.activation-*, *.bwreg, *.bwrequest) are machine-bound license blobs and MUST NOT be captured or restored. Re-activate Bitwig with your account after restore.",
+    "warning": "The activation files (.activation-*, *.bwreg, *.bwrequest) belong to one computer. The folder prefs holds the options of Bitwig Studio and of every controller script, and a script can ask for a login there. None of them is captured or restored. Activate Bitwig Studio and set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Bitwig Studio application preferences (%LOCALAPPDATA%\\Bitwig Studio\\prefs - dashboard/interface settings and audio/MIDI I/O config) and user controller scripts (%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts). Excludes caches, the search index, temp projects, sample collections (which can crash on a new machine), and machine-bound license/activation blobs. Project files and the large preset/sample library are intentionally not captured. Confidence: medium - prefs folder and Controller Scripts location confirmed by official Bitwig support docs and multiple community sources; exact internal layout of the prefs folder is not officially documented."
+  "notes": "Captures the controller scripts of Bitwig Studio from Documents\\Bitwig Studio\\Controller Scripts. The options (%LOCALAPPDATA%\\Bitwig Studio\\prefs) are not captured, because the controller scripts keep their options in the same files, and Bitwig does not document the format. The activation, the caches, the search index, the temporary projects and the sample collections are never captured. Activate the program and set the options again on a new PC. From the script folder only .js and .bwextension files travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: medium - the help pages of the vendor for the folders, the programming interface for the options of the scripts."
 }

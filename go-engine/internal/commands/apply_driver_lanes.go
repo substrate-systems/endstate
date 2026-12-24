@@ -90,6 +90,9 @@ func runApplyDriverLanes(
 	if routeErr != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, routeErr.Error())
 	}
+	if flags.leftOut {
+		askStandardSourceOnly(lanes, routed)
+	}
 	warnings = append(warnings, possibleDuplicatePackageWarnings(routed)...)
 	warnings = append(warnings, restoreScope.warnings()...)
 	routedByIndex := make(map[int]*routedDriverApp, len(routed))

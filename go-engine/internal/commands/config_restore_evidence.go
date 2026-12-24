@@ -279,7 +279,7 @@ func newRealizerConfigRestoreEvidenceSourceWithBrewError(
 	brewBackendErr error,
 	manifestApps []manifest.App,
 ) configRestoreEvidenceSource {
-	brewApps, unsupportedApps, realizerApps := partitionRealizerLanes(manifestApps)
+	brewApps, unsupportedApps, realizerApps := partitionRealizerLanes(manifestApps, hostOSFn())
 	sources := make([]configRestoreEvidenceLane, 0, 2+len(unsupportedApps))
 	if len(realizerApps) > 0 {
 		sources = append(sources, configRestoreEvidenceLane{

@@ -239,6 +239,21 @@ func TestProfileInspectPreflightRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestProfileInspectPreflightDoesNotOpenAnIncludeOnAShare(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "manifest.jsonc")
+	if err := os.WriteFile(path, []byte(`{"version":1,"apps":[],"includes":["share/child.jsonc"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("//files.example/setups", filepath.Join(root, "share")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	// The reason is the text of the link. An open would say that nothing is there.
+	if err := preflightProfileInspectIncludes(path); err == nil || !strings.Contains(err.Error(), "network share") {
+		t.Fatalf("error = %v, want one that names the share", err)
+	}
+}
+
 func TestProfileInspectPreflightRejectsLinkedIncludeEvenInsideRoot(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")

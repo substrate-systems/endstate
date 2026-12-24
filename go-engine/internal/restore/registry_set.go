@@ -40,7 +40,7 @@ const registrySetUnreadablePriorMessage = "The current value of this setting can
 
 // registrySetUnsupportedPriorMessage is the failure message for a registry-set
 // whose current value has a type, or a text with bytes, that a backup cannot restore exactly.
-const registrySetUnsupportedPriorMessage = "The current value of this setting has a type or data that restore cannot back up, so restore leaves it unchanged."
+const registrySetUnsupportedPriorMessage = "The current value of this setting has a type or data that restore cannot back up, so restore leaves it unchanged. Change the setting in its app or in Windows, then restore again."
 
 // registrySetTarget renders a human-readable target string (Key\ValueName) for
 // a registry-set action, used in results and events. It is cross-platform so

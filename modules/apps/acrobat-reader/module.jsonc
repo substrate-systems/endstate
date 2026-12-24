@@ -51,9 +51,14 @@
       "%APPDATA%\\Adobe\\Acrobat\\DC\\Security",
       "%APPDATA%\\Adobe\\Acrobat\\DC\\JavaScripts"
     ],
-    "warning": "The Security folder holds the digital IDs with their private key (.pfx, .p12) and the trusted identities, a script in JavaScripts can hold a login, and Adobe Document Cloud keeps its sign-in tokens. None of this is captured or restored. Sign in to Adobe and import the digital IDs again after a rebuild.",
+    // The files and the folders that a person opened
+    "registryKeys": [
+      "HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral\\cRecentFiles",
+      "HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral\\cRecentFolders"
+    ],
+    "warning": "The Security folder holds the digital IDs with their private key (.pfx, .p12) and the trusted identities, a script in JavaScripts can hold a login, and Adobe Document Cloud keeps its sign-in tokens. The preferences also list the last files and folders. None of this is captured or restored. Sign in to Adobe and import the digital IDs again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the general preferences of Acrobat Reader (HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral) and the custom stamps (%APPDATA%\\Adobe\\Acrobat\\DC\\Stamps). The Security folder holds digital IDs with their private key, so it is not captured, and neither are scripts and the Adobe sign-in: import the digital IDs and sign in again on a new PC. Caches and sync state are not captured."
+  "notes": "Captures the general preferences of Acrobat Reader (HKCU\\Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral) and the custom stamps (%APPDATA%\\Adobe\\Acrobat\\DC\\Stamps). The Security folder holds digital IDs with their private key, so it is not captured, and neither are scripts and the Adobe sign-in: import the digital IDs and sign in again on a new PC. The lists of the last files and folders (cRecentFiles, cRecentFolders) stay behind too. Caches and sync state are not captured."
 }

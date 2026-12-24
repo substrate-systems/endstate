@@ -6,6 +6,7 @@ package validationharness
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -137,20 +138,33 @@ func validateCaptureContractApp(raw json.RawMessage, runtime *scenarioRuntime) *
 	return nil
 }
 
+// captureContractModuleFields are the fields that every entry of configModules has.
+var captureContractModuleFields = []string{"displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status", "neverShared"}
+
 func validateCaptureContractModule(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
 	var values []map[string]json.RawMessage
-	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status") {
+	if json.Unmarshal(raw, &values) != nil || len(values) != 1 {
+		return fail(CodeEnvelopeContract, "capture", "configModules", "capture module result is not an exact singleton")
+	}
+	fields := captureContractModuleFields
+	if _, oneWay := values[0]["byHand"]; oneWay {
+		fields = append(slices.Clone(fields), "byHand")
+	}
+	if !exactRawFields(values[0], fields...) {
 		return fail(CodeEnvelopeContract, "capture", "configModules", "capture module result is not an exact singleton")
 	}
 	var value struct {
 		DisplayName, AppID, ID, Status    string
 		WingetRefs, ChocolateyRefs, Paths []string
+		ByHand                            []string
 		FilesCaptured                     int
+		NeverShared                       bool
 	}
 	rawValue, _ := json.Marshal(values[0])
 	wantPaths := captureContractPayloadPaths(runtime)
 	if json.Unmarshal(rawValue, &value) != nil || value.DisplayName != runtime.Module.DisplayName || value.AppID != captureContractModuleName(runtime) || value.ID != runtime.Module.ID ||
-		value.Status != "captured" || value.FilesCaptured != len(wantPaths) || !captureContractReferencesExact(value.WingetRefs, value.ChocolateyRefs, runtime) || !exactStrings(value.Paths, wantPaths) {
+		value.Status != "captured" || value.FilesCaptured != len(wantPaths) || !captureContractReferencesExact(value.WingetRefs, value.ChocolateyRefs, runtime) || !exactStrings(value.Paths, wantPaths) ||
+		value.NeverShared != bundle.ShareModuleDenied(value.ID) || slices.ContainsFunc(value.ByHand, func(path string) bool { return !slices.Contains(wantPaths, path) }) {
 		return fail(CodeEnvelopeContract, "capture", "configModules", "capture module result is vacuous, foreign, or inexact")
 	}
 	return nil

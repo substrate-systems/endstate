@@ -1,7 +1,7 @@
 // Copyright 2025 Substrate Systems OU
 // SPDX-License-Identifier: Apache-2.0
 
-// Package configdoc provides strict deterministic JSON and INI document edits.
+// Package configdoc provides strict deterministic JSON, INI and LibreOffice document edits.
 package configdoc
 
 import (
@@ -22,6 +22,8 @@ const (
 	CodeInvalidINIValue       Code = "invalid_ini_value"
 	CodeINISourceMissing      Code = "ini_source_missing"
 	CodeINIDestinationExists  Code = "ini_destination_exists"
+	CodeMalformedXCU          Code = "malformed_xcu"
+	CodeInvalidXCUValue       Code = "invalid_xcu_value"
 )
 
 type Error struct {

@@ -17,24 +17,74 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.config" }
+    { "type": "file-exists", "path": "%APPDATA%\\pooi.moe\\QuickLook" }
   ],
 
   "restore": [
     {
+      // The options of the program and of the plug-ins that come with it. Other plug-ins write files
+      // of their own beside them (SettingHelper), also logins.
       "type": "copy",
-      "source": "./payload/apps/quicklook/QuickLook",
-      "target": "%APPDATA%\\pooi.moe\\QuickLook",
+      "source": "./payload/apps/quicklook/QuickLook.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.config",
       "backup": true,
-      "optional": true,
-      "exclude": ["**\\*.log", "**\\Cache\\**"]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/quicklook/QuickLook.Plugin.FontViewer.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.FontViewer.config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/quicklook/QuickLook.Plugin.ImageViewer.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.ImageViewer.config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/quicklook/QuickLook.Plugin.MarkdownViewer.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.MarkdownViewer.config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/quicklook/QuickLook.Plugin.OfficeViewer.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.OfficeViewer.config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/quicklook/QuickLook.Plugin.TextViewer.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.TextViewer.config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/quicklook/QuickLook.Plugin.VideoViewer.config",
+      "target": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.VideoViewer.config",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // XML .config files: main app config plus per-plugin configs (view prefs, hotkey, plugin settings)
-      { "source": "%APPDATA%\\pooi.moe\\QuickLook", "dest": "apps/quicklook/QuickLook", "optional": true }
+      // The options of the program and of the plug-ins that come with it. Other plug-ins write files
+      // of their own beside them (SettingHelper), also logins.
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.config", "dest": "apps/quicklook/QuickLook.config", "optional": true },
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.FontViewer.config", "dest": "apps/quicklook/QuickLook.Plugin.FontViewer.config", "optional": true },
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.ImageViewer.config", "dest": "apps/quicklook/QuickLook.Plugin.ImageViewer.config", "optional": true },
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.MarkdownViewer.config", "dest": "apps/quicklook/QuickLook.Plugin.MarkdownViewer.config", "optional": true },
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.OfficeViewer.config", "dest": "apps/quicklook/QuickLook.Plugin.OfficeViewer.config", "optional": true },
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.TextViewer.config", "dest": "apps/quicklook/QuickLook.Plugin.TextViewer.config", "optional": true },
+      { "source": "%APPDATA%\\pooi.moe\\QuickLook\\QuickLook.Plugin.VideoViewer.config", "dest": "apps/quicklook/QuickLook.Plugin.VideoViewer.config", "optional": true }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -43,5 +93,5 @@
     ]
   },
 
-  "notes": "Captures QuickLook XML configuration (QuickLook.config plus per-plugin .config files) from %APPDATA%\\pooi.moe\\QuickLook for the installed/winget (MSI) distribution. Portable and Microsoft Store distributions use different locations (UserData beside the exe, or a Packages LocalCache path) and are not covered. No credentials involved. Confidence: high - QuickLook OPTIONS.md states installed mode stores config under %APPDATA%\\pooi.moe\\QuickLook; corroborated by the project wiki."
+  "notes": "Captures the options of QuickLook (QuickLook.config) and of the plug-ins that come with it (FontViewer, ImageViewer, MarkdownViewer, OfficeViewer, TextViewer, VideoViewer) from %APPDATA%\\pooi.moe\\QuickLook. Every plug-in writes a .config file of its own there, and it can keep a login in it. So the files are named, and the file of any other plug-in does not travel. Set those plug-ins again on a new PC. The portable version and the Microsoft Store version keep their files in other places and are not covered. Confidence: high - QuickLook documentation (OPTIONS.md) and source (SettingHelper.cs)."
 }

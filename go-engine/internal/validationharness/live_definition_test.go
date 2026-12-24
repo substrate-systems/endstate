@@ -25,7 +25,7 @@ func TestCompileLiveDefinitionProductionNotepadPlusPlusIsDiagnosticOnly(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if definition.SchemaVersion != LiveDefinitionSchemaVersion || definition.ModuleID != "apps.notepad-plus-plus" || definition.ModuleRevision != "45e498e66bf7a84e4cf63a64207a2e8c6bf93e34d6aee1a4c1a8ee2cb5e727c9" {
+	if definition.SchemaVersion != LiveDefinitionSchemaVersion || definition.ModuleID != "apps.notepad-plus-plus" || definition.ModuleRevision != "6036f04afe164f7264790176b16d2e39c65add601b5eca089b90a965d04c0aa3" {
 		t.Fatalf("definition identity = %+v", definition)
 	}
 	if definition.Policy.Mode != "candidate" || definition.WingetRef != "Notepad++.Notepad++" || definition.MutationAuthorized {
@@ -34,7 +34,7 @@ func TestCompileLiveDefinitionProductionNotepadPlusPlusIsDiagnosticOnly(t *testi
 	if definition.Observer.WingetRef != definition.WingetRef || !exactStrings(definition.Observer.UninstallDisplayName, []string{`^Notepad\+\+`}) || !exactStrings(definition.Observer.ExecutableNames, []string{"notepad++.exe"}) {
 		t.Fatalf("definition observer = %+v", definition.Observer)
 	}
-	if len(definition.Comparator.Mappings) != 5 || definition.Comparator.MinimumExistingMappings != 1 {
+	if len(definition.Comparator.Mappings) != 4 || definition.Comparator.MinimumExistingMappings != 1 {
 		t.Fatalf("definition comparator = %+v", definition.Comparator)
 	}
 	for _, mapping := range definition.Comparator.Mappings {
@@ -42,7 +42,7 @@ func TestCompileLiveDefinitionProductionNotepadPlusPlusIsDiagnosticOnly(t *testi
 			t.Fatalf("directory mapping was included: %+v", mapping)
 		}
 	}
-	if definition.Comparator.Mappings[0].Identity != "apps/notepad-plus-plus/config.xml" || definition.Comparator.Mappings[0].CaptureTemplate != "%APPDATA%\\Notepad++\\config.xml" || definition.Comparator.Mappings[0].RestoreTemplate != "%APPDATA%\\Notepad++\\config.xml" {
+	if definition.Comparator.Mappings[0].Identity != "apps/notepad-plus-plus/contextMenu.xml" || definition.Comparator.Mappings[0].CaptureTemplate != "%APPDATA%\\Notepad++\\contextMenu.xml" || definition.Comparator.Mappings[0].RestoreTemplate != "%APPDATA%\\Notepad++\\contextMenu.xml" {
 		t.Fatalf("first comparator mapping = %+v", definition.Comparator.Mappings[0])
 	}
 	data, err := os.ReadFile(filepath.Join(productionLiveRepoRoot(t), "modules", "apps", "notepad-plus-plus", "validation.jsonc"))
@@ -103,10 +103,10 @@ func TestCompileLiveFixtureDefinitionsRejectsAutoFixtureWithoutDirectoryMappings
 	record.Synthetic.Scenarios[0].Fixture = validationmatrix.Fixture{Type: validationmatrix.FixtureAuto}
 	original := catalog.Modules[record.ModuleID]
 	module := *original
-	module.Capture = &modules.CaptureDef{Files: append([]modules.CaptureFile(nil), original.Capture.Files[:4]...)}
-	module.Capture.Files = append(module.Capture.Files, original.Capture.Files[5])
-	module.Restore = append([]modules.RestoreDef(nil), original.Restore[:4]...)
-	module.Restore = append(module.Restore, original.Restore[5])
+	module.Capture = &modules.CaptureDef{Files: append([]modules.CaptureFile(nil), original.Capture.Files[:3]...)}
+	module.Capture.Files = append(module.Capture.Files, original.Capture.Files[4])
+	module.Restore = append([]modules.RestoreDef(nil), original.Restore[:3]...)
+	module.Restore = append(module.Restore, original.Restore[4])
 	if _, err := compileLiveFixtureDefinitions(repo, record, &module); err == nil {
 		t.Fatal("live compiler accepted an auto fixture without explicit kinds")
 	}

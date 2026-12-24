@@ -1,7 +1,8 @@
 {
   // Config Module: eM Client
   // Provides verify/restore/capture configuration for eM Client (desktop email/calendar)
-  // Curated module - captures portable settings .dat files (signatures live inside settings.dat), EXCLUDES mail database and credential stores
+  // Curated module - captures rules, templates, snippets, categories and widgets, EXCLUDES
+  // the options with the licence, the mail database and the credential stores
 
   "id": "apps.em-client",
   "displayName": "eM Client",
@@ -17,18 +18,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\eM Client\\settings.dat" }
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\eM Client\\MailClient.exe" }
   ],
 
   "restore": [
-    // Settings / preferences database (UI prefs, general options)
-    {
-      "type": "copy",
-      "source": "./payload/apps/em-client/settings.dat",
-      "target": "%APPDATA%\\eM Client\\settings.dat",
-      "backup": true,
-      "optional": true
-    },
     // Mail rules / filters
     {
       "type": "copy",
@@ -37,7 +30,7 @@
       "backup": true,
       "optional": true
     },
-    // Quick text templates (signatures are stored inside settings.dat, not a separate file)
+    // Quick text templates. The signatures are in settings.dat, which does not travel.
     {
       "type": "copy",
       "source": "./payload/apps/em-client/templates.dat",
@@ -68,28 +61,16 @@
       "target": "%APPDATA%\\eM Client\\widgets.dat",
       "backup": true,
       "optional": true
-    },
-    // HKCU registry (autodiscover / minor per-user flags)
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/em-client/eMClient.reg",
-      "target": "HKCU\\Software\\eM Client",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\eM Client\\settings.dat", "dest": "apps/em-client/settings.dat", "optional": true },
       { "source": "%APPDATA%\\eM Client\\rules.dat", "dest": "apps/em-client/rules.dat", "optional": true },
       { "source": "%APPDATA%\\eM Client\\templates.dat", "dest": "apps/em-client/templates.dat", "optional": true },
       { "source": "%APPDATA%\\eM Client\\snippets.dat", "dest": "apps/em-client/snippets.dat", "optional": true },
       { "source": "%APPDATA%\\eM Client\\categories.dat", "dest": "apps/em-client/categories.dat", "optional": true },
       { "source": "%APPDATA%\\eM Client\\widgets.dat", "dest": "apps/em-client/widgets.dat", "optional": true }
-    ],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\eM Client", "dest": "apps/em-client/eMClient.reg", "optional": true }
     ],
     "excludeGlobs": [
       // Mail/calendar/contact CONTENT databases - not settings, can be many GB
@@ -127,11 +108,13 @@
       "%APPDATA%\\eM Client\\accounts.dat",
       "%APPDATA%\\eM Client\\main.dat",
       "%APPDATA%\\eM Client\\certificates.dat",
-      "%APPDATA%\\eM Client\\mail_data.dat"
+      "%APPDATA%\\eM Client\\mail_data.dat",
+      // LastActivationKey: the licence of the person
+      "%APPDATA%\\eM Client\\settings.dat"
     ],
-    "warning": "eM Client stores email account configuration and saved account passwords in accounts.dat/main.dat, and the full mailbox (messages, attachments) in mail_data.dat. These contain credentials and personal data and MUST NOT be auto-restored. Re-add accounts and re-enter passwords manually after restore.",
+    "warning": "settings.dat can hold the licence key of the person (LastActivationKey). accounts.dat and main.dat hold the accounts with their passwords, certificates.dat holds certificates, and mail_data.dat holds the mail. None of them is captured or restored. Set up the accounts, the options and the licence again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures eM Client's portable settings databases (UI preferences incl. signatures in settings.dat, mail rules, templates, snippets, categories, widgets) from %APPDATA%\\eM Client plus the minor HKCU\\Software\\eM Client registry key. There is no separate signatures.dat - signatures live inside settings.dat. The mail/calendar/contact content databases (mail_data.dat etc.) are excluded as non-settings and potentially many GB, and account/password stores (accounts.dat, main.dat, certificates.dat) are excluded as sensitive - re-add accounts after restore. The .dat files are live SQLite databases; capture eM Client while it is closed for a consistent copy (WAL/SHM/bak siblings are excluded). Confidence: medium - data folder path (%APPDATA%\\eM Client) and HKCU\\Software\\eM Client key are confirmed by official docs and multiple forum sources; the per-concern .dat filenames (settings/rules/templates/snippets/categories/widgets and the sensitive accounts/main/certificates) are corroborated by independent forum folder listings, though individual files may vary by version."
+  "notes": "Captures the mail rules, the templates, the snippets, the categories and the widgets of eM Client from %APPDATA%\\eM Client. The registry key HKCU\\Software\\eM Client is not captured, because no public source says what it holds. The options database settings.dat is not captured, because it can hold the licence key of the person (LastActivationKey). The signatures are in the same file, so they do not travel either. The accounts (accounts.dat, main.dat), the certificates and the mail are never captured. Set up the accounts, the options and the signatures again on a new PC. Close eM Client before a capture: the .dat files are SQLite databases. Confidence: medium - eM Client documentation for the folder, user reports for the names of the files."
 }

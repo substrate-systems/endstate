@@ -111,6 +111,7 @@ func TestNoActivationWritesOverTheSettingThatItsRecoveryKept(t *testing.T) {
 		newRealizerFn = func() (realizer.Realizer, error) { return backend, nil }
 		path := k.manifest(t, manifest.Manifest{Version: 1, HomeManager: &manifest.HomeManagerConfig{Flake: "path:/fixture#profile"}})
 		for _, dryRun := range []bool{true, false} {
+			declareHomeStep(t, path, dryRun)
 			_, err, _ := k.run(t, ApplyFlags{Manifest: path, DryRun: dryRun})
 			refused(t, k, "apply", err)
 			if backend.homeObservation.Generation != 0 {

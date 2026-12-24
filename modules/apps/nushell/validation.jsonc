@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.nushell",
-  "moduleRevision": "6a297538b33138f7e5497c3974b602ceac1cd5c0b64b857979c1d45d9db6b979",
+  "moduleRevision": "3f5a7d3cea8038da2bce3733a1944742264353071a406599a66ec7b129916c10",
   "synthetic": {
     "scenarios": [
       {

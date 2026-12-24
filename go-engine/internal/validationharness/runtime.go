@@ -199,7 +199,11 @@ func prepareScenarioRuntimeWithRegistryFixtureFactory(selected *selection, facto
 		failure, setupErr := abandonScenarioRuntime(cleanup, nil, err)
 		return nil, func() error { return nil }, failure, setupErr
 	}
-	if err := copyProductionModule(selected.module, root); err != nil {
+	definition := selected.module
+	if selected.v2Fixture.SourceModule != nil {
+		definition = selected.v2Fixture.SourceModule
+	}
+	if err := copyProductionModule(selected.module, definition, root); err != nil {
 		failure, setupErr := abandonScenarioRuntime(cleanup, nil, err)
 		return nil, func() error { return nil }, failure, setupErr
 	}
@@ -412,8 +416,9 @@ func validationInventory(mod *modules.Module) validationmode.Inventory {
 	}
 }
 
-func copyProductionModule(mod *modules.Module, root string) error {
-	raw, _, err := safepath.ReadRegularFile(mod.FilePath)
+// copyProductionModule installs definition, mod itself or a released definition of it, as mod.
+func copyProductionModule(mod, definition *modules.Module, root string) error {
+	raw, _, err := safepath.ReadRegularFile(definition.FilePath)
 	if err != nil {
 		return err
 	}
@@ -442,7 +447,7 @@ func copyProductionModule(mod *modules.Module, root string) error {
 		return err
 	}
 	loaded := catalog[mod.ID]
-	if loaded == nil || loaded.Revision != mod.Revision || string(loaded.CanonicalSnapshot()) != string(mod.CanonicalSnapshot()) {
+	if loaded == nil || loaded.Revision != definition.Revision || string(loaded.CanonicalSnapshot()) != string(definition.CanonicalSnapshot()) {
 		return fmt.Errorf("production module canonical identity changed during copy")
 	}
 	return nil

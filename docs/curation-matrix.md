@@ -92,7 +92,7 @@
 **State Examples**:
 - **Reaper**: Actions, scripts, themes, track templates, FX chains, menus, toolbars, project templates
 - **FL Studio**: Plugin database, mixer states, templates, MIDI mappings
-- **foobar2000**: Layouts, components, playlists, DSP chains, media library
+- **foobar2000**: Layouts, components, playlists, DSP chains, media library. Endstate captures the playlists only: components keep logins in the configuration folder
 
 ---
 
@@ -150,7 +150,7 @@
 
 **State Examples**:
 - **PowerToys**: FancyZones layouts (!!), Keyboard Manager remaps, PowerRename presets, Run aliases, Awake settings, Color Picker formats
-- **ShareX**: Workflows, capture regions, annotation settings, upload destinations, hotkeys, after-capture tasks
+- **ShareX**: Hotkeys, after-capture tasks, capture regions and upload destinations are valuable, but Endstate captures none of them: each settings file can hold a password or a key
 - **AutoHotkey**: User scripts (entire automation library)
 
 ---
@@ -223,7 +223,7 @@
 | 16 | Obsidian | Productivity | Plugins, themes, vault settings |
 | 17 | Total Commander | Productivity | Button bar, hotlist, associations |
 | 18 | PowerToys | Power User | FancyZones, Keyboard Manager |
-| 19 | ShareX | Power User | Workflows, capture settings |
+| 19 | ShareX | Power User | Install only: each settings file can hold a password or a key |
 | 20 | AutoHotkey | Power User | User script library |
 | 21 | MSI Afterburner | Hardware | OC profiles, fan curves |
 | 22 | Windows Terminal | Development | Profiles, settings, themes |

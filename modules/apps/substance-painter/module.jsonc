@@ -1,8 +1,8 @@
 {
   // Config Module: Adobe Substance 3D Painter
   // Provides verify/restore/capture configuration for Adobe Substance 3D Painter (3D texturing)
-  // Primary preferences live in the Windows Registry (HKCU); user content (shelf/presets/plugins)
-  // lives under Documents. Caches, thumbnails, and logs are excluded.
+  // Captures the assets of the person. The options in the registry are not captured, because plug-ins
+  // keep their own options under the same key.
 
   "id": "apps.substance-painter",
   "displayName": "Adobe Substance 3D Painter",
@@ -22,41 +22,32 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Adobe\\Adobe Substance 3D Painter" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Adobe" }
   ],
 
   "restore": [
     {
-      // Application preferences: shortcuts, Shelf/Asset paths, interface layout (7.2+)
-      "type": "registry-import",
-      "source": "./payload/apps/substance-painter/Preferences.reg",
-      "target": "HKCU\\Software\\Adobe\\Adobe Substance 3D Painter",
+      // The assets and the presets of the person
+      "type": "copy",
+      "source": "./payload/apps/substance-painter/assets",
+      "target": "%USERPROFILE%\\Documents\\Adobe\\Adobe Substance 3D Painter\\assets",
       "backup": true,
       "optional": true
     },
     {
-      // User content: shelf assets, presets (saved from Asset window), plugins, Shelf.ini
       "type": "copy",
-      "source": "./payload/apps/substance-painter/UserContent",
-      "target": "%USERPROFILE%\\Documents\\Adobe\\Adobe Substance 3D Painter",
+      "source": "./payload/apps/substance-painter/shelf",
+      "target": "%USERPROFILE%\\Documents\\Adobe\\Adobe Substance 3D Painter\\shelf",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\thumbnails\\**",
-        "**\\*.thumb",
-        "**\\cache\\**",
-        "**\\*.log"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // User content folder: shelf, presets, plugins, Shelf.ini (excludes thumbnails/cache/logs)
-      { "source": "%USERPROFILE%\\Documents\\Adobe\\Adobe Substance 3D Painter", "dest": "apps/substance-painter/UserContent", "optional": true }
-    ],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\Adobe\\Adobe Substance 3D Painter", "dest": "apps/substance-painter/Preferences.reg", "optional": true }
+      // The assets and the presets of the person
+      { "source": "%USERPROFILE%\\Documents\\Adobe\\Adobe Substance 3D Painter\\assets", "dest": "apps/substance-painter/assets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\Adobe\\Adobe Substance 3D Painter\\shelf", "dest": "apps/substance-painter/shelf", "optional": true }
     ],
     "excludeGlobs": [
       "**\\thumbnails\\**",
@@ -69,5 +60,14 @@
     ]
   },
 
-  "notes": "Captures Substance 3D Painter preferences (HKCU\\Software\\Adobe\\Adobe Substance 3D Painter: shortcuts, Shelf/Asset paths, interface layout) and the user content folder under Documents\\Adobe\\Adobe Substance 3D Painter (shelf, presets, plugins, Shelf.ini). Asset thumbnails, caches, and logs (largely in %LOCALAPPDATA%\\Adobe\\Adobe Substance 3D Painter) are excluded; the Documents folder can hold large binary shelf assets that are not strictly settings. Not available via winget. Confidence: high - registry path and Documents/AppData locations confirmed by official Adobe docs (helpx.adobe.com / experienceleague.adobe.com) for v7.2+."
+  "secrets": {
+    "registryKeys": [
+      // The options of the program and of every plug-in
+      "HKCU\\Software\\Adobe\\Adobe Substance 3D Painter"
+    ],
+    "warning": "The options of Substance 3D Painter are in the registry, and every plug-in keeps its own options under the same key (alg.settings), also a login. They are not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the assets of the person (assets, and shelf of older versions: materials, brushes, smart materials, export presets, templates) of Substance 3D Painter from Documents\\Adobe\\Adobe Substance 3D Painter. The options in the registry (HKCU\\Software\\Adobe\\Adobe Substance 3D Painter) are not captured, because every plug-in keeps its own options under the same key, also a login. The folders plugins and python are not captured, because a plug-in keeps what it likes there. Set the options and the shortcuts, and install the plug-ins again on a new PC. The assets can be large. Thumbnails, caches and logs are excluded. Not available via winget. Confidence: high - Adobe documentation for the folders, the source of the plug-ins of the vendor for the options."
 }

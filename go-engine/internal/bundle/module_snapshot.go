@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -83,7 +84,7 @@ func WriteModuleSnapshot(stagingRoot string, mod *modules.Module) (ModuleSnapsho
 	if _, err := file.Write(canonical); err != nil {
 		return ModuleSnapshot{}, integrityError(IntegritySnapshotConflict, portablePath, "write snapshot: %v", err)
 	}
-	if err := file.Sync(); err != nil {
+	if err := checkpoint.Flush(file.Sync); err != nil {
 		return ModuleSnapshot{}, integrityError(IntegritySnapshotConflict, portablePath, "sync snapshot: %v", err)
 	}
 	if err := file.Close(); err != nil {

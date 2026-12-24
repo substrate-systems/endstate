@@ -64,7 +64,7 @@
       { "source": "%APPDATA%\\Windsurf\\User\\snippets", "dest": "apps/windsurf/snippets", "optional": true },
       // Codeium AI configuration
       { "source": "%USERPROFILE%\\.codeium\\windsurf\\memories\\global_rules.md", "dest": "apps/windsurf/global_rules.md", "optional": true },
-      { "source": "%USERPROFILE%\\.codeium\\windsurf\\windsurf\\workflows", "dest": "apps/windsurf/workflows", "optional": true },
+      { "source": "%USERPROFILE%\\.codeium\\windsurf\\windsurf\\workflows", "dest": "apps/windsurf/workflows", "optional": true, "includeGlobs": ["*.md"] },
       // Extension manifest (readable list of installed extensions)
       { "source": "%USERPROFILE%\\.windsurf\\extensions\\extensions.json", "dest": "apps/windsurf/extensions.json", "optional": true }
     ],
@@ -92,7 +92,7 @@
     "restorer": "warn-only"
   },
   
-  "notes": "Captures the settings, key bindings and snippets of Windsurf (Codeium IDE) from %APPDATA%\\Windsurf\\User, plus the global rules (memories\\global_rules.md) and the workflows of the assistant from %USERPROFILE%\\.codeium\\windsurf. No other file of the memories folder is captured. The MCP server file (mcp_config.json) can hold API keys and is not captured: add the MCP servers again on a new PC. The list of extensions is captured as extensions.json. To see it, run: windsurf --list-extensions. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along.",
+  "notes": "Captures the settings, key bindings and snippets of Windsurf (Codeium IDE) from %APPDATA%\\Windsurf\\User, plus the global rules (memories\\global_rules.md) and the workflows of the assistant from %USERPROFILE%\\.codeium\\windsurf. No other file of the memories folder is captured. The MCP server file (mcp_config.json) can hold API keys and is not captured: add the MCP servers again on a new PC. The list of extensions is captured as extensions.json. To see it, run: windsurf --list-extensions. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the workflows only .md files travel.",
   
   "curation": {
     "seed": {

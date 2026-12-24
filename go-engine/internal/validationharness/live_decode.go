@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -195,7 +196,7 @@ func validateLiveVerifyData(raw json.RawMessage, definition LiveDefinition, _ in
 	if json.Unmarshal(raw, &official) != nil {
 		return liveDecodeFailure("verify", "data")
 	}
-	if _, err := liveObject(data["manifest"], "path", "name"); err != nil {
+	if _, err := liveObject(data["manifest"], "path", "name", "hash"); err != nil {
 		return liveDecodeFailure("verify", "manifest")
 	}
 	if _, err := liveObjectAllowed(data["summary"], []string{"total", "pass", "fail"}, []string{"total", "pass", "fail", "skipped"}); err != nil {
@@ -249,7 +250,7 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	if liveString(app["id"], &appRef) != nil || liveString(app["manifestId"], &appID) != nil || appRef != definition.WingetRef || appID != liveManifestAppID(definition.WingetRef) {
 		return nil, liveDecodeFailure("capture", "apps")
 	}
-	module, err := liveObjectAllowed(modules[0], []string{"displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status"}, []string{"displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status", "warnings", "errors"})
+	module, err := liveObjectAllowed(modules[0], captureContractModuleFields, append(slices.Clone(captureContractModuleFields), "byHand", "warnings", "errors"))
 	if err != nil {
 		return nil, liveDecodeFailure("capture", "modules")
 	}
@@ -862,7 +863,7 @@ func liveRestoreInventory(definition LiveDefinition) (map[string]liveRestoreItem
 	}
 	// The production module also restores this directory, which is intentionally
 	// absent from the exact-file comparator because it is not a single file.
-	if definition.ModuleID == "apps.notepad-plus-plus" && len(definition.Comparator.Mappings) == 5 {
+	if definition.ModuleID == "apps.notepad-plus-plus" && len(definition.Comparator.Mappings) == 4 {
 		source := "configs/notepad-plus-plus/userDefineLangs"
 		inventory[source] = liveRestoreItemExpectation{identity: "apps/notepad-plus-plus/userDefineLangs", target: `%APPDATA%\Notepad++\userDefineLangs`}
 	}

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.wps-office",
-  "moduleRevision": "581745c2224267d314d5d1bc6f1ee1ec9e6837a2aaf57a43dc2b3e4bdc9d65e0",
+  "moduleRevision": "f1a4a0fc698b930cc44e2b1914e3ef6e1f0b85a26fe027a90c2dc10adb075a4a",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -165,7 +165,8 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 		if len(prior) > 0 {
 			// Nothing was read, so nothing retires an earlier value.
 			out.Settings = prior
-			message = "The settings catalogue is unavailable, so no preferences were read." + keptEarlier(len(prior)) + " Run endstate bootstrap, then capture again."
+			flags.exclusion.settle(out)
+			message = "The settings catalogue is unavailable, so no preferences were read." + keptEarlier(len(out.Settings)) + " Run endstate bootstrap, then capture again."
 		}
 		return []CommandWarning{{Code: "settings_catalog_unavailable", Message: message}}
 	}
@@ -185,7 +186,9 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	values, unread := catalog.Capture(home, platform, rows, prior)
 	out.Settings = values
 	for _, note := range unread {
-		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		if !flags.exclusion.modules[note.ModuleID] {
+			warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		}
 	}
 	return warnings
 }
@@ -236,11 +239,13 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 		warning.Message = fmt.Sprintf("%s sets %s to %s that Endstate does not carry, so the transfer leaves %s out. Set %s again on the new system.", name, ids, plural(count, "a value", "values"), plural(count, "it", "them"), plural(count, "it", "them"))
 	case note.Reason == portable.ReasonUnreadable:
 		warning.Code = portable.ReasonUnreadable
-		check := "Check that its settings file is a regular file without errors"
+		check := "Check that its settings file is a regular file without errors, then capture again."
 		if !inFile {
-			check = "Check " + plural(count, "it", "them") + " in the system settings"
+			check = "Check " + plural(count, "it", "them") + " in the system settings, then capture again."
+		} else if appMakesFile(m, note.IDs[0], platform) {
+			check = "Check that its settings file is a regular file. If it is, " + startAnew("start", m, platform, provider{driver: note.Driver, copy: note.Copy}, "capture again")
 		}
-		warning.Message = fmt.Sprintf("Could not read %s of %s.%s %s, then capture again.", ids, name, kept, check)
+		warning.Message = fmt.Sprintf("Could not read %s of %s.%s %s", ids, name, kept, check)
 	case note.Reason == portable.ReasonMigrationPending:
 		warning.Code = note.Reason
 		warning.Message = olderFileMessage(m, "were not read."+kept, "capture again")
@@ -278,8 +283,65 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 	return warning
 }
 
-// olderFileMessage is the notice for an app that has yet to make the settings
-// file that Endstate reads and writes from its older file.
+// inLibreOffice reports a preference in LibreOffice's own settings file.
+func inLibreOffice(m *modules.Module, id, platform string) bool {
+	return m != nil && m.PortableSettings[id].Targets[platform].Format == modules.FormatLibreOffice
+}
+
+// appMakesFile reports a preference in a file that a start of its app makes, and
+// writes anew when it is not understood.
+func appMakesFile(m *modules.Module, id, platform string) bool {
+	return m != nil && m.PortableSettings[id].Targets[platform].AppMakesFile()
+}
+
+// copyToStart names the copy of an app that by provides, and how to start it when
+// a menu can show two of the same name. Another copy keeps another settings file.
+func copyToStart(m *modules.Module, platform string, by provider) (name, with string) {
+	switch {
+	case platform != modules.PlatformLinux:
+		return m.DisplayName, ""
+	case by.copy.Package != "":
+		return "the distribution's package of " + m.DisplayName, ""
+	case by.driver == "flatpak":
+		return "the Flatpak of " + m.DisplayName, " with \"flatpak run " + m.PlatformFor(platform).Install.Ref + "\""
+	}
+	return "the Nix package of " + m.DisplayName, ""
+}
+
+// firstStartMessage is the notice for an app that has to make its settings file
+// itself. An app that is not installed yet cannot be started, so a plan only says
+// what will happen.
+func firstStartMessage(m *modules.Module, platform string, by provider, again string) string {
+	if by.ahead {
+		return fmt.Sprintf("%[1]s is not installed yet and makes its settings file at its first start, so its preferences are not written yet. Apply installs it and then says what to do.", m.DisplayName)
+	}
+	name, with := copyToStart(m, platform, by)
+	return fmt.Sprintf("The preferences of %s are not written, because %s has not made its settings file yet. Start %[2]s once%s, close it, then %s.", m.DisplayName, name, with, again)
+}
+
+// startAnew is the way out of a file that LibreOffice or Krita has in a state that
+// Endstate does not understand. start begins the first sentence or goes on with
+// one, and again says what to do afterwards.
+func startAnew(start string, m *modules.Module, platform string, by provider, again string) string {
+	name, with := copyToStart(m, platform, by)
+	return anewText(start, name, with, m.DisplayName, again)
+}
+
+// anewText is the text of startAnew for a copy that is already named.
+func anewText(start, name, with, app, again string) string {
+	return fmt.Sprintf("%s %s once%s and close it, which can write the file anew. A setting that %s cannot read is lost then. After that, %s.", start, name, with, app, again)
+}
+
+// refusedMessage is the notice for a file of such an app that is not understood.
+func refusedMessage(m *modules.Module, platform string, by provider, done, again string) string {
+	if by.ahead {
+		return fmt.Sprintf("Endstate does not understand the settings file of %[1]s, so the preferences of %[1]s are not %[2]s. %[1]s is not installed yet. Apply installs it and then says what to do.", m.DisplayName, done)
+	}
+	return fmt.Sprintf("Endstate does not understand the settings file of %[1]s, so the preferences of %[1]s are not %[2]s. %[3]s", m.DisplayName, done, startAnew("Start", m, platform, by, again))
+}
+
+// olderFileMessage is the notice for an app that has yet to move its older
+// settings file into the one that Endstate reads and writes.
 func olderFileMessage(m *modules.Module, done, again string) string {
 	app := "the current version of " + m.DisplayName
 	if m.PortableSettingsSince != "" {
@@ -306,11 +368,12 @@ type settingPackages map[string]provider
 type provider struct {
 	driver string
 	copy   manifest.InstalledCopy
+	ahead  bool // a preview: the app is not there yet
 }
 
-func (packages settingPackages) add(id, driver string, copied manifest.InstalledCopy, version string) {
+func (packages settingPackages) add(id, driver string, copied manifest.InstalledCopy, version string, ahead bool) {
 	copied.Version = cmp.Or(copied.Version, version)
-	packages[id] = provider{driver, copied}
+	packages[id] = provider{driver, copied, ahead}
 }
 
 func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.Catalog, filter string) []portable.Observation {
@@ -395,11 +458,13 @@ func (running runningApps) warnings(catalog portable.Catalog, state, message str
 }
 
 // wrotePreferences gives the modules of which a run wrote preferences into a
-// Flatpak's directory, one by one or as whole files, or in a plan will write.
-func wrotePreferences(catalog portable.Catalog, settings []portable.Result, files *ConfigResultFields) map[string]bool {
+// Flatpak's directory, one by one or as whole files, or in a plan will write. With
+// waits it also gives those whose preferences wait for the Flatpak's own file: the
+// person has to know which copy that is.
+func wrotePreferences(catalog portable.Catalog, settings []portable.Result, files *ConfigResultFields, waits bool) map[string]bool {
 	wrote := map[string]bool{}
 	for _, s := range settings {
-		written := s.Status == "applied" || s.Status == "planned" || s.Status == "drift"
+		written := s.Status == "applied" || s.Status == "planned" || s.Status == "drift" || waits && s.Reason == portable.ReasonMigrationPending
 		if written && portable.InFlatpak(catalog[s.ModuleID], hostOSFn()) {
 			wrote[s.ModuleID] = true
 		}
@@ -431,13 +496,17 @@ func (packages settingPackages) writeWarnings(catalog portable.Catalog, running 
 	out = append(out, running.warnings(catalog, settingProcessUnknown, "Endstate could not read the list of running apps, so it cannot tell whether %s is closed. Its preferences are not written. Restart the computer, leave %[1]s closed, then "+again+" from a terminal that is not in a sandbox or container.")...)
 	told := map[[2]string]bool{}
 	for _, r := range results {
-		m, by := catalog[r.ModuleID], packages[r.AppID].copy
+		m, by := catalog[r.ModuleID], packages[r.AppID]
 		w := CommandWarning{Code: r.Reason, ModuleID: r.ModuleID}
 		switch {
+		case r.Reason == portable.ReasonMigrationPending && appMakesFile(m, r.ID, hostOSFn()):
+			w.Message = firstStartMessage(m, hostOSFn(), by, again)
 		case r.Reason == portable.ReasonMigrationPending:
 			w.Message = olderFileMessage(m, "are not written.", again)
+		case r.Refused && appMakesFile(m, r.ID, hostOSFn()):
+			w.Message = refusedMessage(m, hostOSFn(), by, "written", again)
 		case r.Reason == portable.ReasonVersion:
-			w.Message = versionMessage(m, by, "are not written.", ", or install its Flatpak", again)
+			w.Message = versionMessage(m, by.copy, "are not written.", ", or install its Flatpak", again)
 		default:
 			continue
 		}
@@ -449,11 +518,22 @@ func (packages settingPackages) writeWarnings(catalog portable.Catalog, running 
 	return out
 }
 
+// droppedMessage explains a preference that LibreOffice's settings file does not
+// hold. LibreOffice drops a value when its installation or an administrator sets
+// one for good, and a person can reset the profile. The engine sees only that the
+// value is not there.
+func droppedMessage(m *modules.Module, id string, change *portable.Change) string {
+	if !inLibreOffice(m, id, hostOSFn()) || change == nil || change.Created || change.Previous != nil {
+		return ""
+	}
+	return fmt.Sprintf("The settings file of %[1]s does not hold this value. If Endstate wrote it, %[1]s dropped it, because the app or an administrator has its own value, or it was reset. Endstate reads only this file and cannot see another value.", m.DisplayName)
+}
+
 func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Catalog, filter string, noRestore bool, emitter *events.Emitter) {
 	available := settingPackages{}
 	for _, item := range v.Results {
 		if item.Type == "app" && item.Status == "pass" {
-			available.add(item.ID, item.Driver, item.Copy, item.Version)
+			available.add(item.ID, item.Driver, item.Copy, item.Version, false)
 		}
 	}
 	for _, obs := range available.inspect(mf, catalog, filter) {
@@ -467,12 +547,16 @@ func verifyPortable(v *VerifyResult, mf *manifest.Manifest, catalog portable.Cat
 			item.Status = "skipped"
 		default:
 			item.Status, eventStatus = "fail", "failed"
+			if r.Refused && appMakesFile(catalog[r.ModuleID], r.ID, hostOSFn()) {
+				item.Message = refusedMessage(catalog[r.ModuleID], hostOSFn(), available[r.AppID], "checked", "verify again")
+			}
 			if r.Status == "drift" {
 				item.Reason = driver.ReasonConfigDrift
+				item.Message = droppedMessage(catalog[r.ModuleID], r.ID, obs.Change)
 				if noRestore {
 					// Apply with restore off leaves a differing setting alone and
 					// reports it restore_disabled; verify reports it the same way.
-					item.Status, item.Reason, eventStatus = "skipped", settingRestoreDisabled, "skipped"
+					item.Status, item.Reason, item.Message, eventStatus = "skipped", settingRestoreDisabled, "", "skipped"
 				}
 			}
 		}
@@ -559,7 +643,7 @@ func applyPortable(flags ApplyFlags, run string, mf *manifest.Manifest, catalog 
 	available := settingPackages{}
 	for _, a := range result.Actions {
 		if a.isThere(flags.DryRun) {
-			available.add(a.ID, a.Driver, a.Copy, a.Version)
+			available.add(a.ID, a.Driver, a.Copy, a.Version, a.Status == "to_install")
 		}
 	}
 	var changes []portable.Change
@@ -742,7 +826,14 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 			// impossible once the file can be read again.
 			r.Status, r.Reason = "skipped", portable.ReasonUnreadable
 			name := catalog[s.ModuleID].DisplayName
-			message := fmt.Sprintf("Cannot read %s of %s: %v. The preferences of %[2]s in that file were not undone. Correct the file, then undo again.", s.ID, name, err)
+			next := "Correct the file, then undo again."
+			if m := catalog[s.ModuleID]; appMakesFile(m, s.ID, hostOSFn()) {
+				next = anewText("Start", name, "", name, "undo again")
+				if at, err := catalog.Destination(home, hostOSFn(), c); err == nil && strings.Contains(filepath.ToSlash(at.File), "/.var/app/") {
+					next = startAnew("Start", m, hostOSFn(), provider{driver: "flatpak"}, "undo again")
+				}
+			}
+			message := fmt.Sprintf("Cannot read %s of %s: %v. The preferences of %[2]s in that file were not undone. %[4]s", s.ID, name, err, next)
 			if errors.Is(err, portable.ErrElsewhere) {
 				r.Reason = "settings_file_moved"
 				message = fmt.Sprintf("The run wrote the preferences of %s in another configuration directory, so they were not undone. Undo again with the XDG_CONFIG_HOME of that run.", name)

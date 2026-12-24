@@ -10,7 +10,9 @@ git ls-files -z -- modules bundles catalog |
   tar --create --no-recursion --null --files-from=- |
   tar --extract --directory="$staging"
 test -f "$staging/catalog/alternatives.json"
+test -f "$staging/catalog/app-facts.json"
 test -f "$staging/catalog/native-packages.json"
+test -f "$staging/catalog/former-targets.json"
 test -d "$staging/modules/apps"
 test -d "$staging/catalog/packages"
 test -d "$staging/catalog/home-manager"

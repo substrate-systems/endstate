@@ -24,6 +24,7 @@ Capture produces a single portable zip artifact containing the app manifest, con
 - Zero, one, or many instances may be found. Side-by-side instances remain distinct and capture never chooses the lexically newest or highest version
 - Each config set must match exactly one declared generation; zero/multiple matches are reported and are not silently assigned
 - Files matching `capture.excludeGlobs` are skipped
+- A folder that names `includeGlobs` gives only the files that match one of its patterns
 - Files listed in `secrets.files` are NEVER included
 
 ### Profile Discovery
@@ -59,6 +60,8 @@ The zip MUST contain all captured source payload and provenance needed on anothe
 
 ### INV-BUNDLE-2: Sensitive files never bundled
 Files listed in `module.secrets.files` MUST NOT appear in the zip. Enforced at capture time.
+
+A folder named `.git`, `.hg` or `.svn` inside a captured folder MUST NOT appear in the zip, because the address of a remote in it can hold a token. No module needs to name it.
 
 #### Scenario: A shipped module leaves the credentials of its app behind
 

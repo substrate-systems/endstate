@@ -4,6 +4,8 @@
 package commands
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,8 +16,27 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
+	"github.com/Artexis10/endstate/go-engine/internal/verifier"
 )
+
+// throughLink gives a path that leads to file through a link whose text is a network path.
+// The path itself names no share.
+func throughLink(t *testing.T, file string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("a link to a share needs a share here")
+	}
+	near := filepath.Join(t.TempDir(), "near")
+	if err := os.Symlink("/"+filepath.Dir(file), near); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(near, filepath.Base(file))
+}
 
 // manualToolOnShare returns a manifest whose manual app names an existing file in
 // the form of a network path. A lookup would find the file outside Windows, which
@@ -49,6 +70,28 @@ func TestRunPlan_LeavesANetworkVerifyPathUnchecked(t *testing.T) {
 			t.Errorf("summary = %+v, want one skipped app", plan.Plan)
 		}
 	})
+}
+
+// With --target a plan looks at no path, so one on a network share is like any other
+// there: the person installs the app.
+func TestRunPlan_ATargetAsksForNoVerifyPath(t *testing.T) {
+	writeTargetCatalogue(t)
+	path := writeTempManifest(t, manualToolOnShare(t))
+	for _, goos := range modules.PlatformOSes() {
+		newComputer(t, goos)
+		if a := runTargetPlan(t, PlanFlags{Manifest: path}).row("tool"); a.Driver != "manual" || a.PlannedAction != "skip" || a.Reason != restore.ReasonNetworkPathNotChecked {
+			t.Errorf("plan on %s: %+v, want a skip with %s", goos, a, restore.ReasonNetworkPathNotChecked)
+		}
+		for _, target := range modules.PlatformOSes() {
+			plan := runTargetPlan(t, PlanFlags{Manifest: path, Target: target})
+			if a := plan.row("tool"); a.Driver != "manual" || a.CurrentStatus != "missing" || a.PlannedAction != "install" || a.Reason != "" {
+				t.Errorf("plan --target %s on %s: %+v, want an install by hand", target, goos, a)
+			}
+			if plan.Plan.ToInstall != 1 || plan.Plan.Skipped != 0 {
+				t.Errorf("plan --target %s on %s: summary %+v, want one install", target, goos, plan.Plan)
+			}
+		}
+	}
 }
 
 func TestRunApply_PreviewLeavesANetworkVerifyPathUnchecked(t *testing.T) {
@@ -87,6 +130,182 @@ func TestRunApply_PreviewLeavesANetworkVerifyPathUnchecked(t *testing.T) {
 				t.Errorf("summary = %+v, want one skipped app", result.Summary)
 			}
 		})
+	}
+}
+
+// A preview opens nothing that lies on another computer, however the place is written. The
+// run looks. Behind a link that leads nowhere there is no app, for both.
+func TestAPreviewLooksBehindNoLinkToAShare(t *testing.T) {
+	tool, dir := filepath.Join(t.TempDir(), "tool"), t.TempDir()
+	if err := os.WriteFile(tool, []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linked, round := throughLink(t, tool), filepath.Join(dir, "round")
+	if err := os.Symlink("round", round); err != nil {
+		t.Fatal(err)
+	}
+	quoted, near := strconv.Quote(linked), filepath.Dir(linked)
+	path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [
+  {"id": "tool", "manual": {"verifyPath": `+quoted+`}},
+  {"id": "round", "manual": {"verifyPath": `+strconv.Quote(round)+`}}
+], "verify": [
+  {"type": "file-exists", "path": `+quoted+`},
+  {"type": "command-exists", "command": `+strconv.Quote(filepath.Dir(near)+"/../"+filepath.Base(filepath.Dir(near))+"/near/tool")+`}
+]}`)
+	withMockDriver(&mockDriver{}, func() {
+		raw, envErr := RunPlan(PlanFlags{Manifest: path})
+		if envErr != nil {
+			t.Fatal(envErr)
+		}
+		plan := raw.(*PlanResult)
+		if a := plan.Actions; len(a) != 2 || a[0].Reason != restore.ReasonNetworkPathNotChecked || a[0].CurrentStatus != driver.StatusSkipped ||
+			a[1].Reason != "manual" && a[1].CurrentStatus != "missing" {
+			t.Errorf("plan: %+v, want the first app not checked and the second one missing", a)
+		}
+		if len(plan.NetworkPaths) != 2 || plan.NetworkPaths[0] != linked {
+			t.Errorf("networkPaths = %q, want both checks", plan.NetworkPaths)
+		}
+		for _, dryRun := range []bool{true, false} {
+			raw, envErr := RunApply(ApplyFlags{Manifest: path, DryRun: dryRun})
+			if envErr != nil {
+				t.Fatal(envErr)
+			}
+			status, reason := driver.StatusPresent, driver.ReasonAlreadyInstalled
+			if dryRun {
+				status, reason = driver.StatusSkipped, restore.ReasonNetworkPathNotChecked
+			}
+			if a := raw.(*ApplyResult).Actions; len(a) != 2 || a[0].Status != status || a[0].Reason != reason || a[1].Reason != "manual_required" {
+				t.Errorf("apply, dry run %v: %+v, want %s with %s and an app to install by hand", dryRun, a, status, reason)
+			}
+		}
+		for noRestore, want := range map[bool]VerifySummary{true: {Skipped: 2}, false: {Pass: 2}} {
+			raw, envErr := RunVerify(VerifyFlags{Manifest: path, NoRestore: noRestore})
+			if envErr != nil {
+				t.Fatal(envErr)
+			}
+			var got VerifySummary
+			for _, item := range raw.(*VerifyResult).Results {
+				if item.Type != "file-exists" && item.Type != "command-exists" {
+					continue
+				}
+				switch item.Status {
+				case "pass":
+					got.Pass++
+				case "fail":
+					got.Fail++
+				default:
+					got.Skipped++
+				}
+			}
+			if got != want {
+				t.Errorf("verify, no restore %v: checks %+v, want %+v", noRestore, got, want)
+			}
+		}
+	})
+}
+
+// Windows starts tool.exe for the command tool, so the check looks for that file as well.
+func TestVerifySharePathTriesTheEndingsOfACommand(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink("//files.example/setups/tool.exe", filepath.Join(dir, "tool.exe")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	t.Setenv("PATHEXT", ".COM;.exe")
+	tool := filepath.Join(dir, "tool")
+	for _, test := range []struct {
+		entry manifest.VerifyEntry
+		want  string
+	}{
+		{manifest.VerifyEntry{Type: "command-exists", Command: tool}, tool},
+		{manifest.VerifyEntry{Type: "command-exists", Command: tool + ".exe"}, tool + ".exe"},
+		{manifest.VerifyEntry{Type: "command-exists", Command: "tool"}, ""},
+		{manifest.VerifyEntry{Type: "file-exists", Path: tool}, ""},
+		{manifest.VerifyEntry{Type: "file-exists", Path: tool + ".exe"}, tool + ".exe"},
+		{manifest.VerifyEntry{Type: "registry-key-exists", Path: tool + ".exe"}, ""},
+	} {
+		if got := verifySharePath(test.entry); got != test.want {
+			t.Errorf("path of %+v = %q, want %q", test.entry, got, test.want)
+		}
+	}
+}
+
+// The files beside a setup that tell of it are read like its includes: not on another
+// computer.
+func TestNothingBesideASetupIsReadOnAShare(t *testing.T) {
+	away, dir := t.TempDir(), t.TempDir()
+	for name, text := range map[string]string{"metadata.json": `{"capturedAt": "2026-01-01T00:00:00Z"}`, "work.meta.json": `{"displayName": "Away"}`} {
+		if err := os.WriteFile(filepath.Join(away, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		share := "/" + filepath.Join(away, name)
+		if runtime.GOOS == "windows" {
+			share = `\\server.invalid\share\` + name
+		}
+		if err := os.Symlink(share, filepath.Join(dir, name)); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
+	}
+	read := func(path string) ([]byte, error) {
+		t.Errorf("%s was opened", path)
+		return os.ReadFile(path)
+	}
+	if _, warnings := readProfileInspectMetadata(dir, read); len(warnings) != 1 || !strings.Contains(warnings[0].Message, "could not be read") {
+		t.Errorf("warnings = %+v, want that the metadata could not be read", warnings)
+	}
+	if name := readMetaDisplayName(filepath.Join(dir, "work.jsonc")); name != "" {
+		t.Errorf("display name = %q, want none", name)
+	}
+}
+
+// The preview of an export and the check of one do not look on another computer either. Both
+// say so, and a source that nobody looked at does not count as there.
+func TestAnExportIsNotLookedUpOnAShare(t *testing.T) {
+	away, dir := t.TempDir(), t.TempDir()
+	putFile(t, filepath.Join(away, "there.json"), "{}")
+	putFile(t, filepath.Join(dir, "export", "own.json"), "{}")
+	share := "/" + filepath.Join(away, "there.json")
+	if runtime.GOOS == "windows" {
+		share = `\\server.invalid\share\there.json`
+	}
+	for _, name := range []string{"linked.json", "optional.json"} {
+		if err := os.Symlink(share, filepath.Join(dir, "export", name)); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
+	}
+	missing := strconv.Quote(strings.Replace(share, "there", "missing", 1))
+	path := filepath.Join(dir, "demo.jsonc")
+	putFile(t, path, `{"version": 1, "name": "demo", "apps": [], "restore": [
+  {"type": "copy", "source": "./own.json", "target": `+missing+`},
+  {"type": "copy", "source": "./linked.json", "target": `+missing+`},
+  {"type": "copy", "source": "./optional.json", "target": `+missing+`, "optional": true}]}`)
+	answers := func(run func() (any, *envelope.Error)) (data any, items []string) {
+		t.Helper()
+		var stream bytes.Buffer
+		defer events.ActivateDefaultWriter(&stream)()
+		data, err := run()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range roundTripParseJSONL(t, stream.String()) {
+			if event["event"] == "item" {
+				items = append(items, fmt.Sprint(event["status"], " ", event["reason"]))
+			}
+		}
+		return data, items
+	}
+	data, items := answers(func() (any, *envelope.Error) {
+		return RunExport(ExportFlags{Manifest: path, DryRun: true, Events: "jsonl"})
+	})
+	planned := "would_export " + restore.ReasonNetworkPathNotChecked
+	if want := []string{planned, planned, planned}; !slices.Equal(items, want) || data.(*ExportData).ExportCount != 3 {
+		t.Errorf("the preview of an export says %q, %+v", items, data)
+	}
+	data, items = answers(func() (any, *envelope.Error) {
+		return RunValidateExport(ValidateExportFlags{Manifest: path, Events: "jsonl"})
+	})
+	want := []string{"valid ", "fail " + restore.ReasonNetworkPathNotChecked, "fail " + restore.ReasonNetworkPathNotChecked}
+	if got := data.(*ValidateExportData); !slices.Equal(items, want) || got.Valid || got.ValidCount != 1 || len(got.Errors) != 2 || len(got.Warnings) != 0 {
+		t.Errorf("the check of an export says %q, %+v", items, data)
 	}
 }
 
@@ -157,26 +376,60 @@ func checksOnShare(t *testing.T) (text string, paths []string) {
 ]}`, paths
 }
 
-// A check of a path on a network share belongs to no module, so a restore filter without
-// the reserved word leaves it out and says so.
-func TestRunVerify_AFilterLeavesChecksOnANetworkShareOut(t *testing.T) {
-	text, paths := checksOnShare(t)
-	manifestPath := writeTempManifest(t, text)
-	verify := func(filter string) (interface{}, *envelope.Error) {
-		return RunVerify(VerifyFlags{Manifest: manifestPath, RestoreFilter: filter})
+// An entry of verify comes with the module of the catalogue that has the same check. Every
+// other one is part of the setup's own part, on a network share or not: with --only or a
+// filter it comes only when the filter names that part. A place on a share is always own.
+func TestVerifyChecksWhatTheListsSelect(t *testing.T) {
+	root, there := t.TempDir(), t.TempDir()
+	place := func(name string) string { return filepath.ToSlash(filepath.Join(there, name)) }
+	verify := func(names ...string) string {
+		var entries []string
+		for _, name := range names {
+			entries = append(entries, `{"type":"file-exists","path":`+strconv.Quote(place(name))+`}`)
+		}
+		return strings.Join(entries, ",")
 	}
-	lanes := map[string]func(filter string) (interface{}, *envelope.Error){
-		"driver lanes": func(filter string) (raw interface{}, envErr *envelope.Error) {
-			withMockDriver(&mockDriver{}, func() { raw, envErr = verify(filter) })
+	module := func(id, ref, body string) {
+		writeRepoFile(t, root, "modules/apps/"+id+"/module.jsonc", `{"id":"apps.`+id+`","displayName":"`+ref+`","sensitivity":"none","matches":{"winget":["`+ref+`"]},`+body+`,
+  "capture":{"files":[{"source":"x","dest":"s.json"}]}}`)
+	}
+	const onShare = `{"type":"file-exists","path":"//files.example/setups/a.json"}`
+	// Another value is the same check: a capture writes what the computer has.
+	value := func(data string) string {
+		return `{"type":"registry-value-equals","path":"HKCU\\Software\\Example","valueName":"Size","valueType":"REG_DWORD","data":"` + data + `"}`
+	}
+	module("one", "Example.One", `"verify":[`+verify("one", "both")+`,`+value("1")+`,`+onShare+`]`)
+	module("two", "Example.Two", `"verify":[`+verify("both")+`],"platforms":{"linux":{"class":"exact","equivalents":{"apt":["example-two"]},"verify":[`+verify("two")+`]}}`)
+	t.Setenv("ENDSTATE_ROOT", root)
+	onWindows(t)
+	path := writeTempManifest(t, `{"version":1,"name":"demo","apps":[
+  {"id":"one","refs":{"windows":"Example.One"}}, {"id":"two","refs":{"windows":"Example.Two"}}],
+"verify":[`+verify("one")+`,`+value("2")+`,`+verify("both", "two", "own")+`,`+onShare+`,
+  {"type":"command-exists","command":"//files.example/setups/tool"}]}`)
+
+	var looked []string
+	original := runVerifierFn
+	t.Cleanup(func() { runVerifierFn = original })
+	runVerifierFn = func(entries []manifest.VerifyEntry, _ *validationmode.Context) ([]verifier.VerifyResult, error) {
+		results := make([]verifier.VerifyResult, len(entries))
+		for i, entry := range entries {
+			looked = append(looked, strings.TrimPrefix(entry.Path+entry.Command, filepath.ToSlash(there)+"/"))
+			results[i] = verifier.VerifyResult{Type: entry.Type, Pass: true}
+		}
+		return results, nil
+	}
+	lanes := map[string]func(only, filter string) (interface{}, *envelope.Error){
+		"driver lanes": func(only, filter string) (raw interface{}, envErr *envelope.Error) {
+			withMockDriver(&mockDriver{}, func() { raw, envErr = RunVerify(VerifyFlags{Manifest: path, Only: only, RestoreFilter: filter}) })
 			return raw, envErr
 		},
-		"realizer lane": func(filter string) (raw interface{}, envErr *envelope.Error) {
-			withRealizerAndBrew(&fakeRealizer{}, nil, func() { raw, envErr = verify(filter) })
+		"realizer lane": func(only, filter string) (raw interface{}, envErr *envelope.Error) {
+			withRealizerAndBrew(&fakeRealizer{}, nil, func() { raw, envErr = RunVerify(VerifyFlags{Manifest: path, Only: only, RestoreFilter: filter}) })
 			return raw, envErr
 		},
-		"rebuild": func(filter string) (raw interface{}, envErr *envelope.Error) {
+		"rebuild": func(only, filter string) (raw interface{}, envErr *envelope.Error) {
 			withMockDriver(&mockDriver{}, func() {
-				raw, envErr = RunRebuild(RebuildFlags{From: manifestPath, Confirm: true, RestoreFilter: filter})
+				raw, envErr = RunRebuild(RebuildFlags{From: path, Confirm: true, Only: only, RestoreFilter: filter})
 			})
 			if envErr != nil {
 				return nil, envErr
@@ -184,34 +437,43 @@ func TestRunVerify_AFilterLeavesChecksOnANetworkShareOut(t *testing.T) {
 			return raw.(*RebuildResult).Verify, nil
 		},
 	}
-	for name, run := range lanes {
-		t.Run(name, func(t *testing.T) {
-			raw, envErr := run("apps.demo")
+	own := []string{"own", "//files.example/setups/a.json", "//files.example/setups/tool"}
+	for _, test := range []struct {
+		only, filter string
+		want         []string
+	}{
+		{"", "", append([]string{"one", `HKCU\Software\Example`, "both", "two"}, own...)},
+		{"", "_manifest", own},
+		{"", "apps.one", []string{"one", `HKCU\Software\Example`, "both"}},
+		{"", "apps.two", []string{"both", "two"}},
+		{"", "apps.one,apps.two,_manifest", append([]string{"one", `HKCU\Software\Example`, "both", "two"}, own...)},
+		{"", "apps.other", nil},
+		{"one", "", []string{"one", `HKCU\Software\Example`, "both"}},
+		{"two", "", []string{"both", "two"}},
+		{"one,two", "", []string{"one", `HKCU\Software\Example`, "both", "two"}},
+		{"one", "apps.two", nil},
+		{"one", "apps.one,apps.two,_manifest", append([]string{"one", `HKCU\Software\Example`, "both"}, own...)},
+		{"one", "_manifest", own},
+	} {
+		for name, run := range lanes {
+			looked = nil
+			raw, envErr := run(test.only, test.filter)
 			if envErr != nil {
-				t.Fatalf("verify: %+v", envErr)
+				t.Fatalf("%s: --only %q --restore-filter %q: %+v", name, test.only, test.filter, envErr)
 			}
-			result := raw.(*VerifyResult)
-			if len(result.Results) != 2 || result.Summary.Skipped != 2 || result.Summary.Pass+result.Summary.Fail != 0 {
-				t.Fatalf("results = %+v, summary = %+v; want two skipped checks", result.Results, result.Summary)
+			if !slices.Equal(looked, test.want) {
+				t.Errorf("%s: --only %q --restore-filter %q checks %q, want %q", name, test.only, test.filter, looked, test.want)
 			}
-			for i, item := range result.Results {
-				if item.Status != driver.StatusSkipped || item.Reason != restore.ReasonNetworkPathNotChecked || !strings.Contains(item.Message, paths[i]) {
-					t.Errorf("item = %+v, want skipped with %s and %s", item, restore.ReasonNetworkPathNotChecked, paths[i])
+			var rows int
+			for _, item := range raw.(*VerifyResult).Results {
+				if item.Type != "app" {
+					rows++
 				}
 			}
-			if runtime.GOOS == "windows" {
-				return // a local file has no network name here
+			if rows != len(test.want) {
+				t.Errorf("%s: --only %q --restore-filter %q lists %d checks, want %d", name, test.only, test.filter, rows, len(test.want))
 			}
-			for _, filter := range []string{"", "apps.demo,_manifest"} {
-				raw, envErr := run(filter)
-				if envErr != nil {
-					t.Fatalf("verify with filter %q: %+v", filter, envErr)
-				}
-				if got := raw.(*VerifyResult).Summary; got.Pass != 2 || got.Skipped != 0 {
-					t.Errorf("filter %q: summary = %+v, want two checks that pass", filter, got)
-				}
-			}
-		})
+		}
 	}
 }
 

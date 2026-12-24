@@ -292,6 +292,29 @@ func TestStageRejectsTempParentAtOrInsidePayloadBeforeCreation(t *testing.T) {
 	}
 }
 
+// A save as it is passes without a file that it does not hold. The result of an
+// upgrade has to hold every file that the new generation checks.
+func TestStageChecksAnUpgradedSetForEveryFile(t *testing.T) {
+	validations := []modules.ValidationDef{{Type: "json-parse", Path: "absent.json"}}
+	payload, tempParent := newStagePayload(t, map[string]string{"settings.json": `{"generation":1}`})
+	request := directStageRequest(t, payload, tempParent, validations)
+	staged, err := NewEngine().Stage(context.Background(), request)
+	if err != nil {
+		t.Fatalf("without an upgrade: %v", err)
+	}
+	staged.Close()
+
+	from := request.SourceGeneration
+	request.TargetGeneration = &modules.GenerationDef{ID: "upgraded", Validate: validations}
+	request.MigrationEdges = []modules.MigrationEdgeDef{{
+		From: from, To: "upgraded",
+		Operations: []modules.MigrationOperationDef{{Type: "json-set", Path: "settings.json", JSONPath: "$.generation", Value: 2}},
+		Validate:   []modules.ValidationDef{{Type: "json-parse", Path: "settings.json"}},
+	}}
+	_, err = NewEngine().Stage(context.Background(), request)
+	assertStageError(t, err, CodeValidationFailed, PhaseTargetValidation, -1, "", string(configvalidate.CodePathNotFound))
+}
+
 func TestStageDirectAlwaysRunsFinalValidation(t *testing.T) {
 	payload, tempParent := newStagePayload(t, map[string]string{"settings.ini": "[Settings]\nTheme=dark\n"})
 	request := directStageRequest(t, payload, tempParent, []modules.ValidationDef{{

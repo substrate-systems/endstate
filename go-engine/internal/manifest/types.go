@@ -14,12 +14,22 @@ import (
 // Version field is declared as interface{} so callers can distinguish a
 // missing field, a wrong type, and the supported numeric versions 1 and 2.
 type Manifest struct {
-	CaptureOS     string      `json:"captureOs,omitempty"`
-	DroppedConfig bool        `json:"-"`
-	Version       interface{} `json:"version"`
-	Name          string      `json:"name,omitempty"`
-	Captured      string      `json:"captured,omitempty"`
-	Apps          []App       `json:"apps"`
+	CaptureOS     string `json:"captureOs,omitempty"`
+	DroppedConfig bool   `json:"-"`
+	// Hash changes when the text of the file or of an included file changes, but not
+	// with CRLF line ends. The loader sets it.
+	Hash string `json:"-"`
+	// OutsideIncludes are the files that an include brought from outside the folder of the
+	// root manifest, also those that another include names. The loader sets it.
+	OutsideIncludes []string `json:"-"`
+	// included are the paths of all files that an include brought.
+	included []string
+	// DroppedModules are the modules whose settings do not come to this system.
+	DroppedModules []string    `json:"-"`
+	Version        interface{} `json:"version"`
+	Name           string      `json:"name,omitempty"`
+	Captured       string      `json:"captured,omitempty"`
+	Apps           []App       `json:"apps"`
 	// ExcludedApps holds the root apps that Exclude removed from Apps. It is
 	// never serialized; profile inspection reads it so that a setting for an
 	// excluded app still names its package and reads as not in the profile.
@@ -415,6 +425,9 @@ type App struct {
 	AllowUnfree    bool   `json:"-"`
 	PlaybackDevice string `json:"-"`
 	Substitute     bool   `json:"-"`
+	// StandsFor is the module that this app is a row for, when the file has its
+	// settings and names no app for them.
+	StandsFor string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
 	ChoiceKey        string        `json:"-"`
 	Copy             InstalledCopy `json:"-"`
@@ -474,6 +487,17 @@ type RestoreEntry struct {
 	ValueName string `json:"valueName,omitempty"`
 	ValueType string `json:"valueType,omitempty"`
 	Data      string `json:"data,omitempty"`
+
+	// LeaveOut are registry keys that a registry-import does not write, although its file has
+	// them. The engine sets them for a run; a setup cannot.
+	LeaveOut []RegistryKeyLeftOut `json:"-"`
+}
+
+// RegistryKeyLeftOut is a registry key that a restore leaves alone with everything below it,
+// and why, for a person.
+type RegistryKeyLeftOut struct {
+	Key    string
+	Reason string
 }
 
 // VerifyEntry describes a single state assertion.

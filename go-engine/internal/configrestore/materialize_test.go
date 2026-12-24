@@ -132,6 +132,33 @@ func TestMaterializeMapsValidationWithinCopiedDirectory(t *testing.T) {
 	}
 }
 
+// A check for a file that is not in the stage is passed over only for a save as it is,
+// not for a set that was upgraded.
+func TestMaterializeKeepsEveryCheckOfAnUpgradedSet(t *testing.T) {
+	stageRoot, hostRoot := t.TempDir(), t.TempDir()
+	writeTestFile(t, filepath.Join(stageRoot, "prefs", "settings.json"), `{}`)
+	plan := testPlan(hostRoot, modules.GenerationDef{
+		ID:       "g2",
+		Restore:  []modules.RestoreDef{{Type: "copy", Source: "prefs", Target: instancePath("prefs")}},
+		Validate: []modules.ValidationDef{{Type: "json-parse", Path: "prefs/absent.json"}},
+	})
+	checks := func() int {
+		t.Helper()
+		got, err := Materialize(context.Background(), Request{Stage: &migration.StageResult{Root: stageRoot, TargetGeneration: "g2"}, Plan: plan})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(got.Validations)
+	}
+	if n := checks(); n != 0 {
+		t.Errorf("a save as it is has %d checks, want none", n)
+	}
+	plan.MigrationEdges = []modules.MigrationEdgeDef{{From: "g1", To: "g2"}}
+	if n := checks(); n != 1 {
+		t.Errorf("an upgraded set has %d checks, want 1", n)
+	}
+}
+
 func TestMaterializeRejectsUnmappedAndMultiplyMappedValidation(t *testing.T) {
 	for _, test := range []struct {
 		name    string

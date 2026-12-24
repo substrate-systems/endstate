@@ -9,7 +9,7 @@
       "kind": "directory",
       "format": "tree",
       "members": [
-        { "path": "Studio One.settings", "format": "file" }
+        { "path": "MusicDevices.settings", "format": "file" }
       ]
     }
   ]

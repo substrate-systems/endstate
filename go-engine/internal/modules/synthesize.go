@@ -68,6 +68,7 @@ func SynthesizeAppsFromModules(mf *manifest.Manifest, catalog map[string]*Module
 		app := manifest.App{
 			ID:          shortID,
 			DisplayName: mod.DisplayName,
+			StandsFor:   moduleID,
 			Manual: &manifest.ManualApp{
 				VerifyPath: mod.Matches.PathExists[0],
 			},

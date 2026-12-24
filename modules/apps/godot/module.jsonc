@@ -60,7 +60,7 @@
     "files": [
       { "source": "%APPDATA%\\Godot\\editor_layouts.cfg", "dest": "apps/godot/editor_layouts.cfg", "optional": true },
       { "source": "%APPDATA%\\Godot\\text_editor_themes", "dest": "apps/godot/text_editor_themes", "optional": true },
-      { "source": "%APPDATA%\\Godot\\script_templates", "dest": "apps/godot/script_templates", "optional": true },
+      { "source": "%APPDATA%\\Godot\\script_templates", "dest": "apps/godot/script_templates", "optional": true, "includeGlobs": ["*.gd", "*.cs"] },
       { "source": "%APPDATA%\\Godot\\feature_profiles", "dest": "apps/godot/feature_profiles", "optional": true }
     ]
   },
@@ -74,5 +74,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures these items of the Godot editor from %APPDATA%\\Godot: the saved dock layouts (editor_layouts.cfg), the colour themes of the script editor (text_editor_themes), the script templates (script_templates) and the feature profiles (feature_profiles). The editor settings (editor_settings-*.tres) hold the options and the shortcuts together with the password of the editor file server, so they are not captured: set the options and the shortcuts again on a new PC. Export templates, the project list, favourites and logs are not captured. Confidence: high - the folder names are in the EditorPaths class of Godot."
+  "notes": "Captures these items of the Godot editor from %APPDATA%\\Godot: the saved dock layouts (editor_layouts.cfg), the colour themes of the script editor (text_editor_themes), the script templates (script_templates) and the feature profiles (feature_profiles). The editor settings (editor_settings-*.tres) hold the options and the shortcuts together with the password of the editor file server, so they are not captured: set the options and the shortcuts again on a new PC. Export templates, the project list, favourites and logs are not captured. From the script templates only .gd and .cs files travel. Confidence: high - the folder names are in the EditorPaths class of Godot."
 }

@@ -67,7 +67,7 @@ $allModules = @(
     'notepad-plus-plus', 'windows-terminal',
     
     # Tier 1 - Productivity
-    'obsidian', 'totalcommander', 'powertoys', 'sharex', 'autohotkey',
+    'obsidian', 'totalcommander', 'powertoys', 'autohotkey',
     
     # Tier 1 - Creative (Photo/Video)
     'lightroom-classic', 'capture-one', 'dxo-photolab', 'davinci-resolve',

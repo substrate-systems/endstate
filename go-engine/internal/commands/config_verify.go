@@ -43,7 +43,7 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 		return nil, envErr
 	}
 	if flags.Only != "" {
-		scopeConfigRestoreRuntimeForOnly(runtime, flags.selectedModules)
+		scopeConfigRestoreRuntimeForOnly(runtime, flags.chosen)
 	}
 	ctx := desktopSettingsContext(context.Background())
 	coordinator := newConfigRestoreCoordinator(runtime, newStandaloneConfigRestoreEvidenceSource(mf.Apps))

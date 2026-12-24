@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 // ReasonHostProvided marks an app the host's own package manager or a Flatpak
@@ -79,12 +81,12 @@ type hostProvidedApp struct {
 	via string
 }
 
-// partitionFlatpakApps splits driver:"flatpak" apps from the rest. It runs
-// before partitionRealizerLanes, which would otherwise treat them as an
-// unsupported driver.
-func partitionFlatpakApps(apps []manifest.App) (flatpakApps, rest []manifest.App) {
+// partitionFlatpakApps splits driver:"flatpak" apps from the rest. An app that the
+// person installs on goos stays in the rest. It runs before partitionRealizerLanes,
+// which would otherwise treat Flatpak apps as an unsupported driver.
+func partitionFlatpakApps(apps []manifest.App, goos string) (flatpakApps, rest []manifest.App) {
 	for _, app := range apps {
-		if strings.EqualFold(strings.TrimSpace(app.Driver), "flatpak") {
+		if strings.EqualFold(strings.TrimSpace(app.Driver), "flatpak") && !installedByHand(app, goos) {
 			flatpakApps = append(flatpakApps, app)
 		} else {
 			rest = append(rest, app)
@@ -99,7 +101,7 @@ func partitionFlatpakApps(apps []manifest.App) (flatpakApps, rest []manifest.App
 // filesOutsideRun. Off Linux it only routes Flatpak apps to a lane that skips
 // them visibly.
 func resolveLinuxSideLanes(apps, outside []manifest.App, catalog map[string]*modules.Module) (sideLanes, []manifest.App, []CommandWarning) {
-	flatpakApps, rest := partitionFlatpakApps(apps)
+	flatpakApps, rest := partitionFlatpakApps(apps, hostOSFn())
 	linux := hostOSFn() == "linux"
 
 	var flatpakDrv driver.Driver
@@ -212,6 +214,83 @@ func checkHostProvided(flatpakApps, rest, outside []manifest.App, flatpakDrv dri
 	side.hostProvided = append(provided, more...)
 	side.outside, _ = split(outside)
 	return side, flatpakLeft, restLeft, warnings
+}
+
+// markInstalledSuggestions says which suggestions this computer has, with the
+// checks that a planned app gets and one query for each package manager. Without
+// an answer a suggestion says nothing, because "not found" is no proof.
+func markInstalledSuggestions(p *PlanResult, catalog map[string]*modules.Module) {
+	if hostOSFn() != "linux" {
+		return
+	}
+	suggested := map[string]manifest.App{}
+	for _, a := range p.Actions {
+		if a.Mapping != nil {
+			for _, s := range a.Mapping.Suggestions {
+				suggested[s.ID] = s.App
+			}
+		}
+	}
+	apps := make([]manifest.App, 0, len(suggested))
+	for _, id := range slices.Sorted(maps.Keys(suggested)) {
+		apps = append(apps, suggested[id])
+	}
+	nameNativePackages(apps)
+	flatpakApps, rest := partitionFlatpakApps(apps, "linux")
+	var flatpakDrv driver.Driver
+	if len(flatpakApps) > 0 {
+		flatpakDrv, _ = newFlatpakDriverFn()
+	}
+	side, _, rest, _ := checkHostProvided(flatpakApps, rest, nil, flatpakDrv, catalog)
+	here := map[string]bool{}
+	for _, found := range side.hostProvided {
+		here[found.app.ID] = true
+	}
+	var wanted []realizer.Installable
+	for _, app := range rest {
+		if app.Driver == "" {
+			wanted = append(wanted, realizer.Installable{ID: app.ID, Ref: app.Refs["linux"]})
+		}
+	}
+	if len(wanted) > 0 {
+		if rz, err := newRealizerFn(); err == nil {
+			if diff, err := rz.Plan(wanted); err == nil {
+				for _, found := range diff.Present {
+					here[found.ID] = true
+				}
+			}
+		}
+	}
+	for _, a := range p.Actions {
+		if a.Mapping != nil {
+			for i := range a.Mapping.Suggestions {
+				a.Mapping.Suggestions[i].Installed = here[a.Mapping.Suggestions[i].ID]
+			}
+		}
+	}
+}
+
+// nameNativePackages gives each app that PackageKit installs the name of its
+// package on this distribution.
+func nameNativePackages(apps []manifest.App) {
+	if !slices.ContainsFunc(apps, func(app manifest.App) bool { return app.Driver == modules.NativeDriver }) {
+		return
+	}
+	release, err := hostReleaseFn()
+	if err != nil {
+		return
+	}
+	data, err := modules.LoadNative(resolveRepoRootFn())
+	if err != nil {
+		return
+	}
+	for i, app := range apps {
+		if app.Driver == modules.NativeDriver {
+			if target := data.Target(app.Refs["linux"], release, runtime.GOARCH); target.Architecture != "" {
+				apps[i].Equivalents = map[string][]string{string(release.Manager): {target.Package}}
+			}
+		}
+	}
 }
 
 // missingAsAbsent is what plan, apply and verify do after a failed package query.

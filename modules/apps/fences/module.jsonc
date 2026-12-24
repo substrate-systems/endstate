@@ -17,54 +17,49 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Stardock\\Fences" }
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\Stardock\\Fences\\Fences.exe" }
   ],
 
   "restore": [
     {
-      // Primary configuration settings (fence rules, appearance, behavior)
+      // The fences and their places
       "type": "registry-import",
-      "source": "./payload/apps/fences/Fences.reg",
-      "target": "HKCU\\Software\\Stardock\\Fences",
+      "source": "./payload/apps/fences/Groups.reg",
+      "target": "HKCU\\Software\\Stardock\\Fences\\Groups",
       "backup": true,
       "optional": true
     },
     {
-      // Fence layout/snapshot files (XML + PNG) — the hand-built desktop arrangement
+      // The icons in the fences
+      "type": "registry-import",
+      "source": "./payload/apps/fences/Icons.reg",
+      "target": "HKCU\\Software\\Stardock\\Fences\\Icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // The snapshots of the desktop
       "type": "copy",
       "source": "./payload/apps/fences/data",
       "target": "%APPDATA%\\Stardock\\Fences",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\Backups\\**",
-        "**\\Logs\\**",
-        "**\\*.log",
-        "**\\Cache\\**",
-        "**\\License.sig",
-        "**\\*.sig"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Snapshot/layout data folder (XML layout descriptions + PNG previews)
-      { "source": "%APPDATA%\\Stardock\\Fences", "dest": "apps/fences/data", "optional": true }
+      // A snapshot is an XML file with a picture. Nothing else of the folder: the licence is there
+      { "source": "%APPDATA%\\Stardock\\Fences", "dest": "apps/fences/data", "optional": true, "includeGlobs": ["*.xml", "*.png"] }
     ],
     "registryKeys": [
-      // All Fences configuration settings (the canonical, officially-documented restore key)
-      { "key": "HKCU\\Software\\Stardock\\Fences", "dest": "apps/fences/Fences.reg", "optional": true }
+      // Not the whole key: no public source says what the rest of it holds
+      { "key": "HKCU\\Software\\Stardock\\Fences\\Groups", "dest": "apps/fences/Groups.reg", "optional": true },
+      { "key": "HKCU\\Software\\Stardock\\Fences\\Icons", "dest": "apps/fences/Icons.reg", "optional": true }
     ],
     "excludeGlobs": [
-      "**\\Backups\\**",
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\Cache\\**",
-      "**\\Temp\\**",
-      // License/activation blob — never capture
-      "**\\License.sig",
-      "**\\*.sig"
+      // The automatic copies
+      "**\\Backups\\**"
     ]
   },
 
@@ -76,5 +71,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Stardock Fences configuration from the registry (HKCU\\Software\\Stardock\\Fences) plus fence layout/snapshot files (XML + PNG) under %APPDATA%\\Stardock\\Fences. Excludes the Backups subfolder, logs/caches, and the License.sig activation blob. Note: icon-position data is volatile and may not restore exactly on a different display configuration. Confidence: high - HKCU registry key and %APPDATA% snapshot location confirmed by Stardock's official Help Center and support documentation."
+  "notes": "Captures the fences of Stardock Fences and the icons in them (registry keys HKCU\\Software\\Stardock\\Fences\\Groups and Icons) and the snapshots of the desktop (XML and PNG files in %APPDATA%\\Stardock\\Fences). The rest of the registry key and of the folder is not captured, because no public source says what it holds: set the look and the options of Fences again on a new PC. The licence (License.sig) stays behind. On another display, icons may be in other places. Confidence: high for the folder - Stardock help; medium for the two registry keys - the source of a public program that imports fences."
 }

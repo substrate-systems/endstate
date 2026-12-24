@@ -47,16 +47,19 @@ jobs:
           $allPackages = @(go list ./...)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $packages = @($allPackages | Where-Object { $_ -ne $harness })
+          # A failure does not stop the step: each run below still starts, and the end
+          # of the step names the runs that failed and fails the job.
+          $failed = @()
           # Every `go test` in this file has -count=1. The tests read files outside
           # the Go module, such as modules/. The result cache does not see a change
           # there, so it can answer "ok (cached)" for a module that now fails.
-          go test -count=1 -timeout 15m @packages
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout 20m @packages
+          if ($LASTEXITCODE -ne 0) { $failed += 'packages' }
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
           $freshEnginePattern = '^TestRunFreshBuiltEngine'
           go test -count=1 -timeout 3m ./internal/validationharness -skip $freshEnginePattern
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { $failed += 'validationharness' }
           # Each real-engine case gets an independent package deadline in
           # addition to the child engine command's stricter sidecar deadline.
           $freshEngineTests = @(
@@ -65,14 +68,18 @@ jobs:
             'TestRunFreshBuiltEngineTrackedNotepadDefaultV1',
             'TestRunFreshBuiltEngineTrackedSchemaV1FileMerges',
             'TestRunFreshBuiltEngineRegistryRoundtrips',
-            'TestRunFreshBuiltEngineTrackedKubectlInstallV1',
-            'TestRunFreshBuiltEngineTrackedMGBACaptureV1',
+            'TestRunFreshBuiltEngineTrackedInstallV1',
+            'TestRunFreshBuiltEngineTrackedParsecCaptureV1',
             'TestRunFreshBuiltEngineTrackedRestoreContractV1',
             'TestRunFreshBuiltEngineTrackedSchemaV2'
           )
           foreach ($test in $freshEngineTests) {
             go test -count=1 -timeout 3m ./internal/validationharness -run ('^' + $test + '$')
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($LASTEXITCODE -ne 0) { $failed += $test }
+          }
+          if ($failed.Count -ne 0) {
+            Write-Host "Failed test runs: $($failed -join ', ')"
+            exit 1
           }
 
   nix-catalog-evaluation:

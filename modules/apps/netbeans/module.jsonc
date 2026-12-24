@@ -1,10 +1,9 @@
 {
   // Config Module: Apache NetBeans
-  // Provides verify/capture configuration for Apache NetBeans IDE
-  // Capture-only module - no shipped payload; restore array is empty.
-  // NetBeans stores per-user config under %APPDATA%\NetBeans\<version>\config
-  // which contains: editor options, keymaps, window layouts, code templates,
-  // formatting settings, themes, and user-defined build targets.
+  // Provides verify/restore/capture configuration for Apache NetBeans IDE.
+  // NetBeans keeps its settings in %APPDATA%\NetBeans\<version>\config. Only named
+  // files travel: editor options, Java formatting, code templates, fonts and
+  // colours, and shortcuts. Modules keep passwords in other files of that folder.
 
   "id": "apps.netbeans",
   "displayName": "Apache NetBeans",
@@ -21,47 +20,89 @@
     { "type": "file-exists", "path": "%APPDATA%\\NetBeans" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/netbeans/editor-preferences.xml",
+      "target": "%APPDATA%\\NetBeans\\25\\config\\Editors\\Preferences\\org-netbeans-modules-editor-settings-CustomPreferences.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/netbeans/java-preferences.xml",
+      "target": "%APPDATA%\\NetBeans\\25\\config\\Editors\\text\\x-java\\Preferences\\org-netbeans-modules-editor-settings-CustomPreferences.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/netbeans/java-code-templates.xml",
+      "target": "%APPDATA%\\NetBeans\\25\\config\\Editors\\text\\x-java\\CodeTemplates\\org-netbeans-modules-editor-settings-CustomCodeTemplates.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/netbeans/FontsColors",
+      "target": "%APPDATA%\\NetBeans\\25\\config\\Editors\\FontsColors",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/netbeans/Keybindings",
+      "target": "%APPDATA%\\NetBeans\\25\\config\\Editors\\Keybindings",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/netbeans/Keymaps",
+      "target": "%APPDATA%\\NetBeans\\25\\config\\Keymaps",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      // Full config tree under the versioned folder; wildcard matches the active version.
-      {
-        "source": "%APPDATA%\\NetBeans",
-        "dest": "apps/netbeans/NetBeans",
-        "optional": true
-      }
-    ],
-    "excludeGlobs": [
-      // Caches and index data - large and fully regenerable
-      "**\\var\\cache\\**",
-      "**\\var\\log\\**",
-      "**\\var\\run\\**",
-      "**\\index\\**",
-      // Lock and temp files left by a running IDE
-      "**\\*.lock",
-      "**\\*.lck",
-      "**\\*.tmp",
-      // Per-session and crash-report artifacts
-      "**\\*.log",
-      "**\\crash\\**",
-      // Local history and recent-files tracking (machine-specific)
-      "**\\localhistory\\**",
-      "**\\recent-file-list\\**"
+      // Editor options for all languages: tabs, indents, line length
+      { "source": "%APPDATA%\\NetBeans\\25\\config\\Editors\\Preferences\\org-netbeans-modules-editor-settings-CustomPreferences.xml", "dest": "apps/netbeans/editor-preferences.xml", "optional": true },
+      // Formatting of Java code
+      { "source": "%APPDATA%\\NetBeans\\25\\config\\Editors\\text\\x-java\\Preferences\\org-netbeans-modules-editor-settings-CustomPreferences.xml", "dest": "apps/netbeans/java-preferences.xml", "optional": true },
+      // Code templates for Java
+      { "source": "%APPDATA%\\NetBeans\\25\\config\\Editors\\text\\x-java\\CodeTemplates\\org-netbeans-modules-editor-settings-CustomCodeTemplates.xml", "dest": "apps/netbeans/java-code-templates.xml", "optional": true },
+      // Fonts and colours of each editor profile
+      { "source": "%APPDATA%\\NetBeans\\25\\config\\Editors\\FontsColors", "dest": "apps/netbeans/FontsColors", "optional": true },
+      // Shortcuts of the editor
+      { "source": "%APPDATA%\\NetBeans\\25\\config\\Editors\\Keybindings", "dest": "apps/netbeans/Keybindings", "optional": true },
+      // Shortcuts of the program
+      { "source": "%APPDATA%\\NetBeans\\25\\config\\Keymaps", "dest": "apps/netbeans/Keymaps", "optional": true }
     ]
   },
 
   "secrets": {
     "files": [
-      // NetBeans can persist VCS (Git/SVN/Mercurial) credentials and proxy
-      // passwords inside the keyring/security store within the config tree.
+      // NetBeans keeps the preferences of a module in a .properties file with the name of
+      // the module, and those of its parts in a folder. The keyring holds saved passwords.
+      "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\keyring.properties",
       "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\keyring",
+      "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\subversion.properties",
       "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\subversion",
-      "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\git"
+      "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\git.properties",
+      "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\git",
+      // A registered server keeps its manager password as an attribute of a file here
+      "%APPDATA%\\NetBeans\\*\\config\\J2EE\\InstalledServers\\*",
+      // The wallet of an Oracle database
+      "%APPDATA%\\NetBeans\\**\\config\\Database\\Wallets\\**",
+      // Proxy passwords and logins that the version control plugins copy
+      "%APPDATA%\\NetBeans\\**\\config\\svn\\**",
+      "%APPDATA%\\NetBeans\\*\\config\\Preferences\\org\\netbeans\\modules\\mercurial.properties"
     ],
-    "warning": "NetBeans keyring and VCS credential stores may contain passwords and access tokens. These MUST NOT be auto-restored.",
+    "warning": "The keyring and the version control preferences of NetBeans can hold saved passwords, a registered server keeps its manager password, and an Oracle wallet is a login. They are not captured. Enter them again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Apache NetBeans IDE user settings from %APPDATA%\\NetBeans\\<version>\\config (editor options, keymaps, window layouts, code templates, formatting, themes). Version folder matched with wildcard. Caches (var/cache, index), logs, lock files, crash reports, and local history are excluded. VCS credential stores (keyring, subversion, git preference nodes) are flagged as secrets. Confidence: medium - config root path confirmed by NetBeans wiki and community sources; internal subfolder layout inferred from NetBeans Platform Filesystem API conventions."
+  "notes": "Captures and restores the editor options, the Java formatting, the Java code templates, the fonts and colours, and the shortcuts of Apache NetBeans from %APPDATA%\\NetBeans\\25\\config. These are files that NetBeans takes in its own export of options. No other file travels, because modules and plugins put passwords in many places of that folder: the keyring, the version control preferences, the registered servers and the database wallets. Enter these again on a new PC. The colours that the person set for one language, and the choice of the active colour profile, stay behind: choose the profile again in Tools, Options, Fonts & Colors. The folder name holds the version, and only version 25, which the package installs, is captured. For another version, use Tools, Options, Export in NetBeans. Confidence: high - NetBeans source (the OptionsExport entries of the module layers, and SettingsType.java for the file names)."
 }

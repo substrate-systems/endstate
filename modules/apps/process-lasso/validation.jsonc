@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.process-lasso",
-  "moduleRevision": "bb8c1d07d4f04e4c10e9c16c314576496163e527debb423d14f2cc398564ed40",
+  "moduleRevision": "dfe4792ebe0e53f14b919d53c81248de3ec1c08d6b061eee52bbb6f022ec7964",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

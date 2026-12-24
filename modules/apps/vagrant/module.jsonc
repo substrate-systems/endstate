@@ -29,14 +29,6 @@
       "optional": true
     },
     {
-      // Installed-plugin manifest (gem list + dependencies; gems themselves not captured)
-      "type": "copy",
-      "source": "./payload/apps/vagrant/plugins.json",
-      "target": "%USERPROFILE%\\.vagrant.d\\plugins.json",
-      "backup": true,
-      "optional": true
-    },
-    {
       // User-defined CLI aliases
       "type": "copy",
       "source": "./payload/apps/vagrant/aliases",
@@ -49,7 +41,6 @@
   "capture": {
     "files": [
       { "source": "%USERPROFILE%\\.vagrant.d\\Vagrantfile", "dest": "apps/vagrant/Vagrantfile", "optional": true },
-      { "source": "%USERPROFILE%\\.vagrant.d\\plugins.json", "dest": "apps/vagrant/plugins.json", "optional": true },
       { "source": "%USERPROFILE%\\.vagrant.d\\aliases", "dest": "apps/vagrant/aliases", "optional": true }
     ],
     "excludeGlobs": [
@@ -72,11 +63,13 @@
   "secrets": {
     "files": [
       "%USERPROFILE%\\.vagrant.d\\insecure_private_key",
-      "%USERPROFILE%\\.vagrant.d\\insecure_private_keys"
+      "%USERPROFILE%\\.vagrant.d\\insecure_private_keys",
+      // The sources of the plug-ins, with the login of a private gem server in the address
+      "%USERPROFILE%\\.vagrant.d\\plugins.json"
     ],
-    "warning": "Vagrant's insecure_private_key (and per-machine generated keys) are SSH private key material and MUST NOT be captured or auto-restored. Vagrant regenerates the insecure key automatically on first use.",
+    "warning": "insecure_private_key and insecure_private_keys hold private SSH keys. plugins.json holds the sources of the plug-ins, and the address of a private gem server can hold a login. None of them is captured or restored. Vagrant makes the keys again by itself; install the plug-ins again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures user-level Vagrant home config from %USERPROFILE%\\.vagrant.d: the global Vagrantfile (user defaults), plugins.json (installed-plugin manifest), and aliases. Excludes large boxes/ and gems/ directories, runtime data/ store, tmp/ downloads, and SSH key material (insecure_private_key). After restore, run `vagrant plugin install <name>` to reinstall plugins listed in plugins.json. Confidence: high - %USERPROFILE%\\.vagrant.d location and Vagrantfile/plugins.json/aliases contents confirmed by official HashiCorp docs and multiple independent sources."
+  "notes": "Captures the global Vagrantfile and the aliases of Vagrant from %USERPROFILE%\\.vagrant.d. The list of the plug-ins (plugins.json) is not captured, because the address of a private gem server can hold a login. Install the plug-ins again on a new PC (vagrant plugin install <name>). The boxes, the gems, the state (data), the downloads (tmp) and the private keys are never captured. A login that you type into the Vagrantfile is saved as it is. Confidence: high - Vagrant documentation and source (plugin/state_file.rb)."
 }

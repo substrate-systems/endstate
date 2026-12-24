@@ -77,7 +77,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		return bad("instance", "production detector must resolve exactly one fixture instance")
 	}
 	instance := instances[0]
-	selected, err := modules.SelectGeneration(&compiled.Set, instance.Version)
+	selected, err := modules.SelectGeneration(&compiled.SourceSet, instance.Version)
 	if err != nil || selected == nil || selected.ID != compiled.Generation.ID || selected.Fingerprint != compiled.Generation.Fingerprint {
 		return bad("instance.version", "detected instance does not select the compiled production generation")
 	}
@@ -195,7 +195,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		plan.CaptureValidations += len(entry.Validations)
 		plan.MigrationValidations += len(entry.MigrationValidations)
 		plan.Validations += len(entry.TargetValidations)
-		if compiled.Migration == nil {
+		if compiled.Migration == nil && compiled.SourceModule == nil {
 			plan.Validations += len(entry.Validations)
 		}
 	}
@@ -512,9 +512,6 @@ func (plan *V2FixturePlan) compare(mutated bool) *Failure {
 			}
 		}
 		for _, excluded := range target.Excluded {
-			if !mutated && len(excluded.RestorePatterns) == 0 {
-				continue
-			}
 			relative := filepath.Clean(excluded.Relative)
 			expected[relative] = expectedFixtureEntry{Content: string(excluded.Mutated)}
 			for parent := filepath.Dir(relative); parent != "."; parent = filepath.Dir(parent) {

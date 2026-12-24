@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
@@ -383,11 +384,12 @@ func moduleMatchesPinnedSnapshot(mod *modules.Module) bool {
 			return false
 		}
 	}
-	// Catalog loading adds only host-location metadata after parsing. Align
+	// Catalog loading adds only host-location metadata and former targets after parsing. Align
 	// those loader fields before comparing the complete declarative snapshot.
 	pinned.FilePath = mod.FilePath
 	pinned.ModuleDir = mod.ModuleDir
 	pinned.Tier = mod.Tier
+	pinned.Former = mod.Former
 	return reflect.DeepEqual(pinned, mod)
 }
 
@@ -545,7 +547,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			}
 			return nil, captureError(ConfigCaptureLinkUnsupported, "source %q is not a regular file or directory", source)
 		}
-		if err := preflightConfigDirectory(preflight, source, destination, excludeGlobs, secretFiles, resolvedSecrets, context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source); err != nil {
+		if err := preflightConfigDirectory(preflight, source, destination, excludeGlobs, declaration.IncludeGlobs, secretFiles, resolvedSecrets, context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source); err != nil {
 			return nil, err
 		}
 	}
@@ -553,7 +555,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 	return preflight, nil
 }
 
-func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destinationRoot string, excludeGlobs, secretFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
+func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destinationRoot string, excludeGlobs, includeGlobs, secretFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
 	return filepath.WalkDir(sourceRoot, func(source string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if context != nil {
@@ -617,7 +619,7 @@ func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destin
 			}
 			return captureError(ConfigCaptureLinkUnsupported, "source %q is not a regular file", source)
 		}
-		if isOversizedInstaller(source, info.Size()) {
+		if isOversizedInstaller(source, info.Size()) || !ConfigPathIncluded(relative, includeGlobs) {
 			return nil
 		}
 		destination, err := normalizePortablePath(path.Join(destinationRoot, filepath.ToSlash(relative)))
@@ -747,7 +749,7 @@ func copyRegularFile(source, destination string, expectedDigest [sha256.Size]byt
 	if err := verifyConfigCaptureSourceIdentity(source, preOpenInfo, info); err != nil {
 		return err
 	}
-	if err := output.Sync(); err != nil {
+	if err := checkpoint.Flush(output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

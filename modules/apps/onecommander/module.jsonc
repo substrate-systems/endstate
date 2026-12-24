@@ -1,7 +1,8 @@
 {
   // Config Module: OneCommander
   // Provides verify/restore/capture configuration for OneCommander (dual-pane file manager)
-  // Settings stored as JSON files under %LOCALAPPDATA%\OneCommander\Settings (MSI/winget build)
+  // Captures the own themes, resources and templates below %LOCALAPPDATA%\OneCommander\Settings
+  // (MSI/winget build). OneCommanderV3.json holds the activation key, so it stays behind.
 
   "id": "apps.onecommander",
   "displayName": "OneCommander",
@@ -17,18 +18,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\OneCommander\\Settings\\OneCommanderV3.json" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\OneCommander\\Settings" }
   ],
 
   "restore": [
-    {
-      // Primary portable settings (options, color rules, shortcuts, layout)
-      "type": "copy",
-      "source": "./payload/apps/onecommander/OneCommanderV3.json",
-      "target": "%LOCALAPPDATA%\\OneCommander\\Settings\\OneCommanderV3.json",
-      "backup": true,
-      "optional": true
-    },
     {
       // Custom themes (only present if user created them)
       "type": "copy",
@@ -57,7 +50,6 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\OneCommander\\Settings\\OneCommanderV3.json", "dest": "apps/onecommander/OneCommanderV3.json", "optional": true },
       { "source": "%LOCALAPPDATA%\\OneCommander\\Settings\\Themes", "dest": "apps/onecommander/Themes", "optional": true },
       { "source": "%LOCALAPPDATA%\\OneCommander\\Settings\\Resources", "dest": "apps/onecommander/Resources", "optional": true },
       { "source": "%LOCALAPPDATA%\\OneCommander\\Settings\\Templates", "dest": "apps/onecommander/Templates", "optional": true }
@@ -82,5 +74,13 @@
     ]
   },
 
-  "notes": "Captures OneCommander's portable settings (OneCommanderV3.json: options, color rules, keyboard shortcuts, layout) plus optional custom Themes/Resources/Templates folders, all under %LOCALAPPDATA%\\OneCommander\\Settings (MSI/winget build). Machine-specific state (Tabs, Favorites, Tags, Destinations, Windows, Thumbnails) and auto-generated backup JSONs are excluded because the official migration guide says they reference source-machine paths and break on restore. No registry usage; no credentials stored. Confidence: high - paths confirmed by OneCommander official Migrating settings and Settings help pages."
+  "secrets": {
+    "files": [
+      "%LOCALAPPDATA%\\OneCommander\\Settings\\OneCommanderV3.json"
+    ],
+    "warning": "OneCommander keeps the activation key of the Pro edition (ActivationKey) in OneCommanderV3.json, together with all options. The file is not captured or restored. Set the options again and activate your licence after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the own themes, resources and templates of OneCommander from %LOCALAPPDATA%\\OneCommander\\Settings (MSI/winget build). The options, the colour rules and the shortcuts are in OneCommanderV3.json. The same file holds the activation key of the Pro edition (ActivationKey), so it is not captured: set the options again on a new PC, or copy the file yourself. The tabs, favourites, tags, destinations and thumbnails belong to the old PC and stay behind. Confidence: high - the documentation of OneCommander for the folders and a published settings file for the key."
 }

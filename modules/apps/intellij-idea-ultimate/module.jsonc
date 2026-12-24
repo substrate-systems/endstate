@@ -1,7 +1,7 @@
 {
   // Config Module: IntelliJ IDEA Ultimate
   // Provides verify/restore/capture configuration for IntelliJ IDEA Ultimate (paid edition)
-  // Curated module - captures IDE settings, keymaps, color schemes, templates, code styles
+  // Captures nothing yet: the notes say why.
   // Note: Config folder is version-specific and uses the Ultimate "IntelliJIdea" prefix
   // (e.g. %APPDATA%\JetBrains\IntelliJIdea2024.1). Community Edition uses a distinct
   // "IdeaIC" prefix (IdeaIC<version>), so the two editions no longer share a config glob.
@@ -17,15 +17,78 @@
     "uninstallDisplayName": ["^IntelliJ IDEA(?! Community)", "^IntelliJ IDEA Ultimate"]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\ide.general.xml" }
-  ],
+  // No check: a wildcard in the path never holds, and the folder of all JetBrains
+  // programs says nothing about this one.
+  "verify": [],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/intellij-idea-ultimate/options",
-      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options",
+      "source": "./payload/apps/intellij-idea-ultimate/editor.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\editor.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/editor-font.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\editor-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/console-font.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\console-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/ui.lnf.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\ui.lnf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/laf.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\laf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/colors.scheme.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\colors.scheme.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/code.style.schemes.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\code.style.schemes.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/keymap.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\windows\\keymap.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/customization.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\customization.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/intellij-idea-ultimate/postfixTemplates.xml",
+      "target": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\postfixTemplates.xml",
       "backup": true,
       "optional": true
     },
@@ -61,10 +124,33 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options", "dest": "apps/intellij-idea-ultimate/options", "optional": true },
+      // Behaviour of the editor
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\editor.xml", "dest": "apps/intellij-idea-ultimate/editor.xml", "optional": true },
+      // Font of the editor
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\editor-font.xml", "dest": "apps/intellij-idea-ultimate/editor-font.xml", "optional": true },
+      // Font of the console
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\console-font.xml", "dest": "apps/intellij-idea-ultimate/console-font.xml", "optional": true },
+      // Appearance of the windows
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\ui.lnf.xml", "dest": "apps/intellij-idea-ultimate/ui.lnf.xml", "optional": true },
+      // Chosen theme
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\laf.xml", "dest": "apps/intellij-idea-ultimate/laf.xml", "optional": true },
+      // Chosen colour scheme
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\colors.scheme.xml", "dest": "apps/intellij-idea-ultimate/colors.scheme.xml", "optional": true },
+      // Chosen code style
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\code.style.schemes.xml", "dest": "apps/intellij-idea-ultimate/code.style.schemes.xml", "optional": true },
+      // Chosen keymap
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\windows\\keymap.xml", "dest": "apps/intellij-idea-ultimate/keymap.xml", "optional": true },
+      // Menus and toolbars that the person changed
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\customization.xml", "dest": "apps/intellij-idea-ultimate/customization.xml", "optional": true },
+      // Postfix templates
+      { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\postfixTemplates.xml", "dest": "apps/intellij-idea-ultimate/postfixTemplates.xml", "optional": true },
+      // Keymaps of the person
       { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\keymaps", "dest": "apps/intellij-idea-ultimate/keymaps", "optional": true },
+      // Colour schemes of the person
       { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\colors", "dest": "apps/intellij-idea-ultimate/colors", "optional": true },
+      // Code styles of the person
       { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\codestyles", "dest": "apps/intellij-idea-ultimate/codestyles", "optional": true },
+      // Live templates of the person
       { "source": "%APPDATA%\\JetBrains\\IntelliJIdea*\\templates", "dest": "apps/intellij-idea-ultimate/templates", "optional": true }
     ],
     "excludeGlobs": [
@@ -85,13 +171,17 @@
   "secrets": {
     "files": [
       "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\security.xml",
-      "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\github.xml"
+      "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\github.xml",
+      // The login of the proxy, encrypted with a key that is in the public source
+      "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\proxy.settings.pwd",
+      // An MCP server that the AI plugin knows can hold a key in its settings
+      "%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\llm.mcpServers.xml"
     ],
     "warning": "JetBrains security.xml and github.xml may contain stored credentials and access tokens. These MUST NOT be auto-restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures IntelliJ IDEA Ultimate settings (options/*.xml), keymaps, color schemes, code styles, and live templates. Config folder is version-specific and uses the Ultimate prefix %APPDATA%\\JetBrains\\IntelliJIdea<version>\\; Community Edition uses the distinct IdeaIC<version> prefix (so apps.intellij-idea and this module no longer collide on a shared config glob). This module is gated to Ultimate by the winget/exe matchers. Workspace-specific files (workspace.xml, tasks.xml), usage stats, recent projects, caches, index, and logs are excluded; credential stores (security.xml, github.xml) are excluded from capture and never auto-restored. License/activation state is not stored here and is not captured. Confidence: high - config layout and Ultimate directory naming confirmed by official JetBrains documentation and consistent with sibling JetBrains modules in this repo.",
+  "notes": "Nothing of IntelliJ IDEA Ultimate is captured today. The name of its settings folder ends with the version (%APPDATA%\\JetBrains\\IntelliJIdea*), and Endstate does not follow a wildcard in a path yet. Move the settings with the export and import of settings in the program. When Endstate can follow the wildcard, the module takes and puts back the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), and the keymaps, colour schemes, code styles and live templates of the person. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). Confidence: high - the file names come from the intellij-community source (@State and @Storage). Ultimate uses the folder name IntelliJIdea, and the Community edition uses IdeaIC.",
 
   "curation": {
     "snapshotRoots": [

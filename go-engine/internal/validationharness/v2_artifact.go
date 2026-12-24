@@ -80,7 +80,7 @@ func inspectGenerationCaptureArtifact(runtime *scenarioRuntime, zipPath string) 
 		capture.SourceInstance.ID != instance.ID || capture.SourceInstance.DetectorID != instance.DetectorID ||
 		capture.SourceInstance.RawVersion != instance.Version.Raw || capture.SourceInstance.NormalizedVersion != instance.Version.Normalized ||
 		capture.SourceGeneration != plan.Compiled.Generation.ID || capture.SourceGenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
-		capture.CaptureModule.SchemaVersion != runtime.Module.AuthoredSchemaVersion() || capture.SourcePlatform != runtime.Module.Platform || capture.CaptureModule.ContentHash != runtime.Module.Revision ||
+		capture.CaptureModule.SchemaVersion != runtime.Module.AuthoredSchemaVersion() || capture.SourcePlatform != runtime.Module.Platform || capture.CaptureModule.ContentHash != runtime.captureModule().Revision ||
 		capture.PayloadRoot != bundle.ConfigPayloadRoot(runtime.Module.ID, plan.CaptureID) {
 		return captureEvidence{}, fail(CodeArtifactContract, "capture", "configCaptures[0]", "config capture identity or immutable generation provenance differs")
 	}
@@ -88,7 +88,7 @@ func inspectGenerationCaptureArtifact(runtime *scenarioRuntime, zipPath string) 
 		return captureEvidence{}, fail(CodeArtifactContract, "capture", "configCaptures[0].sourceInstance.evidence", "portable detector evidence differs or leaks a physical root")
 	}
 	snapshotPath := filepath.ToSlash(capture.CaptureModule.SnapshotPath)
-	if !strings.HasPrefix(snapshotPath, "provenance/modules/") || entries[strings.ToLower(snapshotPath)] == nil || !bytes.Equal(entries[strings.ToLower(snapshotPath)], runtime.Module.CanonicalSnapshot()) {
+	if !strings.HasPrefix(snapshotPath, "provenance/modules/") || entries[strings.ToLower(snapshotPath)] == nil || !bytes.Equal(entries[strings.ToLower(snapshotPath)], runtime.captureModule().CanonicalSnapshot()) {
 		return captureEvidence{}, fail(CodeArtifactContract, "capture", "configCaptures[0].captureModule", "frozen production module snapshot is absent or byte-inexact")
 	}
 
@@ -205,7 +205,7 @@ func validateV2CaptureEnvelope(raw []byte, runtime *scenarioRuntime, capture man
 		return fail(CodeEnvelopeContract, "capture", "data.configCapture", "capture envelope lacks one exact schema-v2 result")
 	}
 	row := data.ConfigCapture.ConfigSets[0]
-	if row.SourcePlatform != capture.SourcePlatform || row.CaptureID != capture.CaptureID || row.ModuleID != runtime.Module.ID || row.ConfigSetID != runtime.V2Plan.Compiled.Set.ID || row.SourceGeneration != runtime.V2Plan.Compiled.Generation.ID || row.SourceGenerationFingerprint != runtime.V2Plan.Compiled.Generation.Fingerprint || row.CaptureModuleRevision != runtime.Module.Revision || row.FilesCaptured != len(capture.PayloadManifest) || row.Status != "captured" || row.Reason != nil || data.ConfigCapture.Counts.Total != 1 || data.ConfigCapture.Counts.Captured != 1 || data.ConfigCapture.Counts.Skipped != 0 || data.ConfigCapture.Counts.Failed != 0 || len(data.ConfigCapture.Diagnostics) != 0 {
+	if row.SourcePlatform != capture.SourcePlatform || row.CaptureID != capture.CaptureID || row.ModuleID != runtime.Module.ID || row.ConfigSetID != runtime.V2Plan.Compiled.Set.ID || row.SourceGeneration != runtime.V2Plan.Compiled.Generation.ID || row.SourceGenerationFingerprint != runtime.V2Plan.Compiled.Generation.Fingerprint || row.CaptureModuleRevision != runtime.captureModule().Revision || row.FilesCaptured != len(capture.PayloadManifest) || row.Status != "captured" || row.Reason != nil || data.ConfigCapture.Counts.Total != 1 || data.ConfigCapture.Counts.Captured != 1 || data.ConfigCapture.Counts.Skipped != 0 || data.ConfigCapture.Counts.Failed != 0 || len(data.ConfigCapture.Diagnostics) != 0 {
 		return fail(CodeEnvelopeContract, "capture", "data.configCapture", "capture envelope generation evidence is incomplete or inconsistent")
 	}
 	return nil

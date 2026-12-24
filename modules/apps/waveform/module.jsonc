@@ -1,51 +1,35 @@
 {
   // Config Module: Waveform
-  // Provides verify/restore/capture configuration for Tracktion Waveform (DAW)
-  // Capture-only module - no shipped payload; restore array is empty
+  // Tracktion Waveform (DAW). Nothing is captured: the settings folder can hold the
+  // unlock data of the licence. No package manager has the program
 
   "id": "apps.waveform",
   "displayName": "Waveform",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Tracktion.Waveform"],
+    "winget": [],
     "exe": ["Waveform.exe"],
     "uninstallDisplayName": ["^Waveform\\b"]
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Tracktion\\Waveform" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Tracktion" }
   ],
 
   "restore": [],
 
   "capture": {
-    "files": [
-      {
-        "source": "%APPDATA%\\Tracktion\\Waveform",
-        "dest": "apps/waveform/Waveform",
-        "optional": true
-      }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\CachedFiles\\**",
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\*.lock",
-      "**\\CrashReports\\**",
-      "**\\Temp\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\Tracktion\\Waveform\\licence.dat",
-      "%APPDATA%\\Tracktion\\Waveform\\*.lic"
+      "%APPDATA%\\Tracktion\\Waveform"
     ],
+    "warning": "The settings folder of Waveform can hold the unlock data of the licence. The folder is not captured. Unlock Waveform and set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Waveform DAW preferences and project templates from %APPDATA%\\Tracktion\\Waveform. License files excluded from auto-restore. Confidence: medium (path inferred from vendor convention; no first-party confirmation)."
+  "notes": "Captures nothing, and Endstate cannot install Waveform: neither winget nor Chocolatey has it. Download it from the vendor. Waveform keeps its settings in %APPDATA%\\Tracktion\\Waveform (Waveform.settings) and lists there the plug-ins of the PC by path (knownPluginList64.settings). The vendor does not publish which file holds the unlock data of the licence, so the module captures nothing from the folder. Unlock Waveform, set the options and scan the plug-ins again on a new PC. Projects are the work of the person and are not captured. Confidence: medium - public user reports name the folder and both files."
 }

@@ -50,5 +50,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the last output folder of each common encoder of dBpoweramp (value DMCUserFolderStr below HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec), for reference only: nothing is restored. The rest of the settings key can hold account and license data, so it is not captured: set the options, the profiles and the accounts again on a new PC. No winget package ID is known; install dBpoweramp from the Illustrate website."
+  "notes": "Captures the last output folder of each common encoder of dBpoweramp (value DMCUserFolderStr below HKCU\\Software\\Illustrate\\dBpoweramp\\dMCCodec), for reference only: nothing is restored. The rest of the settings key can hold account and license data, so it is not captured: set the options, the profiles and the accounts again on a new PC. No winget package ID is known; install dBpoweramp from the Illustrate website. dBpoweramp stores a new folder at each conversion, and the old one can be absent on another PC."
 }

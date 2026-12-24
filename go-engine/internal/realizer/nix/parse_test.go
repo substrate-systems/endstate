@@ -82,3 +82,15 @@ func contains(s, sub string) bool {
 		return false
 	})()
 }
+
+// An element without an attribute path is named after its address, but never after one with
+// a login.
+func TestParseProfileListNamesNoElementAfterALogin(t *testing.T) {
+	set, err := parseProfileList([]byte(`{"version":2,"elements":[{"originalUrl":"https://example.com/tool?token=sample-word","url":"https://example.com/tool?token=sample-word","storePaths":[]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if element, ok := set.Elements["package-1"]; !ok || element.Name != "package-1" {
+		t.Fatalf("elements = %+v", set.Elements)
+	}
+}

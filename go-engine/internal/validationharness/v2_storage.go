@@ -248,7 +248,7 @@ func validateV2Transaction(ctx context.Context, runtime *scenarioRuntime, root s
 	if lineage.RunID != descriptor.RunID || lineage.CaptureID != plan.CaptureID || lineage.ModuleID != runtime.Module.ID || lineage.ConfigSetID != plan.Compiled.Set.ID ||
 		lineage.TargetInstanceID != targetInstanceID || lineage.SourceGeneration != plan.Compiled.Generation.ID || lineage.TargetGeneration != targetGenerationID ||
 		!slices.Equal(lineage.MigrationPath, wantMigrationPath) || lineage.SourceGenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
-		lineage.CaptureModuleRevision != runtime.Module.Revision || lineage.RestoreModuleRevision != runtime.Module.Revision {
+		lineage.CaptureModuleRevision != runtime.captureModule().Revision || lineage.RestoreModuleRevision != runtime.Module.Revision {
 		return v2TransactionBinding{}, fail(contractCode, "rebuild", "intent.lineage", "transaction lineage differs from exact schema-v2 resolution")
 	}
 	actions := intent.Actions()

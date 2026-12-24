@@ -40,10 +40,10 @@ func TestInspectLiveCaptureArtifactRejectsHostileSchemaV1Bundles(t *testing.T) {
 	}{
 		{"extra member", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) { entries["foreign.json"] = []byte("{}") }},
 		{"missing payload", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) {
-			delete(entries, "configs/notepad-plus-plus/config.xml")
+			delete(entries, "configs/notepad-plus-plus/langs.xml")
 		}},
 		{"case alias", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) {
-			entries["Configs/notepad-plus-plus/config.xml"] = entries["configs/notepad-plus-plus/config.xml"]
+			entries["Configs/notepad-plus-plus/langs.xml"] = entries["configs/notepad-plus-plus/langs.xml"]
 		}},
 		{"schema v2", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) {
 			var value map[string]any
@@ -166,7 +166,7 @@ func TestInspectLiveCaptureArtifactRejectsHostileSchemaV1Bundles(t *testing.T) {
 			entries["configs/notepad-plus-plus/foreign.xml"] = []byte("foreign")
 		}},
 		{"absent target payload", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) {
-			entries["configs/notepad-plus-plus/config.xml"] = []byte("unexpected")
+			entries["configs/notepad-plus-plus/langs.xml"] = []byte("unexpected")
 		}},
 	}
 	for _, test := range tests {
@@ -195,14 +195,14 @@ func TestInspectLiveCaptureArtifactRejectsUnsafeZipAndPathClaims(t *testing.T) {
 		}, nil},
 		{"noncanonical case", func(path string) {
 			candidate := cloneLiveArtifactEntries(entries)
-			candidate["CONFIGS/notepad-plus-plus/config.xml"] = candidate["configs/notepad-plus-plus/config.xml"]
-			delete(candidate, "configs/notepad-plus-plus/config.xml")
+			candidate["CONFIGS/notepad-plus-plus/langs.xml"] = candidate["configs/notepad-plus-plus/langs.xml"]
+			delete(candidate, "configs/notepad-plus-plus/langs.xml")
 			writeLiveArtifactZip(t, filepath.Dir(path), filepath.Base(path), candidate, nil)
 		}, nil},
 		{"backslash member", func(path string) {
 			candidate := cloneLiveArtifactEntries(entries)
-			candidate[`configs\notepad-plus-plus\config.xml`] = candidate["configs/notepad-plus-plus/config.xml"]
-			delete(candidate, "configs/notepad-plus-plus/config.xml")
+			candidate[`configs\notepad-plus-plus\langs.xml`] = candidate["configs/notepad-plus-plus/langs.xml"]
+			delete(candidate, "configs/notepad-plus-plus/langs.xml")
 			writeLiveArtifactZip(t, filepath.Dir(path), filepath.Base(path), candidate, nil)
 		}, nil},
 		{"directory mode", func(path string) {
@@ -237,7 +237,7 @@ func TestInspectLiveCaptureArtifactRejectsUnsafeZipAndPathClaims(t *testing.T) {
 			})
 		}, nil},
 		{"ratio", func(path string) {
-			writeLiveArtifactZip(t, filepath.Dir(path), filepath.Base(path), map[string][]byte{"manifest.jsonc": entries["manifest.jsonc"], "metadata.json": entries["metadata.json"], "configs/notepad-plus-plus/config.xml": bytes.Repeat([]byte("0"), 1024*1024)}, nil)
+			writeLiveArtifactZip(t, filepath.Dir(path), filepath.Base(path), map[string][]byte{"manifest.jsonc": entries["manifest.jsonc"], "metadata.json": entries["metadata.json"], "configs/notepad-plus-plus/langs.xml": bytes.Repeat([]byte("0"), 1024*1024)}, nil)
 		}, nil},
 		{"output mismatch", nil, func(claims *liveCaptureArtifactClaims) {
 			claims.OutputPath = filepath.Join(filepath.Dir(path), "other.zip")

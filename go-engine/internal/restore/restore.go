@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -40,6 +42,9 @@ type RestoreAction struct {
 	ValueName string `json:"valueName,omitempty"`
 	ValueType string `json:"valueType,omitempty"`
 	Data      string `json:"data,omitempty"`
+
+	// LeaveOut are the keys that a registry-import does not write.
+	LeaveOut []manifest.RegistryKeyLeftOut `json:"-"`
 }
 
 // requiredSourceMissingMessage is the failure message for a required restore
@@ -88,6 +93,7 @@ type RestoreOptions struct {
 	DryRun            bool
 	BackupDir         string
 	ManifestDir       string
+	Archive           bool // the setup is an archive in ManifestDir
 	ExportRoot        string
 	RunID             string
 	ValidationContext *validationmode.Context
@@ -114,11 +120,47 @@ type ActionDescriptor struct {
 // path, because it is on a network share.
 const ReasonNetworkPathNotChecked = "network_path_not_checked"
 
-// previewLeavesAlone reports whether path is on a network share and opts belong
-// to a preview, which contacts no server. The relative source of a setup that
-// lies on a share is not such a path.
-func previewLeavesAlone(path string, opts RestoreOptions) bool {
-	return opts.DryRun && opts.ValidationContext == nil && safepath.NetworkShare(expandPath(path)) != ""
+// previewLeavesSource reports whether a preview does not look at the source, because it
+// leads to a network share from one of dirs. A preview contacts no server. An error says
+// that a link on the way cannot be followed, so the preview cannot tell what a restore reads.
+func previewLeavesSource(source string, dirs []string, opts RestoreOptions) (bool, error) {
+	if !opts.DryRun || opts.ValidationContext != nil || source == "" {
+		return false, nil
+	}
+	source = expandPath(source)
+	if filepath.IsAbs(source) || len(dirs) == 0 {
+		dirs = []string{""}
+	}
+	for _, dir := range dirs {
+		if share, err := safepath.LeadsToShare(dir, source); err != nil || share != "" {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// BehindLinkBesideArchive fails for a source that a link beside an archive leads elsewhere.
+// The archive is the setup, and a link beside it is no part of it.
+func BehindLinkBesideArchive(action RestoreAction, opts RestoreOptions) error {
+	beside := RestoreOptions{ManifestDir: opts.ManifestDir}
+	if !opts.Archive || resolveSource(action.Source, opts) != resolveSource(action.Source, beside) {
+		return nil
+	}
+	if place := SourceLeadsTo(action, beside); place != "" {
+		return fmt.Errorf("the source %s is not in the archive: a link beside the archive leads to %s", action.Source, place)
+	}
+	return nil
+}
+
+// previewLeavesTarget is previewLeavesSource for the target. A restore refuses a target
+// behind a link, and finds that out before it looks behind the link, so the text decides.
+func previewLeavesTarget(target string, opts RestoreOptions) bool {
+	return opts.DryRun && opts.ValidationContext == nil && safepath.NetworkShare(expandPath(target)) != ""
+}
+
+// sourceDirs gives the folders that hold a relative source, in the order of resolveSource.
+func sourceDirs(opts RestoreOptions) []string {
+	return slices.DeleteFunc([]string{opts.ExportRoot, opts.ManifestDir}, func(dir string) bool { return dir == "" })
 }
 
 // DescribeTarget returns the target that a restore of action writes. It expands
@@ -176,9 +218,13 @@ func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor 
 	default:
 		descriptor.Source = resolveSource(action.Source, opts)
 	}
-	if previewLeavesAlone(action.Target, opts) {
-		descriptor.TargetUnchecked = true
+	if descriptor.TargetUnchecked = previewLeavesTarget(action.Target, opts); descriptor.TargetUnchecked {
 		return descriptor
+	}
+	if opts.DryRun {
+		if share, err := safepath.LeadsToShare("", descriptor.Target); err != nil || share != "" {
+			return descriptor
+		}
 	}
 	_, err := os.Stat(descriptor.Target)
 	descriptor.TargetExisted = err == nil
@@ -247,6 +293,9 @@ func resolveSource(source string, opts RestoreOptions) string {
 	if opts.ExportRoot != "" {
 		candidate := filepath.Join(opts.ExportRoot, expanded)
 		candidate = filepath.Clean(candidate)
+		if leaves, err := previewLeavesSource(expanded, []string{opts.ExportRoot}, opts); leaves || err != nil {
+			return candidate
+		}
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
@@ -321,12 +370,19 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 			results = append(results, result)
 		}
 
-		if previewLeavesAlone(entry.Source, opts) || previewLeavesAlone(entry.Target, opts) {
+		leaves, linkErr := previewLeavesSource(entry.Source, sourceDirs(opts), opts)
+		if err := BehindLinkBesideArchive(entry, opts); err != nil {
+			leaves, linkErr = false, err
+		}
+		if leaves || linkErr != nil || previewLeavesTarget(entry.Target, opts) {
 			look := DescribeAction(entry, opts)
 			r := RestoreResult{
 				ID: id, Source: look.Source, Target: look.Target, Status: "restored",
 				Reason: ReasonNetworkPathNotChecked, TargetExistedBefore: look.TargetExisted,
 				Warnings: append(CheckSensitivePath(look.Source), CheckSensitivePath(look.Target)...),
+			}
+			if linkErr != nil {
+				r.Status, r.Reason, r.Error = "failed", "", linkErr.Error()
 			}
 			if strategyType != "copy" {
 				r.RestoreType = strategyType

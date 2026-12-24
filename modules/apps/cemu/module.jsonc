@@ -18,7 +18,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Cemu\\settings.xml" }
+    { "type": "file-exists", "path": "%APPDATA%\\Cemu" }
   ],
 
   "restore": [
@@ -95,5 +95,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Cemu emulator preferences (settings.xml), controller profiles, and per-game profiles from the default Windows location %APPDATA%\\Cemu (Cemu 2.0+ non-portable default for new installs). The set of enabled graphic packs is stored inside settings.xml, so no separate graphicPacks file is captured; the per-pack rules.txt definition files and downloadable pack payloads live under graphicPacks/ and are intentionally not captured (re-downloadable). Excludes the emulated NAND/save storage (mlc01), shader caches, dumps, ROMs, cached icons, logs, and downloaded graphic-pack payloads. Wii U console keys (keys.txt/otp.bin/seeprom.bin) are treated as sensitive and never captured. Confidence: high - %APPDATA%\\Cemu default and the settings.xml/controllerProfiles/gameProfiles layout are confirmed by the official Cemu wiki and installation guide (Cemu 2.0+ Windows non-portable default; portable mode requires a 'portable' folder next to the exe). Removed an erroneous graphicPacks/rules.txt capture/restore pair: rules.txt is a per-pack definition file, not a single top-level 'enabled list'."
+  "notes": "Captures Cemu emulator preferences (settings.xml), controller profiles, and per-game profiles from the default Windows location %APPDATA%\\Cemu (Cemu 2.0+ non-portable default for new installs). The set of enabled graphic packs is stored inside settings.xml, so no separate graphicPacks file is captured; the per-pack rules.txt definition files and downloadable pack payloads live under graphicPacks/ and are intentionally not captured (re-downloadable). Excludes the emulated NAND/save storage (mlc01), shader caches, dumps, ROMs, cached icons, logs, and downloaded graphic-pack payloads. Wii U console keys (keys.txt/otp.bin/seeprom.bin) are treated as sensitive and never captured. The address of a proxy (proxy_server in settings.xml) is saved as it is, with a login that you typed into it. Confidence: high - %APPDATA%\\Cemu default and the settings.xml/controllerProfiles/gameProfiles layout are confirmed by the official Cemu wiki and installation guide (Cemu 2.0+ Windows non-portable default; portable mode requires a 'portable' folder next to the exe). Removed an erroneous graphicPacks/rules.txt capture/restore pair: rules.txt is a per-pack definition file, not a single top-level 'enabled list'."
 }

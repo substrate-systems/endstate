@@ -5,6 +5,7 @@
 - [x] 1.3 Skip only a conflicting registry entry and add one `config_secret_scope_conflict` warning with `moduleId` and the per-module warning.
 - [x] 1.4 Keep the strict boundary in validation mode.
 - [x] 1.5 Add release-blocking catalog tests for secret consistency and for module files that do not load.
+- [x] 1.6 Withhold the lists of typed commands, addresses, servers, parameters and searches in the shipped modules, each with its source in the catalogue test.
 
 ## 2. Windows settings fidelity
 
@@ -17,6 +18,8 @@
 - [x] 3.1 Read a `--only` token as a module ID only when the text before its first dot names a catalog tier; remove the claim-back of captured app IDs.
 - [x] 3.2 Update the `capture --help` text, the CLI JSON contract, and the tests for the tier-prefix rule.
 - [x] 3.3 Collapse rows of one package manager whose install fingerprints share a non-empty key, publisher, and version into one entry; keep the default-source entry; count the program once.
+
+- [x] 3.4 Leave out every package and Home Manager address that holds a password or a token, with one shared reading rule and the warning `input_provenance_unavailable`.
 
 ## 4. Restore results
 

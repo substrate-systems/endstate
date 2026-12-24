@@ -76,6 +76,9 @@ func newHomeDconfApply(t *testing.T, dconfKeys []string) homeDconfApply {
 
 func (a homeDconfApply) run(t *testing.T, preview bool) (*ApplyResult, *envelope.Error, string) {
 	t.Helper()
+	if preview { // which evaluates only what the engine renders
+		declareInManifest(t, a.manifest, map[string]any{"homeManager": map[string]any{"settings": map[string]any{"direnv": map[string]any{"enable": true}}}})
+	}
 	var raw interface{}
 	var applyErr *envelope.Error
 	events := captureStderr(t, func() {

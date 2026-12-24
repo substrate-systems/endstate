@@ -1,7 +1,7 @@
 {
   // Config Module: MySQL Workbench
-  // Captures the connections, server instances and preferences of MySQL Workbench. The password
-  // vault, the SQL history, the snippets and the scripts can hold passwords and are not captured.
+  // Captures the connections, server instances and preferences of MySQL Workbench. Only the
+  // preferences are put back: a restore would replace the connections here. The password vault, the SQL history, the snippets and the scripts can hold passwords and are not captured.
 
   "id": "apps.mysql-workbench",
   "displayName": "MySQL Workbench",
@@ -18,20 +18,6 @@
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/connections.xml",
-      "target": "%APPDATA%\\MySQL\\Workbench\\connections.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/server_instances.xml",
-      "target": "%APPDATA%\\MySQL\\Workbench\\server_instances.xml",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/mysql-workbench/wb_options.xml",
@@ -65,5 +51,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the connections (connections.xml, without their passwords), server instances (server_instances.xml) and preferences (wb_options.xml) of MySQL Workbench from %APPDATA%\\MySQL\\Workbench. The password vault, the SQL history, the snippets, the scripts and the plugin modules can hold passwords, so they are not captured: enter the passwords and add the snippets and scripts again on a new PC. Caches, logs and window state are not captured."
+  "notes": "Captures the connections (connections.xml, without their passwords), server instances (server_instances.xml) and preferences (wb_options.xml) of MySQL Workbench from %APPDATA%\\MySQL\\Workbench. A restore puts back only the preferences. The two lists stay in the save, because a restore would replace the connections of the new PC, and Workbench finds a saved password only through its connection. Copy both files from the save yourself while Workbench is closed, if the new PC has no connections yet. The password vault, the SQL history, the snippets, the scripts and the plugin modules can hold passwords, so they are not captured: enter the passwords and add the snippets and scripts again on a new PC. Caches, logs and window state are not captured. wb_options.xml has an old entry for the login of a proxy (ProxyUserPwd). No dialog of the program fills it, and version 8 does not have it. If you wrote a login there by hand, it is saved."
 }

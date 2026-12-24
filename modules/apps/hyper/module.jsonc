@@ -14,7 +14,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Hyper\\.hyper.js" }
+    { "type": "file-exists", "path": "%APPDATA%\\Hyper" }
   ],
 
   "restore": [
@@ -39,7 +39,7 @@
   "capture": {
     "files": [
       { "source": "%APPDATA%\\Hyper\\.hyper.js", "dest": "apps/hyper/.hyper.js", "optional": true },
-      { "source": "%APPDATA%\\Hyper\\.hyper_plugins\\local", "dest": "apps/hyper/local", "optional": true }
+      { "source": "%APPDATA%\\Hyper\\.hyper_plugins\\local", "dest": "apps/hyper/local", "optional": true, "includeGlobs": ["package.json", "*.js", "*.mjs", "*.cjs", "*.ts", "*.css", "*.png", "*.svg"] }
     ],
     "excludeGlobs": [
       // Auto-downloaded npm plugin packages - reinstalled from the plugins list in .hyper.js
@@ -53,9 +53,11 @@
       "**\\Code Cache\\**",
       "**\\Crashpad\\**",
       "**\\logs\\**",
-      "**\\*.log"
+      "**\\*.log",
+      // Hyper loads the plug-ins of others again
+      "**\\node_modules\\**"
     ]
   },
 
-  "notes": "Captures Hyper's single hand-edited .hyper.js config (theme, fontFamily, shell, keymaps, and the declarative plugins/localPlugins lists) from %APPDATA%\\Hyper\\, plus any user-authored local plugins under .hyper_plugins\\local. npm-installed plugins are excluded because Hyper re-downloads them automatically from the plugins array in .hyper.js; Electron caches, logs, and crash dumps are also excluded. Confidence: high - %APPDATA%\\Hyper\\.hyper.js confirmed for Hyper 3 by the vercel/hyper GitHub issue tracker and multiple independent setup guides."
+  "notes": "Captures Hyper's single hand-edited .hyper.js config (theme, fontFamily, shell, keymaps, and the declarative plugins/localPlugins lists) from %APPDATA%\\Hyper\\, plus any user-authored local plugins under .hyper_plugins\\local. npm-installed plugins are excluded because Hyper re-downloads them automatically from the plugins array in .hyper.js; Electron caches, logs, and crash dumps are also excluded. A login that you type into .hyper.js or into a local plug-in is saved as it is. From a local plug-in only package.json, scripts, styles and pictures travel. Every other file there stays behind, because a plug-in can keep a login beside itself. Confidence: high - %APPDATA%\\Hyper\\.hyper.js confirmed for Hyper 3 by the vercel/hyper GitHub issue tracker and multiple independent setup guides."
 }

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.fastrawviewer",
-  "moduleRevision": "e74728cb944b372b0483e1a5fd5dc1c0c5f95957db3c2d50c25a9ee49530657b",
+  "moduleRevision": "fa0a98be660b4a06e40e34887a3d38cd5cb8b22ca6c66ef71c46549a5a732636",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

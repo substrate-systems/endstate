@@ -146,7 +146,7 @@ func validateV2DirectResolution(resolution planner.ConfigResolution, runtime *sc
 		resolution.SourceGeneration != plan.Compiled.Generation.ID || resolution.SourceGenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
 		resolution.TargetGeneration != plan.Compiled.Generation.ID || resolution.Resolution != planner.ResolutionDirect ||
 		resolution.Status != wantStatus || !reflect.DeepEqual(resolution.Reason, wantReason) || len(resolution.MigrationPath) != 0 ||
-		resolution.CaptureModuleRevision != runtime.Module.Revision || resolution.RestoreModuleRevision != runtime.Module.Revision || len(resolution.TargetCandidates) != 1 {
+		resolution.CaptureModuleRevision != runtime.captureModule().Revision || resolution.RestoreModuleRevision != runtime.Module.Revision || len(resolution.TargetCandidates) != 1 {
 		return fail(CodeGenerationContract, "rebuild", "configResolutions[0]", "direct generation identity, status, or immutable provenance differs")
 	}
 	source := resolution.SourceInstance
@@ -157,7 +157,7 @@ func validateV2DirectResolution(resolution planner.ConfigResolution, runtime *sc
 	candidate := resolution.TargetCandidates[0]
 	if candidate.ID != instance.ID || candidate.ModuleID != runtime.Module.ID || candidate.DetectorID != instance.DetectorID ||
 		candidate.RawVersion != instance.Version.Raw || candidate.NormalizedVersion != instance.Version.Normalized ||
-		candidate.Generation != plan.Compiled.Generation.ID || candidate.GenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
+		candidate.Generation != plan.Compiled.Generation.ID || candidate.GenerationFingerprint != plan.Compiled.TargetGeneration.Fingerprint ||
 		candidate.ModuleRevision != runtime.Module.Revision || !exactPlannerEvidence(candidate.Evidence, instance) {
 		return fail(CodeGenerationContract, "rebuild", "configResolutions[0].targetCandidates", "selected production target instance differs")
 	}

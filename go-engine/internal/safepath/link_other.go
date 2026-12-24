@@ -10,3 +10,8 @@ import "os"
 func isLinkOrReparse(info os.FileInfo) bool {
 	return info.Mode()&os.ModeSymlink != 0
 }
+
+// linkText gives what the link at path says.
+func linkText(path string) (string, error) { return os.Readlink(path) }
+
+func literalPath(path string) string { return path }

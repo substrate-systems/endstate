@@ -62,5 +62,5 @@
     ]
   },
 
-  "notes": "Captures Helix user configuration from the Roaming config directory %APPDATA%\\helix\\: config.toml (editor settings/keybindings), languages.toml (language-server settings), and the themes\\ folder (custom themes). The verbose log at %LOCALAPPDATA%\\helix\\helix.log is excluded. Helix is fully file-based with no credentials or HKCU registry settings. Confidence: high - config directory (%APPDATA%\\helix\\) and themes/languages locations confirmed by official Helix documentation and project FAQ."
+  "notes": "Captures Helix user configuration from the Roaming config directory %APPDATA%\\helix\\: config.toml (editor settings/keybindings), languages.toml (language-server settings), and the themes\\ folder (custom themes). The verbose log at %LOCALAPPDATA%\\helix\\helix.log is excluded. Helix keeps nothing in HKCU. A login that you type into the options of a language server (languages.toml) is saved as it is. Confidence: high - config directory (%APPDATA%\\helix\\) and themes/languages locations confirmed by official Helix documentation and project FAQ."
 }

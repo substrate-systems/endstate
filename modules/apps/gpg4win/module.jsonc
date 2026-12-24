@@ -38,13 +38,6 @@
     },
     {
       "type": "copy",
-      "source": "./payload/apps/gpg4win/dirmngr.conf",
-      "target": "%APPDATA%\\gnupg\\dirmngr.conf",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/gpg4win/scdaemon.conf",
       "target": "%APPDATA%\\gnupg\\scdaemon.conf",
       "backup": true,
@@ -70,7 +63,6 @@
       // GnuPG home directory config files (%APPDATA%\gnupg)
       { "source": "%APPDATA%\\gnupg\\gpg.conf", "dest": "apps/gpg4win/gpg.conf", "optional": true },
       { "source": "%APPDATA%\\gnupg\\gpg-agent.conf", "dest": "apps/gpg4win/gpg-agent.conf", "optional": true },
-      { "source": "%APPDATA%\\gnupg\\dirmngr.conf", "dest": "apps/gpg4win/dirmngr.conf", "optional": true },
       { "source": "%APPDATA%\\gnupg\\scdaemon.conf", "dest": "apps/gpg4win/scdaemon.conf", "optional": true },
       { "source": "%APPDATA%\\gnupg\\common.conf", "dest": "apps/gpg4win/common.conf", "optional": true }
       // Kleopatra config files are captured by apps.kleopatra (see restore note above).
@@ -107,11 +99,13 @@
       "%APPDATA%\\gnupg\\secring.gpg",
       "%APPDATA%\\gnupg\\pubring.kbx",
       "%APPDATA%\\gnupg\\pubring.gpg",
-      "%APPDATA%\\gnupg\\trustdb.gpg"
+      "%APPDATA%\\gnupg\\trustdb.gpg",
+      // ldapserver host:port:user:password: the login of an LDAP key server
+      "%APPDATA%\\gnupg\\dirmngr.conf"
     ],
-    "warning": "GnuPG private keys (private-keys-v1.d), pre-generated revocation certificates (openpgp-revocs.d), the legacy secret keyring (secring.gpg), keyrings, and the trust database hold cryptographic secrets and identity-binding state. These MUST NOT be captured or auto-restored. Back up and migrate keys deliberately via `gpg --export-secret-keys` to an offline encrypted store.",
+    "warning": "dirmngr.conf can hold the login of an LDAP key server (ldapserver). The private keys (private-keys-v1.d), the revocation certificates (openpgp-revocs.d), the old secret keyring (secring.gpg), the keyrings and the trust database hold keys and identities. None of them is captured or restored. Move your keys yourself with `gpg --export-secret-keys` and an offline encrypted store.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the GnuPG home preference files only: gpg.conf, gpg-agent.conf, dirmngr.conf, scdaemon.conf, common.conf under %APPDATA%\\gnupg\\. Kleopatra's own config (kleopatrarc/kleopatrastaterc/libkleopatrarc/kleopatragroupsrc/klanguageoverridesrc plus HKCU\\Software\\GNU\\Kleopatra) is owned by the dedicated apps.kleopatra module: Gpg4win bundles Kleopatra and both modules match a Gpg4win install, so having both restore the shared %APPDATA%\\gnupg\\kleopatra\\kleopatrarc and legacy %APPDATA%\\kleopatra\\kleopatrarc would fail BOTH sets with ReasonTargetCollision. Ownership is therefore partitioned - this module keeps the GnuPG home config, apps.kleopatra keeps all Kleopatra config. All private key material (private-keys-v1.d, openpgp-revocs.d, secring.gpg), keyrings (pubring.kbx/.gpg), trust database (trustdb.gpg), random_seed, locks and sockets are explicitly excluded and never restored. A non-default GnuPG home set via HKCU\\Software\\GNU\\GnuPG:HomeDir is not captured. Confidence: high - paths confirmed by the official GnuPG manual (GPG-Configuration) and the Gpg4win Compendium."
+  "notes": "Captures four option files of GnuPG from %APPDATA%\\gnupg: gpg.conf, gpg-agent.conf, scdaemon.conf and common.conf. The file dirmngr.conf is not captured, because it can hold the login of an LDAP key server (ldapserver). A login that you type into a keyserver line of gpg.conf, as old versions allowed, is saved as it is. Kleopatra's own config (kleopatrarc/kleopatrastaterc/libkleopatrarc/kleopatragroupsrc/klanguageoverridesrc plus HKCU\\Software\\GNU\\Kleopatra) is owned by the dedicated apps.kleopatra module: Gpg4win bundles Kleopatra and both modules match a Gpg4win install, so having both restore the shared %APPDATA%\\gnupg\\kleopatra\\kleopatrarc and legacy %APPDATA%\\kleopatra\\kleopatrarc would fail BOTH sets with ReasonTargetCollision. Ownership is therefore partitioned - this module keeps the GnuPG home config, apps.kleopatra keeps all Kleopatra config. All private key material (private-keys-v1.d, openpgp-revocs.d, secring.gpg), keyrings (pubring.kbx/.gpg), trust database (trustdb.gpg), random_seed, locks and sockets are explicitly excluded and never restored. A non-default GnuPG home set via HKCU\\Software\\GNU\\GnuPG:HomeDir is not captured. Confidence: high - paths confirmed by the official GnuPG manual (GPG-Configuration) and the Gpg4win Compendium."
 }

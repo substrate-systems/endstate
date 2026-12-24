@@ -56,7 +56,7 @@
       { "source": "%APPDATA%\\Cursor\\User\\keybindings.json", "dest": "apps/cursor/keybindings.json", "optional": true },
       { "source": "%APPDATA%\\Cursor\\User\\snippets", "dest": "apps/cursor/snippets", "optional": true },
       // Cursor AI configuration
-      { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true },
+      { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true, "includeGlobs": ["*.mdc", "*.md"] },
       // Extension manifest
       { "source": "%USERPROFILE%\\.cursor\\extensions\\extensions.json", "dest": "apps/cursor/extensions.json", "optional": true }
     ],
@@ -174,7 +174,7 @@
     }
   },
 
-  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus global AI rules (%USERPROFILE%\\.cursor\\rules\\). The MCP server file (%USERPROFILE%\\.cursor\\mcp.json) can hold API keys and is not captured: add the MCP servers again on a new PC. Cursor stores AI conversation history in databases (not portable). The extension list is captured via the extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. On Linux, editor preferences use ~/.config/Cursor. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along.",
+  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus global AI rules (%USERPROFILE%\\.cursor\\rules\\). The MCP server file (%USERPROFILE%\\.cursor\\mcp.json) can hold API keys and is not captured: add the MCP servers again on a new PC. Cursor stores AI conversation history in databases (not portable). The extension list is captured via the extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. On Linux, editor preferences use ~/.config/Cursor. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the folder rules only .mdc and .md files travel.",
 
   "curation": {
     "seed": {

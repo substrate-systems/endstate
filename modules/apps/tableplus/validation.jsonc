@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.tableplus",
-  "moduleRevision": "045ffce97bf1250d851542a102480dd04355e8707ec48ce863a6053bc21b4d0d",
+  "moduleRevision": "c0768d5cb074ff5adf19b9565a68d4f1525baf0968c6bef84869a5d564f69fb0",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

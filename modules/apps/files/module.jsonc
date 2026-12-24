@@ -1,6 +1,7 @@
 {
   // Config Module: Files
-  // Provides verify/restore/capture configuration for Files (open-source Explorer replacement)
+  // Install-only: the settings file of Files (open-source Explorer replacement) also holds
+  // what a person typed, so nothing is captured or restored.
   // MSIX-packaged app; settings live in user_settings.json inside the package LocalState
 
   "id": "apps.files",
@@ -20,32 +21,20 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings\\user_settings.json" }
   ],
 
-  "restore": [
-    {
-      // JSON preferences: tags, layout, theme, appearance, behavior toggles
-      "type": "merge-json",
-      "source": "./payload/apps/files/user_settings.json",
-      "target": "%LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings\\user_settings.json",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // Primary preferences file (tags, layout, theme); exported via Advanced > settings file
-      { "source": "%LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings\\user_settings.json", "dest": "apps/files/user_settings.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Per-MSIX cache / roaming-state / databases inside the package container
-      "**\\AC\\**",
-      "**\\TempState\\**",
-      "**\\LocalCache\\**",
-      "**\\*.db",
-      "**\\*.log",
-      "**\\Settings\\settings.dat*"
-    ]
+    "files": []
   },
 
-  "notes": "Captures Files preferences (tags, layout, theme, behavior toggles) from user_settings.json inside the MSIX package container %LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings. The package family name (Files_1y0xx7n9077q4) is stable across versions per the winget manifest. UWP cache/roaming/db state is excluded. No credentials. Confidence: medium - package family name confirmed from the winget-pkgs manifest and settings path corroborated by community sources, but the exact LocalState layout can shift between major Files releases."
+  "secrets": {
+    "files": [
+      // PathHistoryList and PreviousSearchQueriesList: the addresses and the searches of the person
+      "%LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings\\user_settings.json"
+    ],
+    "warning": "Files keeps the addresses and the searches that a person typed in user_settings.json, together with the options. The file is not captured or restored. Set the options again after a rebuild, or use the export of Files.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. Files keeps its options in one file, user_settings.json, in the folder %LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings. The same file holds the addresses that a person typed (PathHistoryList) and the searches (PreviousSearchQueriesList), so it is not captured. Set the options again on a new PC, or export them in Files itself (Advanced) and import them there. Confidence: high - Files source (GeneralSettingsService.cs) for the lists, and the winget manifest for the package folder."
 }

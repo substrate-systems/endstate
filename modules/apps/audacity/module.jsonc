@@ -14,17 +14,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\audacity\\audacity.cfg" }
+    { "type": "file-exists", "path": "%APPDATA%\\audacity" }
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/audacity/audacity.cfg",
-      "target": "%APPDATA%\\audacity\\audacity.cfg",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/audacity/Macros",
@@ -36,7 +29,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\audacity\\audacity.cfg", "dest": "apps/audacity/audacity.cfg", "optional": true },
       { "source": "%APPDATA%\\audacity\\Macros", "dest": "apps/audacity/Macros", "optional": true }
     ],
     "excludeGlobs": [
@@ -49,7 +41,100 @@
     ]
   },
 
-  "notes": "Captures Audacity preferences (audacity.cfg) and user macros. Plugin registry excluded (rebuilt on scan). AutoSave and session data excluded (volatile). Config at %APPDATA%\\audacity\\.",
+  "secrets": {
+    "files": [
+      // /cloud/audiocom/refreshToken: the login of audio.com
+      "%APPDATA%\\audacity\\audacity.cfg"
+    ],
+    "warning": "audacity.cfg can hold the login of the audio.com account (refreshToken). It is not captured or restored. Set the options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  // Audacity 4 keeps its preferences in Audacity4.ini. Audacity 3 reads only audacity.cfg.
+  "portableSettingsSince": "4",
+  "portableSettings": {
+    "appearance.theme": {
+      "type": "choice", "values": ["light", "dark", "high_contrast_white", "high_contrast_black"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "ui", "key": "application\\currentThemeCode" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "ui", "key": "application\\currentThemeCode" }
+      }
+    },
+    // 0 is the colorful clip style and 1 the classic one.
+    "appearance.clipStyle": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "clipStyle" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "clipStyle" }
+      }
+    },
+    "autosave.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "project", "key": "autoSaveEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "project", "key": "autoSaveEnabled" }
+      }
+    },
+    "autosave.minutes": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "project", "key": "autoSaveInterval" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "project", "key": "autoSaveInterval" }
+      }
+    },
+    "view.verticalRulers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "verticalRulersVisible" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "verticalRulersVisible" }
+      }
+    },
+    "view.waveformRms": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "rmsInWaveformVisible" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "rmsInWaveformVisible" }
+      }
+    },
+    "view.waveformClipping": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "clippingInWaveformVisible" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "clippingInWaveformVisible" }
+      }
+    },
+    "playback.followPlayhead": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "updateDisplayWhilePlayingEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "updateDisplayWhilePlayingEnabled" }
+      }
+    },
+    "playback.pinnedPlayhead": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "pinnedPlayHeadEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "pinnedPlayHeadEnabled" }
+      }
+    },
+    "playback.startOnRulerClick": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/Audacity/Audacity4.ini", "section": "projectscene", "key": "playbackOnRulerClickEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini", "section": "projectscene", "key": "playbackOnRulerClickEnabled" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.audacityteam.Audacity", "driver": "flatpak" },
+      "equivalents": { "apt": ["audacity"] }
+    }
+  },
+
+  "notes": "Captures the macros (Macros) of Audacity from %APPDATA%\\audacity. The options file audacity.cfg is not captured, because it can hold the login of the audio.com account (refreshToken). Set the options again on a new PC. Named preferences of Audacity 4 (theme, clip style, autosave, view and playback) move between systems on their own. The plug-in list, which Audacity builds again, the automatic saves and the session data are excluded. Confidence: high - Audacity source.",
 
   "curation": {
     "seed": {

@@ -6,9 +6,11 @@ package nix
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -172,13 +174,16 @@ func parseProfileList(data []byte) (realizer.Set, error) {
 		if err := json.Unmarshal(probe.Elements, &arr); err != nil {
 			return set, err
 		}
-		for _, e := range arr {
+		for i, e := range arr {
 			if e.Active != nil && !*e.Active {
 				continue
 			}
 			name := attrLeaf(e.AttrPath)
 			if name == "" {
 				name = attrLeaf(e.OriginalURL)
+				if addresses.HoldsLogin(e.OriginalURL) {
+					name = fmt.Sprintf("package-%d", i+1)
+				}
 			}
 			if name == "" {
 				continue

@@ -79,7 +79,7 @@ func TestScopeRestoreModules_ExcludesModulesWithoutPayload(t *testing.T) {
 		},
 	}
 
-	scope := scopeRestoreModules(mf, catalog, nil)
+	scope := scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), nil)
 	if scope == nil {
 		t.Fatal("expected a scope, got nil")
 	}
@@ -107,7 +107,7 @@ func TestScopeRestoreModules_EntryCountAndOrdering(t *testing.T) {
 		},
 	}
 
-	scope := scopeRestoreModules(mf, catalog, nil)
+	scope := scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), nil)
 	byID := refsByID(scope.modules())
 
 	if got := byID["apps.vscodium"].EntryCount; got != 3 {
@@ -140,7 +140,7 @@ func TestScopeRestoreModules_DisplayNameResolution(t *testing.T) {
 		},
 	}
 
-	byID := refsByID(scopeRestoreModules(mf, catalog, nil).modules())
+	byID := refsByID(scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), nil).modules())
 	if got := byID["apps.vlc"].DisplayName; got != "VLC media player" {
 		t.Errorf("expected catalog displayName, got %q", got)
 	}
@@ -160,7 +160,7 @@ func TestScopeRestoreModules_FallsBackToConfigModules(t *testing.T) {
 		ConfigModules: []string{"apps.vlc", "apps.obsidian", "apps.not-in-catalog"},
 	}
 
-	scope := scopeRestoreModules(mf, catalog, nil)
+	scope := scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), nil)
 	byID := refsByID(scope.modules())
 
 	if len(byID) != 2 {
@@ -188,7 +188,7 @@ func TestScopeRestoreModules_WarnsWhenNothingAttributable(t *testing.T) {
 		},
 	}
 
-	scope := scopeRestoreModules(mf, catalog, nil)
+	scope := scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), nil)
 	if scope == nil {
 		t.Fatal("expected a scope carrying a warning, got nil")
 	}
@@ -216,7 +216,7 @@ func TestScopeRestoreModules_RespectsOnlySelection(t *testing.T) {
 		},
 	}
 
-	scope := scopeRestoreModules(mf, catalog, map[string]bool{"apps.vlc": true})
+	scope := scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), map[string]bool{"apps.vlc": true})
 	if scope == nil {
 		t.Fatal("expected a scope, got nil")
 	}
@@ -236,7 +236,7 @@ func TestScopeRestoreModules_OnlySelectionExcludingEverythingDoesNotWarn(t *test
 		},
 	}
 
-	scope := scopeRestoreModules(mf, catalog, map[string]bool{"apps.obsidian": true})
+	scope := scopeRestoreModules(mf, newRestoreEntryOwners(catalog, "", ""), map[string]bool{"apps.obsidian": true})
 	if len(scope.modules()) != 0 {
 		t.Errorf("expected no modules, got %+v", scope.modules())
 	}
@@ -248,7 +248,7 @@ func TestScopeRestoreModules_OnlySelectionExcludingEverythingDoesNotWarn(t *test
 // A manifest carrying nothing to restore offers nothing and warns about nothing:
 // there is no problem to report, just no settings.
 func TestScopeRestoreModules_EmptyManifestIsSilent(t *testing.T) {
-	scope := scopeRestoreModules(&manifest.Manifest{}, scopeTestCatalog(), nil)
+	scope := scopeRestoreModules(&manifest.Manifest{}, newRestoreEntryOwners(scopeTestCatalog(), "", ""), nil)
 	if len(scope.modules()) != 0 {
 		t.Errorf("expected no modules, got %+v", scope.modules())
 	}
@@ -266,10 +266,10 @@ func TestRestoreModuleScope_NilSafe(t *testing.T) {
 	if scope.warnings() != nil {
 		t.Error("expected nil warnings from nil scope")
 	}
-	if scopeRestoreModules(nil, scopeTestCatalog(), nil) != nil {
+	if scopeRestoreModules(nil, newRestoreEntryOwners(scopeTestCatalog(), "", ""), nil) != nil {
 		t.Error("expected nil scope for nil manifest")
 	}
-	if scopeRestoreModules(&manifest.Manifest{}, nil, nil) != nil {
+	if scopeRestoreModules(&manifest.Manifest{}, newRestoreEntryOwners(nil, "", ""), nil) != nil {
 		t.Error("expected nil scope for nil catalog")
 	}
 }

@@ -30,13 +30,15 @@
     "files": [
       "%APPDATA%\\bruno\\preferences.json",
       "%APPDATA%\\bruno\\cookies.json",
-      "%APPDATA%\\bruno\\env-secrets.json",
+      "%APPDATA%\\bruno\\secrets.json",
       "%APPDATA%\\bruno\\oauth2.json",
       "%APPDATA%\\bruno\\collection-security.json",
       "%APPDATA%\\bruno\\global-environments.json",
-      "%APPDATA%\\bruno\\workspace-environments.json"
+      "%APPDATA%\\bruno\\workspace-environments.json",
+      // The keys of the AI services
+      "%APPDATA%\\bruno\\ai-keys.json"
     ],
-    "warning": "preferences.json can hold the password of a proxy and of client certificates. Bruno's cookies.json, env-secrets.json, oauth2.json, collection-security.json and the environment stores hold cookies, secrets and tokens. None of this is captured or restored. Enter them again after a rebuild.",
+    "warning": "preferences.json can hold the password of a proxy and of client certificates. cookies.json, secrets.json, oauth2.json, ai-keys.json, collection-security.json and the environment files hold cookies, secrets, keys and tokens. None of this is captured or restored. Set the preferences and sign in again after a rebuild.",
     "restorer": "warn-only"
   },
 

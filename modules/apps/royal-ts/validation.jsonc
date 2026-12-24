@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.royal-ts",
-  "moduleRevision": "4cf57c9abd82727d100a5a74b370725ad672f5023b5d220df93259fa0da2f74d",
+  "moduleRevision": "cb1e1fd20a33c06f3ac8e67c2ed9b86bba02ca1999038e00fcfa2e5f07dcfbee",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

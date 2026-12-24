@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.pdf-xchange-editor",
-  "moduleRevision": "86cf6f54eda665f3b27574673cf22a13f6b8524fdfd017a6dc8b67812fb2e8d8",
+  "moduleRevision": "7e39ad50b61f59a165745079e3b0ba9f2b963cdb58d39d5b9b8be1db403dd1a9",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

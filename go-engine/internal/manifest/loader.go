@@ -4,6 +4,7 @@
 package manifest
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -148,7 +150,9 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 			return nil, err
 		}
 	}
+	m.Hash = hashManifest(data, m.Hash)
 	if root {
+		m.OutsideIncludes = outsideFolder(filepath.Dir(absPath), m.included)
 		m.Apps, m.ExcludedApps = PartitionApps(m.Apps, m.Exclude)
 		seen := make(map[[2]string]bool)
 		for _, s := range m.Settings {
@@ -197,13 +201,6 @@ func exactValidationCaptureApp(actual, expected App) bool {
 		actual.DisplayName == expected.DisplayName && actual.Manual == nil && len(actual.Refs) == 1
 }
 
-// onAnotherShare reports whether include names a network share that basePath
-// does not lie on.
-func onAnotherShare(basePath, include string) bool {
-	share := safepath.NetworkShare(include)
-	return share != "" && share != safepath.NetworkShare(basePath)
-}
-
 // resolveIncludes iterates over manifest.Includes, loads each included file
 // (detecting cycles via visited), and merges the included Apps into m.Apps.
 // The includes slice on m is cleared after processing, matching the PS engine.
@@ -213,17 +210,19 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	m.Includes = nil
 
 	for _, inc := range includes {
+		share, err := safepath.LeadsToShare(basePath, inc)
+		if err != nil {
+			return fmt.Errorf("manifest: cannot follow the links of include %q: %w", inc, err)
+		}
+		if share != "" {
+			return fmt.Errorf("%w: include %q is on a network share; keep a copy next to the manifest", ErrValidation, inc)
+		}
 		inclPath := inc
 		if !filepath.IsAbs(inclPath) {
 			inclPath = filepath.Join(basePath, inclPath)
 		}
 
-		inclPath = filepath.Clean(inclPath)
-		if onAnotherShare(basePath, inc) || onAnotherShare(basePath, inclPath) {
-			return fmt.Errorf("%w: include %q is on a network share; keep a copy next to the manifest", ErrValidation, inc)
-		}
-
-		included, err := loadManifestInternal(inclPath, visited, parentVersion, false, nil, false)
+		included, err := loadManifestInternal(filepath.Clean(inclPath), visited, parentVersion, false, nil, false)
 		if err != nil {
 			return fmt.Errorf("manifest: failed to load include %q: %w", inc, err)
 		}
@@ -231,6 +230,8 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 		if included.CaptureOS != "" && included.CaptureOS != m.CaptureOS {
 			return fmt.Errorf("%w: use a different system capture as its own input", ErrValidation)
 		}
+		m.Hash += included.Hash
+		m.included = append(append(m.included, filepath.Clean(inclPath)), included.included...)
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
 		m.Settings = append(m.Settings, included.Settings...)
@@ -245,6 +246,27 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	}
 
 	return nil
+}
+
+// outsideFolder gives each of files that is not below dir, once, as the place that its links
+// lead to. The files were read, so what cannot be resolved counts by its text.
+func outsideFolder(dir string, files []string) []string {
+	resolved := func(path string) string {
+		if place, err := filepath.EvalSymlinks(path); err == nil {
+			return place
+		}
+		return path
+	}
+	var outside []string
+	root := resolved(dir)
+	for _, file := range files {
+		place := resolved(file)
+		relative, err := filepath.Rel(root, place)
+		if (err != nil || !filepath.IsLocal(relative)) && !slices.Contains(outside, place) {
+			outside = append(outside, place)
+		}
+	}
+	return outside
 }
 
 // PartitionApps splits apps into those an exclusion keeps and those it removes.
@@ -279,21 +301,11 @@ func appCarriesExcludedRef(app App, excluded map[string]struct{}) bool {
 	return false
 }
 
-// HashManifest computes the hex-encoded SHA256 hash of the manifest file at
-// path. The hash is computed over the raw file content after normalizing CRLF
-// to LF, ensuring cross-platform consistency with the PowerShell engine which
-// applies the same normalization before hashing.
-func HashManifest(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("manifest: cannot read %q for hashing: %w", path, err)
-	}
-
-	// Normalize CRLF → LF for cross-platform hash consistency.
-	normalized := strings.ReplaceAll(string(data), "\r\n", "\n")
-
-	sum := sha256.Sum256([]byte(normalized))
-	return hex.EncodeToString(sum[:]), nil
+// hashManifest is Manifest.Hash of a file with these bytes, whose includes have the
+// hashes included.
+func hashManifest(data []byte, included string) string {
+	sum := sha256.Sum256(append(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")), included...))
+	return hex.EncodeToString(sum[:])[:16]
 }
 
 // StripJsoncComments removes single-line (//) and block (/* ... */) comments

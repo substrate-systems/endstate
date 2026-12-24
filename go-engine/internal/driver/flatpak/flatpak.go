@@ -155,10 +155,23 @@ func (d *Driver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
 	return apps, nil
 }
 
+// userInstallation is what Flatpak prints for the person's own installation.
+const userInstallation = "user"
+
+// ReplacesCopy is the one rule for an app that Flatpak lists more than once: the
+// user's copy wins, and otherwise the first row stays. previous and next are the
+// values of Flatpak's installation column. Discovery uses this rule too, so its
+// evidence and a capture name the same version.
+func ReplacesCopy(previous, next string) bool {
+	return next == userInstallation && previous != userInstallation
+}
+
 // list reads `flatpak list --app` with explicit columns, one tab-separated row
-// per installed application. An app in both installations appears once.
+// per installed application. An app in both installations appears once, as
+// ReplacesCopy decides. The installation is the last column and never empty, so
+// a missing version stays an empty field.
 func (d *Driver) list() (map[string]driver.InstalledPackage, error) {
-	exitCode, output, err := d.run("list", "--app", "--columns=application,name,version")
+	exitCode, output, err := d.run("list", "--app", "--columns=application,name,version,installation")
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +179,7 @@ func (d *Driver) list() (map[string]driver.InstalledPackage, error) {
 		return nil, fmt.Errorf("flatpak list exited with code %d: %s", exitCode, output)
 	}
 	installed := map[string]driver.InstalledPackage{}
+	installations := map[string]string{}
 	for _, line := range strings.Split(output, "\n") {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		id := strings.TrimSpace(fields[0])
@@ -179,7 +193,14 @@ func (d *Driver) list() (map[string]driver.InstalledPackage, error) {
 		if len(fields) > 2 {
 			pkg.Version = strings.TrimSpace(fields[2])
 		}
-		installed[id] = pkg
+		installation := ""
+		if len(fields) > 3 {
+			installation = strings.TrimSpace(fields[3])
+		}
+		if _, seen := installed[id]; seen && !ReplacesCopy(installations[id], installation) {
+			continue
+		}
+		installed[id], installations[id] = pkg, installation
 	}
 	return installed, nil
 }

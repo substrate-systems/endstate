@@ -22,28 +22,151 @@
 
   "restore": [
     {
-      // Entire .nuke user directory: init.py, menu.py, preferences*.nk, uistate.ini, gizmos, custom scripts
+      // Start-up scripts and window state
       "type": "copy",
-      "source": "./payload/apps/nuke/.nuke",
-      "target": "%USERPROFILE%\\.nuke",
+      "source": "./payload/apps/nuke/init.py",
+      "target": "%USERPROFILE%\\.nuke\\init.py",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\Cache\\**",
-        "**\\cache\\**",
-        "**\\*.log",
-        "**\\*.tmp",
-        "**\\Temp\\**",
-        "**\\__pycache__\\**",
-        "**\\*.pyc"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/menu.py",
+      "target": "%USERPROFILE%\\.nuke\\menu.py",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/uistate.ini",
+      "target": "%USERPROFILE%\\.nuke\\uistate.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // The options of each version
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences16.1.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences16.1.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences16.0.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences16.0.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences15.2.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences15.2.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences15.1.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences15.1.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences15.0.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences15.0.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences14.1.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences14.1.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences14.0.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences14.0.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/preferences13.2.nk",
+      "target": "%USERPROFILE%\\.nuke\\preferences13.2.nk",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Tool sets, node presets, workspaces, gizmos, icons and Python modules of the person
+      "type": "copy",
+      "source": "./payload/apps/nuke/ToolSets",
+      "target": "%USERPROFILE%\\.nuke\\ToolSets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/NodePresets",
+      "target": "%USERPROFILE%\\.nuke\\NodePresets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/Workspaces",
+      "target": "%USERPROFILE%\\.nuke\\Workspaces",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/gizmos",
+      "target": "%USERPROFILE%\\.nuke\\gizmos",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/icons",
+      "target": "%USERPROFILE%\\.nuke\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/nuke/python",
+      "target": "%USERPROFILE%\\.nuke\\python",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Whole .nuke directory - contains init.py, menu.py, preferences*.nk, uistate.ini, gizmos, Python/Tcl scripts
-      { "source": "%USERPROFILE%\\.nuke", "dest": "apps/nuke/.nuke", "optional": true }
+      // Start-up scripts and window state
+      { "source": "%USERPROFILE%\\.nuke\\init.py", "dest": "apps/nuke/init.py", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\menu.py", "dest": "apps/nuke/menu.py", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\uistate.ini", "dest": "apps/nuke/uistate.ini", "optional": true },
+      // The options of each version
+      { "source": "%USERPROFILE%\\.nuke\\preferences16.1.nk", "dest": "apps/nuke/preferences16.1.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences16.0.nk", "dest": "apps/nuke/preferences16.0.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences15.2.nk", "dest": "apps/nuke/preferences15.2.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences15.1.nk", "dest": "apps/nuke/preferences15.1.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences15.0.nk", "dest": "apps/nuke/preferences15.0.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences14.1.nk", "dest": "apps/nuke/preferences14.1.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences14.0.nk", "dest": "apps/nuke/preferences14.0.nk", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\preferences13.2.nk", "dest": "apps/nuke/preferences13.2.nk", "optional": true },
+      // Tool sets, node presets, workspaces, gizmos, icons and Python modules of the person
+      { "source": "%USERPROFILE%\\.nuke\\ToolSets", "dest": "apps/nuke/ToolSets", "optional": true, "includeGlobs": ["*.nk"] },
+      { "source": "%USERPROFILE%\\.nuke\\NodePresets", "dest": "apps/nuke/NodePresets", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\Workspaces", "dest": "apps/nuke/Workspaces", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\gizmos", "dest": "apps/nuke/gizmos", "optional": true, "includeGlobs": ["*.gizmo", "*.nk", "*.py", "*.png"] },
+      { "source": "%USERPROFILE%\\.nuke\\icons", "dest": "apps/nuke/icons", "optional": true },
+      { "source": "%USERPROFILE%\\.nuke\\python", "dest": "apps/nuke/python", "optional": true, "includeGlobs": ["*.py", "*.png", "*.svg", "*.ui", "*.qss"] }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -56,5 +179,14 @@
     ]
   },
 
-  "notes": "Captures the user's ~/.nuke directory at %USERPROFILE%\\.nuke, which holds Nuke startup scripts (init.py, menu.py), preferences (preferences<version>.nk), workspace state (uistate.ini), gizmos, and custom Python/Tcl scripts. Excludes caches, logs, temp, and Python bytecode; Nuke's frame/disk cache lives outside .nuke (under %LOCALAPPDATA%\\Temp\\nuke) and is not touched. No winget ID; settings are file-based, not in the registry. Confidence: high - .nuke location and file set confirmed by official Foundry docs and support articles."
+  "secrets": {
+    "files": [
+      // GenFill keeps the key of its service in config.json
+      "%USERPROFILE%\\.nuke\\genfill"
+    ],
+    "warning": "Tools keep their options in folders of their own in .nuke, and a tool can keep the key of an online service there (genfill\\config.json). These folders are not captured or restored. Install the tools and enter the keys again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files and folders of Nuke from %USERPROFILE%\\.nuke: the start-up scripts (init.py, menu.py), the window state (uistate.ini), the options of the versions 13.2 to 16.1 (preferences<version>.nk), the tool sets, the node presets, the workspaces, and the folders gizmos, icons and python. Other folders do not travel, because tools write into .nuke freely, also the key of an online service (genfill\\config.json). Install the tools again on a new PC, and put your own scripts into python or gizmos. The caches are outside this folder. A login that you type into a script is saved as it is. From ToolSets, gizmos and python only .nk, .gizmo and .py files, dialogs and pictures travel. Every other file there stays behind, because a tool can keep a login beside itself. Confidence: high for the place and the files of Nuke (Foundry documentation), medium for gizmos, icons and python, which are common names."
 }

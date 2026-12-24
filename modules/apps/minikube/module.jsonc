@@ -1,7 +1,7 @@
 {
   // Config Module: minikube
   // Provides verify/restore/capture configuration for minikube (local Kubernetes cluster tool)
-  // Capture-only module - no shipped payload; config.json holds cluster driver prefs and feature flags only
+  // config.json holds the driver, the resources and the feature flags of new clusters
 
   "id": "apps.minikube",
   "displayName": "minikube",
@@ -17,7 +17,15 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.minikube\\config\\config.json" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/minikube/config.json",
+      "target": "%USERPROFILE%\\.minikube\\config\\config.json",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
@@ -53,5 +61,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures minikube's global config file (%USERPROFILE%\\.minikube\\config\\config.json) which stores driver preference, CPU/memory defaults, and addon feature flags. Cluster state, TLS certs, PKI keys, VM images, and kubeconfig entries are explicitly excluded and never captured. Confidence: high - config path and directory layout confirmed by minikube official documentation."
+  "notes": "Captures minikube's global config file (%USERPROFILE%\\.minikube\\config\\config.json) which stores driver preference, CPU/memory defaults, and addon feature flags. Cluster state, TLS certs, PKI keys, VM images, and kubeconfig entries are explicitly excluded and never captured. Confidence: high - config path and directory layout confirmed by minikube official documentation. The file can name a driver, a profile or a virtual switch that the new PC does not have: change it with 'minikube config set'."
 }

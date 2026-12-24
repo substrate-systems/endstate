@@ -226,8 +226,11 @@ func (home *preparedHomeManager) keepActiveFiles(r realizer.Realizer, prepared *
 		cause += fmt.Sprintf(" and %d more", more)
 	}
 	remedy := "Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter."
+	if flags.Only != "" {
+		remedy = "Name every app or module that placed these files in --only, and its module in --restore-filter when you give one. If they come from your own Home Manager configuration, leave the selected settings out."
+	}
 	if flags.homeLeftOut {
-		remedy += " If the Home Manager configuration of this setup placed them, add " + manifestEntriesWord + " to the filter."
+		remedy += " If the Home Manager configuration of this setup placed them, add " + manifestEntriesWord + " to --restore-filter."
 	}
 	return configRestoreBlock{reason: planner.ReasonHomeFilesWouldBeRemoved, cause: cause + ".", remedy: remedy}
 }

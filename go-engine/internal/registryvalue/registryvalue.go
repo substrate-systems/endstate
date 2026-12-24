@@ -23,12 +23,13 @@ type Value struct {
 }
 
 // Holds reports whether text gives back data, the stored bytes of a REG_SZ or REG_EXPAND_SZ. It does not
-// when data has more after its first zero, half a character, or half a surrogate pair. A zero at the end,
-// or none, is the same text: Windows adds it when it can.
+// when data has more than zeros after its first zero, or half a surrogate pair. Zeros at the end, or none,
+// are the same text: Windows adds one when it can.
 func Holds(text string, data []byte) bool {
 	var stored []byte
 	for _, unit := range utf16.Encode([]rune(text)) {
 		stored = binary.LittleEndian.AppendUint16(stored, unit)
 	}
-	return bytes.Equal(data, stored) || bytes.Equal(data, append(stored, 0, 0))
+	rest, found := bytes.CutPrefix(data, stored)
+	return found && len(bytes.Trim(rest, "\x00")) == 0
 }

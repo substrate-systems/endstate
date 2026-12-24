@@ -96,13 +96,17 @@ func TestShippedVerifyHoldsAfterAnyPartialRestore(t *testing.T) {
 				for _, restore := range restores {
 					machine := t.TempDir()
 					if !strings.HasPrefix(restore.Type, "registry-") {
-						if err := os.MkdirAll(pathOnMachine(restore.Target, machine), 0o755); err != nil {
+						// No name on Windows holds the wildcard of a target.
+						target := strings.ReplaceAll(restore.Target, "*", "0")
+						if err := os.MkdirAll(pathOnMachine(target, machine), 0o755); err != nil {
 							t.Fatal(err)
 						}
 					}
 					for _, verify := range verifies {
 						asksForProgram := slices.Contains(commandsOnPath[row.module], verify.Command) ||
-							programOfDefaultInstall[row.module] == verify.Path+verify.Command
+							programOfDefaultInstall[row.module] == verify.Path+verify.Command ||
+							checksKeptForEarlierSaves[row.module] == verify.Command && verify.Command != "" ||
+							fileThatTheAppWrites[row.module] == verify.Path && verify.Path != ""
 						if !asksForProgram && !holdsOnMachine(t, verify, restore, machine) {
 							t.Errorf("%s %s fails after a restore of only %s", verify.Type, verify.Path+verify.Command, restore.Target)
 						}
@@ -116,9 +120,18 @@ func TestShippedVerifyHoldsAfterAnyPartialRestore(t *testing.T) {
 // commandsOnPath names the commands that every install of an app has, because
 // its installer adds them to PATH unless a person switches that off.
 var commandsOnPath = map[string][]string{
-	"cursor":       {"cursor"},
-	"rustup-cargo": {"rustup", "cargo"},
-	"windsurf":     {"windsurf"},
+	"cursor":             {"cursor"},
+	"bash-profile":       {"bash"},
+	"gpg4win":            {"gpg"},
+	"helix":              {"hx"},
+	"npm":                {"npm"},
+	"powershell-profile": {"pwsh"},
+	"rustup-cargo":       {"rustup", "cargo"},
+	"tmux":               {"tmux"},
+	"wezterm":            {"wezterm"},
+	"windsurf":           {"windsurf"},
+	"yarn":               {"yarn"},
+	"yazi":               {"yazi"},
 }
 
 // programOfDefaultInstall names the check of each app that asks whether the
@@ -126,11 +139,62 @@ var commandsOnPath = map[string][]string{
 // a restored folder is no replacement: it fails when nothing was restored, and
 // it holds after a restore without the program.
 var programOfDefaultInstall = map[string]string{
-	"calibre":       `%ProgramFiles%\Calibre2\calibre.exe`,
-	"claude-code":   "claude",
-	"everything":    `%ProgramFiles%\Everything\Everything.exe`,
-	"flow-launcher": `%LOCALAPPDATA%\FlowLauncher\Flow.Launcher.exe`,
-	"putty":         "putty",
+	"3ds-max":          `%ProgramFiles%\Autodesk`,
+	"7zip":             `%ProgramFiles%\7-Zip\7z.exe`,
+	"aimp":             `%ProgramFiles%\AIMP\AIMP.exe`,
+	"autohotkey":       `%ProgramFiles%\AutoHotkey\v2\AutoHotkey64.exe`,
+	"bitwig-studio":    `%ProgramFiles%\Bitwig Studio\Bitwig Studio.exe`,
+	"cakewalk-sonar":   `%ProgramFiles%\Cakewalk\Cakewalk Core\Cakewalk.exe`,
+	"calibre":          `%ProgramFiles%\Calibre2\calibre.exe`,
+	"claude-code":      "claude",
+	"code-blocks":      `%ProgramFiles%\CodeBlocks\codeblocks.exe`,
+	"conemu":           `%ProgramFiles%\ConEmu\ConEmu64.exe`,
+	"em-client":        `%ProgramFiles(x86)%\eM Client\MailClient.exe`,
+	"emacs":            `%ProgramFiles%\Emacs`,
+	"espanso":          `%LOCALAPPDATA%\Programs\Espanso\espansod.exe`,
+	"everything":       `%ProgramFiles%\Everything\Everything.exe`,
+	"fences":           `%ProgramFiles(x86)%\Stardock\Fences\Fences.exe`,
+	"flow-launcher":    `%LOCALAPPDATA%\FlowLauncher\Flow.Launcher.exe`,
+	"foobar2000":       `%ProgramFiles%\foobar2000\foobar2000.exe`,
+	"houdini":          `%ProgramFiles%\Side Effects Software`,
+	"heidisql":         `%ProgramFiles%\HeidiSQL\heidisql.exe`,
+	"inkscape":         `%ProgramFiles%\Inkscape\bin\inkscape.exe`,
+	"jellyfin-server":  `%ProgramFiles%\Jellyfin\Server\jellyfin.exe`,
+	"krita":            `%ProgramFiles%\Krita (x64)\bin\krita.exe`,
+	"meshlab":          `%ProgramFiles%\VCG\MeshLab\meshlab.exe`,
+	"mgba":             `%ProgramFiles%\mGBA\mGBA.exe`,
+	"microsoft-office": `%ProgramFiles%\Microsoft Office\root\Office16\WINWORD.EXE`,
+	"neovim":           `%ProgramFiles%\Neovim\bin\nvim.exe`,
+	"nushell":          "nu",
+	"openscad":         `%ProgramFiles%\OpenSCAD\openscad.exe`,
+	"paint-net":        `%ProgramFiles%\paint.net\paintdotnet.exe`,
+	"putty":            "putty",
+	"rainmeter":        `%ProgramFiles%\Rainmeter\Rainmeter.exe`,
+	"shotcut":          `%ProgramFiles%\Shotcut\shotcut.exe`,
+	"snipaste":         "Snipaste.exe",
+	"sunshine":         `%ProgramFiles%\Sunshine\sunshine.exe`,
+	"thunderbird":      `%ProgramFiles%\Mozilla Thunderbird\thunderbird.exe`,
+	"vagrant":          "vagrant",
+	"virtualdj":        `%ProgramFiles%\VirtualDJ\virtualdj.exe`,
+}
+
+// checksKeptForEarlierSaves names a check that stays although a restore on
+// Windows does not satisfy it. On Linux, the engine takes the Windows check out
+// of an earlier save only while the module still has the same one
+// (ProjectConfigForHost). A better check here would leave the old one behind,
+// and it would fail on every Linux PC.
+var checksKeptForEarlierSaves = map[string]string{
+	"darktable": "darktable",
+	"dbeaver":   "dbeaver",
+	// The live proof of this module names its check exactly (internal/validationharness)
+	"notepad-plus-plus": "notepad++",
+}
+
+// fileThatTheAppWrites names the check of an app for a file that the app writes
+// at its first use. The default install puts the program in the folder of one
+// person or of all, so no path of the program is sure.
+var fileThatTheAppWrites = map[string]string{
+	"okular": `%LOCALAPPDATA%\okularrc`,
 }
 
 func holdsOnMachine(t *testing.T, verify modules.VerifyDef, restore modules.RestoreDef, machine string) bool {
@@ -224,6 +288,49 @@ func TestPowerToysTakesTheOptionsOfEveryToolItNames(t *testing.T) {
 				t.Errorf("%s: %s is captured %t, restored %t", tool, file, captured[path], restored[path])
 			}
 		}
+	}
+}
+
+// TestShippedRestoresKeepTheListsOfThisComputer catches a module that replaces a
+// list in which the app finds its accounts, pairings or profiles. The login of
+// this computer lies in another place, so after such a restore the app no longer
+// finds it, and the person is signed out.
+func TestShippedRestoresKeepTheListsOfThisComputer(t *testing.T) {
+	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range []struct {
+		module, path, source string
+		// merged: the restore adds the entries of the save to the list.
+		merged bool
+	}{
+		{module: "azure-data-studio", path: `%APPDATA%\azuredatastudio\User\settings.json`, source: "microsoft/azuredatastudio src/sql/platform/connection/common/connectionStore.ts:56: the credential store has the password of each connection in the list"},
+		{module: "kvirc", path: `%USERPROFILE%\kvirc4.ini`, source: "kvirc/KVIrc src/kvirc/kernel/KviApplication_setup.cpp:337: LocalKvircDirectory, the folder with the servers and the logins"},
+		{module: "mysql-workbench", path: `%APPDATA%\MySQL\Workbench\connections.xml`, source: "mysql/mysql-workbench backend/wbprivate/workbench/wb_context.cpp:84: the connections, whose passwords are in the vault"},
+		{module: "mysql-workbench", path: `%APPDATA%\MySQL\Workbench\server_instances.xml`, source: "mysql/mysql-workbench backend/wbprivate/workbench/wb_context.cpp:83: the servers of these connections"},
+		{module: "obsidian", path: `%APPDATA%\obsidian\obsidian.json`, source: "sotashimozono/obsidian-remote-ssh docs/en/architecture/shadow-vault.md: the vaults by their ID", merged: true},
+		{module: "ssms", path: `%APPDATA%\Microsoft\SQL Server Management Studio\20.0\UserSettings.xml`, source: "HermesSilva/C-Otter src/db/connection_import.hpp:16: the recent connections, whose passwords are in the Windows Credential Manager"},
+		{module: "ssms", path: `%APPDATA%\Microsoft\SQL Server Management Studio\21.0\UserSettings.xml`, source: "HermesSilva/C-Otter src/db/connection_import.hpp:16: the recent connections, whose passwords are in the Windows Credential Manager"},
+		{module: "zotero", path: `%APPDATA%\Zotero\Zotero\profiles.ini`, source: "mozilla-firefox/firefox toolkit/profile/nsToolkitProfileService.cpp: the profile that opens, and with it the signed-in account"},
+	} {
+		t.Run(list.module+"/"+list.path, func(t *testing.T) {
+			for _, entry := range loadShippedApp(t, list.module).Restore {
+				inside := strings.HasPrefix(strings.ToLower(list.path), strings.ToLower(entry.Target)+`\`)
+				if !inside && !strings.EqualFold(entry.Target, list.path) {
+					continue
+				}
+				if !list.merged || entry.Type != "merge-json" {
+					t.Errorf("a restore replaces the list: %+v", entry)
+				}
+			}
+			for _, former := range catalog["apps."+list.module].Former {
+				inside := strings.HasPrefix(strings.ToLower(list.path), strings.ToLower(former.Target)+`\`)
+				if (inside || strings.EqualFold(former.Target, list.path)) && former.Reason == "" {
+					t.Errorf("a restore of an older save replaces the list: %+v", former)
+				}
+			}
+		})
 	}
 }
 

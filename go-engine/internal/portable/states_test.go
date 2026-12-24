@@ -26,9 +26,10 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 	type state struct{ content, captured, inspected, undone, undoneNew string }
 	for _, app := range []struct {
 		module, ref, id, value, file, before string
+		copied                               string // the distribution package that provides the app, if any
 		states                               map[string]state
 	}{
-		{"apps.vscode", "com.visualstudio.code", "editor.tabSize", "3", "Code/User/settings.json", `{"editor.tabSize": 8}`, map[string]state{
+		{"apps.vscode", "com.visualstudio.code", "editor.tabSize", "3", "Code/User/settings.json", `{"editor.tabSize": 8}`, "", map[string]state{
 			"the same value":           {`{"editor.tabSize": 3}`, "3", "present", fromApply, fromApply},
 			"another value":            {`{"editor.tabSize": 5}`, "5", "drift", fromPerson, fromPerson},
 			"no file":                  {absent, ReasonNoFile, "drift", fromPerson, fromApply},
@@ -38,7 +39,7 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 			"broken":                   {`{"editor.tabSize":`, ReasonUnreadable, ReasonUnreadable, waits, waits},
 			"a link to a valid file":   {link, ReasonUnreadable, ReasonUnreadable, fromPerson, fromPerson},
 		}},
-		{"apps.keepassxc", "org.keepassxc.KeePassXC", "appearance.compact", "true", "keepassxc/keepassxc.ini", "[GUI]\nCompactMode=false\n", map[string]state{
+		{"apps.keepassxc", "org.keepassxc.KeePassXC", "appearance.compact", "true", "keepassxc/keepassxc.ini", "[GUI]\nCompactMode=false\n", "", map[string]state{
 			"the same value":           {"[GUI]\nCompactMode=true\n", "true", "present", fromApply, fromApply},
 			"another value":            {"[GUI]\nCompactMode=false\n", "false", "drift", fromApply, fromPerson}, // the value before the apply
 			"no file":                  {absent, ReasonNoFile, "drift", fromPerson, fromApply},
@@ -48,6 +49,19 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 			"broken":                   {"[GUI\n", ReasonUnreadable, ReasonUnreadable, waits, waits},
 			"a link to a valid file":   {link, ReasonUnreadable, ReasonUnreadable, fromPerson, fromPerson},
 		}},
+		// One value that is no number makes the whole file unreadable, so an undo waits.
+		// Only for a distribution package does apply make the file.
+		{"apps.libreoffice", "org.libreoffice.LibreOffice", "calc.enterDirection", "3", "libreoffice/4/user/registrymodifications.xcu", officeDirection("2"), "apt:libreoffice-core", map[string]state{
+			"the same value":           {officeDirection("3"), "3", "present", fromApply, fromApply},
+			"another value":            {officeDirection("1"), "1", "drift", fromPerson, fromPerson},
+			"no file":                  {absent, ReasonNoFile, "drift", fromPerson, fromApply},
+			"no key":                   {officeHead + officeItem("Calc/Input", "MoveSelection", "true") + officeTail, "", "drift", fromPerson, fromApply},
+			"emptied":                  {"", ReasonUnreadable, ReasonUnreadable, waits, waits},
+			"a value outside the list": {officeDirection("4"), ReasonNotCarried, ReasonUnreadable, fromPerson, fromPerson},
+			"a value outside the type": {officeDirection("down"), ReasonUnreadable, ReasonUnreadable, waits, waits},
+			"broken":                   {officeHead, ReasonUnreadable, ReasonUnreadable, waits, waits},
+			"a link to a valid file":   {link, ReasonUnreadable, ReasonUnreadable, fromPerson, fromPerson},
+		}},
 	} {
 		for name, want := range app.states {
 			t.Run(app.module+", "+name, func(t *testing.T) {
@@ -55,7 +69,11 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 					t.Skip("creating a symbolic link needs a privilege the Windows runner may lack")
 				}
 				home := t.TempDir()
+				t.Setenv("XDG_CONFIG_HOME", "")
 				file := ".var/app/" + app.ref + "/config/" + app.file
+				if app.copied != "" {
+					file = ".config/" + app.file
+				}
 				put := func() {
 					t.Helper()
 					path := filepath.Join(home, file)
@@ -76,7 +94,7 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 						putSettings(t, home, file, want.content)
 					}
 				}
-				apps := []manifest.App{{ID: "app", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": app.ref}}}
+				apps := []manifest.App{{ID: "app", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": app.ref}, Copy: manifest.InstalledCopy{Package: app.copied}}}
 				setting := manifest.PortableSetting{AppID: "app", ModuleID: app.module, ID: app.id, SourceOS: "windows", Value: json.RawMessage(app.value)}
 
 				put()
@@ -129,4 +147,8 @@ func TestEveryStateOfASettingsFile(t *testing.T) {
 			})
 		}
 	}
+}
+
+func officeDirection(value string) string {
+	return officeHead + officeItem("Calc/Input", "MoveSelectionDirection", value) + officeTail
 }

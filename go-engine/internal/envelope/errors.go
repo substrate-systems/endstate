@@ -12,6 +12,7 @@ const (
 	ErrManifestParseError         ErrorCode = "MANIFEST_PARSE_ERROR"
 	ErrManifestValidationError    ErrorCode = "MANIFEST_VALIDATION_ERROR"
 	ErrManifestWriteFailed        ErrorCode = "MANIFEST_WRITE_FAILED"
+	ErrManifestChanged            ErrorCode = "MANIFEST_CHANGED" // the file is not the one that the client read
 	ErrPlanNotFound               ErrorCode = "PLAN_NOT_FOUND"
 	ErrPlanParseError             ErrorCode = "PLAN_PARSE_ERROR"
 	ErrArtifactVersionMismatch    ErrorCode = "ARTIFACT_VERSION_MISMATCH"

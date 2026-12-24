@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.cobian-reflector",
-  "moduleRevision": "8a9863d8327342c99259cba4c4b52615aae96b9071225e85f18e029f77bd44ad",
+  "moduleRevision": "dac353cc3087e9e09beece0c4ca7c93e0460dcfe30c296538fd8c7bbd3249fd3",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures Cobian Reflector task definitions and preferences from %APPDATA%\\CobianSoft\\Cobian Reflector. Logs and temp files excluded. Task XML files may contain plaintext destination credentials — restorer set to warn-only. Confidence: medium — config path confirmed by community sources; no official docs available. Authored secret warning: Cobian Reflector task definition files (XML/INI) may embed destination credentials (FTP passwords, remote-path auth tokens). Review captured files before restoring on a new machine; do not auto-restore without inspection. Authored excluded secret or machine-bound paths: %APPDATA%\\CobianSoft\\Cobian Reflector\\*.xml, %APPDATA%\\CobianSoft\\Cobian Reflector\\*.ini"
+          "evidence": "Authored module notes: Nothing is captured. A task can hold the password of an FTP server or of a remote folder, and the vendor does not publish which file of %APPDATA%\\CobianSoft\\Cobian Reflector holds what, so the secrets list withholds the whole folder. Public user guides place the task list in the program folder (Lists\\MainList.lst), and it holds these passwords too. Export the tasks in Cobian Reflector and import them on a new PC. Confidence: medium - community sources only; no official documentation of the files is available. Authored secret warning: A Cobian Reflector task can hold the password of an FTP server or of a remote folder. Nothing is captured. Make the tasks again after a rebuild, or move the task list yourself. Authored excluded secret or machine-bound paths: %APPDATA%\\CobianSoft\\Cobian Reflector"
         }
       }
     ]

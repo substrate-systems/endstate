@@ -97,6 +97,14 @@ func TestParseWingetDetailsParsesRealWindowsCRLFBlocks(t *testing.T) {
 	}
 }
 
+// From a computer with ARM: Winget writes "Arm64", and nothing else in capitals or small letters is sure.
+func TestParseWingetDetailsReadsAnARMComputer(t *testing.T) {
+	details := parseWingetDetails([]byte("Notepad++ (ARM 64-bit) [Notepad++.Notepad++]\r\nVersion: 8.9.9\r\nPublisher: Notepad++ Team\r\nLocal Identifier: ARP\\Machine\\Arm64\\Notepad++\r\n"))
+	if app := details["notepad++.notepad++"]; len(app.InventoryLocalIdentifiers) != 1 || app.InventoryLocalIdentifiers[0] != `ARP\Machine\Arm64\Notepad++` {
+		t.Fatalf("details app = %#v, want the ARP binding", app)
+	}
+}
+
 func TestParseWingetDetailsRetainsBindingsFromRepeatedPackageBlocks(t *testing.T) {
 	details := parseWingetDetails([]byte("VC++ Redist [Microsoft.VCRedist.2015+.x64]\n  ARP\\Machine\\X64\\VC Redist\nVC++ Redist [Microsoft.VCRedist.2015+.x64]\n  ARP\\Machine\\X86\\VC Redist\n"))
 	app := details["microsoft.vcredist.2015+.x64"]

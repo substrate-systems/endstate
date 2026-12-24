@@ -186,6 +186,9 @@ func TestShareModuleDenied(t *testing.T) {
 	if !ShareModuleDenied("apps.ssh-config") {
 		t.Error("an SSH config maps remote infrastructure and must not be shared")
 	}
+	if !ShareModuleDenied("apps.flux") {
+		t.Error("the location of f.lux is the place where a person lives and must not be shared")
+	}
 }
 
 // TestRedactText_HandlesFileURIs covers percent-encoded drive colons.

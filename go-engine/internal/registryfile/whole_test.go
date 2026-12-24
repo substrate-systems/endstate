@@ -225,6 +225,8 @@ func TestCutTextsNamesATextThatTheKeyHasInFull(t *testing.T) {
 		"more bytes":           {"hex:61", "hex:61,62", false},
 		"a copy that has more": {"hex(1):61,00,00,00,62,00,00,00", `"a"`, false},
 		"not there any more":   {`"a"`, "", false},
+		"no bytes":             {"hex(2):", "hex(2):61,00,00,00", false},
+		"no end":               {"hex(1):61,00", "hex(1):61,00,62,00,00,00", false},
 	} {
 		file := func(data string) []byte {
 			text := start + "\"other\"=\"1\"\r\n\r\n[HKEY_CURRENT_USER\\App\\b]\r\n"
@@ -240,6 +242,21 @@ func TestCutTextsNamesATextThatTheKeyHasInFull(t *testing.T) {
 		if got := CutTexts(file(test.copied), file(test.present)); !slices.Equal(got, want) {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+func TestCutTextsAreInOneOrder(t *testing.T) {
+	file := func(data string) []byte {
+		text := registryHeader + "\r\n\r\n[HKEY_CURRENT_USER\\App]\r\n"
+		for _, name := range []string{"d", "b", "e", "a", "c"} {
+			text += "\"" + name + "\"=" + data + "\r\n"
+		}
+		return encodeFile(text)
+	}
+	const key = `HKEY_CURRENT_USER\App\`
+	want := []string{key + "a", key + "b", key + "c", key + "d", key + "e"}
+	if got := CutTexts(file(`"x"`), file("hex(1):78,00,00,00,79,00,00,00")); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
 	}
 }
 

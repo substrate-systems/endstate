@@ -243,7 +243,7 @@ func validInstallApplyPayload(runtime *scenarioRuntime) map[string]any {
 	return map[string]any{
 		"dryRun":   true,
 		"outcome":  "preview",
-		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": ""},
+		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 1, "success": 0, "skipped": 1, "failed": 0},
 		"actions": []any{map[string]any{
 			"id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver,
@@ -263,7 +263,7 @@ func validInstallVerifyPayload(runtime *scenarioRuntime, passing bool) map[strin
 		pass, fail = 2, 0
 	}
 	return map[string]any{
-		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl"},
+		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 2, "pass": pass, "fail": fail},
 		"results": []any{
 			map[string]any{"type": "app", "id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver, "name": runtime.Inventory.DisplayName, "status": "pass"},
@@ -287,7 +287,7 @@ func typedInstallVerifyPayload(t *testing.T, runtime *scenarioRuntime, passing b
 		pass, fail = 2, 0
 	}
 	return mustInstallJSON(t, map[string]any{
-		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation " + runtime.InstallPlan.ModuleID},
+		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation " + runtime.InstallPlan.ModuleID, "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 2, "pass": pass, "fail": fail},
 		"results": []any{
 			map[string]any{"type": "app", "id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver, "name": runtime.Inventory.DisplayName, "status": "pass"},

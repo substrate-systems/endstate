@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -33,6 +35,7 @@ const (
 
 type v2FixtureDefinition struct {
 	SchemaVersion   int              `json:"schemaVersion"`
+	SourceModule    string           `json:"sourceModule,omitempty"`
 	SourceVersion   string           `json:"sourceVersion"`
 	TargetVersion   string           `json:"targetVersion,omitempty"`
 	InstanceLocator string           `json:"instanceLocator,omitempty"`
@@ -55,9 +58,11 @@ type v2FixtureMember struct {
 type v2CompiledFixture struct {
 	ModuleID         string
 	ModuleRevision   string
+	SourceModule     *modules.Module // the released definition that makes the save; nil for the current one
 	Definition       v2FixtureDefinition
 	Detector         modules.InstanceDetectorDef
 	Set              modules.ConfigSetDef
+	SourceSet        modules.ConfigSetDef
 	Generation       modules.GenerationDef
 	TargetGeneration modules.GenerationDef
 	Migration        *modules.MigrationEdgeDef
@@ -215,7 +220,15 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 		return generationFailure("expected.configSetId", "expected config set does not resolve exactly one production set")
 	}
 	set := sets[0]
-	generation, err := modules.SelectGeneration(&set, modules.NewVersionEvidence(definition.SourceVersion))
+	source, sourceSet := mod, set
+	if definition.SourceModule != "" {
+		released, releasedSet := loadV2SourceModule(repoRoot, definition.SourceModule, mod.ID, detector, set.ID)
+		if released == nil || migrating {
+			return unsupported("sourceModule", "source module is not a released definition of this module with the same detector and config set")
+		}
+		source, sourceSet = released, *releasedSet
+	}
+	generation, err := modules.SelectGeneration(&sourceSet, modules.NewVersionEvidence(definition.SourceVersion))
 	wantSourceGeneration := scenario.Expected.GenerationID
 	if migrating {
 		wantSourceGeneration = scenario.Expected.MigrationFrom
@@ -224,7 +237,7 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 		return generationFailure("sourceVersion", "sourceVersion does not select the expected production generation")
 	}
 	if !migrating && generation.Fingerprint != scenario.Expected.Fingerprint {
-		return generationFailure("expected.fingerprint", "scenario fingerprint is not the current production generation fingerprint")
+		return generationFailure("expected.fingerprint", "scenario fingerprint is not the fingerprint of the generation that makes the save")
 	}
 	if generation.Capture == nil || len(generation.Capture.Files) == 0 || len(generation.Restore) == 0 {
 		return unsupported("operations", "selected production generation has no roundtrip operations")
@@ -234,6 +247,13 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 	}
 
 	targetGeneration := generation
+	if source != mod {
+		targetGeneration, err = modules.SelectGeneration(&set, modules.NewVersionEvidence(definition.SourceVersion))
+		if err != nil || targetGeneration == nil || targetGeneration.ID != generation.ID ||
+			!slices.Contains(targetGeneration.AcceptsSourceFingerprints, generation.Fingerprint) {
+			return generationFailure("sourceModule", "current production generation does not accept the released source generation")
+		}
+	}
 	var migration *modules.MigrationEdgeDef
 	if migrating {
 		targetGeneration, err = modules.SelectGeneration(&set, modules.NewVersionEvidence(definition.TargetVersion))
@@ -260,13 +280,16 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 	}
 	compiled := v2CompiledFixture{
 		ModuleID: mod.ID, ModuleRevision: mod.Revision,
-		Definition: definition, Detector: detector, Set: set, Generation: *generation,
+		Definition: definition, Detector: detector, Set: set, SourceSet: sourceSet, Generation: *generation,
 		TargetGeneration: *targetGeneration, Migration: migration,
+	}
+	if source != mod {
+		compiled.SourceModule = source
 	}
 	usedCapture := map[int]struct{}{}
 	usedRestore := map[int]struct{}{}
 	for entryIndex, shape := range definition.Entries {
-		captureIndex := coordinateIndex(shape.CaptureCoordinate, "config.sets[%d].generations[%d].capture.files[%d]", mod, set.ID, generation.ID)
+		captureIndex := coordinateIndex(shape.CaptureCoordinate, "config.sets[%d].generations[%d].capture.files[%d]", source, set.ID, generation.ID)
 		restoreIndex := coordinateIndex(shape.RestoreCoordinate, "config.sets[%d].generations[%d].restore[%d]", mod, set.ID, targetGeneration.ID)
 		if captureIndex < 0 || captureIndex >= len(generation.Capture.Files) || restoreIndex < 0 || restoreIndex >= len(targetGeneration.Restore) {
 			return unsupported(fmt.Sprintf("entries[%d]", entryIndex), "fixture coordinate does not select the exact source capture and target restore")
@@ -352,24 +375,57 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 			}
 			compiled.Entries[matched].MigrationValidations = append(compiled.Entries[matched].MigrationValidations, validation)
 		}
+	}
+	if migrating || source != mod {
+		code := CodeMigrationContract
+		if !migrating {
+			code = CodeGenerationContract
+		}
 		for validationIndex, validation := range targetGeneration.Validate {
 			matched := -1
 			for entryIndex := range compiled.Entries {
 				if v2PathValidationWitnessed(compiled.Entries[entryIndex].Shape, compiled.Entries[entryIndex].Restore.Source, validation) {
 					if matched >= 0 {
-						return failFixture(CodeMigrationContract, fmt.Sprintf("target.validate[%d]", validationIndex), "target validation is ambiguously witnessed")
+						return failFixture(code, fmt.Sprintf("target.validate[%d]", validationIndex), "target validation is ambiguously witnessed")
 					}
 					matched = entryIndex
 				}
 			}
 			if matched < 0 {
-				return failFixture(CodeMigrationContract, fmt.Sprintf("target.validate[%d]", validationIndex), "target validation has no exact fixture witness")
+				return failFixture(code, fmt.Sprintf("target.validate[%d]", validationIndex), "target validation has no exact fixture witness")
 			}
 			compiled.Entries[matched].TargetValidations = append(compiled.Entries[matched].TargetValidations, validation)
 		}
 	}
 	_ = os.PathSeparator // retain platform-aware filepath semantics in this compiler
 	return compiled, nil
+}
+
+// loadV2SourceModule reads a released definition that the fixture names. The caller
+// compares its generation fingerprint with the one that the scenario expects.
+func loadV2SourceModule(repoRoot, authored, moduleID string, detector modules.InstanceDetectorDef, setID string) (*modules.Module, *modules.ConfigSetDef) {
+	path, err := safepath.Resolve(repoRoot, filepath.FromSlash(authored))
+	if err != nil {
+		return nil, nil
+	}
+	raw, _, err := safepath.ReadRegularFile(path)
+	if err != nil {
+		return nil, nil
+	}
+	source, err := modules.ParseModuleJSON(raw)
+	if err != nil || source.ID != moduleID || source.EffectiveSchemaVersion() != 2 || source.Config == nil ||
+		!slices.ContainsFunc(source.Config.InstanceDetectors, func(candidate modules.InstanceDetectorDef) bool {
+			return reflect.DeepEqual(candidate, detector)
+		}) {
+		return nil, nil
+	}
+	source.FilePath = path
+	for index := range source.Config.Sets {
+		if source.Config.Sets[index].ID == setID {
+			return source, &source.Config.Sets[index]
+		}
+	}
+	return nil, nil
 }
 
 func failFixture(code, coordinate, detail string) (v2CompiledFixture, *Failure) {

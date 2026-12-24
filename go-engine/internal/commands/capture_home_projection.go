@@ -18,6 +18,12 @@ func projectCaptureHomeManager(home *manifest.HomeManagerConfig, flags *CaptureF
 	if home == nil || captureGOOSFn() != "linux" {
 		return home, nil
 	}
+	return limitHomeManager(home, flags, selection)
+}
+
+// limitHomeManager keeps what home says about the programs of selection, or of all
+// programs when nothing is selected.
+func limitHomeManager(home *manifest.HomeManagerConfig, flags *CaptureFlags, selection captureSelection) (*manifest.HomeManagerConfig, []CommandWarning) {
 	omission := []CommandWarning{{Code: "historical_settings_omitted", Message: "Some previously recorded settings were omitted because they could not be scoped or bundled for this capture."}}
 	if flags.Sanitize {
 		return nil, nil
@@ -27,7 +33,7 @@ func projectCaptureHomeManager(home *manifest.HomeManagerConfig, flags *CaptureF
 		return nil, omission
 	}
 	if home.Config != "" || home.Flake != "" {
-		if selection.active() {
+		if selection.active() || len(flags.exclusion.programs) > 0 {
 			return nil, omission
 		}
 		if len(flags.linuxConfigFiles) > 0 {
@@ -56,16 +62,23 @@ func projectCaptureHomeManager(home *manifest.HomeManagerConfig, flags *CaptureF
 		}
 	}
 	owners := map[string]bool{}
+	excluded := func(program string) bool {
+		return slices.ContainsFunc(entries[program], func(entry hmregistry.Entry) bool { return flags.exclusion.programs[entry.ID] })
+	}
 	keepProgram := func(program string) bool {
 		keep := !selection.active()
 		for _, entry := range entries[program] {
 			keep = keep || slices.Contains(selection.appIDs, entry.PackageID) || slices.Contains(selection.appIDs, entry.ID) || slices.Contains(selection.moduleIDs, entry.ModuleID)
 		}
+		keep = keep && !excluded(program)
 		if keep {
 			for _, entry := range entries[program] {
 				owners[entry.ID] = true
 				if entry.ModuleID != "" {
 					owners[entry.ModuleID] = true
+					if flags.exclusion.recorded != nil {
+						flags.exclusion.recorded[entry.ModuleID] = true
+					}
 				}
 			}
 		}
@@ -84,13 +97,13 @@ func projectCaptureHomeManager(home *manifest.HomeManagerConfig, flags *CaptureF
 	for program := range fields {
 		if !keepProgram(program) {
 			delete(fields, program)
-			omitted = true
+			omitted = omitted || !excluded(program)
 		}
 	}
 	for program := range programs {
 		if !keepProgram(program) {
 			delete(programs, program)
-			omitted = true
+			omitted = omitted || !excluded(program)
 		}
 	}
 	if len(programs) > 0 {
@@ -108,7 +121,8 @@ func projectCaptureHomeManager(home *manifest.HomeManagerConfig, flags *CaptureF
 		return nil, omission
 	}
 	projected := &manifest.HomeManagerConfig{Settings: settings, Secrets: home.Secrets}
-	if selection.active() {
+	// A reference to a secret does not say which program reads it.
+	if selection.active() || flags.Exclude != "" {
 		omitted = omitted || len(projected.Secrets) > 0
 		projected.Secrets = nil
 	}

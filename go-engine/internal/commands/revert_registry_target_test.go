@@ -140,6 +140,7 @@ func TestANameThatOnlyTheCopyHasPointsToTheCopy(t *testing.T) {
 	for key, below := range map[string]bool{
 		`HKCU\Software\App`: true, `HKCU\Software\app\Long`: true, `HKCU\Software\Apps`: false,
 		`HKCU\Software\.App.endstate-revert-0123456789abcdef-stage\Long`: false,
+		`HKCU\Software\.App.endstate-revert-0123456789abcdef-held\Long`:  true,
 	} {
 		failure := legacyRevertFailure(&restore.UnusableCopyError{Target: target, Copy: "prior.reg", Err: &registryfile.LackError{Key: key}})
 		if strings.Contains(failure.Remediation, "Registry Editor") != below || strings.Contains(failure.Remediation, "prior.reg") == below {
@@ -164,7 +165,7 @@ func TestAFailedRevertNamesWhatStaysBesideATarget(t *testing.T) {
 func TestARevertSaysWhichTextItsCopyHasOnlyInPart(t *testing.T) {
 	const target, text = `HKCU\Software\App`, `HKEY_CURRENT_USER\Software\App\Mode`
 	results := []restore.RevertResult{{Target: target, Action: "reverted", CutTexts: []string{text}}}
-	const want = "holds only the first part of " + text + ", and the copy that this revert made of the key holds all of it"
+	const want = "may hold only the first part of " + text + ". The copy that this revert made of the key holds the whole text"
 	if data := newRevertData(results, nil, false, "", ""); len(data.Results) != 1 || !strings.Contains(data.Results[0].Reason, want) {
 		t.Errorf("answer = %+v", data)
 	}
@@ -173,7 +174,7 @@ func TestARevertSaysWhichTextItsCopyHasOnlyInPart(t *testing.T) {
 	}
 	var out bytes.Buffer
 	emitConfigRevertResults(events.NewEmitterWithWriter("run", true, &out), results, nil, false, false)
-	if !strings.Contains(out.String(), "holds only the first part of") {
+	if !strings.Contains(out.String(), "may hold only the first part of") {
 		t.Errorf("events = %s", out.String())
 	}
 }

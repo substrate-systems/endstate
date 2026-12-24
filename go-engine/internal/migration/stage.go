@@ -189,7 +189,11 @@ func (e *Engine) Stage(ctx context.Context, request StageRequest) (result *Stage
 	if err := e.checkpoint(ctx, PhaseTargetValidation, -1); err != nil {
 		return nil, newStageError(request, CodeCanceled, PhaseTargetValidation, -1, err)
 	}
-	if err := configvalidate.ValidateStaging(stageRoot, request.TargetGeneration.Validate); err != nil {
+	validations := request.TargetGeneration.Validate
+	if request.Mapping == nil && len(request.MigrationEdges) == 0 {
+		validations = configvalidate.ForSave(stageRoot, validations)
+	}
+	if err := configvalidate.ValidateStaging(stageRoot, validations); err != nil {
 		return nil, validationStageError(request, PhaseTargetValidation, -1, err)
 	}
 	reporter.complete()

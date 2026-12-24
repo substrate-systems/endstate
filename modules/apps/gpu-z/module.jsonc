@@ -1,7 +1,7 @@
 {
   // Config Module: TechPowerUp GPU-Z
-  // Provides verify/restore/capture configuration for GPU-Z (GPU information utility)
-  // Settings stored in the Windows Registry under HKCU, not files
+  // Install-only: GPU-Z has a form that takes a name and an e-mail address, and no public source
+  // lists the values of its registry key, so nothing is captured or restored.
 
   "id": "apps.gpu-z",
   "displayName": "TechPowerUp GPU-Z",
@@ -17,24 +17,19 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\techPowerUp\\GPU-Z" }
   ],
 
-  "restore": [
-    {
-      // Whole GPU-Z preference tree (window position, selected card, sensor
-      // display prefs under the Sensors subkey, memory-sensor override, etc.)
-      "type": "registry-import",
-      "source": "./payload/apps/gpu-z/GPU-Z.reg",
-      "target": "HKCU\\Software\\techPowerUp\\GPU-Z",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\techPowerUp\\GPU-Z", "dest": "apps/gpu-z/GPU-Z.reg", "optional": true }
-    ]
+    "files": []
   },
 
-  "notes": "GPU-Z stores all settings in the Windows Registry under HKCU\\Software\\techPowerUp\\GPU-Z (general preferences such as WindowPos, LastCardIndex, Force_WDDM_Mem_Sensor, plus the Sensors subkey holding per-GPU sensor display preferences). No config files or INI are used by the default installed build. No credentials or tokens are involved. Confidence: high - confirmed by an exported GPU-Z.reg in the community portable build and multiple sources documenting the HKCU\\Software\\techPowerUp\\GPU-Z key and its Sensors subkey."
+  "secrets": {
+    "registryKeys": [
+      "HKCU\\Software\\techPowerUp\\GPU-Z"
+    ],
+    "warning": "GPU-Z keeps its options in HKCU\\Software\\techPowerUp\\GPU-Z, and no public source lists the values. The form for a validation takes a name and an e-mail address. The key is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. GPU-Z keeps its options in the registry key HKCU\\Software\\techPowerUp\\GPU-Z: the window, the chosen card and the display of the sensors. The form for a validation takes a name and an e-mail address, and no public source lists the values of the key. So nothing is captured. Set the options again on a new PC. Confidence: medium - the key is known, not all of its values are."
 }

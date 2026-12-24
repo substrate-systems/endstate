@@ -18,7 +18,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Aseprite\\aseprite.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\Aseprite" }
   ],
 
   "restore": [
@@ -61,14 +61,6 @@
       "target": "%APPDATA%\\Aseprite\\scripts",
       "backup": true,
       "optional": true
-    },
-    {
-      // Installed extensions (themes/palettes/scripts/plugins packages)
-      "type": "copy",
-      "source": "./payload/apps/aseprite/extensions",
-      "target": "%APPDATA%\\Aseprite\\extensions",
-      "backup": true,
-      "optional": true
     }
   ],
 
@@ -78,8 +70,7 @@
       { "source": "%APPDATA%\\Aseprite\\user.aseprite-keys", "dest": "apps/aseprite/user.aseprite-keys", "optional": true },
       { "source": "%APPDATA%\\Aseprite\\palettes", "dest": "apps/aseprite/palettes", "optional": true },
       { "source": "%APPDATA%\\Aseprite\\themes", "dest": "apps/aseprite/themes", "optional": true },
-      { "source": "%APPDATA%\\Aseprite\\scripts", "dest": "apps/aseprite/scripts", "optional": true },
-      { "source": "%APPDATA%\\Aseprite\\extensions", "dest": "apps/aseprite/extensions", "optional": true }
+      { "source": "%APPDATA%\\Aseprite\\scripts", "dest": "apps/aseprite/scripts", "optional": true, "includeGlobs": ["*.lua", "*.js", "*.aseprite", "*.ase", "*.png", "*.gpl"] }
     ],
     "excludeGlobs": [
       // sessions/ holds auto-saved backup/recovery sprite data (one folder per run) - volatile, large
@@ -89,9 +80,20 @@
       "**\\*.log",
       "**\\*.lock",
       "**\\Temp\\**",
-      "**\\tmp\\**"
+      "**\\tmp\\**",
+      // The saved options of an extension; an extension can keep a login there
+      "**\\__pref.lua"
     ]
   },
 
-  "notes": "Captures the Aseprite user configuration folder at %APPDATA%\\Aseprite: aseprite.ini (preferences), user.aseprite-keys (keyboard shortcuts), and the palettes, themes, scripts and extensions subfolders. The sessions backup/recovery folder, caches, logs and temp files are excluded. Aseprite stores no credentials (it is an offline editor; licensing is handled by Steam or the installer, not the config folder). Confidence: high - %APPDATA%\\Aseprite, aseprite.ini, .aseprite-keys, scripts, extensions and the sessions backup folder are confirmed by official Aseprite docs; palettes/themes subfolder names corroborated by the Aseprite community."
+  "secrets": {
+    "files": [
+      // An extension keeps its options in __pref.lua and writes what it likes beside it
+      "%APPDATA%\\Aseprite\\extensions"
+    ],
+    "warning": "An extension keeps its options in its own folder (__pref.lua), and a script can write a data file beside itself. Both can hold a login. They are not captured or restored. Install the extensions and set their options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the options (aseprite.ini), the shortcuts (user.aseprite-keys), the palettes, the themes and the scripts of Aseprite from %APPDATA%\\Aseprite. The extensions are not captured, because an extension keeps its options in its own folder (__pref.lua), and it can keep a login there. Install the extensions again on a new PC. The recovery folder (sessions), caches, logs and temporary files are excluded. From the folder scripts only scripts (.lua, .js), sprites, pictures and palettes travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - Aseprite documentation and source (extensions.cpp); medium for the folders palettes and themes, which are common names."
 }

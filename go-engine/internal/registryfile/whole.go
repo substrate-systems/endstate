@@ -134,7 +134,8 @@ func CutTexts(copied, present []byte) []string {
 				continue
 			}
 			nowKind, long, ok := readWritten(now[place.from:place.to])
-			if ok && nowKind == kind && bytes.HasPrefix(long, short) && len(bytes.Trim(long[len(short):], "\x00")) > 0 {
+			// reg.exe always writes a zero where it ends a text. A copy without one has the whole value.
+			if ok && nowKind == kind && bytes.HasSuffix(short, []byte{0, 0}) && bytes.HasPrefix(long, short) && len(bytes.Trim(long[len(short):], "\x00")) > 0 {
 				cut = append(cut, key+`\`+strings.Trim(name, `"`))
 			}
 		}
@@ -174,6 +175,9 @@ func writtenData(text string) map[string]map[string]span {
 				at += len("[") + len(key)
 			}
 		case name > 0 && strings.HasPrefix(rest[name:], "="):
+			if values == nil {
+				return places // a value before the first key
+			}
 			from := at + name + len("=")
 			to := from + dataLength(text[from:])
 			values[rest[:name]] = span{from, to}

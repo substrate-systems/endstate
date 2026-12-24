@@ -18,7 +18,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Microsoft\\Templates\\Normal.dotm" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Microsoft Office\\root\\Office16\\WINWORD.EXE" }
   ],
 
   "restore": [
@@ -55,10 +55,87 @@
       "optional": true
     },
     {
-      // Quick Access Toolbar / ribbon customizations (*.officeUI)
+      // Ribbon and Quick Access Toolbar of each program
       "type": "copy",
-      "source": "./payload/apps/microsoft-office/LocalOffice",
-      "target": "%LOCALAPPDATA%\\Microsoft\\Office",
+      "source": "./payload/apps/microsoft-office/Word.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\Word.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/Excel.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\Excel.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/PowerPoint.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\PowerPoint.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/olkexplorer.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\olkexplorer.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/Access.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\Access.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/OneNote.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\OneNote.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/Publisher.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\Publisher.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/Visio.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\Visio.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/MSProject.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\MSProject.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/spdesign.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\spdesign.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/olkmailitem.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\olkmailitem.officeUI",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/microsoft-office/olkmailread.officeUI",
+      "target": "%LOCALAPPDATA%\\Microsoft\\Office\\olkmailread.officeUI",
       "backup": true,
       "optional": true
     }
@@ -69,10 +146,21 @@
       { "source": "%APPDATA%\\Microsoft\\Templates", "dest": "apps/microsoft-office/Templates", "optional": true },
       { "source": "%APPDATA%\\Microsoft\\Signatures", "dest": "apps/microsoft-office/Signatures", "optional": true },
       { "source": "%APPDATA%\\Microsoft\\UProof", "dest": "apps/microsoft-office/UProof", "optional": true },
-      // %APPDATA%\Microsoft\Office holds the unformatted AutoCorrect *.acl lists
-      { "source": "%APPDATA%\\Microsoft\\Office", "dest": "apps/microsoft-office/Office", "optional": true },
-      // %LOCALAPPDATA%\Microsoft\Office holds *.officeUI ribbon/QAT customizations
-      { "source": "%LOCALAPPDATA%\\Microsoft\\Office", "dest": "apps/microsoft-office/LocalOffice", "optional": true }
+      // The unformatted AutoCorrect lists. Nothing says what the other files of this folder hold
+      { "source": "%APPDATA%\\Microsoft\\Office", "dest": "apps/microsoft-office/Office", "optional": true, "includeGlobs": ["*.acl"] },
+      // Ribbon and Quick Access Toolbar of each program
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Word.officeUI", "dest": "apps/microsoft-office/Word.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Excel.officeUI", "dest": "apps/microsoft-office/Excel.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\PowerPoint.officeUI", "dest": "apps/microsoft-office/PowerPoint.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\olkexplorer.officeUI", "dest": "apps/microsoft-office/olkexplorer.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Access.officeUI", "dest": "apps/microsoft-office/Access.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\OneNote.officeUI", "dest": "apps/microsoft-office/OneNote.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Publisher.officeUI", "dest": "apps/microsoft-office/Publisher.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\Visio.officeUI", "dest": "apps/microsoft-office/Visio.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\MSProject.officeUI", "dest": "apps/microsoft-office/MSProject.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\spdesign.officeUI", "dest": "apps/microsoft-office/spdesign.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\olkmailitem.officeUI", "dest": "apps/microsoft-office/olkmailitem.officeUI", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\Office\\olkmailread.officeUI", "dest": "apps/microsoft-office/olkmailread.officeUI", "optional": true }
     ],
     "excludeGlobs": [
       "**\\*.tmp",
@@ -89,11 +177,16 @@
   "secrets": {
     "files": [
       "HKCU\\Software\\Microsoft\\Office\\16.0\\Common\\Identity",
-      "HKCU\\Software\\Microsoft\\Office\\16.0\\Outlook\\Profiles"
+      "HKCU\\Software\\Microsoft\\Office\\16.0\\Outlook\\Profiles",
+      // The licence tokens of the person
+      "%LOCALAPPDATA%\\Microsoft\\Office\\Licenses",
+      "%LOCALAPPDATA%\\Microsoft\\Office\\16.0\\Licensing",
+      // The cache of the web add-ins
+      "%LOCALAPPDATA%\\Microsoft\\Office\\16.0\\Wef"
     ],
-    "warning": "Outlook account profiles and Office Identity keys hold cached credentials, mailbox connection data, and sign-in tokens. These MUST NOT be auto-restored; re-add accounts after restore.",
+    "warning": "The Outlook profiles and the Office identity keys hold logins, and the folders Licenses and Licensing hold licence tokens. None of them is captured or restored. Add the accounts and activate Office again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures portable Office user customizations: Word/global templates (incl. Normal.dotm), classic Outlook signatures, custom spelling dictionaries (UProof\\CUSTOM.DIC), unformatted AutoCorrect lists (%APPDATA%\\Microsoft\\Office\\*.acl), and ribbon/Quick Access Toolbar files (%LOCALAPPDATA%\\Microsoft\\Office\\*.officeUI). Outlook account profiles, Office Identity/sign-in, license/activation, and the file cache are excluded. New Outlook stores signatures in the cloud, so signature capture covers classic Outlook only. Confidence: medium - file locations confirmed by Microsoft and multiple independent sources, but exact per-version subfolder layout varies (16.0 path assumed for current Office)."
+  "notes": "Captures the templates (Templates, with Normal.dotm), the signatures of classic Outlook (Signatures), the spelling dictionaries (UProof), the AutoCorrect lists (*.acl in %APPDATA%\\Microsoft\\Office) and the ribbon and toolbar files of each program (*.officeUI in %LOCALAPPDATA%\\Microsoft\\Office). The ribbon files are captured by name, because the same folder holds the licence tokens (Licenses, 16.0\\Licensing) and the cache of the web add-ins (16.0\\Wef). The Outlook profiles, the sign-in, the activation and the file cache are never captured. New Outlook keeps its signatures in the cloud. Confidence: medium - the names come from the template of Microsoft for User Experience Virtualization with Office 2016; the layout can differ between versions."
 }

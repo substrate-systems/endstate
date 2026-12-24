@@ -22,8 +22,14 @@ func TestIsBloatDirSegment(t *testing.T) {
 		{"Code Cache/index", true}, // multi-word segment
 		{"Crash Reports/x.dmp", true},
 		{"logs/app.log", true},
+		{"dictionaries/.git/config", true}, // the address of a server can hold a token
+		{"dictionaries/.HG/hgrc", true},
+		{".svn", true},
 		{"config.json", false},
 		{"settings/keybindings.json", false},
+		{".gitconfig", false},
+		{"themes/.gitignore", false},
+		{"git/config", false},
 		{"cached_data.json", false}, // substring, not a full segment → kept
 	}
 	for _, c := range cases {
@@ -101,6 +107,55 @@ func TestCollectConfigFiles_BloatBaselineInherited(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(base, "Crashpad", "dump")); !os.IsNotExist(err) {
 		t.Error("Crashpad/ should be excluded by the inherited baseline")
+	}
+}
+
+// A captured folder can be a clone, and the settings of the clone can hold a
+// token in the address of its server.
+func TestCollectConfigFiles_LeavesOutTheRepositoryOfAClone(t *testing.T) {
+	source, staging := filepath.Join(t.TempDir(), "words"), t.TempDir()
+	writeCloneFixture(t, source)
+	mod := &modules.Module{ID: "apps.test", Capture: &modules.CaptureDef{
+		Files: []modules.CaptureFile{{Source: source, Dest: "apps/test/words"}},
+	}}
+	if _, _, err := CollectConfigFiles(mod, staging); err != nil {
+		t.Fatal(err)
+	}
+	requireCloneWithoutRepository(t, staging)
+}
+
+func TestCollectConfigSetLeavesOutTheRepositoryOfAClone(t *testing.T) {
+	root, staging := t.TempDir(), t.TempDir()
+	writeCloneFixture(t, filepath.Join(root, "words"))
+	plan := testConfigSetCapturePlan(root, &modules.CaptureDef{
+		Files: []modules.CaptureFile{{Source: `${instance.root}/words`, Dest: "words"}},
+	})
+	if _, err := CollectConfigSet(plan, staging); err != nil {
+		t.Fatal(err)
+	}
+	requireCloneWithoutRepository(t, staging)
+}
+
+func writeCloneFixture(t *testing.T, folder string) {
+	t.Helper()
+	address := []byte("url = https://user:invented-token@example.invalid/words")
+	for _, name := range []string{".git/config", "extra/.hg/hgrc", "extra/.svn/entries", "linked/.git"} {
+		writeCaptureFile(t, filepath.Join(folder, filepath.FromSlash(name)), address)
+	}
+	writeCaptureFile(t, filepath.Join(folder, "extra", "en.dic"), []byte("words"))
+}
+
+func requireCloneWithoutRepository(t *testing.T, staging string) {
+	t.Helper()
+	var saved []string
+	err := filepath.Walk(staging, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			saved = append(saved, filepath.Base(path))
+		}
+		return err
+	})
+	if err != nil || len(saved) != 1 || saved[0] != "en.dic" {
+		t.Errorf("saved %v (%v), want en.dic alone", saved, err)
 	}
 }
 

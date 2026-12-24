@@ -17,8 +17,8 @@
   },
 
   "verify": [
-    // Either the legacy or the XDG config file is enough to confirm a configured tmux
-    { "type": "file-exists", "path": "~/.tmux.conf" }
+    // A setup can hold one of the two files alone, so the check asks for the program
+    { "type": "command-exists", "command": "tmux" }
   ],
 
   "restore": [
@@ -55,5 +55,5 @@
     ]
   },
 
-  "notes": "Captures the hand-edited tmux.conf from both the legacy ~/.tmux.conf and the XDG ~/.config/tmux/tmux.conf locations (prefix, keybindings, status line, plugin declarations). TPM and installed plugin directories are excluded — they are git checkouts re-fetched with prefix + I after restore. On Windows tmux runs under a WSL/MSYS2/Git-Bash HOME, so ~ resolves against that shell's home. Confidence: high - both config locations confirmed by official tmux behavior (3.1+ XDG support) and multiple independent sources."
+  "notes": "Captures the hand-edited tmux.conf from both the legacy ~/.tmux.conf and the XDG ~/.config/tmux/tmux.conf locations (prefix, keybindings, status line, plugin declarations). TPM and installed plugin directories are excluded — they are git checkouts re-fetched with prefix + I after restore. On Windows tmux runs under a WSL/MSYS2/Git-Bash HOME, so ~ resolves against that shell's home. A login that you type into the configuration file is saved as it is. Confidence: high - both config locations confirmed by official tmux behavior (3.1+ XDG support) and multiple independent sources."
 }

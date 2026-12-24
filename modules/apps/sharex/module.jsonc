@@ -1,7 +1,7 @@
 {
   // Config Module: ShareX
   // Provides verify/restore/capture configuration for ShareX (screenshot/screen recording tool)
-  // Curated module - captures application config, hotkeys, and uploader settings (excluding credentials)
+  // Install-only: each settings file of ShareX can hold a password or a key
 
   "id": "apps.sharex",
   "displayName": "ShareX",
@@ -14,56 +14,28 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\ShareX\\ApplicationConfig.json" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\ShareX\\ShareX.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/sharex/ApplicationConfig.json",
-      "target": "%USERPROFILE%\\Documents\\ShareX\\ApplicationConfig.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/sharex/HotkeysConfig.json",
-      "target": "%USERPROFILE%\\Documents\\ShareX\\HotkeysConfig.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/sharex/UploadersConfig.json",
-      "target": "%USERPROFILE%\\Documents\\ShareX\\UploadersConfig.json",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%USERPROFILE%\\Documents\\ShareX\\ApplicationConfig.json", "dest": "apps/sharex/ApplicationConfig.json", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\ShareX\\HotkeysConfig.json", "dest": "apps/sharex/HotkeysConfig.json", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\ShareX\\UploadersConfig.json", "dest": "apps/sharex/UploadersConfig.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Logs\\**",
-      "**\\Screenshots\\**",
-      "**\\Backup\\**",
-      "**\\*.log"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // The login of a proxy (ProxySettings.Password), in plain text
+      "%USERPROFILE%\\Documents\\ShareX\\ApplicationConfig.json",
+      // The API keys of AI services, in plain text, in the task settings of a hotkey
+      "%USERPROFILE%\\Documents\\ShareX\\HotkeysConfig.json",
       "%USERPROFILE%\\Documents\\ShareX\\UploadersConfig.json"
     ],
-    "warning": "UploadersConfig.json may contain API keys, OAuth tokens, and FTP credentials for upload destinations. Review before restoring - strip credentials if sharing.",
+    "warning": "ApplicationConfig.json can hold the password of a proxy, HotkeysConfig.json can hold the API keys of AI services, and UploadersConfig.json can hold API keys, OAuth tokens and FTP passwords. None is captured. Set ShareX up again after a rebuild, or move an export of its settings yourself.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures ShareX application config, hotkeys, and uploader settings. UploadersConfig.json is marked sensitive as it may contain API keys for Imgur, Dropbox, etc. Screenshots directory is excluded (user data, not config). Config at %USERPROFILE%\\Documents\\ShareX\\.",
+  "notes": "Install-only: nothing of ShareX is captured. ShareX keeps passwords and keys in each of its settings files in %USERPROFILE%\\Documents\\ShareX. ApplicationConfig.json holds the password of a proxy. HotkeysConfig.json holds the API keys of AI services in the task settings of a hotkey. ShareX encrypts neither file. UploadersConfig.json holds API keys, OAuth tokens and FTP passwords. So the options, the hotkeys and the upload destinations do not come back. ShareX can export its settings: move that file yourself, because it can hold the same keys. Screenshots are the work of the person and are not captured. Confidence: high - ShareX source (SettingManager.cs, SettingsBase.cs, TaskSettings.cs, ProxyInfo.cs).",
 
   "curation": {
     "seed": {

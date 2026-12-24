@@ -60,6 +60,24 @@ func TestV2ArtifactRejectsExtraCaptureForeignPayloadWrongProvenanceAndDigest(t *
 	}
 }
 
+func TestV2ArtifactOfAnAcceptedSourceCarriesTheReleasedDefinition(t *testing.T) {
+	runtime, _, entries, envelope := v2ArtifactFixture(t)
+	path := writeV2ArtifactZip(t, runtime.Root, "source.zip", entries)
+	released := runtime.Module
+	current, err := modules.ParseModuleJSON(bytes.Replace(released.CanonicalSnapshot(), []byte(`"Fixture"`), []byte(`"Current fixture"`), 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.Module = current
+	if _, failure := inspectV2CaptureArtifact(runtime, path, envelope); failure == nil || failure.Coordinate != "configCaptures[0]" {
+		t.Fatalf("a save of another definition was accepted: %+v", failure)
+	}
+	runtime.V2Plan.Compiled.SourceModule = released
+	if _, failure := inspectV2CaptureArtifact(runtime, path, envelope); failure != nil {
+		t.Fatalf("a save of the released definition: %+v", failure)
+	}
+}
+
 func TestV2ArtifactRequiresLegacyManifestFieldsToBeAbsentNotEmpty(t *testing.T) {
 	runtime, _, entries, envelope := v2ArtifactFixture(t)
 	for _, field := range []string{"restore", "Restore", "CONFIGMODULES", "legacyConfigLanes", "LegacyConfigLANES"} {

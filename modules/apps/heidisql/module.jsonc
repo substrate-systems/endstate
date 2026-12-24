@@ -19,18 +19,10 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\HeidiSQL" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\HeidiSQL\\heidisql.exe" }
   ],
 
   "restore": [
-    {
-      // Query-tab settings (open tab layout, query editor prefs) - no credentials
-      "type": "copy",
-      "source": "./payload/apps/heidisql/tabs.ini",
-      "target": "%APPDATA%\\HeidiSQL\\tabs.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       // User-defined SQL snippets (reusable query fragments) - no credentials
       "type": "copy",
@@ -43,7 +35,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\HeidiSQL\\tabs.ini", "dest": "apps/heidisql/tabs.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\HeidiSQL\\Snippets", "dest": "apps/heidisql/Snippets", "optional": true }
     ],
     "excludeGlobs": [
@@ -56,12 +47,14 @@
 
   "secrets": {
     "files": [
+      // BindParams: the values that a person typed for the parameters of a query
+      "%APPDATA%\\HeidiSQL\\tabs.ini",
       "HKCU\\Software\\HeidiSQL",
       "HKCU\\Software\\HeidiSQL\\Servers"
     ],
-    "warning": "HeidiSQL keeps its saved sessions (hosts, ports) and preferences in HKCU\\Software\\HeidiSQL. Each session's database password is stored under Servers\\<name>\\Password with weak, reversible obfuscation. This registry tree is NOT captured or restored because exporting it would leak recoverable database credentials. Re-create sessions and re-enter passwords after restore.",
+    "warning": "HeidiSQL keeps its saved sessions (hosts, ports) and preferences in HKCU\\Software\\HeidiSQL. Each session's database password is stored under Servers\\<name>\\Password with weak, reversible obfuscation. This registry tree is NOT captured or restored because exporting it would leak recoverable database credentials. Re-create sessions and re-enter passwords after restore. The open query tabs (tabs.ini) are not captured either, because the file holds the values that a person typed for the parameters of a query.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures credential-free file settings only: %APPDATA%\\HeidiSQL\\tabs.ini (query-tab layout) and %USERPROFILE%\\Documents\\HeidiSQL\\Snippets. The session list and preferences live in HKCU\\Software\\HeidiSQL, but each session embeds a reversibly-obfuscated DB password under Servers\\<name>\\Password, so that registry tree is deliberately excluded as sensitive and NOT captured. Backups\\ (auto-saved tab contents) and Sessionlogs\\ are excluded. Confidence: medium - file/registry locations confirmed by HeidiSQL forum/help and multiple sources; the high-value session list is intentionally not captured because it is inseparable from recoverable credentials in the registry."
+  "notes": "Captures the SQL snippets only, from %USERPROFILE%\\Documents\\HeidiSQL\\Snippets. The open query tabs (%APPDATA%\\HeidiSQL\\tabs.ini) are not captured, because the file holds the values that a person typed for the parameters of a query (BindParams). The session list and preferences live in HKCU\\Software\\HeidiSQL, but each session embeds a reversibly-obfuscated DB password under Servers\\<name>\\Password, so that registry tree is deliberately excluded as sensitive and NOT captured. Backups\\ (auto-saved tab contents) and Sessionlogs\\ are excluded. A login that you type into an SQL snippet is saved as it is. Confidence: medium - file/registry locations confirmed by HeidiSQL forum/help and multiple sources; the high-value session list is intentionally not captured because it is inseparable from recoverable credentials in the registry."
 }

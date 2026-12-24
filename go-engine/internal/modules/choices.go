@@ -39,6 +39,9 @@ type Alternative struct {
 	From     []string         `json:"from"`
 	ModuleID string           `json:"moduleId,omitempty"`
 	Install  *PlatformInstall `json:"install,omitempty"`
+	// Equivalents names distribution packages of the same program, as a module's
+	// do. A result never carries them.
+	Equivalents map[string][]string `json:"equivalents,omitempty"`
 }
 
 type Preferences struct {
@@ -58,6 +61,9 @@ type Preferences struct {
 	// packages maps distribution package names that no module claims to the
 	// Nix attribute that installs the same program. Nil maps nothing.
 	packages *packagecatalog.Catalog
+	facts    factsIndex
+	// FactsProblems names what loading left out of catalog/app-facts.json.
+	FactsProblems []string
 }
 
 // LeftBehind is an app or package that Endstate deliberately gives no install
@@ -110,6 +116,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 		return p, fmt.Errorf("cannot read the package catalogue: %w", err)
 	}
 	p.packages = packages
+	p.facts, p.FactsProblems = loadFacts(filepath.Join(root, "catalog", "app-facts.json"), osName)
 	var index struct {
 		Version      int           `json:"version"`
 		Alternatives []Alternative `json:"alternatives"`
@@ -124,7 +131,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 	}
 	seen := map[string]bool{}
 	for _, a := range index.Alternatives {
-		if !isPlatformOS(a.Platform) || len(a.From) == 0 || a.ID == "" || a.Name == "" || a.Note == "" || seen[a.Platform+":"+a.ID] || (a.Install == nil) == (a.ModuleID == "") {
+		if !isPlatformOS(a.Platform) || len(a.From) == 0 || a.ID == "" || a.Name == "" || a.Note == "" || seen[a.Platform+":"+a.ID] || (a.Install == nil) == (a.ModuleID == "") || a.ModuleID != "" && a.Equivalents != nil {
 			return p, fmt.Errorf("invalid alternative %q", a.ID)
 		}
 		seen[a.Platform+":"+a.ID] = true
@@ -141,7 +148,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 		if a.Install == nil {
 			return p, fmt.Errorf("missing install for %s", a.ID)
 		}
-		mod := &Module{ID: a.ID, Platforms: map[string]PlatformVariant{osName: {Class: ClassExact, Install: a.Install}}}
+		mod := &Module{ID: a.ID, Platforms: map[string]PlatformVariant{osName: {Class: ClassExact, Install: a.Install, Equivalents: a.Equivalents}}}
 		if err := validatePlatforms(mod, "alternatives.json"); err != nil {
 			return p, err
 		}
@@ -154,8 +161,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 	}
 	reasons := map[string]bool{}
 	for _, l := range index.LeftBehind {
-		// Windows is the source of these identities, never a platform that leaves them behind.
-		if !isPlatformOS(l.Platform) || l.Platform == PlatformWindows || len(l.From) == 0 || strings.TrimSpace(l.Note) == "" {
+		if !isPlatformOS(l.Platform) || len(l.From) == 0 || strings.TrimSpace(l.Note) == "" {
 			return p, fmt.Errorf("invalid left-behind entry %v", l.From)
 		}
 		for _, source := range l.From {
@@ -220,7 +226,7 @@ func suggestionNote(note string, options []Alternative) string {
 func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {
 	var choice Choice
 	var options []Alternative
-	for _, id := range appIdentities(app) {
+	for _, id := range AppIdentities(app) {
 		c, ok := p.Choices[id]
 		if ok {
 			if choice != (Choice{}) && c != choice {

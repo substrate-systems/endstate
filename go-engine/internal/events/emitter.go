@@ -32,6 +32,7 @@ type Emitter struct {
 	// catalogue cannot place on this OS), added to that phase's summary event
 	// so its totals match the item events emitted in it.
 	phaseSkips map[string]int
+	mu         sync.Mutex // parallel uploads share one emitter
 }
 
 // SetItemNotes sets the notes appended to item event messages, keyed by the
@@ -115,6 +116,8 @@ func (e *Emitter) emit(v interface{}) {
 	if err != nil {
 		return
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	fmt.Fprintln(e.writer, string(b))
 }
 

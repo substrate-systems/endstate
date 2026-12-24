@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"testing"
 )
 
@@ -78,28 +79,28 @@ func TestRepresentativeConfigGenerationModules(t *testing.T) {
 		if len(generation.Restore) != 1 || generation.Restore[0].Source != "settings" || generation.Restore[0].Target != `${instance.root}` || !generation.Restore[0].Backup || !generation.Restore[0].Optional {
 			t.Fatalf("Studio One restore = %+v", generation.Restore)
 		}
-		if len(generation.Validate) != 1 || generation.Validate[0] != (ValidationDef{Type: "file-exists", Path: "settings/Studio One.settings"}) {
+		if len(generation.Validate) != 1 || generation.Validate[0] != (ValidationDef{Type: "file-exists", Path: "settings/MusicDevices.settings"}) {
 			t.Fatalf("Studio One validation = %+v", generation.Validate)
 		}
-		const releasedFingerprint = "abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444"
-		if !reflect.DeepEqual(generation.AcceptsSourceFingerprints, []string{releasedFingerprint}) {
+		releasedFingerprints := []string{
+			"61e9f6f3c25454a210cf6ad4e5d304ab61667f82b20bf92208c0bc47cbd0c84f",
+			"abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444",
+		}
+		if !reflect.DeepEqual(generation.AcceptsSourceFingerprints, releasedFingerprints) {
 			t.Fatalf("Studio One accepted source fingerprints = %v", generation.AcceptsSourceFingerprints)
 		}
-		if generation.Fingerprint == releasedFingerprint {
-			t.Fatal("Studio One semantic validation change did not produce a new fingerprint")
+		if slices.Contains(releasedFingerprints, generation.Fingerprint) {
+			t.Fatal("the change of the files that Studio One captures did not produce a new fingerprint")
 		}
-		wantExcludes := []string{
-			`**\PluginBlacklist.settings`,
-			`**\PlugInScanner.log`,
-			`**\*.log`,
-			`**\Cache\**`,
-			`**\*Cache*`,
-			`**\Temp\**`,
-			`**\*.lock`,
-			`**\user.license`,
+		wantIncludes := []string{
+			`MusicDevices.settings`,
+			`*.keyscheme`,
+			`User Devices\**\*.device`,
+			`User Devices\**\*.surface.xml`,
+			`User Devices\**\*.js`,
 		}
-		if !reflect.DeepEqual(generation.Capture.ExcludeGlobs, wantExcludes) || !reflect.DeepEqual(generation.Restore[0].Exclude, wantExcludes) {
-			t.Fatalf("Studio One exclusions changed: capture=%v restore=%v", generation.Capture.ExcludeGlobs, generation.Restore[0].Exclude)
+		if !reflect.DeepEqual(generation.Capture.Files[0].IncludeGlobs, wantIncludes) || len(generation.Capture.ExcludeGlobs) != 0 || len(generation.Restore[0].Exclude) != 0 {
+			t.Fatalf("Studio One named files changed: capture=%+v restore=%v", generation.Capture, generation.Restore[0].Exclude)
 		}
 		if mod.Secrets == nil || mod.Secrets.Restorer != "warn-only" || len(mod.Secrets.Files) != 3 {
 			t.Fatalf("Studio One secret boundary changed: %+v", mod.Secrets)
@@ -119,7 +120,7 @@ func TestRepresentativeConfigGenerationModules(t *testing.T) {
 		}
 		assertPackageDetector(t, mod, "installed")
 		set := &mod.Config.Sets[0]
-		if set.ID != "preferences" {
+		if set.ID != "ignored-files" {
 			t.Fatalf("config set id = %q", set.ID)
 		}
 		g1 := &set.Generations[0]
@@ -127,8 +128,8 @@ func TestRepresentativeConfigGenerationModules(t *testing.T) {
 		if len(g1.Matches) != 1 || g1.Matches[0].VersionRange != "<2.5" || len(g2.Matches) != 1 || g2.Matches[0].VersionRange != ">=2.5" {
 			t.Fatalf("ownCloud generation ranges = g1 %+v g2 %+v", g1.Matches, g2.Matches)
 		}
-		assertSingleFileGeneration(t, g1, `%LOCALAPPDATA%\ownCloud\owncloud.cfg`, "local/owncloud.cfg", "local/owncloud.cfg", `%LOCALAPPDATA%\ownCloud\owncloud.cfg`, "ini-parse")
-		assertSingleFileGeneration(t, g2, `%APPDATA%\ownCloud\owncloud.cfg`, "roaming/owncloud.cfg", "roaming/owncloud.cfg", `%APPDATA%\ownCloud\owncloud.cfg`, "ini-parse")
+		assertSingleFileGeneration(t, g1, `%LOCALAPPDATA%\ownCloud\sync-exclude.lst`, "local/sync-exclude.lst", "local/sync-exclude.lst", `%LOCALAPPDATA%\ownCloud\sync-exclude.lst`, "file-exists")
+		assertSingleFileGeneration(t, g2, `%APPDATA%\ownCloud\sync-exclude.lst`, "roaming/sync-exclude.lst", "roaming/sync-exclude.lst", `%APPDATA%\ownCloud\sync-exclude.lst`, "file-exists")
 		if g1.RequiresAppClosed || g2.RequiresAppClosed {
 			t.Fatal("ownCloud generations invented an app-close requirement")
 		}
@@ -136,13 +137,17 @@ func TestRepresentativeConfigGenerationModules(t *testing.T) {
 			t.Fatalf("ownCloud migrations = %+v", set.Migrations)
 		}
 		edge := set.Migrations[0]
-		if edge.From != "g1" || edge.To != "g2" || len(edge.Operations) != 1 || edge.Operations[0] != (MigrationOperationDef{Type: "file-move", Source: "local/owncloud.cfg", Target: "roaming/owncloud.cfg"}) {
+		if edge.From != "g1" || edge.To != "g2" || len(edge.Operations) != 1 || edge.Operations[0] != (MigrationOperationDef{Type: "file-move", Source: "local/sync-exclude.lst", Target: "roaming/sync-exclude.lst"}) {
 			t.Fatalf("ownCloud migration edge = %+v", edge)
 		}
-		if len(edge.Validate) != 1 || edge.Validate[0] != (ValidationDef{Type: "ini-parse", Path: "roaming/owncloud.cfg"}) {
+		if len(edge.Validate) != 1 || edge.Validate[0] != (ValidationDef{Type: "file-exists", Path: "roaming/sync-exclude.lst"}) {
 			t.Fatalf("ownCloud migration validation = %+v", edge.Validate)
 		}
-		if mod.Secrets == nil || mod.Secrets.Restorer != "warn-only" || !reflect.DeepEqual(mod.Secrets.Files, []string{`%LOCALAPPDATA%\ownCloud\cookies*.db`}) {
+		if mod.Secrets == nil || mod.Secrets.Restorer != "warn-only" || !reflect.DeepEqual(mod.Secrets.Files, []string{
+			`%LOCALAPPDATA%\ownCloud\cookies*.db`,
+			`%LOCALAPPDATA%\ownCloud\owncloud.cfg`,
+			`%APPDATA%\ownCloud\owncloud.cfg`,
+		}) {
 			t.Fatalf("ownCloud secret boundary changed: %+v", mod.Secrets)
 		}
 	})

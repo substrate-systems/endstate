@@ -39,11 +39,15 @@ type PlanAction struct {
 	CurrentStatus string `json:"currentStatus"`
 	PlannedAction string `json:"plannedAction"`
 	DisplayName   string `json:"displayName,omitempty"`
+	// StandsFor is manifest.App.StandsFor of the app of the row.
+	StandsFor string `json:"standsFor,omitempty"`
 	// Reason is a stable code for an app that the plan skips.
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *modules.PlatformMapping `json:"mapping,omitempty"`
+	// Selected is set when the plan also lists what its options leave out.
+	Selected *bool `json:"selected,omitempty"`
 	// Copy is manifest.App.Copy of the app that provides this one.
 	Copy manifest.InstalledCopy `json:"-"`
 }
@@ -118,7 +122,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 		}
 
 		if isManual {
-			expanded := expandVerifyPath(app.Manual.VerifyPath)
+			expanded := ExpandVerifyPath(app.Manual.VerifyPath)
 			_, err := statFn(expanded)
 			exists := err == nil
 
@@ -239,12 +243,17 @@ func resolveDisplayName(resolved string, app manifest.App) string {
 	return app.ID
 }
 
-// expandVerifyPath expands Windows-style %VAR% and Go-style $VAR environment
-// variables in a verify path.
-func expandVerifyPath(p string) string {
-	expanded := config.ExpandEnvVars(p)
-	expanded = os.ExpandEnv(expanded)
-	return expanded
+// ExpandVerifyPath gives the path on this computer that a verifyPath names. It takes
+// %VAR%, $VAR and the folder names of modules, such as ${windows.appdata}.
+func ExpandVerifyPath(p string) string {
+	if config.IsEngineCoordinatePath(p) {
+		resolved, err := config.ResolveHostEnginePath(p)
+		if err != nil {
+			return ""
+		}
+		return resolved
+	}
+	return os.ExpandEnv(config.ExpandEnvVars(p))
 }
 
 // resolveRef returns the package ref for an app on host OS goos via the

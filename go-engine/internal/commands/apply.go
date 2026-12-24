@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,25 +28,10 @@ import (
 // stringPtr returns a pointer to s.
 func stringPtr(s string) *string { return &s }
 
-// expandVerifyPath expands Windows-style %VAR% and Go-style $VAR environment
-// variables in a verify path. Uses the same expansion as the restore module.
-func expandVerifyPath(p string) string {
-	if config.IsEngineCoordinatePath(p) {
-		resolved, err := config.ResolveHostEnginePath(p)
-		if err != nil {
-			return ""
-		}
-		return resolved
-	}
-	expanded := config.ExpandEnvVars(p)
-	expanded = os.ExpandEnv(expanded)
-	return expanded
-}
-
 // checkVerifyPath expands environment variables in verifyPath and checks if
 // the resulting filesystem path exists.
 func checkVerifyPath(verifyPath string) (expanded string, exists bool) {
-	expanded = expandVerifyPath(verifyPath)
+	expanded = planner.ExpandVerifyPath(verifyPath)
 	_, err := os.Stat(expanded)
 	return expanded, err == nil
 }
@@ -70,15 +54,18 @@ func checkVerifyPathWithValidation(verifyPath string, context *validationmode.Co
 	return verifyPath, statErr == nil, nil
 }
 
-// manualPathOnShare expands the verify path of a manual app and reports whether it
-// is on a network share. `plan` and a dry run do not look there, because a look
-// contacts the server. A validation run confines the path itself.
-func manualPathOnShare(verifyPath string) (expanded string, onShare bool) {
-	if currentValidationMode != nil {
-		return verifyPath, false
+// lookForManualApp looks for the verify path of a manual app. A preview does not look when
+// the path leads to a network share, because a look contacts the server. Behind a link that
+// cannot be followed there is nothing. A validation run confines the path itself.
+func lookForManualApp(verifyPath string, preview bool) (expanded string, exists, onShare bool, err error) {
+	if preview && currentValidationMode == nil {
+		expanded = planner.ExpandVerifyPath(verifyPath)
+		if share, err := safepath.LeadsToShare("", expanded); err != nil || share != "" {
+			return expanded, false, err == nil, nil
+		}
 	}
-	expanded = expandVerifyPath(verifyPath)
-	return expanded, safepath.NetworkShare(expanded) != ""
+	expanded, exists, err = checkVerifyPathWithValidation(verifyPath, currentValidationMode)
+	return expanded, exists, false, err
 }
 
 func networkPathNotCheckedMessage(path string) string {
@@ -89,19 +76,17 @@ func networkPathNotCheckedMessage(path string) string {
 // The run looks at the verify path; a dry run leaves one on a network share.
 func planManualApp(app manifest.App, name string, dryRun bool, emitter *events.Emitter) (ApplyAction, *envelope.Error) {
 	action := ApplyAction{ID: app.ID, Driver: "manual", Name: name, Manual: app.Manual}
-	if path, onShare := manualPathOnShare(app.Manual.VerifyPath); dryRun && onShare {
-		action.Status, action.Reason, action.Message = driver.StatusSkipped, restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path)
-	} else {
-		expanded, exists, err := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
-		if err != nil {
-			return ApplyAction{}, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
-		}
-		if exists {
-			action.Status, action.Reason, action.Message = driver.StatusPresent, driver.ReasonAlreadyInstalled, "Verified at "+expanded
-			action.Manual = nil
-		} else {
-			action.Status, action.Reason, action.Message = "to_install", "manual_required", "Not found at "+expanded
-		}
+	expanded, exists, onShare, err := lookForManualApp(app.Manual.VerifyPath, dryRun)
+	switch {
+	case err != nil:
+		return ApplyAction{}, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
+	case onShare:
+		action.Status, action.Reason, action.Message = driver.StatusSkipped, restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(expanded)
+	case exists:
+		action.Status, action.Reason, action.Message = driver.StatusPresent, driver.ReasonAlreadyInstalled, "Verified at "+expanded
+		action.Manual = nil
+	default:
+		action.Status, action.Reason, action.Message = "to_install", "manual_required", "Not found at "+expanded
 	}
 	emitter.EmitItem(app.ID, "manual", action.Status, action.Reason, action.Message, name)
 	return action, nil
@@ -160,6 +145,16 @@ type ApplyFlags struct {
 	// (plan, drivers, config-module expansion, restore scoping, verify, events,
 	// summary counts) sees only the selected apps. Incompatible with --prune.
 	Only string
+	// ExpectManifestHash is the manifest hash that the client showed. The run starts only
+	// with a file of this hash. Empty takes every file.
+	ExpectManifestHash string
+	// ShowLeftOut is as in PlanFlags, for a dry run only.
+	ShowLeftOut bool
+	// leftOut is set for the look at what the options leave out.
+	leftOut bool
+	// unevaluatedHome is the homeManager configuration in the look of leftOut. Only its
+	// text counts there, for the captured sets that meet one of its files.
+	unevaluatedHome *manifest.HomeManagerConfig
 	// validationRebuild is set only by RunRebuild. It admits the private,
 	// descriptor-bound validation manifest without widening ordinary apply or
 	// any other shared manifest consumer.
@@ -170,7 +165,7 @@ type ApplyFlags struct {
 	configRestoreRuntime  *configRestoreRuntime
 	configRestoreRepoRoot string
 	configRestoreBrewErr  error
-	// homeLeftOut records that the restore filter left out the homeManager
+	// homeLeftOut records that --restore-filter or --only left out the homeManager
 	// configuration of the manifest.
 	homeLeftOut bool
 	// sideLanes carries the Linux Flatpak lane and host-provided apps that
@@ -220,34 +215,22 @@ func filterAppsByOnly(apps []manifest.App, allowSet []string) (filtered []manife
 	return filtered, unknown
 }
 
-// validateOnly checks the --only flag value against the (fully-synthesized)
-// manifest app set and returns the filtered []manifest.App plus a validation
-// error if any IDs are unknown, the selection is empty, --only is combined with
-// --prune, or an app has an id that --only cannot name. An id selects every app
-// with exactly that id and no other. Returns (nil, nil) when --only was not provided (empty string),
-// indicating the feature is disabled.
-//
-// IMPORTANT: mf.Apps must already include synthesized apps from
-// SynthesizeAppsFromModules before this function is called, so that module-
-// derived manual apps are selectable/filterable just like regular apps.
-func validateOnly(flags ApplyFlags, mf *manifest.Manifest) ([]manifest.App, *envelope.Error) {
-	// Feature disabled: --only not provided.
-	if flags.Only == "" {
-		return nil, nil
-	}
-
+// onlyIDs reads the value of --only. It is wrong when it names nothing or comes with
+// --prune.
+func onlyIDs(only string, prune bool) ([]string, *envelope.Error) {
 	// Guard: --only + --prune is invalid. Prune converges to the EXACT manifest
 	// set; pruning against a deliberate subset would classify every unselected app
 	// as drift. Check before parsing so the error surfaces even for blank --only.
-	if flags.Prune {
+	if prune {
 		return nil, envelope.NewError(
 			envelope.ErrManifestValidationError,
 			"--only and --prune cannot be combined: --prune converges to the exact manifest set, which conflicts with a deliberate subset selection").
 			WithRemediation("Remove --prune when using --only, or omit --only to converge the full manifest.")
 	}
-
-	ids := parseOnlyIDs(flags.Only)
-
+	if only == NoIDs {
+		return nil, nil
+	}
+	ids := parseOnlyIDs(only)
 	// Empty selection after normalisation (e.g. --only "  ,  ").
 	if len(ids) == 0 {
 		return nil, envelope.NewError(
@@ -255,33 +238,7 @@ func validateOnly(flags ApplyFlags, mf *manifest.Manifest) ([]manifest.App, *env
 			"--only requires at least one app id; the provided value is empty after normalisation").
 			WithRemediation("Provide one or more comma-separated app ids, e.g. --only git,vscode.")
 	}
-
-	for i, app := range mf.Apps {
-		if app.ID == "" || strings.TrimSpace(app.ID) != app.ID || strings.Contains(app.ID, ",") {
-			return nil, envelope.NewError(
-				envelope.ErrManifestValidationError,
-				fmt.Sprintf("--only cannot name app entry %d of the manifest, whose id is %q", i+1, app.ID)).
-				WithRemediation("Give each app of the manifest an id without a comma and without spaces around it, or run without --only.")
-		}
-	}
-
-	filtered, unknown := filterAppsByOnly(mf.Apps, ids)
-
-	if len(unknown) > 0 {
-		return nil, envelope.NewError(
-			envelope.ErrManifestValidationError,
-			fmt.Sprintf("--only references app ids not found in the manifest: %s", strings.Join(unknown, ", "))).
-			WithRemediation("Check spelling and ensure the ids match the 'id' field of apps declared in the manifest.")
-	}
-
-	if len(filtered) == 0 {
-		return nil, envelope.NewError(
-			envelope.ErrManifestValidationError,
-			"--only produced an empty app selection; no apps would be processed").
-			WithRemediation("Provide ids that match at least one app declared in the manifest.")
-	}
-
-	return filtered, nil
+	return ids, nil
 }
 
 // RestoreModuleRef identifies a config module available for restore, including
@@ -321,6 +278,9 @@ type ApplyResult struct {
 	// config stage ran.
 	HomeManager *ApplyHomeManager `json:"homeManager,omitempty"`
 	*ConfigResultFields
+	fileApps   []string            // the IDs of the apps in the file, in its order
+	moduleRows map[string][]string // the rows that own the settings of each module, for the look at what is left out
+	selection  *restoreSelection
 }
 
 // ApplyHomeManager surfaces the home-manager configuration stage in the apply
@@ -329,9 +289,12 @@ type ApplyResult struct {
 // direct homeManager.flake it is that flakeref and Generated is false. Activated
 // is false on --dry-run (revealed but not activated).
 type ApplyHomeManager struct {
-	Flake           string                      `json:"flake"`
-	Generated       bool                        `json:"generated"`
-	Activated       bool                        `json:"activated"`
+	Flake     string `json:"flake"`
+	Generated bool   `json:"generated"`
+	Activated bool   `json:"activated"`
+	// Reason and Message are set when a dry run did not check the configuration.
+	Reason          string                      `json:"reason,omitempty"`
+	Message         string                      `json:"message,omitempty"`
 	OwnershipAction *HomeManagerOwnershipAction `json:"ownershipAction,omitempty"`
 }
 
@@ -461,8 +424,11 @@ type ApplyAction struct {
 	Version        string              `json:"version,omitempty"` // installed version (best-effort; backend-provided), or the requested one of a package that is not there
 	RebootRequired bool                `json:"rebootRequired,omitempty"`
 	Manual         *manifest.ManualApp `json:"manual"`
+	StandsFor      string              `json:"standsFor,omitempty"` // manifest.App.StandsFor of the app of the row
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
+	// Selected is set when a dry run also lists what its options leave out.
+	Selected *bool `json:"selected,omitempty"`
 	// WasPresent distinguishes a version convergence of an existing package from
 	// a newly added package. It is internal generation/rollback provenance only.
 	WasPresent bool `json:"-"`
@@ -499,7 +465,10 @@ func (a ApplyAction) isThere(ahead bool) bool {
 // EnableRestore opts into configuration restore after package installation and
 // immediately before verification.
 func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
-	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runApply(notes, flags) })
+	if flags.ShowLeftOut {
+		return applyEveryRow(flags)
+	}
+	return runApplyOnce(flags)
 }
 
 func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
@@ -525,8 +494,19 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
+	notes.add(outsideIncludes(mf)...)
+	// The run goes on with what the loader made of the hashed bytes, so the file cannot
+	// change in between.
+	if want := flags.ExpectManifestHash; want != "" && want != mf.Hash {
+		return nil, manifestChanged("The setup file is not the one that you looked at.",
+			"Look at the setup again with plan, and run apply with the manifest.hash that it gives.", flags.Manifest, want, mf.Hash)
+	}
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
+	}
+	fileApps := appIDs(mf.Apps)
+	if flags.leftOut { // its row comes from the look at the run, which alone evaluates it
+		flags.unevaluatedHome, mf.HomeManager = mf.HomeManager, nil
 	}
 	declaredHome := mf.HomeManager
 	flags.homeLeftOut = leaveOutHomeManager(mf, flags.RestoreFilter)
@@ -543,11 +523,9 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	repoRoot := resolveRepoRootFn()
 	// A manifest captured on another OS carries that OS's config entries;
 	// project them for this host before the restore inputs are built.
-	var placementCatalog map[string]*modules.Module
 	var placementWarnings []CommandWarning
-	if flags.Choices != "" || len(mf.Settings) > 0 || needsHostConfigProjection(mf) || needsHostResolution(mf, placementGOOS(), flags.Only == "") {
-		placementCatalog = hostCatalog(nil, repoRoot)
-	}
+	placementCatalog := placementCatalogOf(mf, flags.Choices, repoRoot, placementGOOS())
+	saved := modulesWithFiles(mf)
 	if needsHostConfigProjection(mf) {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
@@ -565,60 +543,73 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	}
 	configRuntime.notes = notes
 	if flags.EnableRestore {
-		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore)...)
+		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore, mf.ConfigCaptures)...)
 	}
 	flags.configRestoreRuntime = configRuntime
 	flags.configRestoreRepoRoot = repoRoot
 
-	// Load the module catalog once; it is used for synthesis (pre-filter) and
-	// for module matching (post-filter). Non-fatal if unavailable.
-	var catalog map[string]*modules.Module
+	// Phase 1a: the module catalog and the rows of modules without a package. The
+	// catalog is read once, also for module matching below; a run works without it.
+	var pinned map[string]*modules.Module
 	if len(configRuntime.inputs.generationSources) > 0 {
-		catalog = configRuntime.catalog.ModuleCatalog()
-	} else if placementCatalog != nil {
-		catalog = modules.FilterCatalogForPlatform(placementCatalog, captureGOOSFn())
-	} else if repoRoot != "" {
-		if cat, catalogErr := loadModuleCatalogFn(repoRoot); catalogErr == nil && len(cat) > 0 {
-			catalog = cat
-		}
+		pinned = configRuntime.catalog.ModuleCatalog()
+	}
+	catalog := addModuleRows(mf, placementCatalog, pinned, repoRoot, captureGOOSFn())
+
+	// The module that an entry names can be one of another system, so the catalogue of
+	// this one is not enough to name it. plan reads the whole one too.
+	whole := placementCatalog
+	if len(mf.Restore)+len(mf.ConfigCaptures) > 0 {
+		whole = hostCatalog(whole, repoRoot)
+	}
+	if len(whole) == 0 {
+		whole = catalog
 	}
 
-	// Phase 1a: Synthesis — MUST run before --only so that module-derived manual
-	// apps (pathExists synthesized entries) are part of the selectable/filterable
-	// app set. validateOnly then sees the fully-expanded list.
-	if catalog != nil {
-		modules.SynthesizeAppsFromModules(mf, catalog)
+	// Phase 1b: --only filter — runs on the fully-expanded app list (including
+	// synthesized apps) and returns a copy, so mf keeps the whole manifest.
+	var chosen onlySettings
+	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
+		return configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export)
 	}
-
-	// Phase 1b: --only filter — validate and filter against the fully-expanded
-	// app list (including synthesized apps). validateOnly returns the filtered
-	// []manifest.App directly — no second filterAppsByOnly call needed.
 	if flags.Only != "" {
-		filtered, onlyErr := validateOnly(flags, mf)
+		limited, settings, onlyErr := limitToOnly(mf, onlyRequest{ids: flags.Only, filter: flags.RestoreFilter, prune: flags.Prune, goos: placementGOOS(), ask: true,
+			catalog: placementCatalog, whole: whole, choices: flags.Choices, saved: saved, runs: mf.Restore, owners: owners})
 		if onlyErr != nil {
 			return nil, onlyErr
 		}
-		mfCopy := *mf
-		mfCopy.Apps = filtered
-		mfCopy.Settings = selectedSettings(filtered, mf.Settings)
-		mf = &mfCopy
+		mf, chosen = limited, settings
+		flags.homeLeftOut = declaredHome != nil && mf.HomeManager == nil
+		if flags.EnableRestore {
+			placementWarnings = append(placementWarnings, chosen.warnings...)
+		}
 	}
 
 	// Phase 1b': Place apps on this OS. An app without a ref for this host
 	// takes its install from the catalogue, or is reported skipped. Runs after
 	// --only so a subset places only the selected apps.
-	if needsHostResolution(mf, placementGOOS(), flags.Only == "") {
+	if needsHostResolution(mf, placementGOOS()) {
 		placementCatalog = hostCatalog(placementCatalog, repoRoot)
 	}
-	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Only == "", flags.Choices, flags.DryRun)
+	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, flags.DryRun)
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
-	defer func() { describePackages(result, mf.Apps) }() // last, when nothing reads a version as installed any more
+	defer func() { describePackages(result, mf.Apps, hostOSFn()) }() // last, when nothing reads a version as installed any more
 	defer func() {
 		v, ok := result.(*ApplyResult)
 		if !ok || v == nil {
 			return
+		}
+		v.Manifest.Hash, v.fileApps = mf.Hash, fileApps
+		if flags.leftOut {
+			packages := map[string]string{}
+			for _, a := range v.Actions {
+				if a.Mapping != nil && a.Mapping.SourceID != "" {
+					packages[a.Mapping.SourceID] = a.ID
+				}
+			}
+			v.moduleRows = modulesOfRows(mf, whole, packages)
 		}
 		if !flags.DryRun {
 			v.StateRunID = runID
@@ -626,7 +617,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
 		}
-		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields), flags.DryRun)...)
+		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields, flags.EnableRestore), flags.DryRun)...)
 		var arriving map[string]bool
 		if flags.DryRun {
 			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
@@ -662,31 +653,28 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	// restore entries, independent of the module match above.
 	//
 	// --only still applies: mf.Restore is not filtered by the subset (only
-	// mf.Apps is), so the modules matched to the already-filtered app set are
-	// passed as the allow-list to keep the offered settings inside the selection.
-	var onlyModuleIDs map[string]bool
-	if flags.Only != "" {
-		onlyModuleIDs = make(map[string]bool, len(matchedModules))
-		for _, mod := range matchedModules {
-			onlyModuleIDs[mod.ID] = true
-		}
+	// mf.Apps is), so the modules of the chosen apps are passed as the allow-list
+	// to keep the offered settings inside the selection.
+	if validationDriver && flags.Only != "" {
+		chosen.modules = idsOfModules(matchedModules)
 	}
-	restoreScope := scopeRestoreModules(mf, catalog, onlyModuleIDs)
+	restoreScope := scopeRestoreModules(mf, owners(whole), chosen.modules)
+	var only *onlySettings
 	if flags.Only != "" {
-		scopeConfigRestoreRuntimeForOnly(configRuntime, matchedModules)
+		scopeConfigRestoreRuntimeForOnly(configRuntime, chosen)
+		only = &chosen
 	}
 	// The list names what the flags leave out as well.
 	listed := *mf
 	listed.HomeManager = declaredHome
-	listCatalog := placementCatalog
-	if listCatalog == nil {
-		listCatalog = catalog
-	}
-	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(listCatalog, flags.Manifest, flags.Export),
-		newRestoreSelection(configRuntime.inputs, !flags.homeLeftOut))
+	selection := newRestoreSelection(configRuntime.inputs, flags.RestoreFilter, only, mf.HomeManager)
+	restoreRows := hostRestoreRows(&listed, owners(whole), selection)
 	defer func() {
 		if v, ok := result.(*ApplyResult); ok && v != nil {
-			v.RestoreEntries = restoreRows
+			v.RestoreEntries, v.selection = restoreRows, selection
+			if flags.EnableRestore {
+				appendCommandWarnings(v, homeSecretsWarning(&listed, whole, hostOSFn(), selection))
+			}
 		}
 	}()
 	if currentValidationMode != nil {
@@ -737,7 +725,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		outside := filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, skipped, placementCatalog)
 		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, outside, placementCatalog)
 		flags.sideLanes = side
-		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps)
+		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps, hostOSFn())
 
 		// Backend-bootstrap pre-step IN FRONT of the factory gate, with ONE combined
 		// consent over every backend this run needs and lacks. The realizer (Nix) is
@@ -748,7 +736,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		// backend not bootstrappable on the host (brew off
 		// darwin, anything on Windows) is filtered out by the pre-step and resolves via
 		// the existing factory gate (which no-ops it) unchanged.
-		nixNeeded := len(restApps) > 0 || configStageApplies(flags, mf)
+		nixNeeded := configStageApplies(flags, mf) || slices.ContainsFunc(restApps, func(app manifest.App) bool {
+			// On macOS an app that the person installs, and that names the driver of
+			// another system, asks for no Nix, so --prune removes nothing for it.
+			return hostOSFn() != "darwin" || strings.TrimSpace(app.Driver) == ""
+		})
 		brewNeeded := len(brewApps) > 0
 		needed := make([]bootstrap.Backend, 0, 2)
 		if nixNeeded {
@@ -825,29 +817,34 @@ func matchApplyModuleOwnership(catalog map[string]*modules.Module, apps []manife
 	return matched, configMap, packageMap
 }
 
-func scopeConfigRestoreRuntimeForOnly(runtime *configRestoreRuntime, matched []*modules.Module) {
+func idsOfModules(list []*modules.Module) map[string]bool {
+	ids := make(map[string]bool, len(list))
+	for _, m := range list {
+		ids[m.ID] = true
+	}
+	return ids
+}
+
+func scopeConfigRestoreRuntimeForOnly(runtime *configRestoreRuntime, chosen onlySettings) {
 	if runtime == nil {
 		return
 	}
-	allowed := make(map[string]struct{}, len(matched))
-	for _, module := range matched {
-		if module != nil {
-			allowed[module.ID] = struct{}{}
-		}
-	}
 	for index := range runtime.inputs.generationSources {
 		source := &runtime.inputs.generationSources[index]
-		_, included := allowed[source.source.ModuleID]
-		source.selected = source.selected && included
+		source.selected = source.selected && chosen.modules[source.source.ModuleID]
 		if !source.selected {
 			delete(runtime.inputs.targetMappings, source.source.CaptureID)
 		}
 	}
 	for index := range runtime.inputs.legacyLanes {
 		lane := &runtime.inputs.legacyLanes[index]
-		_, included := allowed[lane.moduleID]
-		lane.selected = lane.selected && included
+		if kept := chosen.entries(lane.restoreEntries); lane.selected && len(kept) > 0 {
+			lane.restoreEntries = kept
+		} else {
+			lane.selected = false
+		}
 	}
+	runtime.inputs.ordinaryRestores = chosen.entries(runtime.inputs.ordinaryRestores)
 }
 
 func applyConfigRestoreExecutionOptions(

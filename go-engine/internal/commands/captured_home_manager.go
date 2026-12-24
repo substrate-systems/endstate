@@ -32,6 +32,10 @@ func prepareApplyHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer
 	if envErr != nil || !flags.EnableRestore || session == nil {
 		return home, envErr
 	}
+	if _, ok := r.(realizer.HomeActivator); ok && flags.unevaluatedHome != nil {
+		home = &preparedHomeManager{generated: true, flatTargets: nix.DeclaredFiles(flags.unevaluatedHome.Settings)}
+		home.capturedPreparationError = home.observeOwnership(r)
+	}
 	if !session.runtime.hasHomeManagerSources() {
 		return home, nil
 	}
@@ -239,6 +243,9 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		mark(planner.ReasonTargetCollision, planner.StatusFailed)
 		return home.flatTargets
 	}
+	if flags.leftOut { // an evaluation can fetch, and nobody asked for these settings
+		return home.flatTargets
+	}
 	var settings *manifest.HomeManagerSettings
 	var configPath string
 	var secrets []manifest.HomeManagerSecret
@@ -270,6 +277,10 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		}
 		return home.flatTargets
 	}
+	if home.notEvaluated { // the activation would hold the setup's own configuration as well
+		home.flake, home.generated, home.capturedFiles = ref, true, expectations
+		return home.flatTargets
+	}
 	prepared, err := r.(realizer.HomePreparer).PrepareHome(ref, !flags.DryRun)
 	if err != nil {
 		mark(planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)
@@ -299,7 +310,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 			return home.flatTargets
 		}
 	}
-	if mf.HomeManager == nil && len(parseConfigRestoreFilter(flags.RestoreFilter)) > 0 {
+	if mf.HomeManager == nil && (flags.Only != "" || len(parseConfigRestoreFilter(flags.RestoreFilter)) > 0) {
 		if home.forceBlock = home.keepActiveFiles(r, prepared, flags); home.forceBlock.reason != "" {
 			for _, index := range indices {
 				home.forceBlock.mark(&plan.Sets[index])

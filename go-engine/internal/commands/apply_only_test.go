@@ -112,7 +112,7 @@ func TestFilterAppsByOnly_AllUnknown(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// validateOnly unit tests
+// limitToOnly unit tests
 // ---------------------------------------------------------------------------
 
 func makeManifestWith(ids ...string) *manifest.Manifest {
@@ -123,33 +123,22 @@ func makeManifestWith(ids ...string) *manifest.Manifest {
 	return &manifest.Manifest{Apps: apps}
 }
 
-func TestValidateOnly_Disabled_ReturnsNil(t *testing.T) {
-	mf := makeManifestWith("git", "vscode")
-	ids, err := validateOnly(ApplyFlags{Only: ""}, mf)
-	if err != nil {
-		t.Fatalf("validateOnly disabled: got error %v, want nil", err)
-	}
-	if ids != nil {
-		t.Errorf("validateOnly disabled: got ids %v, want nil", ids)
-	}
-}
-
-func TestValidateOnly_BlankValue_Rejected(t *testing.T) {
+func TestLimitToOnly_BlankValue_Rejected(t *testing.T) {
 	mf := makeManifestWith("git")
-	_, err := validateOnly(ApplyFlags{Only: "  ,  , "}, mf)
+	_, _, err := limitToOnly(mf, onlyRequest{ids: "  ,  , "})
 	if err == nil {
-		t.Fatal("validateOnly blank value: want error, got nil")
+		t.Fatal("limitToOnly blank value: want error, got nil")
 	}
 	if err.Code != envelope.ErrManifestValidationError {
 		t.Errorf("error code = %q, want MANIFEST_VALIDATION_ERROR", err.Code)
 	}
 }
 
-func TestValidateOnly_UnknownID_NamesIt(t *testing.T) {
+func TestLimitToOnly_UnknownID_NamesIt(t *testing.T) {
 	mf := makeManifestWith("git", "vscode")
-	_, err := validateOnly(ApplyFlags{Only: "git,not-a-real-id"}, mf)
+	_, _, err := limitToOnly(mf, onlyRequest{ids: "git,not-a-real-id"})
 	if err == nil {
-		t.Fatal("validateOnly unknown id: want error, got nil")
+		t.Fatal("limitToOnly unknown id: want error, got nil")
 	}
 	if err.Code != envelope.ErrManifestValidationError {
 		t.Errorf("error code = %q, want MANIFEST_VALIDATION_ERROR", err.Code)
@@ -170,25 +159,25 @@ func TestValidateOnly_UnknownID_NamesIt(t *testing.T) {
 	}
 }
 
-func TestValidateOnly_OnlyPrune_Rejected(t *testing.T) {
+func TestLimitToOnly_OnlyPrune_Rejected(t *testing.T) {
 	mf := makeManifestWith("git", "vscode")
-	_, err := validateOnly(ApplyFlags{Only: "git", Prune: true}, mf)
+	_, _, err := limitToOnly(mf, onlyRequest{ids: "git", prune: true})
 	if err == nil {
-		t.Fatal("validateOnly only+prune: want error, got nil")
+		t.Fatal("limitToOnly only+prune: want error, got nil")
 	}
 	if err.Code != envelope.ErrManifestValidationError {
 		t.Errorf("error code = %q, want MANIFEST_VALIDATION_ERROR", err.Code)
 	}
 }
 
-func TestValidateOnly_ValidSubset_ReturnsIDs(t *testing.T) {
+func TestLimitToOnly_ValidSubset_KeepsTheManifest(t *testing.T) {
 	mf := makeManifestWith("git", "vscode", "7zip")
-	ids, err := validateOnly(ApplyFlags{Only: "git,vscode"}, mf)
+	limited, _, err := limitToOnly(mf, onlyRequest{ids: "git,vscode"})
 	if err != nil {
-		t.Fatalf("validateOnly valid: got error %v", err)
+		t.Fatalf("limitToOnly valid: got error %v", err)
 	}
-	if len(ids) != 2 {
-		t.Errorf("ids = %v, want [git vscode]", ids)
+	if len(limited.Apps) != 2 || len(mf.Apps) != 3 {
+		t.Errorf("apps = %v of %v, want git and vscode of three", limited.Apps, mf.Apps)
 	}
 }
 
@@ -535,9 +524,12 @@ func TestOnly_AnIDSelectsExactlyItsRows(t *testing.T) {
 	}
 
 	mf := &manifest.Manifest{Apps: []manifest.App{{ID: "git", Version: "1"}, {ID: "git-lfs"}, {ID: "git", Version: "2"}}}
-	got, err := validateOnly(ApplyFlags{Only: "git"}, mf)
-	if err != nil || len(got) != 2 || got[0].Version != "1" || got[1].Version != "2" {
-		t.Errorf("--only git selects %+v (%+v), want both entries with that id", got, err)
+	limited, _, err := limitToOnly(mf, onlyRequest{ids: "git"})
+	if err != nil {
+		t.Fatalf("--only git: %+v", err)
+	}
+	if got := limited.Apps; len(got) != 2 || got[0].Version != "1" || got[1].Version != "2" {
+		t.Errorf("--only git selects %+v, want both entries with that id", got)
 	}
 }
 

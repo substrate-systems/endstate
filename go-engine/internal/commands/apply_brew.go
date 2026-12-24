@@ -16,18 +16,19 @@ import (
 // partitionRealizerLanes preserves Nix as the default whole-set realizer while
 // keeping explicit package-driver ownership authoritative. Known drivers that
 // cannot run on a realizer host are returned separately so callers can surface
-// visible skips; they are never handed to Nix as fallback refs.
-func partitionRealizerLanes(apps []manifest.App) (brewApps, unsupportedApps, realizerApps []manifest.App) {
+// visible skips; they are never handed to Nix as fallback refs. An app that the
+// person installs on goos needs no driver and rides with Nix.
+func partitionRealizerLanes(apps []manifest.App, goos string) (brewApps, unsupportedApps, realizerApps []manifest.App) {
 	for _, app := range apps {
 		requested := strings.ToLower(strings.TrimSpace(app.Driver))
 		switch {
-		case isManualHere(app) && hostOSFn() != "darwin": // the realizer runners check manual apps
+		case installedByHand(app, goos): // the realizer runners check these
 			realizerApps = append(realizerApps, app)
 		case requested == "brew":
 			brewApps = append(brewApps, app)
 		case requested != "":
 			unsupportedApps = append(unsupportedApps, app)
-		case isCaskRef(app.Refs["darwin"]):
+		case goos == "darwin" && isCaskRef(app.Refs["darwin"]):
 			brewApps = append(brewApps, app)
 		default:
 			realizerApps = append(realizerApps, app)

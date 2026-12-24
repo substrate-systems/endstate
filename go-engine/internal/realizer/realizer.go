@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 )
 
@@ -102,7 +103,7 @@ func Matches(element Element, desired Installable) bool {
 		// differently, and adding it again would collide with the installed files.
 		// An unchanged bare request can keep its installed pin.
 		return desired.Ref != "" &&
-			(element.RequestedRef == desired.Ref || element.DefaultRef == desired.Ref || PortableRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
+			(element.RequestedRef == desired.Ref || element.DefaultRef == desired.Ref || sourceRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
 	}
 	return false
 }
@@ -330,8 +331,18 @@ type HomeRollbacker interface {
 }
 
 // PortableRef exports the original native target only when its source has
-// immutable provenance. The metadata flake remains machine-local runtime state.
+// immutable provenance and holds no login. The metadata flake remains machine-local runtime
+// state.
 func PortableRef(resolution *InputResolution) string {
+	if ref := sourceRef(resolution); !addresses.HoldsLogin(ref) {
+		return ref
+	}
+	return ""
+}
+
+// sourceRef is the identity of the original native target, for a comparison on this
+// computer. A capture takes PortableRef.
+func sourceRef(resolution *InputResolution) string {
 	if resolution == nil || resolution.Source.Strength != "immutable" {
 		return ""
 	}

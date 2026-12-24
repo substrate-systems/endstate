@@ -107,6 +107,9 @@ func Materialize(ctx context.Context, request Request) (*MaterializedSet, error)
 		definitions = append(definitions, request.Plan.Mapping.Validate...)
 		validations, err = resolveMappedValidations(definitions, members)
 	} else {
+		if len(request.Plan.MigrationEdges) == 0 {
+			definitions = configvalidate.ForSave(request.Stage.Root, definitions)
+		}
 		validations, err = resolveValidations(definitions, resolved)
 	}
 	if err != nil {

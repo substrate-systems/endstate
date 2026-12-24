@@ -11,6 +11,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
@@ -96,6 +97,39 @@ func TestPackageRowsNameVersionAndSource(t *testing.T) {
 	})
 }
 
+// A plan for another system names the package of that system, with its source and the
+// version that the setup asks for. The package of this computer does not count.
+func TestPlanTargetNamesVersionAndSourceOfItsSystem(t *testing.T) {
+	writeTargetCatalogue(t)
+	path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [
+  {"id": "demo", "version": "1.2", "refs": {"linux": "github:example/tools#demo", "darwin": "github:example/other#demo", "windows": "Example.Demo"}},
+  {"id": "player", "version": "3.4", "driver": "brew", "refs": {"darwin": "example/tools/player"}}
+]}`)
+	type row struct{ ref, version, otherSource string }
+	wantDemo := map[string]row{
+		"linux":   {"github:example/tools#demo", "1.2", "github:example/tools"},
+		"darwin":  {"github:example/other#demo", "1.2", "github:example/other"},
+		"windows": {"Example.Demo", "1.2", ""},
+	}
+	for _, goos := range modules.PlatformOSes() {
+		newComputer(t, goos)
+		for _, target := range modules.PlatformOSes() {
+			plan := runTargetPlan(t, PlanFlags{Manifest: path, Target: target})
+			a := plan.row("demo")
+			if got := (row{a.Ref, a.Version, a.OtherSource}); got != wantDemo[target] {
+				t.Errorf("plan --target %s on %s: demo = %+v, want %+v", target, goos, got, wantDemo[target])
+			}
+			if target != "darwin" {
+				continue // no package of the player there
+			}
+			a = plan.row("player")
+			if got, want := (row{a.Ref, a.Version, a.OtherSource}), (row{"example/tools/player", "3.4", "example/tools"}); got != want {
+				t.Errorf("plan --target darwin on %s: player = %+v, want %+v", goos, got, want)
+			}
+		}
+	}
+}
+
 // On a package that is there, version stays the version that is installed.
 func TestRequestedVersionNeverHidesTheInstalledOne(t *testing.T) {
 	ref := "Example.Demo"
@@ -108,7 +142,7 @@ func TestRequestedVersionNeverHidesTheInstalledOne(t *testing.T) {
 			{ID: "demo", Ref: &ref, Driver: "winget", Status: status},
 			{ID: "demo", Ref: &ref, Driver: "winget", Status: status, Version: "1.0"},
 		}}
-		describePackages(result, apps)
+		describePackages(result, apps, "windows")
 		if got := result.Actions[0].Version; got != want {
 			t.Errorf("%s: version = %q, want %q", status, got, want)
 		}
@@ -160,9 +194,29 @@ func TestManualAppWithoutAPackageHereStaysManual(t *testing.T) {
 	}
 }
 
+// Whatever driver such an app names, no package lane of the system takes it.
+func TestAnAppThatThePersonInstallsIsInNoPackageLane(t *testing.T) {
+	for _, goos := range modules.PlatformOSes() {
+		for _, name := range []string{"", "winget", "chocolatey", "brew", "flatpak"} {
+			refs := map[string]string{"windows": "example", "darwin": "example", "linux": "example"}
+			delete(refs, goos)
+			apps := []manifest.App{{ID: "demo", Driver: name, Refs: refs, Manual: &manifest.ManualApp{VerifyPath: "~/demo"}}}
+			byHand, rest := partitionManualApps(apps, goos)
+			flatpaks, _ := partitionFlatpakApps(apps, goos)
+			brew, unsupported, _ := partitionRealizerLanes(apps, goos)
+			if len(byHand) != 1 || len(rest)+len(flatpaks)+len(brew)+len(unsupported) != 0 {
+				t.Errorf("%s, driver %q: by hand %v, rest %v, flatpak %v, brew %v, unsupported %v", goos, name, byHand, rest, flatpaks, brew, unsupported)
+			}
+			refs[goos] = "example"
+			if byHand, _ = partitionManualApps(apps, goos); len(byHand) != 0 {
+				t.Errorf("%s, driver %q: an app with a package here is by hand", goos, name)
+			}
+		}
+	}
+}
+
 // Entries can share an id and a reference. Each row then has its own version.
 func TestRowsWithOneIDKeepTheirOwnVersion(t *testing.T) {
-	placeOnHostOS(t, "windows")
 	refs := map[string]string{"linux": "demo", "windows": "demo"}
 	apps := []manifest.App{
 		{ID: "demo", Version: "0", Refs: map[string]string{"darwin": "demo"}, Manual: &manifest.ManualApp{VerifyPath: "x"}},
@@ -176,7 +230,7 @@ func TestRowsWithOneIDKeepTheirOwnVersion(t *testing.T) {
 		{ID: "demo", Ref: "demo", Driver: "chocolatey"}, {ID: "demo", Ref: "example/demo", Driver: "winget"},
 	}
 	result := &PlanResult{Actions: rows}
-	describePackages(result, apps)
+	describePackages(result, apps, "windows")
 	for i, want := range []string{"1", "2", "3", "4"} {
 		if got := result.Actions[i].Version; got != want {
 			t.Errorf("row %d: version = %q, want %q", i, got, want)

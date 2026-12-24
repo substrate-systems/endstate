@@ -541,17 +541,15 @@ func TestCompositeFixturePlanAtCompilesSafeRegistryCatalogPlans(t *testing.T) {
 		fileTargets += len(plan.Targets)
 		valueTargets += plan.OperationCount() - len(plan.RegistryTargets) - len(plan.Targets)
 	}
-	if accepted != 32 || registryTargets != 49 || fileTargets != 27 || valueTargets != 11 {
-		t.Fatalf("registry catalog = %d modules, %d registry targets, %d file targets, %d value targets; want 32, 49, 27, 11", accepted, registryTargets, fileTargets, valueTargets)
+	if accepted != 26 || registryTargets != 42 || fileTargets != 12 || valueTargets != 13 {
+		t.Fatalf("registry catalog = %d modules, %d registry targets, %d file targets, %d value targets; want 26, 42, 12, 13", accepted, registryTargets, fileTargets, valueTargets)
 	}
 	wantRejected := map[string]struct {
 		coordinate string
 		detail     string
 	}{
-		"apps.ccleaner":         {coordinate: "capture.registryKeys[0].key", detail: "registry capture overlaps a declared secret"},
-		"apps.kleopatra":        {coordinate: "capture.files[4].dest", detail: "capture destinations collide after the production flattened payload rewrite"},
-		"apps.revo-uninstaller": {coordinate: "capture.registryKeys[0].key", detail: "registry capture overlaps a declared secret"},
-		"apps.tableplus":        {coordinate: "capture.registryKeys[0].key", detail: "registry capture overlaps a declared secret"},
+		"apps.ccleaner":  {coordinate: "capture.registryKeys[0].key", detail: "registry capture overlaps a declared secret"},
+		"apps.kleopatra": {coordinate: "capture.files[4].dest", detail: "capture destinations collide after the production flattened payload rewrite"},
 	}
 	if len(rejected) != len(wantRejected) {
 		t.Fatalf("rejected registry modules = %+v, want %+v", rejected, wantRejected)

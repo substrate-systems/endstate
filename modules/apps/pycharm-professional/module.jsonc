@@ -1,13 +1,13 @@
 {
   // Config Module: PyCharm Professional
   // Provides verify/restore/capture configuration for JetBrains PyCharm Professional
-  // Curated module - captures user IDE settings (options, keymaps, colors, code styles),
-  // excludes plugins (large JAR blobs, re-downloaded), caches, logs, and lock files.
+  // Curated module - names the option files that travel, and takes the keymaps, colour
+  // schemes, code styles and templates of the person. No plugins, caches or logs.
   //
   // IMPORTANT: JetBrains config lives in a version-numbered folder:
   //   %APPDATA%\JetBrains\PyCharm<version>\  (e.g. PyCharm2026.1, PyCharm2025.3)
-  // The paths below target the current release line. On a different installed
-  // version, adjust the version segment to match the actual folder on disk.
+  // The paths below name version 2026.1. winget installs a newer version of JetBrains.PyCharm
+  // unless the version is given. On another version, adjust the version segment of the paths.
 
   "id": "apps.pycharm-professional",
   "displayName": "PyCharm Professional",
@@ -28,21 +28,76 @@
 
   "restore": [
     {
-      // Core IDE options (XML settings: editor, code style refs, general, etc.)
       "type": "copy",
-      "source": "./payload/apps/pycharm-professional/options",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options",
+      "source": "./payload/apps/pycharm-professional/editor.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor.xml",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.lock",
-        "**\\recentProjects.xml",
-        "**\\updates.xml",
-        "**\\usage.statistics.xml"
-      ]
+      "optional": true
     },
     {
-      // Custom keymaps
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/editor-font.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/console-font.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\console-font.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/ui.lnf.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\ui.lnf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/laf.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\laf.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/colors.scheme.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\colors.scheme.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/code.style.schemes.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\code.style.schemes.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/keymap.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\windows\\keymap.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/customization.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\customization.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/pycharm-professional/postfixTemplates.xml",
+      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\postfixTemplates.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/keymaps",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\keymaps",
@@ -50,7 +105,6 @@
       "optional": true
     },
     {
-      // Custom color schemes / themes
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/colors",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\colors",
@@ -58,7 +112,6 @@
       "optional": true
     },
     {
-      // Custom code styles
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/codestyles",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\codestyles",
@@ -66,7 +119,6 @@
       "optional": true
     },
     {
-      // File templates (live/file templates)
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/fileTemplates",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\fileTemplates",
@@ -74,7 +126,6 @@
       "optional": true
     },
     {
-      // Live templates
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/templates",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\templates",
@@ -82,7 +133,6 @@
       "optional": true
     },
     {
-      // Inspection profiles
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/inspection",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\inspection",
@@ -90,7 +140,6 @@
       "optional": true
     },
     {
-      // Disabled plugins manifest (readable list, not the plugin binaries)
       "type": "copy",
       "source": "./payload/apps/pycharm-professional/disabled_plugins.txt",
       "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\disabled_plugins.txt",
@@ -101,21 +150,39 @@
 
   "capture": {
     "files": [
-      // Core IDE options directory (XML settings)
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options", "dest": "apps/pycharm-professional/options", "optional": true },
-      // Custom keymaps
+      // Behaviour of the editor
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor.xml", "dest": "apps/pycharm-professional/editor.xml", "optional": true },
+      // Font of the editor
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor-font.xml", "dest": "apps/pycharm-professional/editor-font.xml", "optional": true },
+      // Font of the console
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\console-font.xml", "dest": "apps/pycharm-professional/console-font.xml", "optional": true },
+      // Appearance of the windows
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\ui.lnf.xml", "dest": "apps/pycharm-professional/ui.lnf.xml", "optional": true },
+      // Chosen theme
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\laf.xml", "dest": "apps/pycharm-professional/laf.xml", "optional": true },
+      // Chosen colour scheme
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\colors.scheme.xml", "dest": "apps/pycharm-professional/colors.scheme.xml", "optional": true },
+      // Chosen code style
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\code.style.schemes.xml", "dest": "apps/pycharm-professional/code.style.schemes.xml", "optional": true },
+      // Chosen keymap
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\windows\\keymap.xml", "dest": "apps/pycharm-professional/keymap.xml", "optional": true },
+      // Menus and toolbars that the person changed
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\customization.xml", "dest": "apps/pycharm-professional/customization.xml", "optional": true },
+      // Postfix templates
+      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\postfixTemplates.xml", "dest": "apps/pycharm-professional/postfixTemplates.xml", "optional": true },
+      // Keymaps of the person
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\keymaps", "dest": "apps/pycharm-professional/keymaps", "optional": true },
-      // Custom color schemes / themes
+      // Colour schemes of the person
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\colors", "dest": "apps/pycharm-professional/colors", "optional": true },
-      // Custom code styles
+      // Code styles of the person
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\codestyles", "dest": "apps/pycharm-professional/codestyles", "optional": true },
-      // File templates
+      // File templates of the person
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\fileTemplates", "dest": "apps/pycharm-professional/fileTemplates", "optional": true },
-      // Live templates
+      // Live templates of the person
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\templates", "dest": "apps/pycharm-professional/templates", "optional": true },
-      // Inspection profiles
+      // Inspection profiles of the person
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\inspection", "dest": "apps/pycharm-professional/inspection", "optional": true },
-      // Disabled plugins manifest (readable list, not binaries)
+      // List of the switched-off plugins, not the plugins
       { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\disabled_plugins.txt", "dest": "apps/pycharm-professional/disabled_plugins.txt", "optional": true }
     ],
     "excludeGlobs": [
@@ -146,13 +213,19 @@
 
   "secrets": {
     "files": [
+      // The login of the proxy, encrypted with a key that is in the public source
+      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\proxy.settings.pwd",
+      // An MCP server that the AI plugin knows can hold a key in its settings
+      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\llm.mcpServers.xml",
+      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\security.xml",
+      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\github.xml",
       "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\token",
       "%APPDATA%\\JetBrains\\PyCharm2026.1\\port",
       "%APPDATA%\\JetBrains\\PyCharm2026.1\\port.lock"
     ],
-    "warning": "PyCharm stores secrets (VCS passwords, deployment/SSH credentials, API tokens) in the OS-native password manager (Windows Credential Manager) or KeePass, NOT in the config directory, so credentials are not captured. The local IDE built-in-server token file and port files are runtime-only and MUST NOT be restored.",
+    "warning": "PyCharm stores secrets (VCS passwords, deployment/SSH credentials, API tokens) in the OS-native password manager (Windows Credential Manager) or KeePass. The login of a proxy is the exception: it is in options/proxy.settings.pwd, which is not captured. security.xml and github.xml, which can hold tokens of older versions, are not captured either. The local IDE built-in-server token file and port files are runtime-only and MUST NOT be restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures PyCharm Professional user IDE settings from %APPDATA%\\JetBrains\\PyCharm<version>\\ (options, keymaps, colors, codestyles, fileTemplates, live templates, inspection profiles, disabled_plugins.txt). Plugin binaries, caches, logs, lock/port/token files, and volatile state (recentProjects, updates, usage stats, window state, trusted paths) are excluded. Credentials are not in config (PyCharm uses Windows Credential Manager / KeePass). The version-numbered folder (PyCharm2026.1) must match the installed version. Confidence: medium - directory structure and Roaming/Local split confirmed by official JetBrains docs, but the exact version segment is release-specific and the subfolder set may vary slightly by version."
+  "notes": "Captures and restores the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), the keymaps, colour schemes, code styles, file templates, live templates and inspection profiles of the person, and the list of switched-off plugins. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). The folder name holds the version: only PyCharm2026.1 is captured and restored. winget installs a newer version from the package JetBrains.PyCharm, unless a manifest names a version of 2026.1. The settings of a newer version are not captured. The older package JetBrains.PyCharm.Professional ends at 2024.3, and the folder of that version is not captured. Confidence: medium - the file names come from the intellij-community source (@State and @Storage). The version part of the folder name changes with each release."
 }

@@ -34,6 +34,21 @@
     ]
   },
 
+  "secrets": {
+    "registryValues": [
+      // What a person typed into the dialogs of the program
+      { "key": "HKCU\\Software\\7-Zip\\Extraction", "valueName": "PathHistory" },
+      { "key": "HKCU\\Software\\7-Zip\\Compression", "valueName": "ArcHistory" },
+      { "key": "HKCU\\Software\\7-Zip\\FM", "valueName": "FolderHistory" },
+      { "key": "HKCU\\Software\\7-Zip\\FM", "valueName": "CopyHistory" },
+      // The last folder of each panel
+      { "key": "HKCU\\Software\\7-Zip\\FM", "valueName": "PanelPath0" },
+      { "key": "HKCU\\Software\\7-Zip\\FM", "valueName": "PanelPath1" }
+    ],
+    "warning": "7-Zip keeps the folders, the archive names and the addresses that a person typed, and the last folder of each panel. These lists are not captured or restored.",
+    "restorer": "warn-only"
+  },
+
   "platforms": {
     "linux": {
       "class": "lossy",
@@ -43,5 +58,5 @@
     }
   },
 
-  "notes": "7-Zip stores all settings in the Windows registry under HKCU\\Software\\7-Zip: File Manager options/columns, compression defaults and named profiles, and UI preferences. Captured and restored via registry export/import (HKCU only). No credentials are stored. Confidence: high - registry root is well-documented and confirmed present on this machine (HKCU\\Software\\7-Zip)."
+  "notes": "7-Zip stores all settings in the Windows registry under HKCU\\Software\\7-Zip: File Manager options/columns, compression defaults and named profiles, and UI preferences. Captured and restored via registry export/import (HKCU only). 7-Zip does not store a password. The lists of what a person typed stay behind: the folders of an extraction (PathHistory), the archive names (ArcHistory), the opened folders and addresses (FolderHistory), the targets of a copy (CopyHistory) and the last folder of each panel (PanelPath0, PanelPath1). Confidence: high - 7-Zip source (ZipRegistry.cpp, ViewSettings.cpp)."
 }

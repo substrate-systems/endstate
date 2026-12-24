@@ -64,6 +64,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
+	notes.add(outsideIncludes(mf)...)
 	repoRoot := resolveRepoRootFn()
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
@@ -78,7 +79,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	}
 	configRuntime.notes = notes
 	if flags.EnableRestore {
-		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore)...)
+		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore, mf.ConfigCaptures)...)
 	}
 
 	if !configRuntime.inputs.hasConfigPayloads && len(mf.Restore) == 0 {
@@ -155,7 +156,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		catalog = hostCatalog(nil, repoRoot)
 	}
 	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export),
-		newRestoreSelection(configRuntime.inputs, false))
+		newRestoreSelection(configRuntime.inputs, flags.RestoreFilter, nil, nil))
 	for i := range restoreRows {
 		restoreRows[i].OtherTarget = "" // only a run that installs the app moves its files
 	}
@@ -235,6 +236,7 @@ func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 			ValueName:  e.ValueName,
 			ValueType:  e.ValueType,
 			Data:       e.Data,
+			LeaveOut:   e.LeaveOut,
 		}
 		baseID := action.ID
 		for suffix := 2; ; suffix++ {

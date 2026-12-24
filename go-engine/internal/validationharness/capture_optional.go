@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
@@ -83,16 +84,18 @@ func validateCaptureContractOptionalAbsentOutcome(raw []byte, events []map[strin
 
 func validateOptionalCaptureModule(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
 	var values []map[string]json.RawMessage
-	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status") {
+	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], append(slices.Clone(captureContractModuleFields), "reason")...) {
 		return fail(CodeEnvelopeContract, "capture", "configModules", "optional-absence module result is not exact")
 	}
 	var value struct {
 		DisplayName, AppID, ID, Status    string
+		Reason                            string
 		WingetRefs, ChocolateyRefs, Paths []string
 		FilesCaptured                     int
+		NeverShared                       bool
 	}
 	encoded, _ := json.Marshal(values[0])
-	if json.Unmarshal(encoded, &value) != nil || value.DisplayName != runtime.Module.DisplayName || value.AppID != captureContractModuleName(runtime) || value.ID != runtime.Module.ID || value.Status != "skipped" ||
+	if json.Unmarshal(encoded, &value) != nil || value.DisplayName != runtime.Module.DisplayName || value.AppID != captureContractModuleName(runtime) || value.ID != runtime.Module.ID || value.Status != "skipped" || value.Reason != bundle.CaptureReasonNotFound || value.NeverShared != bundle.ShareModuleDenied(value.ID) ||
 		value.FilesCaptured != 0 || !captureContractReferencesExact(value.WingetRefs, value.ChocolateyRefs, runtime) || len(value.Paths) != 0 {
 		return fail(CodeEnvelopeContract, "capture", "configModules", "all-optional absence minted captured config evidence")
 	}

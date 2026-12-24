@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -41,6 +42,33 @@ func TestExecRunnerBoundsRawOutput(t *testing.T) {
 	var limitErr *OutputLimitError
 	if !errors.As(err, &limitErr) {
 		t.Fatalf("Run error = %T %v, want OutputLimitError", err, err)
+	}
+}
+
+// A scheduled run has no Nix on its PATH. The runner must start the Nix that the
+// engine itself found, or the person's Nix apps vanish from the result.
+func TestExecRunnerStartsTheNixThatTheEngineFinds(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("ENDSTATE_NIX_BIN", executable)
+	t.Setenv("ENDSTATE_DISCOVERY_RUNNER_HELPER", "1")
+	output, err := (ExecRunner{}).Run(context.Background(), Command{
+		Path: "nix", Args: []string{"-test.run=^TestDiscoveryRunnerHelper$"}, MaxOutputBytes: 1024,
+	})
+	if err != nil || string(output) != strings.Repeat("x", 128) {
+		t.Fatalf("Run = %q, %v; want the output of the Nix that the engine finds", output, err)
+	}
+}
+
+func TestExecRunnerReportsAMissingNixAsNotAvailable(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("ENDSTATE_NIX_BIN", filepath.Join(t.TempDir(), "nix"))
+	_, err := (ExecRunner{}).Run(context.Background(), Command{Path: "nix", Args: []string{"--version"}, MaxOutputBytes: 1024})
+	if !errors.Is(err, ErrNotAvailable) {
+		t.Fatalf("Run error = %v, want ErrNotAvailable", err)
 	}
 }
 

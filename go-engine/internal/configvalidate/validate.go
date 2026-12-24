@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
@@ -51,6 +52,19 @@ func ValidateStaging(root string, definitions []modules.ValidationDef) error {
 		}
 	}
 	return nil
+}
+
+// ForSave gives the definitions that a save has to pass: those whose file is below root.
+// A save holds what the app had on the source computer and what the module of that
+// release took, so a file that it does not hold is no fault of the save.
+func ForSave(root string, definitions []modules.ValidationDef) []modules.ValidationDef {
+	return slices.DeleteFunc(slices.Clone(definitions), func(definition modules.ValidationDef) bool {
+		target, err := safepath.Resolve(root, definition.Path)
+		if err == nil {
+			_, err = os.Lstat(target)
+		}
+		return errors.Is(err, os.ErrNotExist)
+	})
 }
 
 // ValidateResolved applies validations to independently resolved host targets.

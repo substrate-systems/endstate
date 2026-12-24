@@ -90,7 +90,7 @@ func (runtime *scenarioRuntime) prepareGuardsAndTools() error {
 	}
 	if runtime.CapturePlan != nil {
 		for _, target := range runtime.CapturePlan.Targets {
-			guardTargets = append(guardTargets, guardFixtureTarget{target.AuthoredSource, target.Coordinate, false, ""})
+			guardTargets = append(guardTargets, guardFixtureTarget{target.AuthoredSource, target.Coordinate, target.Directory, ""})
 		}
 	}
 	for _, target := range guardTargets {
@@ -258,11 +258,26 @@ func (runtime *scenarioRuntime) prepareGuardsAndTools() error {
 }
 
 func (runtime *scenarioRuntime) fileVerifierRequiresDirectory(path string) (bool, error) {
-	if runtime == nil || runtime.Plan == nil {
+	if runtime == nil {
 		return false, nil
 	}
+	type fileVerifierTarget struct {
+		Resolved  string
+		Directory bool
+	}
+	var targets []fileVerifierTarget
+	if runtime.Plan != nil {
+		for _, target := range runtime.Plan.Targets {
+			targets = append(targets, fileVerifierTarget{target.Resolved, target.Directory})
+		}
+	}
+	if runtime.CapturePlan != nil {
+		for _, target := range runtime.CapturePlan.Targets {
+			targets = append(targets, fileVerifierTarget{target.Resolved, target.Directory})
+		}
+	}
 	exactDirectory := false
-	for _, target := range runtime.Plan.Targets {
+	for _, target := range targets {
 		if target.Resolved == "" || !pathIsEqualOrAncestor(path, target.Resolved) {
 			continue
 		}
@@ -567,6 +582,12 @@ func captureArtifactPath(root, name string) string {
 }
 
 func (executor *cliJourneyExecutor) TransitionV2(_ context.Context, runtime *scenarioRuntime, evidence captureEvidence) *Failure {
+	if runtime != nil && runtime.V2Plan != nil && runtime.V2Plan.Compiled.SourceModule != nil {
+		if err := copyProductionModule(runtime.Module, runtime.Module, runtime.Root); err != nil {
+			return fail(CodeGenerationContract, "transition", "module", "current production module could not replace the released definition")
+		}
+		return nil
+	}
 	if runtime == nil || runtime.V2Transition == nil || evidence.ArtifactPath == "" {
 		return fail(CodeMigrationContract, "transition", "state", "migration transition authority or captured bundle is absent")
 	}

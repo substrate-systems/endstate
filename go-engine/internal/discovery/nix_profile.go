@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	realizernix "github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
 
@@ -32,7 +31,7 @@ func (adapter NixUserProfileAdapter) Inventory(ctx context.Context) (AdapterInve
 		runner = ExecRunner{}
 	}
 	output, err := runner.Run(ctx, Command{
-		Path: "nix", Args: []string{"profile", "list", "--json", "--no-pretty"},
+		Path: nixCommand, Args: []string{"profile", "list", "--json", "--no-pretty"},
 		MaxOutputBytes: MaxCommandOutputBytes,
 	})
 	if err != nil {
@@ -79,10 +78,7 @@ func (adapter NixUserProfileAdapter) Inventory(ctx context.Context) (AdapterInve
 			MappingRevision: "nix-user-profile-v1",
 			Evidence: []Evidence{{
 				Source: "nix-user-profile", Kind: EvidencePackage, Ref: installable,
-				Version: realizerNixVersion(realizer.Element{
-					Name: element.Name, StorePaths: element.StorePaths,
-				}),
-				DisplayName: name, UserFacing: true,
+				Version: realizerNixVersion(element), DisplayName: name, UserFacing: true,
 			}},
 		})
 	}

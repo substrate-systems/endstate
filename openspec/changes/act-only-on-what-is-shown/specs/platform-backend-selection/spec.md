@@ -20,4 +20,4 @@ Package-reference resolution SHALL prefer the `App.Refs` entry keyed by the host
 - **WHEN** an app has `manual` and only a ref for another operating system
 - **THEN** `plan`, a preview, `apply` and `verify` SHALL treat it as a manual app
 - **AND** no package manager is asked about it, also when the app names a `driver`
-- **AND** on macOS an app that names the `driver` of another system SHALL be a skipped item of that driver
+- **AND** on macOS an app that names the `driver` of another system SHALL start no setup of Nix, and `--prune` SHALL remove nothing for it

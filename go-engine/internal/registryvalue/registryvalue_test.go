@@ -27,7 +27,7 @@ func TestOnlyATextThatGivesBackEachByteHoldsThem(t *testing.T) {
 		"no bytes":                  {"", nil, true},
 		"a pair":                    {"\U0001f600", wide(0xd83d, 0xde00, 0), true},
 		"a text that goes on":       {"a", wide('a', 0, 'b', 0), false},
-		"a text with two ends":      {"a", wide('a', 0, 0), false},
+		"a text with two ends":      {"a", wide('a', 0, 0), true},
 		"half a pair":               {"\ufffd", wide(0xd83d, 0), false},
 		"half a character":          {"a", append(wide('a', 0), 1), false},
 		"half a character, no text": {"", []byte{1}, false},

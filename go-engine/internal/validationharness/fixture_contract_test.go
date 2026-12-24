@@ -94,8 +94,14 @@ func TestCompileRegistryDefinitionsRejectsUnsafeContracts(t *testing.T) {
 		{"secret below key", func(mod *modules.Module) {
 			mod.Secrets = &modules.SecretsDef{Files: []string{`HKCU\Software\Fixture\Token`}}
 		}, "capture.registryKeys[0].key"},
-		{"secret key below key", func(mod *modules.Module) {
-			mod.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Fixture\Tokens`}}
+		{"secret key equal to key", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Fixture`}}
+		}, "capture.registryKeys[0].key"},
+		{"secret key above key", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software`}}
+		}, "capture.registryKeys[0].key"},
+		{"secret key that the fixture seeds", func(mod *modules.Module) {
+			mod.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Fixture\child`}}
 		}, "capture.registryKeys[0].key"},
 		{"every value of a key below key is secret", func(mod *modules.Module) {
 			mod.Secrets = &modules.SecretsDef{RegistryValues: []modules.RegistrySecretValue{{Key: `HKCU\Software\Fixture\Tokens`}}}
@@ -165,6 +171,16 @@ func TestCompileRegistryDefinitionsAcceptsNamedSecretValueThatTheFixtureDoesNotS
 	}
 }
 
+// A module that leaves a whole key out of a captured key gets one too, because
+// the fixture seeds nothing at or below that key.
+func TestCompileRegistryDefinitionsAcceptsSecretKeyThatTheFixtureDoesNotSeed(t *testing.T) {
+	mod := registryFixtureModule()
+	mod.Secrets = &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Fixture\Tokens`}}
+	if _, failure := compileRegistryDefinitions(mod, fixtureScenario()); failure != nil {
+		t.Fatal(failure)
+	}
+}
+
 func TestCompileRegistryDefinitionsAcceptsUnrelatedHKLMSecretDenyMetadata(t *testing.T) {
 	mod := registryFixtureModule()
 	mod.Secrets = &modules.SecretsDef{
@@ -213,18 +229,14 @@ func TestCompileRegistryDefinitionsClassifiesProductionCatalog(t *testing.T) {
 			t.Fatalf("registry module %q changed file fixture failure = %+v", id, fileFailure)
 		}
 	}
-	if acceptedModules != 25 || acceptedDefinitions != 50 || existingFileCaptures != 34 {
-		t.Fatalf("registry catalog = %d modules, %d definitions, %d file captures; want 25, 50, 34", acceptedModules, acceptedDefinitions, existingFileCaptures)
+	if acceptedModules != 18 || acceptedDefinitions != 43 || existingFileCaptures != 19 {
+		t.Fatalf("registry catalog = %d modules, %d definitions, %d file captures; want 18, 43, 19", acceptedModules, acceptedDefinitions, existingFileCaptures)
 	}
 	wantRejected := map[string]string{
-		"apps.ccleaner":         "capture.registryKeys[0].key",
-		"apps.revo-uninstaller": "capture.registryKeys[0].key",
-		"apps.tableplus":        "capture.registryKeys[0].key",
+		"apps.ccleaner": "capture.registryKeys[0].key",
 	}
 	wantDetails := map[string]string{
-		"apps.ccleaner":         "registry capture overlaps a declared secret",
-		"apps.revo-uninstaller": "registry capture overlaps a declared secret",
-		"apps.tableplus":        "registry capture overlaps a declared secret",
+		"apps.ccleaner": "registry capture overlaps a declared secret",
 	}
 	if len(rejected) != len(wantRejected) {
 		t.Fatalf("rejected registry modules = %+v, want %+v", rejected, wantRejected)

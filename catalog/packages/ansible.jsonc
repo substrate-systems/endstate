@@ -1,6 +1,7 @@
 {
-  // Nix "ansible" is ansible-core. The distribution package named "ansible" is the
-  // larger community bundle with its collections, so only ansible-core maps exactly.
+  // Nix "ansible" is ansible-core, which brings the community collections with it.
+  // The distribution package named "ansible" is that community bundle in a version of
+  // its own, so only ansible-core maps exactly and catalog/alternatives.json offers the rest.
   "schemaVersion": 1,
   "id": "ansible",
   "displayName": "Ansible",

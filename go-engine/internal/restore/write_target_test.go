@@ -83,12 +83,16 @@ func TestSourceStaysInside(t *testing.T) {
 			t.Errorf("%s reads no source, but does not stay inside", kind)
 		}
 	}
-	for link, to := range map[string]string{"away": outside, "near": filepath.Join(setup, "configs")} {
+	putSource(t, filepath.Join(outside, "a.json"))
+	for link, to := range map[string]string{
+		"away": outside, "near": filepath.Join(setup, "configs"),
+		"file.json": filepath.Join(outside, "a.json"), "own.json": filepath.Join("configs", "demo", "a.json"),
+	} {
 		if err := os.Symlink(to, filepath.Join(setup, link)); err != nil {
 			t.Skipf("symlinks unavailable on this host: %v", err)
 		}
 	}
-	for source, want := range map[string]bool{"./away/a.json": false, "./away/more/a.json": false, "./near/demo/a.json": true} {
+	for source, want := range map[string]bool{"./away/a.json": false, "./away/more/a.json": false, "./near/demo/a.json": true, "./file.json": false, "./own.json": true} {
 		if got := SourceStaysInside(RestoreAction{Type: "copy", Source: source}, RestoreOptions{ManifestDir: setup}); got != want {
 			t.Errorf("linked source %q stays inside = %t, want %t", source, got, want)
 		}

@@ -24,6 +24,9 @@ type PortableSettingDef struct {
 	Values  []string                 `json:"values,omitempty"`
 	Targets map[string]SettingTarget `json:"targets"`
 }
+
+// SettingTarget is where an app keeps a preference. In the formats ini and
+// kconfig, no Section means the keys before the first section header.
 type SettingTarget struct {
 	Format        string `json:"format"`
 	File          string `json:"file,omitempty"`
@@ -106,7 +109,11 @@ func (m *Module) validatePortableSettings() error {
 			case "jsonc":
 				valid = fileErr == nil && target.Section == "" && target.RegistryKey == ""
 			case "ini":
-				valid = fileErr == nil && target.RegistryKey == "" && configdoc.ValidateINIAddress(target.Section, target.Key) == nil
+				valid = fileErr == nil && target.RegistryKey == "" && configdoc.ValidateINISettingAddress(target.Section, target.Key) == nil
+			case FormatKConfig:
+				valid = fileErr == nil && target.RegistryKey == "" && configdoc.ValidateKConfigAddress(target.Section, target.Key) == nil
+			case FormatLibreOffice:
+				valid = libreOfficeTarget(os, def.Type, target) && m.PortableSettingsRequireAppClosed
 			case "registry-string", "registry-dword":
 				key = [4]string{os, strings.ToLower(target.RegistryKey), "", strings.ToLower(target.Key)}
 				valid = os == PlatformWindows && target.File == "" && target.Section == "" && strings.HasPrefix(key[1], `hkcu\software\`) && len(key[1]) > len(`hkcu\software\`) && !strings.ContainsAny(target.Key, "\\\x00") && (target.Format == "registry-string" || def.Type == "integer")
@@ -115,8 +122,9 @@ func (m *Module) validatePortableSettings() error {
 				return fmt.Errorf("%s has an invalid device binding", id)
 			}
 			isHandler := target.Format == "xdg-default" || target.Format == "url-choice"
-			// JSONC stores a choice as a quoted string and INI as a bare word.
-			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || target.Format == "ini" && bareWords(def.Values))
+			// JSONC stores a choice as a quoted string, INI and KConfig as a bare word.
+			bare := target.Format == "ini" || target.Format == FormatKConfig
+			valid = valid && (def.Type != "choice" || target.Format == "jsonc" || bare && bareWords(def.Values))
 			if isHandler != (def.Type == "default-handler") || isHandler != (target.Handler != "") || !valid || !isPlatformOS(os) || strings.TrimSpace(target.Key) == "" || seen[key] {
 				return fmt.Errorf("%s has an invalid or duplicate %s target", id, os)
 			}
@@ -141,6 +149,66 @@ func (m *Module) validatePortableSettings() error {
 		}
 	}
 	return nil
+}
+
+// FormatKConfig is the format of KDE's KConfig: INI with nested groups and marks.
+const FormatKConfig = "kconfig"
+
+// AppMakesFile reports a file that Endstate makes only where a run with the real
+// app has shown that the app takes it. Elsewhere the app's first start makes it.
+// Such a run has also shown that a start and close writes a refused file anew.
+func (t SettingTarget) AppMakesFile() bool {
+	return t.Format == FormatLibreOffice || t.Format == FormatKConfig
+}
+
+// FormatLibreOffice is the format of registrymodifications.xcu: Section is the
+// path of a group and Key is a property in it.
+const FormatLibreOffice = "libreoffice-xcu"
+
+// libreOfficePreferences lists what a module can name in the file, each as the path
+// of its group and the name of the property. The list decides, not what a module says
+// of itself: the same file holds macro security, trusted places, passwords, accounts
+// and paths, and a group of preferences can hold such a property too. A new line needs
+// a look at what LibreOffice keeps under that name.
+var libreOfficePreferences = map[string]bool{
+	"/org.openoffice.Office.Calc/Input/HighlightSelection":                      true,
+	"/org.openoffice.Office.Calc/Input/MoveSelection":                           true,
+	"/org.openoffice.Office.Calc/Input/MoveSelectionDirection":                  true,
+	"/org.openoffice.Office.Calc/Input/SwitchToEditMode":                        true,
+	"/org.openoffice.Office.Common/AutoCorrect/CapitalAtStartSentence":          true,
+	"/org.openoffice.Office.Common/AutoCorrect/ChangeDash":                      true,
+	"/org.openoffice.Office.Common/AutoCorrect/CorrectAccidentalCapsLock":       true,
+	"/org.openoffice.Office.Common/AutoCorrect/RemoveDoubleSpaces":              true,
+	"/org.openoffice.Office.Common/AutoCorrect/SetInetAttribute":                true,
+	"/org.openoffice.Office.Common/AutoCorrect/TwoCapitalsAtStart":              true,
+	"/org.openoffice.Office.Common/AutoCorrect/UseReplacementTable":             true,
+	"/org.openoffice.Office.Common/Help/ExtendedTip":                            true,
+	"/org.openoffice.Office.Common/Misc/ShowTipOfTheDay":                        true,
+	"/org.openoffice.Office.Common/Save/Document/CreateBackup":                  true,
+	"/org.openoffice.Office.Common/Save/Document/EditProperty":                  true,
+	"/org.openoffice.Office.Common/Save/Document/WarnAlienFormat":               true,
+	"/org.openoffice.Office.Impress/Misc/NewDoc/AutoPilot":                      true,
+	"/org.openoffice.Office.Recovery/AutoSave/Enabled":                          true,
+	"/org.openoffice.Office.Recovery/AutoSave/TimeIntervall":                    true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/MetaCharacters": true,
+	"/org.openoffice.Office.Writer/Layout/Window/SmoothScroll":                  true,
+	"/org.openoffice.Office.Writer/Layout/Window/VerticalRuler":                 true,
+}
+
+// libreOfficeProfiles is the normal user profile, below the home directory.
+var libreOfficeProfiles = map[string][]string{
+	PlatformWindows: {"AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"},
+	PlatformLinux: {
+		".config/libreoffice/4/user/registrymodifications.xcu",
+		".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu",
+	},
+}
+
+func libreOfficeTarget(os, kind string, target SettingTarget) bool {
+	return (kind == "boolean" || kind == "integer") && target.RegistryKey == "" &&
+		slices.Contains(libreOfficeProfiles[os], target.File) &&
+		configdoc.ValidateXCUAddress(target.Section, target.Key) == nil &&
+		libreOfficePreferences[target.Section+"/"+target.Key]
 }
 
 // hasSettingsFile reports whether a preference of the module lives in file.

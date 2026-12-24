@@ -19,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ProfileInspectResult is the read-only profile inventory returned by the
@@ -615,6 +616,11 @@ func preflightProfileInspectIncludes(rootPath string) error {
 			if err != nil || lexicalRelative == ".." || strings.HasPrefix(lexicalRelative, ".."+string(filepath.Separator)) {
 				return profileInspectIncludeError{fmt.Errorf("include escapes root: %q", include)}
 			}
+			if share, err := safepath.LeadsToShare(rootDir, lexicalRelative); err != nil {
+				return profileInspectIncludeError{err}
+			} else if share != "" {
+				return profileInspectIncludeError{fmt.Errorf("include is on a network share: %q", include)}
+			}
 			resolved, err := filepath.EvalSymlinks(candidate)
 			if err != nil {
 				return profileInspectIncludeError{err}
@@ -650,8 +656,12 @@ func isAbsoluteProfileInspectInclude(value string) bool {
 }
 
 func readProfileInspectMetadata(root string, readFile func(string) ([]byte, error)) (bundle.BundleMetadata, []ProfileInspectWarning) {
-	data, err := readFile(filepath.Join(root, "metadata.json"))
-	if err != nil {
+	share, err := safepath.LeadsToShare(root, "metadata.json")
+	var data []byte
+	if err == nil && share == "" {
+		data, err = readFile(filepath.Join(root, "metadata.json"))
+	}
+	if err != nil || share != "" {
 		if os.IsNotExist(err) {
 			return bundle.BundleMetadata{}, []ProfileInspectWarning{profileInspectWarning("PROFILE_INSPECT_METADATA", "Profile metadata is missing.", "inventory_incomplete")}
 		}

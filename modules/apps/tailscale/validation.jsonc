@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.tailscale",
-  "moduleRevision": "b3985bca57094d1244059ca29807691b1409fe38954c7362bc1ae120a36c6fef",
+  "moduleRevision": "bd7f1e7b1d4e0b52f36712a09f9802043e4b344523d67d2591bae13ad73546c5",
   "synthetic": {
     "scenarios": [
       {

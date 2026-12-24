@@ -5,7 +5,10 @@ package nix
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 // knownOutputSuffixes is the set of Nix output names that appear as trailing
@@ -163,4 +166,71 @@ func extractVersion(s string) string {
 		versionTokens = append(versionTokens, tok)
 	}
 	return strings.Join(versionTokens, "-")
+}
+
+// Version shapes that the parser accepts behind a package name. A bare word such
+// as "env" can belong to the name, the version or an output, so it matches none.
+const (
+	versionNumber = `[0-9][0-9A-Za-z.+_]*`
+	versionDate   = `[0-9]{4}-[0-9]{2}-[0-9]{2}`
+)
+
+var (
+	// plainPackage reads "<name>-<version>" without knowing the name. Only the
+	// first word of the name may start with a digit, so the version starts at the
+	// only place where it can.
+	plainPackage = regexp.MustCompile(`^([0-9A-Za-z][0-9A-Za-z.+_]*(?:-[A-Za-z][0-9A-Za-z.+_]*)*)-(` +
+		versionDate + `|` + versionNumber + `(?:-unstable-` + versionDate + `)?)$`)
+	// namedVersion reads what follows a known name. More numbers and release
+	// labels then belong to the version.
+	namedVersion = regexp.MustCompile(`^` + versionNumber +
+		`(?:-(?:[0-9]|rc|alpha|beta|pre)[0-9A-Za-z.+_]*|-unstable-` + versionDate + `)*$`)
+)
+
+// ElementPackage returns the package name and version of a profile element. The
+// profile that Endstate writes names its elements p0, p1 and so on, so an element
+// name that no store path carries is not a package name. The requested attribute
+// and then the store path itself name the package instead. Both results are empty
+// when the paths leave the version unclear or disagree.
+func ElementPackage(element realizer.Element) (name, version string) {
+	if version := StorePathVersion(element.Name, element.StorePaths); version != "" {
+		return element.Name, version
+	}
+	attribute := element.AttrPath
+	if element.Resolution != nil {
+		_, attribute, _ = strings.Cut(element.Resolution.ExpandedRef, "#")
+	}
+	attribute, _, _ = strings.Cut(attribute, "^") // drop an output selector such as ^bin
+	attribute = attrLeaf(attribute)
+	for _, storePath := range element.StorePaths {
+		foundName, foundVersion := storePathPackage(attribute, storePath)
+		switch {
+		case foundVersion == "":
+		case version == "":
+			name, version = foundName, foundVersion
+		case name != foundName || version != foundVersion:
+			return "", ""
+		}
+	}
+	return name, version
+}
+
+// storePathPackage splits one store path into package name and version. attribute
+// is the name to expect; a package can have another one.
+func storePathPackage(attribute, storePath string) (name, version string) {
+	rest, ok := stripHashPrefix(filepath.Base(storePath))
+	if !ok {
+		return "", ""
+	}
+	if i := strings.LastIndexByte(rest, '-'); i >= 0 && knownOutputSuffixes[rest[i+1:]] {
+		rest = rest[:i]
+	}
+	if after, found := strings.CutPrefix(rest, attribute+"-"); found && attribute != "" && namedVersion.MatchString(after) {
+		return attribute, after
+	}
+	match := plainPackage.FindStringSubmatch(rest)
+	if match == nil || strings.HasSuffix(match[1], "-unstable") {
+		return "", ""
+	}
+	return match[1], match[2]
 }

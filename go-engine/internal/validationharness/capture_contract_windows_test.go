@@ -29,14 +29,7 @@ func TestRunFreshBuiltEngineReviewedMultiFileCaptureContracts(t *testing.T) {
 		t.Fatalf("build engine: %v\n%s", err, output)
 	}
 
-	tests := map[string]int{
-		"apps.glasswire":               2,
-		"apps.ocenaudio":               3,
-		"apps.okular":                  2,
-		"apps.xtreme-download-manager": 2,
-		"apps.yubikey-manager":         2,
-	}
-	for moduleID, targetCount := range tests {
+	for moduleID, targetCount := range reviewedMultiTargetCaptureContracts {
 		t.Run(moduleID, func(t *testing.T) {
 			result, err := Run(context.Background(), Request{
 				EnginePath: engine, RepoRoot: repoRoot, ModuleID: moduleID,

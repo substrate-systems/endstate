@@ -23,7 +23,7 @@
       "id": "scarlett-controls", "name": "ALSA Scarlett GUI", "platform": "linux",
       "from": ["winget:FocusriteAudioEngineeringLtd.FocusriteControl"],
       "install": {"ref": "alsa-scarlett-gui"},
-      "note": "Manage supported Scarlett interfaces. Hardware support depends on the device and kernel. Mixer settings stay local."
+      "note": "Manage supported Scarlett, Clarett and Vocaster interfaces. Hardware support depends on the device and kernel. Mixer settings stay local."
     },
     {
       "id": "mangohud", "name": "MangoHud", "platform": "linux",
@@ -77,12 +77,14 @@
       "id": "kate", "name": "Kate", "platform": "linux",
       "from": ["winget:Notepad++.Notepad++"],
       "install": {"driver": "flatpak", "ref": "org.kde.kate"},
+      "equivalents": {"apt": ["kate"], "dnf": ["kate"], "pacman": ["kate"], "zypper": ["kate"]},
       "note": "The original editor's plugins and settings stay behind."
     },
     {
       "id": "konsole", "name": "Konsole", "platform": "linux",
       "from": ["winget:Microsoft.WindowsTerminal"],
       "install": {"driver": "flatpak", "ref": "org.kde.konsole"},
+      "equivalents": {"apt": ["konsole"], "dnf": ["konsole"], "pacman": ["konsole"], "zypper": ["konsole"]},
       "note": "Terminal profiles and key bindings need setup."
     },
     {
@@ -101,12 +103,14 @@
       "id": "gwenview", "name": "Gwenview", "platform": "linux",
       "from": ["winget:IrfanSkiljan.IrfanView"],
       "install": {"driver": "flatpak", "ref": "org.kde.gwenview"},
+      "equivalents": {"apt": ["gwenview"], "dnf": ["gwenview"], "pacman": ["gwenview"], "zypper": ["gwenview", "gwenview5"]},
       "note": "View images. Plugins stay behind."
     },
     {
       "id": "filelight", "name": "Filelight", "platform": "linux",
       "from": ["winget:JAMSoftware.TreeSize.Free"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
+      "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
       "note": "Disk usage depends on the folders the app can access."
     },
     {
@@ -146,16 +150,16 @@
       "note": "Set up remotes separately. The command-line tool does not start synchronization automatically."
     },
     {
-      "id": "ansible-core", "name": "Ansible Core", "platform": "linux",
+      "id": "ansible-core", "name": "Ansible", "platform": "linux",
       "from": ["apt:ansible"],
       "install": {"ref": "ansible"},
-      "note": "Installs ansible-core, the engine only. Debian's ansible package also bundles the community collections, so install the ones you use with ansible-galaxy."
+      "note": "Installs ansible-core together with the community collections, as Debian's ansible package does. The versions can differ."
     },
     {
       "id": "gcc", "name": "GCC", "platform": "linux",
       "from": ["apt:build-essential"],
       "install": {"ref": "gcc"},
-      "note": "Installs the C and C++ compiler. make is mapped separately, and the C library headers come with the packages that need them."
+      "note": "Installs the C and C++ compiler with the C library headers. make is mapped separately."
     },
     {
       "id": "rustup", "name": "rustup", "platform": "linux",
@@ -179,7 +183,7 @@
       "id": "containerd", "name": "containerd", "platform": "linux",
       "from": ["apt:containerd.io"],
       "install": {"driver": "packagekit", "ref": "containerd"},
-      "note": "The distribution's own containerd. It needs an administrator transaction, and Endstate never starts the service: run `sudo systemctl enable --now containerd` yourself."
+      "note": "The distribution's own containerd. It needs an administrator transaction. On Debian and Ubuntu the package starts its service. Elsewhere, run `sudo systemctl enable --now containerd` yourself."
     },
     {
       "id": "docker-compose", "name": "Docker Compose (distribution build)", "platform": "linux",
@@ -197,7 +201,7 @@
       "id": "openssh-server", "name": "OpenSSH server", "platform": "linux",
       "from": ["apt:openssh-server"],
       "install": {"driver": "packagekit", "ref": "openssh-server"},
-      "note": "The distribution's own SSH server. It needs an administrator transaction, and Endstate never starts it: run `sudo systemctl enable --now sshd` yourself."
+      "note": "The distribution's own SSH server. It needs an administrator transaction. On Debian and Ubuntu, installing it turns remote login on. Elsewhere, run `sudo systemctl enable --now sshd` yourself."
     },
     {
       "id": "gsmartcontrol", "name": "GSmartControl", "platform": "linux",
@@ -292,7 +296,7 @@
     {
       "platform": "linux",
       "from": ["winget:OpenAI.ChatGPT"],
-      "note": "Not installed. Endstate has no Linux install for the ChatGPT app, so open chatgpt.com in a browser."
+      "note": "Not installed. OpenAI offers its Linux app as its own download, which Endstate does not install from. Download it from chatgpt.com, or use ChatGPT there in a browser."
     },
     {
       "platform": "linux",
@@ -322,7 +326,7 @@
     {
       "platform": "linux",
       "from": ["winget:Rem0o.FanControl"],
-      "note": "Stays on Windows. Its Linux counterpart, CoolerControl, comes from its own repository and runs a background service with full system access, so Endstate leaves it to you. Install CoolerControl and enable its service yourself if you want fan control."
+      "note": "Stays on Windows. Its Linux counterpart, CoolerControl, comes from its own repository and runs a background service with full system access, so Endstate leaves it to you. If you want fan control, follow CoolerControl's install steps for your distribution."
     },
     {
       "platform": "linux",
@@ -367,7 +371,7 @@
     {
       "platform": "linux",
       "from": ["apt:nvidia-container-toolkit", "dnf:nvidia-container-toolkit", "pacman:nvidia-container-toolkit", "zypper:nvidia-container-toolkit"],
-      "note": "Not installed. It lets containers use the NVIDIA graphics card, it comes from NVIDIA's own repository, and it changes the container setup for the whole machine, so Endstate leaves it to you. To run CUDA in containers, add NVIDIA's repository, install nvidia-container-toolkit, then run `nvidia-ctk runtime configure` for your container engine."
+      "note": "Not installed. It lets containers use the NVIDIA graphics card, and it changes the container setup for the whole machine, so Endstate leaves it to you. To run CUDA in containers, install nvidia-container-toolkit, on most distributions from NVIDIA's own repository, then run `nvidia-ctk runtime configure` for your container engine."
     }
   ]
 }

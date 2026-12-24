@@ -161,6 +161,10 @@ func RunSchedule(flags ScheduleFlags) (interface{}, *envelope.Error) {
 // schedule enable
 // ---------------------------------------------------------------------------
 
+// scheduleRegistrationLimit bounds the wait for another registration, and then
+// the work with the native scheduler.
+var scheduleRegistrationLimit = 30 * time.Second
+
 func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	if !scheduleRunSupportedFn() {
 		return nil, envelope.NewError(envelope.ErrNotSupported, "Schedule registration is unsupported on this platform.")
@@ -178,10 +182,10 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, refusal
 	}
 	reg := scheduleRegistrarFn()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	lockCtx, cancelLock := context.WithTimeout(context.Background(), scheduleRegistrationLimit)
+	defer cancelLock()
 
-	unlock, lockErr := reg.LockRegistration(ctx)
+	unlock, lockErr := reg.LockRegistration(lockCtx)
 	if lockErr != nil {
 		return nil, scheduleRegistrationFailure(lockErr)
 	}
@@ -228,6 +232,9 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to acquire schedule state lock: "+err.Error())
 	}
 	defer func() { _ = lock.Unlock() }()
+	// A run holds run.lock during its upload, so the limit starts after the wait.
+	ctx, cancel := context.WithTimeout(context.Background(), scheduleRegistrationLimit)
+	defer cancel()
 	// Validate and normalise existing state before mutating Task Scheduler. A
 	// corrupt config is a local safety failure, not a reason to create work that
 	// cannot be described or safely resumed.
@@ -322,10 +329,10 @@ func runScheduleDisable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrNotSupported, "Schedule registration is unsupported on this platform.")
 	}
 	reg := scheduleRegistrarFn()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	lockCtx, cancelLock := context.WithTimeout(context.Background(), scheduleRegistrationLimit)
+	defer cancelLock()
 
-	unlock, lockErr := reg.LockRegistration(ctx)
+	unlock, lockErr := reg.LockRegistration(lockCtx)
 	if lockErr != nil {
 		return nil, scheduleRegistrationFailure(lockErr)
 	}
@@ -344,6 +351,9 @@ func runScheduleDisable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to acquire schedule state lock: "+err.Error())
 	}
 	defer func() { _ = lock.Unlock() }()
+	// A run holds run.lock during its upload, so the limit starts after the wait.
+	ctx, cancel := context.WithTimeout(context.Background(), scheduleRegistrationLimit)
+	defer cancel()
 
 	cfgPath := schedule.ConfigPath(stateDir)
 	cfg, err := schedule.ReadConfig(cfgPath)

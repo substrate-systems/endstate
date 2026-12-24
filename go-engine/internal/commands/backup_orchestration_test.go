@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -211,6 +212,34 @@ type pushPullBackend struct {
 	// deadURL is a closed httptest server's URL; connecting to it fails at
 	// the transport layer.
 	deadURL string
+
+	// down cuts every new connection to the substrate mock before a request is
+	// read, so the same address can be unreachable and come back.
+	down atomic.Bool
+}
+
+// goOffline makes the substrate mock unreachable, also for a client that still
+// holds a kept-alive connection from an earlier run.
+func (pp *pushPullBackend) goOffline() {
+	pp.down.Store(true)
+	pp.srv.CloseClientConnections()
+}
+
+func (pp *pushPullBackend) goOnline() { pp.down.Store(false) }
+
+type gatedListener struct {
+	net.Listener
+	down *atomic.Bool
+}
+
+func (l gatedListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil || !l.down.Load() {
+			return conn, err
+		}
+		_ = conn.Close()
+	}
 }
 
 func newPushPullBackend(t *testing.T) *pushPullBackend {
@@ -320,7 +349,9 @@ func newPushPullBackend(t *testing.T) *pushPullBackend {
 
 	// Substrate mock.
 	mux := http.NewServeMux()
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewUnstartedServer(mux)
+	srv.Listener = gatedListener{Listener: srv.Listener, down: &pp.down}
+	srv.Start()
 	pp.srv = srv
 	t.Cleanup(srv.Close)
 	addAuthRoutesWithCapabilitySource(mux, srv, func() []string { return pp.backupAPICapabilities })

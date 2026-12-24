@@ -96,6 +96,9 @@ func TestCreateCaptureBundleFiltersCatalogSecretModules(t *testing.T) {
 			`"name"="SENTINEL-CCLEANER-NAME"`,
 			`"License"="SENTINEL-CCLEANER-LICENSE"`,
 			`"WINDOW_WIDTH"="1024"`,
+			`"Say \"hi\""="ok"`,
+			`"Notes"="first line`,
+			`second line"`,
 			`"(App)Cookies"="True"`,
 		),
 		strings.ToLower(`HKCU\Software\TigerVNC\vncviewer`): regExportUTF16(
@@ -118,43 +121,6 @@ func TestCreateCaptureBundleFiltersCatalogSecretModules(t *testing.T) {
 			`[HKEY_CURRENT_USER\Software\Binary Fortress Software\DisplayFusion\Taskbars\1]`,
 			`"Enabled"=dword:00000001`,
 		),
-		strings.ToLower(`HKCU\Software\RealVNC\vncviewer`): regExportUTF16(
-			"Windows Registry Editor Version 5.00",
-			"",
-			`[HKEY_CURRENT_USER\Software\RealVNC\vncviewer]`,
-			`"Password"="SENTINEL-REALVNC-TOP"`,
-			`"Scaling"="AspectFit"`,
-			"",
-			`[HKEY_CURRENT_USER\Software\RealVNC\vncviewer\Connections\office]`,
-			`"EncryptedPassword"=hex(3):53,45,4e,54,49,4e,45,4c`,
-			`"Host"="viewer.example.invalid"`,
-			"",
-			`[HKEY_CURRENT_USER\Software\RealVNC\vncviewer\Password]`,
-			`"Store"="SENTINEL-REALVNC-KEY"`,
-		),
-		strings.ToLower(`HKCU\Software\VS Revo Group`): regExportUTF16(
-			"Windows Registry Editor Version 5.00",
-			"",
-			`[HKEY_CURRENT_USER\Software\VS Revo Group\Revo Uninstaller Pro]`,
-			`"License"="SENTINEL-REVO-LICENSE"`,
-			`"Notes"="first line`,
-			`second line"`,
-			`"View"=dword:00000002`,
-			"",
-			`[HKEY_CURRENT_USER\Software\VS Revo Group\Revo Uninstaller Pro\License]`,
-			`"Key"="SENTINEL-REVO-KEY"`,
-		),
-		strings.ToLower(`HKCU\Software\TablePlus\TablePlus`): regExportUTF16(
-			"Windows Registry Editor Version 5.00",
-			"",
-			`[HKEY_CURRENT_USER\Software\TablePlus\TablePlus]`,
-			`@="default-profile"`,
-			`"Say \"hi\""="ok"`,
-			`"Theme"="dark"`,
-			"",
-			`[HKEY_CURRENT_USER\Software\TablePlus\TablePlus\WinSparkle]`,
-			`"UpdateToken"="SENTINEL-TABLEPLUS-WINSPARKLE"`,
-		),
 	}
 	originalExport := runRegistryExport
 	t.Cleanup(func() { runRegistryExport = originalExport })
@@ -171,9 +137,6 @@ func TestCreateCaptureBundleFiltersCatalogSecretModules(t *testing.T) {
 		loadShippedModule(t, "apps", "ccleaner"),
 		loadShippedModule(t, "apps", "tigervnc"),
 		loadShippedModule(t, "apps", "displayfusion"),
-		loadShippedModule(t, "apps", "realvnc-viewer"),
-		loadShippedModule(t, "apps", "revo-uninstaller"),
-		loadShippedModule(t, "apps", "tableplus"),
 		testLegacyCaptureModule(t, dir, "apps.safe-file", "settings"),
 	}
 	result, err := CreateCaptureBundle(testCaptureBundleRequest(t, dir, selected, nil))
@@ -191,13 +154,10 @@ func TestCreateCaptureBundleFiltersCatalogSecretModules(t *testing.T) {
 		}
 	}
 	for payload, setting := range map[string]string{
-		"configs/ccleaner/CCleaner.reg":            `"WINDOW_WIDTH"="1024"`,
-		"configs/tigervnc/vncviewer.reg":           `"FullScreen"=dword:00000001`,
-		"configs/displayfusion/HotKeys.reg":        `"HotKey_MoveWindow"="Ctrl+Alt+M"`,
-		"configs/displayfusion/Taskbars.reg":       `"Enabled"=dword:00000001`,
-		"configs/realvnc-viewer/vncviewer.reg":     `"Host"="viewer.example.invalid"`,
-		"configs/revo-uninstaller/VSRevoGroup.reg": "\"Notes\"=\"first line\r\nsecond line\"",
-		"configs/tableplus/Settings.reg":           `"Say \"hi\""="ok"`,
+		"configs/ccleaner/CCleaner.reg":      "\"Notes\"=\"first line\r\nsecond line\"",
+		"configs/tigervnc/vncviewer.reg":     `"FullScreen"=dword:00000001`,
+		"configs/displayfusion/HotKeys.reg":  `"HotKey_MoveWindow"="Ctrl+Alt+M"`,
+		"configs/displayfusion/Taskbars.reg": `"Enabled"=dword:00000001`,
 	} {
 		data, ok := entries[payload]
 		if !ok {

@@ -247,6 +247,8 @@ The GUI and automation may rely on the following behaviors.
 **Validate**
 `validate-export --manifest <path> [--export <snapshotRoot>]`
 
+Every source of an export is a file or folder of the export folder. `validate-export` reads a source as a restore reads it. A source that is somewhere else is an error, also for an `optional` entry and also when the file exists: an absolute path, a path with `..`, or a link that leads out of the export folder. Its item event has the status `fail` and the reason `outside_export`, or `network_path_not_checked` when it leads to a network share. A missing source of an `optional` entry stays a warning.
+
 **Restore**
 `restore --manifest <path> [--export <snapshotRoot>] --enable-restore [--dry-run] [--restore-target <captureId>=<targetInstanceId>]`
 

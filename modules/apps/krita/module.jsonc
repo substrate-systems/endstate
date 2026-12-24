@@ -2,8 +2,10 @@
   // Config Module: Krita
   // Provides verify/restore/capture configuration for Krita (digital painting)
   // Two distinct locations on Windows:
-  //   - Config files (preferences, shortcuts) live directly in %LOCALAPPDATA%\ as kritarc, kritashortcutsrc, etc.
-  //   - The user resource folder (brush presets, workspaces, brushes, palettes, ...) lives in %APPDATA%\krita\
+  //   - Config files (options, shortcuts, display options) live directly in %LOCALAPPDATA%\. The options
+  //     (kritarc) are not captured: Python plugins write their own options into the same file, also keys.
+  //   - The resource folder %APPDATA%\krita\ holds one folder for each kind of resource. These are named
+  //     here, because Python plugins write their own folders beside them, also with logins.
 
   "id": "apps.krita",
   "displayName": "Krita",
@@ -16,18 +18,11 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\kritarc" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Krita (x64)\\bin\\krita.exe" }
   ],
 
   "restore": [
-    // Config files (preferences + custom keyboard shortcuts) live directly under %LOCALAPPDATA%
-    {
-      "type": "copy",
-      "source": "./payload/apps/krita/kritarc",
-      "target": "%LOCALAPPDATA%\\kritarc",
-      "backup": true,
-      "optional": true
-    },
+    // The shortcuts and the display options live directly under %LOCALAPPDATA%
     {
       "type": "copy",
       "source": "./payload/apps/krita/kritashortcutsrc",
@@ -42,52 +37,375 @@
       "backup": true,
       "optional": true
     },
-    // User resource folder: brush presets, brushes, workspaces, palettes, gradients, patterns, bundles, etc.
+    {
+      // Brushes
+      "type": "copy",
+      "source": "./payload/apps/krita/paintoppresets",
+      "target": "%APPDATA%\\krita\\paintoppresets",
+      "backup": true,
+      "optional": true
+    },
     {
       "type": "copy",
-      "source": "./payload/apps/krita/krita",
-      "target": "%APPDATA%\\krita",
+      "source": "./payload/apps/krita/brushes",
+      "target": "%APPDATA%\\krita\\brushes",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\resourcecache.sqlite",
-        "**\\resourcecache.sqlite-*",
-        "**\\*.sqlite.backup",
-        "**\\*.log"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/preset_icons",
+      "target": "%APPDATA%\\krita\\preset_icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Colours, patterns and shapes
+      "type": "copy",
+      "source": "./payload/apps/krita/gradients",
+      "target": "%APPDATA%\\krita\\gradients",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/palettes",
+      "target": "%APPDATA%\\krita\\palettes",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/patterns",
+      "target": "%APPDATA%\\krita\\patterns",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/gamutmasks",
+      "target": "%APPDATA%\\krita\\gamutmasks",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/symbols",
+      "target": "%APPDATA%\\krita\\symbols",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Layer and text styles, and scripts of the SeExpr layer
+      "type": "copy",
+      "source": "./payload/apps/krita/asl",
+      "target": "%APPDATA%\\krita\\asl",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/layerstyles",
+      "target": "%APPDATA%\\krita\\layerstyles",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/css_styles",
+      "target": "%APPDATA%\\krita\\css_styles",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/seexpr_scripts",
+      "target": "%APPDATA%\\krita\\seexpr_scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Workspaces, windows and sessions
+      "type": "copy",
+      "source": "./payload/apps/krita/workspaces",
+      "target": "%APPDATA%\\krita\\workspaces",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/windowlayouts",
+      "target": "%APPDATA%\\krita\\windowlayouts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/sessions",
+      "target": "%APPDATA%\\krita\\sessions",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/tasksets",
+      "target": "%APPDATA%\\krita\\tasksets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Shortcut and input profiles, colour themes and document templates
+      "type": "copy",
+      "source": "./payload/apps/krita/input",
+      "target": "%APPDATA%\\krita\\input",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/shortcuts",
+      "target": "%APPDATA%\\krita\\shortcuts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/color-schemes",
+      "target": "%APPDATA%\\krita\\color-schemes",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/krita/templates",
+      "target": "%APPDATA%\\krita\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Tags of the resources
+      "type": "copy",
+      "source": "./payload/apps/krita/tags",
+      "target": "%APPDATA%\\krita\\tags",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
       // Config files (directly under %LOCALAPPDATA%, not in a krita\ subfolder)
-      { "source": "%LOCALAPPDATA%\\kritarc", "dest": "apps/krita/kritarc", "optional": true },
       { "source": "%LOCALAPPDATA%\\kritashortcutsrc", "dest": "apps/krita/kritashortcutsrc", "optional": true },
       { "source": "%LOCALAPPDATA%\\kritadisplayrc", "dest": "apps/krita/kritadisplayrc", "optional": true },
-      // Full user resource folder (brush presets, workspaces, palettes, gradients, patterns, bundles, ...)
-      { "source": "%APPDATA%\\krita", "dest": "apps/krita/krita", "optional": true }
+      // Brushes
+      { "source": "%APPDATA%\\krita\\paintoppresets", "dest": "apps/krita/paintoppresets", "optional": true },
+      { "source": "%APPDATA%\\krita\\brushes", "dest": "apps/krita/brushes", "optional": true },
+      { "source": "%APPDATA%\\krita\\preset_icons", "dest": "apps/krita/preset_icons", "optional": true },
+      // Colours, patterns and shapes
+      { "source": "%APPDATA%\\krita\\gradients", "dest": "apps/krita/gradients", "optional": true },
+      { "source": "%APPDATA%\\krita\\palettes", "dest": "apps/krita/palettes", "optional": true },
+      { "source": "%APPDATA%\\krita\\patterns", "dest": "apps/krita/patterns", "optional": true },
+      { "source": "%APPDATA%\\krita\\gamutmasks", "dest": "apps/krita/gamutmasks", "optional": true },
+      { "source": "%APPDATA%\\krita\\symbols", "dest": "apps/krita/symbols", "optional": true },
+      // Layer and text styles, and scripts of the SeExpr layer
+      { "source": "%APPDATA%\\krita\\asl", "dest": "apps/krita/asl", "optional": true },
+      { "source": "%APPDATA%\\krita\\layerstyles", "dest": "apps/krita/layerstyles", "optional": true },
+      { "source": "%APPDATA%\\krita\\css_styles", "dest": "apps/krita/css_styles", "optional": true },
+      { "source": "%APPDATA%\\krita\\seexpr_scripts", "dest": "apps/krita/seexpr_scripts", "optional": true, "includeGlobs": ["*.kse"] },
+      // Workspaces, windows and sessions
+      { "source": "%APPDATA%\\krita\\workspaces", "dest": "apps/krita/workspaces", "optional": true },
+      { "source": "%APPDATA%\\krita\\windowlayouts", "dest": "apps/krita/windowlayouts", "optional": true },
+      { "source": "%APPDATA%\\krita\\sessions", "dest": "apps/krita/sessions", "optional": true },
+      { "source": "%APPDATA%\\krita\\tasksets", "dest": "apps/krita/tasksets", "optional": true },
+      // Shortcut and input profiles, colour themes and document templates
+      { "source": "%APPDATA%\\krita\\input", "dest": "apps/krita/input", "optional": true },
+      { "source": "%APPDATA%\\krita\\shortcuts", "dest": "apps/krita/shortcuts", "optional": true },
+      { "source": "%APPDATA%\\krita\\color-schemes", "dest": "apps/krita/color-schemes", "optional": true },
+      { "source": "%APPDATA%\\krita\\templates", "dest": "apps/krita/templates", "optional": true },
+      // Tags of the resources
+      { "source": "%APPDATA%\\krita\\tags", "dest": "apps/krita/tags", "optional": true }
     ],
     "excludeGlobs": [
-      // Regenerable resource cache database (rebuilt by Krita on startup; can be large)
-      "**\\resourcecache.sqlite",
-      "**\\resourcecache.sqlite-*",
-      "**\\*.sqlite.backup",
-      // Logs / temp / crash artifacts
       "**\\*.log",
-      "**\\Cache\\**",
-      "**\\Temp\\**",
-      "**\\*.tmp",
-      // Config backup file written when preferences are reset
-      "**\\kritarc.backup"
+      "**\\*.tmp"
     ]
+  },
+
+  "secrets": {
+    "files": [
+      // The options of Krita and of every Python plugin (Krita.writeSetting), also API keys
+      "%LOCALAPPDATA%\\kritarc",
+      // access_token and server_authorization of the AI Diffusion plugin
+      "%APPDATA%\\krita\\ai_diffusion"
+    ],
+    "warning": "Python plugins keep their options in kritarc, together with the options of Krita, and a plugin can keep the key of an online service there. The AI Diffusion plugin keeps the token of its account in the folder ai_diffusion. Neither is captured or restored. Set the options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  // Krita holds its settings in memory and its settings dialog writes all of them.
+  "portableSettingsRequireAppClosed": true,
+  // KConfig writes these keys before the first section, so no target has one.
+  "portableSettings": {
+    "cursor.shape": {
+      "type": "integer", "minimum": 0, "maximum": 8,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "newCursorStyle" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "newCursorStyle" }
+      }
+    },
+    "cursor.outline": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "newOutlineStyle" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "newOutlineStyle" }
+      }
+    },
+    "cursor.outlineWhilePainting": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "ShowOutlineWhilePainting" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "ShowOutlineWhilePainting" }
+      }
+    },
+    "window.documentMode": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "mdi_viewmode" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "mdi_viewmode" }
+      }
+    },
+    "window.canvasMessages": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "showOnCanvasMessages" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "showOnCanvasMessages" }
+      }
+    },
+    "tools.optionsInDocker": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "ToolOptionsInDocker" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "ToolOptionsInDocker" }
+      }
+    },
+    "tools.swapSelectionModifiers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "switchSelectionCtrlAlt" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "switchSelectionCtrlAlt" }
+      }
+    },
+    "tools.transformAfterPaste": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "activateTransformToolAfterPaste" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "activateTransformToolAfterPaste" }
+      }
+    },
+    "files.autoSaveSeconds": {
+      "type": "integer", "minimum": 0, "maximum": 86400,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "AutoSaveInterval" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "AutoSaveInterval" }
+      }
+    },
+    "files.backup": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "CreateBackupFile" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "CreateBackupFile" }
+      }
+    },
+    "history.undoLimit": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "undoStackLimit" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "undoStackLimit" }
+      }
+    },
+    "layers.renamePasted": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "renamePastedLayers" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "renamePastedLayers" }
+      }
+    },
+    "canvas.hideScrollbars": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideScrollbars" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideScrollbars" }
+      }
+    },
+    "canvas.checkerSize": {
+      "type": "integer", "minimum": 1, "maximum": 256,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "checksize" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "checksize" }
+      }
+    },
+    "canvas.smoothSelectionOutline": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "AntialiasSelectionOutline" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "AntialiasSelectionOutline" }
+      }
+    },
+    "canvasOnly.hideDockers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideDockersFullScreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideDockersFullScreen" }
+      }
+    },
+    "canvasOnly.hideMenu": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideMenuFullScreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideMenuFullScreen" }
+      }
+    },
+    "canvasOnly.hideScrollbars": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideScrollbarsFullScreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideScrollbarsFullScreen" }
+      }
+    },
+    "canvasOnly.hideStatusBar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideStatusbarFullScreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideStatusbarFullScreen" }
+      }
+    },
+    "canvasOnly.hideTitleBar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideTitleBarFullscreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideTitleBarFullscreen" }
+      }
+    },
+    "canvasOnly.hideToolbar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideToolbarFullscreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideToolbarFullscreen" }
+      }
+    }
   },
 
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "driver": "flatpak", "ref": "org.kde.krita" }
+      "install": { "driver": "flatpak", "ref": "org.kde.krita" },
+      // Named by the archives of Ubuntu, Fedora and openSUSE Tumbleweed and by
+      // the package recipe of Arch Linux.
+      "equivalents": { "apt": ["krita"], "dnf": ["krita"], "pacman": ["krita"], "zypper": ["krita"] },
+      "otherCopies": { "snap": "krita", "nix": "krita" },
+      "matches": { "exe": ["krita"] }
     }
   },
 
-  "notes": "Captures Krita preferences (kritarc, kritashortcutsrc, kritadisplayrc) from %LOCALAPPDATA% and the full user resource folder (%APPDATA%\\krita: paintoppresets, brushes, workspaces, palettes, gradients, patterns, bundles). Excludes the regenerable resourcecache.sqlite database, logs, temp, and the kritarc.backup file. No credentials involved. Confidence: high - config and resource folder paths confirmed by official Krita manual (FAQ + Resource Management) and corroborated by Krita Artists community sources."
+  "notes": "Captures the shortcuts and the display options of Krita (kritashortcutsrc, kritadisplayrc) from %LOCALAPPDATA%, and the resources of the person from %APPDATA%\\krita. The options file kritarc is not captured, because Python plugins keep their own options in it, also the key of an online service. Named preferences of the cursor, the canvas, the tools and saving move on their own, also between Windows and Linux. Set the other options again on a new PC. Each kind of resource has a folder in %APPDATA%\\krita: brush presets, brushes, gradients, palettes, patterns, symbols, layer styles, workspaces, sessions, templates, input profiles and others. The module names these folders, because Python plugins write their own folders beside them. One of them, ai_diffusion, holds the token of an account. Imported bundles (.bundle, .abr, .asl) lie beside the folders and do not travel; import them again on a new PC. The plugins do not travel either. kritarc is a file of KDE's KConfig, which can mark a key or a group: [$i] locks it, [$e] expands variables in it, [$d] deletes it, and key[de] is its value for one language. A preference with such a mark, or in a locked group or file, is reported and neither carried nor written, so a locked key stays as it is. Marks on other keys stay in the file and stop nothing, except [$i] on a line of its own, which locks the whole file. A lock in a system-wide kritarc is not seen. Confidence: high - Krita source (KisResourceTypes.cpp, KisApplication.cpp, libkis/Krita.cpp) and manual."
 }

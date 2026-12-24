@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
@@ -126,6 +127,7 @@ func validationModuleAuthorityIsPinned(mod *modules.Module) bool {
 	liveDeclarations, pinnedDeclarations := *mod, *pinned
 	liveDeclarations.FilePath, liveDeclarations.ModuleDir, liveDeclarations.Tier = "", "", ""
 	pinnedDeclarations.FilePath, pinnedDeclarations.ModuleDir, pinnedDeclarations.Tier = "", "", ""
+	liveDeclarations.Former = nil // the catalogue adds them, not the module
 	return reflect.DeepEqual(liveDeclarations, pinnedDeclarations)
 }
 
@@ -276,7 +278,7 @@ func validateValidationManifestContracts(session *ValidationModeSession, mod *mo
 	}
 	captureOnlyProvenance := validationModuleDeclaresCaptureOnlyProvenance(mod)
 	requiresModuleProvenance := len(mf.Restore) > 0 || legacyLayout != "" || captureOnlyProvenance && len(mf.Verify) > 0
-	if requiresModuleProvenance && !seenModule || seenModule && !requiresModuleProvenance && !captureOnlyProvenance {
+	if requiresModuleProvenance && !seenModule || seenModule && !requiresModuleProvenance && !captureOnlyProvenance && !validationModuleIsVerifyOnlyWithoutPackage(mod) {
 		return validationPreflightFailure(session, "configModules", "module-provenance", isolationReasonUnsafePath)
 	}
 
@@ -305,6 +307,13 @@ func validateValidationManifestContracts(session *ValidationModeSession, mod *mo
 	return validateValidationConfigCaptures(session, mod, mf, plans, portableRoot)
 }
 
+// A module that no package manager has and that only declares verifiers is
+// reachable by its name alone, so configModules is its sole provenance.
+func validationModuleIsVerifyOnlyWithoutPackage(mod *modules.Module) bool {
+	return mod != nil && mod.EffectiveSchemaVersion() == 1 && len(mod.Verify) > 0 && len(mod.Restore) == 0 && !mod.Capture.HasCaptureWork() &&
+		len(mod.Matches.Winget) == 0 && len(mod.Matches.Chocolatey) == 0
+}
+
 func validationModuleDeclaresCaptureOnlyProvenance(mod *modules.Module) bool {
 	if mod == nil || mod.EffectiveSchemaVersion() != 1 || mod.Capture == nil || len(mod.Restore) != 0 {
 		return false
@@ -313,8 +322,8 @@ func validationModuleDeclaresCaptureOnlyProvenance(mod *modules.Module) bool {
 }
 
 // validationContractKey is one manifest entry that a module projects. An
-// optional entry is a capture-bound registry value: capture leaves it out when
-// the value was not set on the captured PC.
+// optional entry is a capture-bound registry value or a check for a settings file:
+// capture leaves it out when the captured PC did not have the value or the file.
 type validationContractKey struct {
 	key      string
 	optional bool
@@ -425,7 +434,9 @@ func validateValidationConfigCaptures(session *ValidationModeSession, mod *modul
 		if generation == nil {
 			return validationPreflightFailure(session, prefix+".sourceGeneration", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.SourceGenerationFingerprint != generation.Fingerprint {
+		// A save made with a released definition carries that definition's fingerprint and revision
+		released := capture.SourceGenerationFingerprint != generation.Fingerprint
+		if released && !slices.Contains(generation.AcceptsSourceFingerprints, capture.SourceGenerationFingerprint) {
 			return validationPreflightFailure(session, prefix+".sourceGenerationFingerprint", "module-provenance", isolationReasonUnsafePath)
 		}
 		detector := validationInstanceDetector(mod, capture.SourceInstance.DetectorID)
@@ -462,10 +473,10 @@ func validateValidationConfigCaptures(session *ValidationModeSession, mod *modul
 		if capture.SourcePlatform != mod.Platform {
 			return validationPreflightFailure(session, prefix+".sourcePlatform", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.CaptureModule.ContentHash != mod.Revision {
+		if revision := capture.CaptureModule.ContentHash; !validationSHA256Pattern.MatchString(revision) || (revision != mod.Revision) != released {
 			return validationPreflightFailure(session, prefix+".captureModule.contentHash", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.CaptureModule.SnapshotPath != validationSnapshotPath(mod) {
+		if capture.CaptureModule.SnapshotPath != validationSnapshotPath(mod.ID, capture.CaptureModule.ContentHash) {
 			return validationPreflightFailure(session, prefix+".captureModule.snapshotPath", "module-provenance", isolationReasonUnsafePath)
 		}
 		if capture.PayloadRoot != bundle.ConfigPayloadRoot(mod.ID, expectedID) {
@@ -542,8 +553,8 @@ func validationCapturePlanIndex(plans []validationProductionConfigPlan, setID, g
 	return -1
 }
 
-func validationSnapshotPath(mod *modules.Module) string {
-	return path.Join("provenance", "modules", validationSafeModuleID(mod.ID)+"-"+mod.Revision+".json")
+func validationSnapshotPath(moduleID, revision string) string {
+	return path.Join("provenance", "modules", validationSafeModuleID(moduleID)+"-"+revision+".json")
 }
 
 func validationSafeModuleID(moduleID string) string {
@@ -607,7 +618,7 @@ func projectModuleVerifies(mod *modules.Module) []validationContractKey {
 			Type: value.Type, Command: value.Command, Path: value.Path,
 			ValueName: value.ValueName, ValueType: value.ValueType, Data: value.Data,
 		})
-		result = append(result, validationContractKey{key: key, optional: bound})
+		result = append(result, validationContractKey{key: key, optional: bound || mod.ChecksSettings(value)})
 	}
 	return result
 }

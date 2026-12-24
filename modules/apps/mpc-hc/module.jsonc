@@ -144,11 +144,17 @@
       // User name and password of each subtitle provider
       { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "SubtitlesProviders" },
       // Free command line of yt-dlp, which accepts a login
-      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "YDLCommandLine" }
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "YDLCommandLine" },
+      // The files and the folders that a person opened last
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastQuickOpenPath" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastFileOpenDirPath" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastFileSaveCopyPath" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastOpenDir" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Dialogs\\DebugShaders", "valueName": "LastFile" }
     ],
-    "warning": "SubtitlesProviders holds the user name and the password of each subtitle provider, and the password is easy to recover. YDLCommandLine is a free command line of yt-dlp and can hold a login. Older versions keep saved logins in the subkey Logins. The histories and the favourites hold opened addresses, which can include a login. None of them is captured or restored. Enter the login of the subtitle providers again after a rebuild.",
+    "warning": "SubtitlesProviders holds the user name and the password of each subtitle provider, and the password is easy to recover. YDLCommandLine is a free command line of yt-dlp and can hold a login. Older versions keep saved logins in the subkey Logins. The histories and the favourites hold opened addresses, which can include a login. The last files and folders stay behind too. None of them is captured or restored. Enter the login of the subtitle providers again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "The installed MPC-HC (clsid2 fork) keeps its settings in the registry below HKCU\\Software\\MPC-HC\\MPC-HC. Captures these subkeys: Settings (player options), Commands2 and Mouse (key and button assignments), Toolbars, Filters, Internal Filters, Shaders, FileFormats2, Capture, DVBConfiguration2 and Dialogs. Two values of Settings stay behind: SubtitlesProviders (the user name and password of each subtitle provider, together with the choice of providers) and YDLCommandLine (free options of yt-dlp). Not captured: Logins (saved logins of older versions), the histories MediaHistory, PlaylistHistory, Recent File List and Recent Dub List, and Favorites, because an opened address can include a login. Choose the subtitle providers, enter their logins and add the favourites again on a new PC. Portable mode keeps the settings in mpc-hc64.ini next to the program and is not captured."
+  "notes": "The installed MPC-HC (clsid2 fork) keeps its settings in the registry below HKCU\\Software\\MPC-HC\\MPC-HC. Captures these subkeys: Settings (player options), Commands2 and Mouse (key and button assignments), Toolbars, Filters, Internal Filters, Shaders, FileFormats2, Capture, DVBConfiguration2 and Dialogs. The last files and folders stay behind (LastQuickOpenPath, LastFileOpenDirPath, LastFileSaveCopyPath and LastOpenDir of Settings, and LastFile of Dialogs), and so do two other values of Settings: SubtitlesProviders (the user name and password of each subtitle provider, together with the choice of providers) and YDLCommandLine (free options of yt-dlp). Not captured: Logins (saved logins of older versions), the histories MediaHistory, PlaylistHistory, Recent File List and Recent Dub List, and Favorites, because an opened address can include a login. Choose the subtitle providers, enter their logins and add the favourites again on a new PC. Portable mode keeps the settings in mpc-hc64.ini next to the program and is not captured."
 }

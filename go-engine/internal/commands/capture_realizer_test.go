@@ -241,6 +241,31 @@ func TestRunCaptureRealizer_EmitsBareAttrHostKeyedRefs(t *testing.T) {
 
 // --pin is accepted as a no-op on the realizer path: versions are already
 // recorded unconditionally there, so the flag must change nothing.
+// An app that Endstate installed sits in the profile as p0. The capture must
+// record its version and must not show the person that internal name.
+func TestRunCaptureRealizer_NamesAndVersionsAppsThatEndstateInstalled(t *testing.T) {
+	const source = "github:NixOS/nixpkgs/1111111111111111111111111111111111111111"
+	set := realizer.Set{Generation: 1, Elements: map[string]realizer.Element{"p0": {
+		ID: "search", Name: "p0", AttrPath: "packages.x86_64-linux.p0",
+		URL:        "path:/nix/store/11111111111111111111111111111111-metadata",
+		StorePaths: []string{"/nix/store/00000000000000000000000000000000-ripgrep-14.1.1"},
+		Resolution: &realizer.InputResolution{ExpandedRef: source + "#ripgrep", Source: realizer.InputSource{URL: source, Strength: "immutable"}},
+	}}}
+	out := filepath.Join(t.TempDir(), "captured.jsonc")
+	var buf bytes.Buffer
+	emitter := events.NewEmitterWithWriter("capture-names", true, &buf)
+	if _, eerr := runCaptureRealizer(CaptureFlags{Out: out}, &fakeRealizer{currentSet: set}, emitter); eerr != nil {
+		t.Fatalf("runCaptureRealizer: %+v", eerr)
+	}
+	apps := readCapturedManifest(t, out).Apps
+	if len(apps) != 1 || apps[0].ID != "search" || apps[0].Version != "14.1.1" {
+		t.Fatalf("captured apps = %+v, want search at 14.1.1", apps)
+	}
+	if strings.Contains(buf.String(), `"p0"`) || !strings.Contains(buf.String(), "Detected search") {
+		t.Fatalf("events name the profile element instead of the app: %s", buf.String())
+	}
+}
+
 func TestRunCaptureRealizer_PinFlag_IsNoOp(t *testing.T) {
 	outDefault := filepath.Join(t.TempDir(), "default.jsonc")
 	outPinned := filepath.Join(t.TempDir(), "pinned.jsonc")

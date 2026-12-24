@@ -63,6 +63,13 @@ type Module struct {
 	Realization         string                     `json:"-"`
 	Mappings            []PlatformMappingDef       `json:"-"`
 	HomeManagerAdapter  *HomeManagerAdapterBinding `json:"-"`
+	// Former lists the targets that saves of earlier releases have for this module and that
+	// it does not declare any more (set at load time).
+	Former []FormerTarget `json:"-"`
+	// LeaveOut lists the registry keys below a target of this module that a save of an
+	// earlier release can have and that a restore of a selection leaves alone (set at load
+	// time).
+	LeaveOut []FormerException `json:"-"`
 	// canonicalSnapshot pins the parsed declarative module bytes at catalog load.
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
@@ -373,10 +380,14 @@ type CaptureDesktopValue struct {
 }
 
 // CaptureFile describes a single file mapping for capture operations.
+// IncludeGlobs names the files that travel from a folder; without it every file
+// of the folder travels that no exclude list names. It does not apply to a
+// Source that is a file.
 type CaptureFile struct {
-	Source   string `json:"source"`
-	Dest     string `json:"dest"`
-	Optional bool   `json:"optional,omitempty"`
+	Source       string   `json:"source"`
+	Dest         string   `json:"dest"`
+	Optional     bool     `json:"optional,omitempty"`
+	IncludeGlobs []string `json:"includeGlobs,omitempty"`
 }
 
 // CaptureRegistryKey describes a single registry key mapping for capture operations.

@@ -81,6 +81,11 @@ func TestMain(m *testing.M) {
 	// foreign host state rather than part of the fixture contract.
 	_ = os.Unsetenv("GITHUB_WORKSPACE")
 	_ = os.Unsetenv("RUNNER_WORKSPACE")
+	// A test gives each run its own ENDSTATE_ROOT and HOME. The folders that the caller
+	// names here come before both, so the tests would share one state folder.
+	for _, name := range []string{"ENDSTATE_STATE_ROOT", "XDG_STATE_HOME", "XDG_CONFIG_HOME"} {
+		_ = os.Unsetenv(name)
+	}
 
 	cleanup := func() {}
 	if os.Getenv("ENDSTATE_ROOT") == "" {

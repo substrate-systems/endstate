@@ -10,11 +10,19 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 )
 
-// describePackages completes the package rows of a plan or an apply with what the
-// manifest asks for: the source, when it is not the standard one, and the version. The
-// version of a package that apply found or installed stays the one that is there.
-func describePackages(result interface{}, apps []manifest.App) {
-	requested := requestedVersions(apps)
+// describePackages completes the rows of a plan or an apply with what the manifest asks
+// for: the source of a package, when it is not the standard one, and the version. The
+// version of a package that apply found or installed stays the one that is there. A row
+// that the engine made for the settings of an app names their module. goos is the system of
+// the rows, and apps have their references for it.
+func describePackages(result interface{}, apps []manifest.App, goos string) {
+	requested := requestedVersions(apps, goos)
+	made := map[string]string{} // such an app has no package, and shares its ID with no app of the file
+	for _, app := range apps {
+		if app.StandsFor != "" {
+			made[app.ID] = app.StandsFor
+		}
+	}
 	switch r := result.(type) {
 	case *PlanResult:
 		if r == nil {
@@ -24,6 +32,9 @@ func describePackages(result interface{}, apps []manifest.App) {
 			row := &r.Actions[i]
 			row.OtherSource = packagesource.Other(row.Driver, row.Ref)
 			row.Version = requested(row.ID, row.Ref, row.Driver)
+			if row.Driver == "manual" {
+				row.StandsFor = made[row.ID]
+			}
 		}
 	case *ApplyResult:
 		if r == nil {
@@ -36,21 +47,24 @@ func describePackages(result interface{}, apps []manifest.App) {
 			if version := requested(row.ID, ref, row.Driver); row.Version == "" && !row.isThere(false) {
 				row.Version = version
 			}
+			if row.Manual != nil {
+				row.StandsFor = made[row.ID]
+			}
 		}
 	}
 }
 
 // requestedVersions answers which version the manifest asks for in a row. Apps can share
 // an id, a reference and a driver. Their rows keep the order of the apps, so each row
-// takes the next app that fits it best: by its reference for this system, then by its driver.
-func requestedVersions(apps []manifest.App) func(id, ref, driver string) string {
+// takes the next app that fits it best: by its reference for goos, then by its driver.
+func requestedVersions(apps []manifest.App, goos string) func(id, ref, driver string) string {
 	byID := map[string][]int{}
 	for i, app := range apps {
 		byID[app.ID] = append(byID[app.ID], i)
 	}
 	used := make([]bool, len(apps))
 	standard := "nix" // the lane of an app that names no driver
-	if hostOSFn() == "windows" {
+	if goos == "windows" {
 		standard = "winget"
 	}
 	return func(id, ref, driver string) string {
@@ -73,7 +87,7 @@ func requestedVersions(apps []manifest.App) func(id, ref, driver string) string 
 			if strings.EqualFold(named, driver) {
 				rank = 1
 			}
-			if resolveAppRef(app) == ref {
+			if manifest.ResolveRef(app, goos) == ref {
 				rank += 2
 			}
 			if rank > fit {

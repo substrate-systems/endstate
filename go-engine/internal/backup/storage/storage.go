@@ -234,15 +234,19 @@ func (c *Client) CreateVersion(ctx context.Context, backupID string, encryptedMa
 	return c.createVersion(ctx, backupID, encryptedManifest, chunkMeta, "", false)
 }
 
-// SupportsVersionCreateOperationReplay returns true only when the issuer has
-// explicitly advertised the replay protocol. Discovery failures and malformed
-// optional capability data are legacy-safe false.
-func (c *Client) SupportsVersionCreateOperationReplay(ctx context.Context) bool {
+// SupportsVersionCreateOperationReplay reports whether the issuer explicitly
+// advertises the replay protocol. Absent or malformed optional capability data
+// is a legacy-safe false. A failed discovery says nothing about the capability,
+// so it is an error and never "absent".
+func (c *Client) SupportsVersionCreateOperationReplay(ctx context.Context) (bool, *envelope.Error) {
 	if c.oc == nil {
-		return false
+		return false, nil
 	}
 	doc, err := c.oc.Discovery(ctx)
-	return err == nil && doc.EndstateExtensions.SupportsVersionCreateOperationReplay()
+	if err != nil {
+		return false, discoveryError(err)
+	}
+	return doc.EndstateExtensions.SupportsVersionCreateOperationReplay(), nil
 }
 
 // CreateVersionWithReplay uses a caller-owned stable operation ID only when
@@ -252,7 +256,11 @@ func (c *Client) CreateVersionWithReplay(ctx context.Context, backupID string, e
 	if operationID == "" {
 		return c.createVersion(ctx, backupID, encryptedManifest, chunkMeta, "", false)
 	}
-	if !c.SupportsVersionCreateOperationReplay(ctx) {
+	supported, err := c.SupportsVersionCreateOperationReplay(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !supported {
 		return nil, envelope.NewError(envelope.ErrBackendIncompatible,
 			"create-version replay capability disappeared; refusing to send a persisted operation as a legacy create")
 	}
@@ -413,20 +421,24 @@ func (c *Client) backupBaseURL(ctx context.Context) (string, *envelope.Error) {
 	if err == nil && doc.EndstateExtensions.BackupAPIBase != "" {
 		return strings.TrimRight(doc.EndstateExtensions.BackupAPIBase, "/"), nil
 	}
+	if errors.Is(err, oidc.ErrDiscoveryTransport) && c.oc.HasCachedDiscovery() {
+		return c.issuer + "/api/backups", nil
+	}
+	return "", discoveryError(err)
+}
+
+func discoveryError(err error) *envelope.Error {
 	if errors.Is(err, oidc.ErrIssuerMismatch) {
-		return "", envelope.NewError(envelope.ErrBackendIncompatible,
+		return envelope.NewError(envelope.ErrBackendIncompatible,
 			"The configured backend issuer does not match its OIDC discovery document.").
 			WithRemediation("Set ENDSTATE_OIDC_ISSUER_URL to the same value on both sides, or check that your substrate deployment has it set in its server-side env.")
 	}
 	if errors.Is(err, oidc.ErrIncompatibleIssuer) {
-		return "", envelope.NewError(envelope.ErrBackendIncompatible,
+		return envelope.NewError(envelope.ErrBackendIncompatible,
 			"The configured backend's discovery document is incompatible with Endstate Backup.").
 			WithRemediation("Verify ENDSTATE_OIDC_ISSUER_URL points at a substrate-compatible backend.")
 	}
-	if errors.Is(err, oidc.ErrDiscoveryTransport) && c.oc.HasCachedDiscovery() {
-		return c.issuer + "/api/backups", nil
-	}
-	return "", envelope.NewError(envelope.ErrBackendUnreachable,
+	return envelope.NewError(envelope.ErrBackendUnreachable,
 		"Could not fetch OIDC discovery before contacting the Endstate backup service.").
 		WithRemediation("Check your network connection or override ENDSTATE_OIDC_ISSUER_URL.")
 }

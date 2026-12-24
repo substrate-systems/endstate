@@ -34,6 +34,11 @@ type Result struct {
 	SourceID        string   `json:"sourceId,omitempty"`
 	PlaybackDevices []string `json:"playbackDevices,omitempty"`
 	Reason          string   `json:"reason,omitempty"`
+	// Selected is set when a command also lists what its options leave out.
+	Selected *bool `json:"selected,omitempty"`
+	// Refused: the settings file as a whole is not understood or cannot be opened.
+	// Without it, setting_unreadable is about this value or a file that was replaced.
+	Refused bool `json:"-"`
 }
 
 // Change is one write as its undo record keeps it.
@@ -56,7 +61,8 @@ type Change struct {
 
 // Why Capture did not read a preference.
 const (
-	// The older file that the module names still waits for the app to move it.
+	// The app has to make its settings file first: from the older file that the
+	// module names, or because Endstate does not make this one.
 	ReasonMigrationPending = "app_migration_pending"
 	ReasonUnreadable       = "setting_unreadable"
 	// The installed version of the app keeps its settings in another file.
@@ -84,6 +90,7 @@ type Unread struct {
 	ModuleID string
 	Reason   string
 	Copy     manifest.InstalledCopy // the copy that the reason is about
+	Driver   string                 // what installs that copy, unless Copy names a package
 	Listed   string                 // the app's name in the system's own list
 	IDs      []string
 	Kept     []string
@@ -120,7 +127,7 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 			}
 			if reason != "" {
 				note := add(m.ID, reason, id)
-				note.Copy = app.Copy
+				note.Copy, note.Driver = app.Copy, app.Driver
 				note.Copy.Version = versionOf(app)
 				note.Listed = app.DisplayName
 			} else if value != nil {
@@ -179,8 +186,8 @@ func capturePreference(home, platform string, m *modules.Module, apps []manifest
 		if !app.Installed {
 			continue
 		}
-		if !packaged(m, app, platform) {
-			if most == 0 && listedAs(m, app, platform) {
+		if !Packaged(m, app, platform) {
+			if most == 0 && ListedAs(m, app, platform) {
 				from, reason, most = app, ReasonNoIdentity, 1
 			}
 			continue
@@ -227,7 +234,7 @@ func (p placement) capture(home, version string, def modules.PortableSettingDef)
 	if p.target.File != "" && !present(home, p.target.File) {
 		return nil, ReasonNoFile
 	}
-	d, err := read(home, p.target, def)
+	d, err := p.read(home, def)
 	if err == nil && d.route != nil {
 		d.value = nil
 		if d.route.direct(p.target) {
@@ -295,12 +302,47 @@ type Observation struct {
 // Two selected browsers cannot both own the same URL scheme. Determine all
 // claims before writing so input order never decides which app takes over.
 func (catalog Catalog) InspectAll(home, platform string, apps []manifest.App, settings []manifest.PortableSetting) []Observation {
+	return catalog.withOneHandler(platform, settings, func(s manifest.PortableSetting) (Result, *Change) {
+		return catalog.Inspect(home, platform, apps, s)
+	})
+}
+
+// InspectNew answers as InspectAll does on another computer, where apps were just
+// installed and no preference was set yet. It reads nothing of this computer, so
+// drift comes without a Change, and a chosen playback device counts as there.
+func (catalog Catalog) InspectNew(platform string, apps []manifest.App, settings []manifest.PortableSetting) []Observation {
+	return catalog.withOneHandler(platform, settings, func(s manifest.PortableSetting) (Result, *Change) {
+		r, _, at, app := catalog.owned(platform, apps, s)
+		if r.Reason != "" {
+			return r, nil
+		}
+		if at.needsStart() {
+			r.Reason = ReasonMigrationPending
+			return r, nil
+		}
+		switch at.target.Format {
+		case "url-choice":
+			r.Reason = "choose_in_system_settings"
+			return r, nil
+		case "alsa-device":
+			r.SourceID = modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
+			if app.PlaybackDevice == "" {
+				r.Reason = "choose_playback_device"
+				return r, nil
+			}
+		}
+		r.Status = "drift"
+		return r, nil
+	})
+}
+
+func (catalog Catalog) withOneHandler(platform string, settings []manifest.PortableSetting, inspect func(manifest.PortableSetting) (Result, *Change)) []Observation {
 	var out []Observation
 	owners := map[string]int{}
 	for i, s := range settings {
-		r, c := catalog.Inspect(home, platform, apps, s)
+		r, c := inspect(s)
 		out = append(out, Observation{r, c})
-		if c == nil && r.Status != "present" {
+		if r.Status != "drift" && r.Status != "present" {
 			continue
 		}
 		t := catalog[s.ModuleID].PortableSettings[s.ID].Targets[platform]
@@ -320,26 +362,27 @@ func (catalog Catalog) InspectAll(home, platform string, apps []manifest.App, se
 	return out
 }
 
-func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s manifest.PortableSetting) (Result, *Change) {
-	r := Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: modules.ClassUnsupported, Status: "skipped", Reason: "setting_unavailable"}
+// owned finds the app of apps that s belongs to and the place of s in it, from the
+// catalogue alone. A result with a reason is the answer.
+func (catalog Catalog) owned(platform string, apps []manifest.App, s manifest.PortableSetting) (r Result, def modules.PortableSettingDef, at placement, app manifest.App) {
+	r = Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Class: modules.ClassUnsupported, Status: "skipped", Reason: "setting_unavailable"}
 	m := catalog[s.ModuleID]
 	if m == nil {
-		return r, nil
+		return
 	}
 	def, ok := m.PortableSettings[s.ID]
 	if !ok {
-		return r, nil
+		return
 	}
 	target, ok := def.Targets[platform]
 	if !ok {
-		return r, nil
+		return
 	}
 	if _, known := def.Targets[s.SourceOS]; !known || !def.Accepts(s.Value) {
 		r.Status = "failed"
 		r.Reason = "invalid_setting"
-		return r, nil
+		return
 	}
-	var at placement
 	owner := slices.IndexFunc(apps, func(app manifest.App) bool {
 		if app.Substitute || app.ID != s.AppID {
 			return false
@@ -350,29 +393,40 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 	})
 	if owner < 0 {
 		r.Reason = "setting_owner_unavailable"
-		return r, nil
+		return
 	}
-	target = at.target
+	app = apps[owner]
 	r.Class = modules.ClassExact
-	if !at.readBy(versionOf(apps[owner])) {
+	r.Reason = ""
+	if !at.readBy(versionOf(app)) {
 		r.Reason = ReasonVersion
+	}
+	return
+}
+
+func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s manifest.PortableSetting) (Result, *Change) {
+	r, def, at, app := catalog.owned(platform, apps, s)
+	if r.Reason != "" {
 		return r, nil
 	}
+	target := at.target
 	waits := false
-	d, err := read(home, target, def)
+	d, err := at.read(home, def)
 	if err == nil && d.data == nil {
-		waits, err = at.waits(home)
+		if waits = at.needsStart(); !waits {
+			waits, err = at.waits(home)
+		}
 	}
 	if err != nil {
 		r.Status = "failed"
 		r.Reason = ReasonUnreadable
+		r.Refused = !IsConflict(err)
 		return r, nil
 	}
 	if waits {
 		r.Reason = ReasonMigrationPending
 		return r, nil
 	}
-	r.Reason = ""
 	if target.Format == "url-choice" && !bytes.Equal(d.value, s.Value) {
 		r.Reason = "choose_in_system_settings"
 		return r, nil
@@ -394,9 +448,8 @@ func (catalog Catalog) Inspect(home, platform string, apps []manifest.App, s man
 		}
 	}
 	if d.route != nil {
-		app := apps[owner]
 		r.SourceID = modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
-		r.PlaybackDevices, err = playbackDevices(soundRoot)
+		r.PlaybackDevices, err = playbackDevices(SoundRoot)
 		switch {
 		case err != nil:
 			r.Status, r.Reason = "failed", "playback_discovery_failed"
@@ -496,7 +549,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if target.Format == "alsa-device" {
 		// A disconnected device can still be undone without opening the hardware.
 		if !undo {
-			devices, err := playbackDevices(soundRoot)
+			devices, err := playbackDevices(SoundRoot)
 			if err != nil || !slices.Contains(devices, c.PlaybackDevice) {
 				return errConflict
 			}
@@ -512,7 +565,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if undo {
 		from, to = to, from
 	}
-	d, err := read(home, target, def)
+	d, err := at.read(home, def)
 	if err != nil {
 		return err
 	}
@@ -520,12 +573,17 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if !done && !bytes.Equal(d.value, from) {
 		return errConflict
 	}
-	// A key that is already gone can leave behind the section that apply added.
-	leftover := undo && d.data != nil && (c.Created || c.SectionAdded) && (d.route != nil || d.ini != nil && to == nil)
+	// A key that is already gone can leave behind the section or the file that
+	// apply added.
+	leftover := undo && d.data != nil && (c.Created || c.SectionAdded) && (d.route != nil || (d.ini != nil || d.xcu != nil) && to == nil)
 	if done && !leftover || preview {
 		return nil
 	}
 	if !undo && d.data == nil {
+		// The app's own file was there at the check.
+		if target.AppMakesFile() && !c.Created {
+			return errConflict
+		}
 		if waits, err := at.waits(home); err != nil || waits {
 			return errConflict
 		}
@@ -537,7 +595,7 @@ func (catalog Catalog) Execute(home, platform string, c Change, undo, preview bo
 	if err = d.update(home, target, text, undoing); err != nil {
 		return err
 	}
-	after, err := read(home, target, def)
+	after, err := at.read(home, def)
 	if err == nil && !undo && target.Format == "xdg-default" {
 		_, err = explicitDefault(after, target)
 	}

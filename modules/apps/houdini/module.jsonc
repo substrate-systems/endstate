@@ -25,91 +25,374 @@
   },
 
   "verify": [
-    // Houdini may not have run yet; presence of any version pref dir confirms it has.
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\houdini21.0\\houdini.env" },
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\houdini20.5\\houdini.env" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Side Effects Software" }
   ],
 
   "restore": [
-    // ---- Houdini 21.0 ----
     {
+      // ---- Houdini 21.0 ----
       "type": "copy",
-      "source": "./payload/apps/houdini/houdini21.0",
-      "target": "%USERPROFILE%\\Documents\\houdini21.0",
+      "source": "./payload/apps/houdini/21.0-houdini.env",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\houdini.env",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\backup\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\logs\\**",
-        "**\\cache\\**"
-      ]
+      "optional": true
     },
-    // ---- Houdini 20.5 ----
     {
       "type": "copy",
-      "source": "./payload/apps/houdini/houdini20.5",
-      "target": "%USERPROFILE%\\Documents\\houdini20.5",
+      "source": "./payload/apps/houdini/21.0-Houdini.keymap.overrides",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\Houdini.keymap.overrides",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\backup\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\logs\\**",
-        "**\\cache\\**"
-      ]
+      "optional": true
     },
-    // ---- Houdini 20.0 ----
     {
       "type": "copy",
-      "source": "./payload/apps/houdini/houdini20.0",
-      "target": "%USERPROFILE%\\Documents\\houdini20.0",
+      "source": "./payload/apps/houdini/21.0-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\hotkeys",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\backup\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\logs\\**",
-        "**\\cache\\**"
-      ]
+      "optional": true
     },
-    // ---- Houdini 19.5 ----
     {
       "type": "copy",
-      "source": "./payload/apps/houdini/houdini19.5",
-      "target": "%USERPROFILE%\\Documents\\houdini19.5",
+      "source": "./payload/apps/houdini/21.0-toolbar",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\toolbar",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\backup\\**",
-        "**\\temp\\**",
-        "**\\tmp\\**",
-        "**\\*.log",
-        "**\\*.lock",
-        "**\\logs\\**",
-        "**\\cache\\**"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-desktop",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\desktop",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-presets",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-otls",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\otls",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-config",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-python_panels",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\python_panels",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-gallery",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\gallery",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/21.0-scripts",
+      "target": "%USERPROFILE%\\Documents\\houdini21.0\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Houdini 20.5 ----
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-houdini.env",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\houdini.env",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-Houdini.keymap.overrides",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\Houdini.keymap.overrides",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-toolbar",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\toolbar",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-desktop",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\desktop",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-presets",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-otls",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\otls",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-config",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-python_panels",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\python_panels",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-gallery",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\gallery",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.5-scripts",
+      "target": "%USERPROFILE%\\Documents\\houdini20.5\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Houdini 20.0 ----
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-houdini.env",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\houdini.env",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-Houdini.keymap.overrides",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\Houdini.keymap.overrides",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-toolbar",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\toolbar",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-desktop",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\desktop",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-presets",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-otls",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\otls",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-config",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-python_panels",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\python_panels",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-gallery",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\gallery",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/20.0-scripts",
+      "target": "%USERPROFILE%\\Documents\\houdini20.0\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Houdini 19.5 ----
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-houdini.env",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\houdini.env",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-Houdini.keymap.overrides",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\Houdini.keymap.overrides",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-hotkeys",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-toolbar",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\toolbar",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-desktop",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\desktop",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-presets",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-otls",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\otls",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-config",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-python_panels",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\python_panels",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-gallery",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\gallery",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/houdini/19.5-scripts",
+      "target": "%USERPROFILE%\\Documents\\houdini19.5\\scripts",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Capture each installed version's preference home directory. The directory holds
-      // houdini.env, .pref/.palette/.desk files, and the hotkeys, toolbar (shelves), desktop,
-      // scripts, otls/hda, presets, packages and python_panels subdirectories.
-      { "source": "%USERPROFILE%\\Documents\\houdini21.0", "dest": "apps/houdini/houdini21.0", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\houdini20.5", "dest": "apps/houdini/houdini20.5", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\houdini20.0", "dest": "apps/houdini/houdini20.0", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\houdini19.5", "dest": "apps/houdini/houdini19.5", "optional": true }
+      // ---- Houdini 21.0 ----
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\houdini.env", "dest": "apps/houdini/21.0-houdini.env", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\Houdini.keymap.overrides", "dest": "apps/houdini/21.0-Houdini.keymap.overrides", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\hotkeys", "dest": "apps/houdini/21.0-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\toolbar", "dest": "apps/houdini/21.0-toolbar", "optional": true, "includeGlobs": ["*.shelf"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\desktop", "dest": "apps/houdini/21.0-desktop", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\presets", "dest": "apps/houdini/21.0-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\otls", "dest": "apps/houdini/21.0-otls", "optional": true, "includeGlobs": ["*.hda", "*.hdalc", "*.hdanc", "*.otl", "*.otllc", "*.otlnc"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\config", "dest": "apps/houdini/21.0-config", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\python_panels", "dest": "apps/houdini/21.0-python_panels", "optional": true, "includeGlobs": ["*.pypanel"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\gallery", "dest": "apps/houdini/21.0-gallery", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini21.0\\scripts", "dest": "apps/houdini/21.0-scripts", "optional": true, "includeGlobs": ["*.cmd", "*.py", "*.vfl", "*.ds", "*.ui", "*.png", "*.svg"] },
+      // ---- Houdini 20.5 ----
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\houdini.env", "dest": "apps/houdini/20.5-houdini.env", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\Houdini.keymap.overrides", "dest": "apps/houdini/20.5-Houdini.keymap.overrides", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\hotkeys", "dest": "apps/houdini/20.5-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\toolbar", "dest": "apps/houdini/20.5-toolbar", "optional": true, "includeGlobs": ["*.shelf"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\desktop", "dest": "apps/houdini/20.5-desktop", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\presets", "dest": "apps/houdini/20.5-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\otls", "dest": "apps/houdini/20.5-otls", "optional": true, "includeGlobs": ["*.hda", "*.hdalc", "*.hdanc", "*.otl", "*.otllc", "*.otlnc"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\config", "dest": "apps/houdini/20.5-config", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\python_panels", "dest": "apps/houdini/20.5-python_panels", "optional": true, "includeGlobs": ["*.pypanel"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\gallery", "dest": "apps/houdini/20.5-gallery", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.5\\scripts", "dest": "apps/houdini/20.5-scripts", "optional": true, "includeGlobs": ["*.cmd", "*.py", "*.vfl", "*.ds", "*.ui", "*.png", "*.svg"] },
+      // ---- Houdini 20.0 ----
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\houdini.env", "dest": "apps/houdini/20.0-houdini.env", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\Houdini.keymap.overrides", "dest": "apps/houdini/20.0-Houdini.keymap.overrides", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\hotkeys", "dest": "apps/houdini/20.0-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\toolbar", "dest": "apps/houdini/20.0-toolbar", "optional": true, "includeGlobs": ["*.shelf"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\desktop", "dest": "apps/houdini/20.0-desktop", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\presets", "dest": "apps/houdini/20.0-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\otls", "dest": "apps/houdini/20.0-otls", "optional": true, "includeGlobs": ["*.hda", "*.hdalc", "*.hdanc", "*.otl", "*.otllc", "*.otlnc"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\config", "dest": "apps/houdini/20.0-config", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\python_panels", "dest": "apps/houdini/20.0-python_panels", "optional": true, "includeGlobs": ["*.pypanel"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\gallery", "dest": "apps/houdini/20.0-gallery", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini20.0\\scripts", "dest": "apps/houdini/20.0-scripts", "optional": true, "includeGlobs": ["*.cmd", "*.py", "*.vfl", "*.ds", "*.ui", "*.png", "*.svg"] },
+      // ---- Houdini 19.5 ----
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\houdini.env", "dest": "apps/houdini/19.5-houdini.env", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\Houdini.keymap.overrides", "dest": "apps/houdini/19.5-Houdini.keymap.overrides", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\hotkeys", "dest": "apps/houdini/19.5-hotkeys", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\toolbar", "dest": "apps/houdini/19.5-toolbar", "optional": true, "includeGlobs": ["*.shelf"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\desktop", "dest": "apps/houdini/19.5-desktop", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\presets", "dest": "apps/houdini/19.5-presets", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\otls", "dest": "apps/houdini/19.5-otls", "optional": true, "includeGlobs": ["*.hda", "*.hdalc", "*.hdanc", "*.otl", "*.otllc", "*.otlnc"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\config", "dest": "apps/houdini/19.5-config", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\python_panels", "dest": "apps/houdini/19.5-python_panels", "optional": true, "includeGlobs": ["*.pypanel"] },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\gallery", "dest": "apps/houdini/19.5-gallery", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\houdini19.5\\scripts", "dest": "apps/houdini/19.5-scripts", "optional": true, "includeGlobs": ["*.cmd", "*.py", "*.vfl", "*.ds", "*.ui", "*.png", "*.svg"] }
     ],
     "excludeGlobs": [
       // Auto-saved scene backups (auto<N> suffix) and transient/render data
@@ -127,5 +410,22 @@
     ]
   },
 
-  "notes": "Captures SideFX Houdini's file-based user preferences from the version-specific home directory %USERPROFILE%\\Documents\\houdiniMAJOR.MINOR\\ (houdini.env, hotkeys, toolbar/shelves, desktops, presets, scripts, otls, packages). Recent versions (21.0, 20.5, 20.0, 19.5) are enumerated explicitly because Endstate does not glob version directories; only installed versions are captured. Auto-backup scene files, temp/render, logs, caches, DSO caches and crash dumps are excluded. Houdini stores no settings in the Windows registry. Confidence: high - user preference directory location ($HOME/houdiniMAJOR.MINOR, $HOME=Documents on Windows) and houdini.env/subdirectory layout confirmed by official SideFX docs and multiple independent community sources."
+  "secrets": {
+    "files": [
+      // The options of the program and of the tools that keep theirs in the same file
+      "%USERPROFILE%\\Documents\\houdini21.0\\hcommon.pref",
+      "%USERPROFILE%\\Documents\\houdini20.5\\hcommon.pref",
+      "%USERPROFILE%\\Documents\\houdini20.0\\hcommon.pref",
+      "%USERPROFILE%\\Documents\\houdini19.5\\hcommon.pref",
+      // A package file sets variables, also the key of an online service
+      "%USERPROFILE%\\Documents\\houdini21.0\\packages",
+      "%USERPROFILE%\\Documents\\houdini20.5\\packages",
+      "%USERPROFILE%\\Documents\\houdini20.0\\packages",
+      "%USERPROFILE%\\Documents\\houdini19.5\\packages"
+    ],
+    "warning": "hcommon.pref holds the options of Houdini and of the tools that write there, and a package file can set the key of an online service. Neither is captured or restored. Set the options and add the packages again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files and folders of Houdini from Documents\\houdini<version> for the versions 21.0, 20.5, 20.0 and 19.5: houdini.env, the shortcuts (Houdini.keymap.overrides, hotkeys), the shelves (toolbar), the desktops, the presets, the digital assets (otls), the icons and shapes (config), the Python panels, the gallery and the scripts. The options (hcommon.pref) are not captured, because tools keep their own options in the same file. The packages are not captured, because a package file can set the key of an online service. Other files of the folder do not travel. Set the options and add the packages again on a new PC. A login that you type into houdini.env or a script is saved as it is. Not available via winget. From toolbar, otls, python_panels and scripts only the file types of Houdini travel: .shelf, .hda and .otl (also .hdalc, .hdanc, .otllc, .otlnc), .pypanel, scripts (.cmd, .py, .vfl), dialogs and icons. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - the Houdini manual, and the source of the tools that SideFX publishes for hcommon.pref."
 }

@@ -1,6 +1,6 @@
 {
   // Config Module: Elgato Wave Link
-  // Captures Wave Link's roaming configuration and native backup history.
+  // Captures the roaming configuration of older versions; Wave Link 3 keeps a password in its settings.
 
   "id": "apps.wave-link",
   "displayName": "Elgato Wave Link",
@@ -21,20 +21,6 @@
 
   "restore": [
     {
-      "type": "copy",
-      "source": "./payload/apps/wave-link/WaveLink3/Settings.json",
-      "target": "%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Settings.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/wave-link/WaveLink3/Backup",
-      "target": "%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Backup",
-      "backup": true,
-      "optional": true
-    },
-    {
       // Legacy Wave Link roaming configuration.
       "type": "copy",
       "source": "./payload/apps/wave-link/WaveLink",
@@ -47,20 +33,11 @@
   "capture": {
     "files": [
       {
-        "source": "%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Settings.json",
-        "dest": "apps/wave-link/WaveLink3/Settings.json",
-        "optional": true
-      },
-      {
-        "source": "%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Backup",
-        "dest": "apps/wave-link/WaveLink3/Backup",
-        "optional": true
-      },
-      {
         // Legacy Wave Link roaming configuration.
         "source": "%APPDATA%\\Elgato\\WaveLink",
         "dest": "apps/wave-link/WaveLink",
-        "optional": true
+        "optional": true,
+        "includeGlobs": ["MixerConfiguration.json", "AppRoutingInfo.json"]
       }
     ],
     "excludeGlobs": [
@@ -84,13 +61,17 @@
   "secrets": {
     "files": [
       "**\\EBWebView\\**",
-      "**\\AudioPluginCache\\**"
+      "**\\AudioPluginCache\\**",
+      // The port and the password of OBS Studio
+      "%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Settings.json",
+      // Each backup is a full copy of Settings.json
+      "%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Backup"
     ],
-    "warning": "Wave Link backups can contain application audio-routing information and device-specific identifiers. Review a bundle before sharing it.",
+    "warning": "Settings.json of Wave Link 3 can hold the password of OBS Studio, and each backup is a full copy of this file. Neither is captured or restored. The older configuration can hold audio routing information and device identifiers, so look at a bundle before you share it.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures both Wave Link 3 MSIX state and the legacy roaming layout. For Wave Link 3, only the active LocalState\\Settings.json and native LocalState\\Backup history are included; WebView data, audio-plugin caches, logs, temporary state, and package databases are excluded. The stable package-family path Elgato.WaveLink_g54w8ztgkx496 and this layout were confirmed against Wave Link 3.2.5 in July 2026. The roaming lane captures MixerConfiguration.json, AppRoutingInfo.json, and Backup/Backups where present while excluding logs and regenerable caches. Elgato documents that native backups include channel order, audio-effect assignments and settings, and Windows application audio routing. Settings contain device identifiers and routing information, so sensitivity is medium. Close Wave Link first so it writes current settings and releases its files; restore only on Windows, then use Wave Link's Backup and Restore screen if a native backup must be selected.",
+  "notes": "Captures the configuration of older Wave Link versions from %APPDATA%\\Elgato\\WaveLink: MixerConfiguration.json and AppRoutingInfo.json. Every other file there stays behind, because no public source says what it holds. Of Wave Link 3 nothing is captured: its Settings.json can hold the password of OBS Studio, and each file in its Backup folder is a full copy of Settings.json. Set the channels and the effects again on a new PC, or move a backup from the Backup and Restore screen of Wave Link yourself. Close Wave Link before a capture and before a restore. Confidence: medium - the help pages of the vendor for the OBS password and the backups.",
 
   "curation": {
     "snapshotRoots": [

@@ -17,7 +17,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\clink\\clink_settings" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\clink" }
   ],
 
   "restore": [
@@ -28,17 +28,13 @@
       "source": "./payload/apps/clink/profile",
       "target": "%LOCALAPPDATA%\\clink",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\clink_history*",
-        "**\\*.log"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\clink", "dest": "apps/clink/profile", "optional": true }
+      { "source": "%LOCALAPPDATA%\\clink", "dest": "apps/clink/profile", "optional": true, "includeGlobs": ["clink_settings", ".inputrc", "_inputrc", "*.lua", "*.cmd", "*.bat", "*.clinktheme", "*.clinkprompt"] }
     ],
     "excludeGlobs": [
       "**\\clink_history*",
@@ -46,5 +42,5 @@
     ]
   },
 
-  "notes": "Captures Clink's file-based profile under %LOCALAPPDATA%\\clink: clink_settings, .inputrc (Readline init), an optional clink_start.cmd, and any custom Lua scripts (whole profile dir). Command history (clink_history) and diagnostic logs (clink.log) are excluded. Clink stores no settings in the registry; the cmd.exe AutoRun hook is managed by `clink autorun` and is not captured. Confidence: high - profile directory location and file names confirmed by official Clink documentation (chrisant996.github.io/clink)."
+  "notes": "Captures Clink's file-based profile under %LOCALAPPDATA%\\clink: clink_settings, .inputrc (Readline init), an optional clink_start.cmd, and any custom Lua scripts. Command history (clink_history) and diagnostic logs (clink.log) are excluded. Clink stores no settings in the registry; the cmd.exe AutoRun hook is managed by `clink autorun` and is not captured. From the profile folder only these files travel: clink_settings, .inputrc, _inputrc, scripts (.lua, .cmd, .bat), themes (.clinktheme) and prompts (.clinkprompt). Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - profile directory location and file names confirmed by official Clink documentation (chrisant996.github.io/clink)."
 }

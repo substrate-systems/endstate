@@ -34,6 +34,8 @@ type placement struct {
 	target modules.SettingTarget
 	older  modules.OlderSettingsFile
 	since  string // the first version of the app that reads the file
+	module *modules.Module
+	nix    bool // the file of the app's Nix package
 }
 
 // placements lists where the copies of an app keep target: as the module
@@ -41,7 +43,7 @@ type placement struct {
 // the person's. Flatpak gives an app its own directory as XDG_CONFIG_HOME, so
 // the path below it is the same for every copy.
 func placements(m *modules.Module, platform string, target modules.SettingTarget) []placement {
-	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince}
+	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince, module: m}
 	if target.Format == "xdg-default" {
 		declared.target.File = xdgConfig + "mimeapps.list"
 	}
@@ -108,16 +110,17 @@ func inFlatpak(target modules.SettingTarget) bool {
 	return strings.HasPrefix(target.File, ".var/app/")
 }
 
-// packaged reports whether app is a package that the module names.
-func packaged(m *modules.Module, app manifest.App, platform string) bool {
+// Packaged reports whether app is a package that the module names. Of such an app the
+// preferences can be read.
+func Packaged(m *modules.Module, app manifest.App, platform string) bool {
 	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
 	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
 }
 
-// listedAs reports an app without a package whose name in the system's list of
+// ListedAs reports an app without a package whose name in the system's list of
 // installed software is one that the module expects. A name is no proof: another
 // program's can start with the same words.
-func listedAs(m *modules.Module, app manifest.App, platform string) bool {
+func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
 	return app.Refs[platform] == "" && slices.ContainsFunc(m.Matches.UninstallDisplayName, func(pattern string) bool {
 		found, err := regexp.MatchString(pattern, app.DisplayName)
 		return err == nil && found
@@ -128,7 +131,7 @@ func listedAs(m *modules.Module, app manifest.App, platform string) bool {
 // written to. It has no answer for a copy of the app that the module does not
 // name, because that can be another program with other files.
 func place(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) (placement, bool) {
-	if !packaged(m, app, platform) {
+	if !Packaged(m, app, platform) {
 		return placement{}, false
 	}
 	options := placements(m, platform, target)
@@ -142,6 +145,7 @@ func place(m *modules.Module, app manifest.App, platform string, target modules.
 	case isFlatpak(app):
 		return options[0], true
 	case named && len(options) > 1:
+		options[1].nix = copied == ""
 		return options[1], true
 	}
 	return placement{}, false
@@ -205,6 +209,13 @@ func (p placement) waits(home string) (bool, error) {
 	// Without a number the app sees version 0 and leaves the file alone.
 	version, _ := strconv.ParseInt(strings.TrimSpace(entry.Value), 10, 64)
 	return 0 < version && version < p.older.Below, nil
+}
+
+// needsStart reports that p's app has to make p's file itself. A run with the
+// real app has shown that LibreOffice and Krita take a file that Endstate made only
+// for a distribution's package. A Nix package has the same file and no such run.
+func (p placement) needsStart() bool {
+	return p.target.AppMakesFile() && (p.nix || !strings.HasPrefix(p.target.File, xdgConfig))
 }
 
 // readBy reports whether version of the app reads p's file. An unknown version

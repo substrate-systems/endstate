@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -83,7 +84,7 @@ func TestCreateBundleDoesNotDowngradeRegistryBoundaryFailure(t *testing.T) {
 	mod := &modules.Module{ID: "apps.registry-secret", Capture: &modules.CaptureDef{
 		Files:        []modules.CaptureFile{{Source: source, Dest: "apps/registry-secret/settings.json"}},
 		RegistryKeys: []modules.CaptureRegistryKey{{Key: `HKCU\Software\App`, Dest: "settings.reg", Optional: true}},
-	}, Secrets: &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\App\Secret`}}}
+	}, Secrets: &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\App`}}}
 	output := filepath.Join(dir, "capture.zip")
 	if err := CreateBundle(manifestPath, []*modules.Module{mod}, output, "test"); !errors.Is(err, validationmode.ErrUnsafeRegistry) {
 		t.Fatalf("CreateBundle() error = %v, want ErrUnsafeRegistry", err)
@@ -223,7 +224,7 @@ func safeRegistryBoundaryModule(id string) *modules.Module {
 }
 
 func unsafeRegistryBoundaryModule(id string) *modules.Module {
-	return &modules.Module{ID: id, Capture: &modules.CaptureDef{RegistryKeys: []modules.CaptureRegistryKey{{Key: `HKCU\Software\Unsafe`, Dest: "unsafe.reg", Optional: true}}}, Secrets: &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Unsafe\Secret`}}}
+	return &modules.Module{ID: id, Capture: &modules.CaptureDef{RegistryKeys: []modules.CaptureRegistryKey{{Key: `HKCU\Software\Unsafe`, Dest: "unsafe.reg", Optional: true}}}, Secrets: &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\Unsafe`}}}
 }
 
 func TestResolveCaptureSecretPatternsRejectsInvalidRegistryCoordinatesAtSecretCoordinate(t *testing.T) {
@@ -236,9 +237,57 @@ func TestResolveCaptureSecretPatternsRejectsInvalidRegistryCoordinatesAtSecretCo
 }
 
 func TestRegistryCaptureRejectsDeclaredSecretOverlapBeforeExport(t *testing.T) {
-	mod := &modules.Module{ID: "apps.registry-secret", Capture: &modules.CaptureDef{RegistryKeys: []modules.CaptureRegistryKey{{Key: `HKCU\Software\App`, Dest: "settings.reg", Optional: true}}}, Secrets: &modules.SecretsDef{RegistryKeys: []string{`HKCU\Software\App\Token`}}}
-	if err := validateRegistryCaptureBoundary(mod); err == nil {
-		t.Fatal("registry secret descendant was accepted")
+	for name, secrets := range map[string]modules.SecretsDef{
+		"the key itself":                    {RegistryKeys: []string{`HKCU\Software\App`}},
+		"a parent of the key":               {RegistryKeys: []string{`HKCU\Software`}},
+		"a secrets.files entry for the key": {Files: []string{`HKCU\Software\App`}},
+	} {
+		mod := &modules.Module{ID: "apps.registry-secret", Capture: &modules.CaptureDef{RegistryKeys: []modules.CaptureRegistryKey{{Key: `HKCU\Software\App`, Dest: "settings.reg", Optional: true}}}, Secrets: &secrets}
+		if err := validateRegistryCaptureBoundary(mod); !errors.Is(err, validationmode.ErrUnsafeRegistry) {
+			t.Errorf("%s: boundary error = %v, want ErrUnsafeRegistry", name, err)
+		}
+	}
+}
+
+// Validation captures a key above a secret key as production does: it filters
+// the secret key out, and everything else stays as it was exported.
+func TestValidationCaptureFiltersASecretKeyBelowTheCapturedKey(t *testing.T) {
+	context := activeBundleValidationContext(t, "apps.registry-secret")
+	semantic := `HKCU\Software\App`
+	physical, err := context.MapHKCU(semantic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeRegistry(t, func(string) (string, bool, error) { return "", false, nil })
+	mod := &modules.Module{ID: "apps.registry-secret", Capture: &modules.CaptureDef{RegistryKeys: []modules.CaptureRegistryKey{{Key: semantic, Dest: "settings.reg", Optional: true}}}, Secrets: &modules.SecretsDef{RegistryKeys: []string{semantic + `\Hosts`}}}
+	capture := func(name string, sections ...string) (string, int) {
+		runRegistryExport = func(_, destination string) error {
+			root := "[HKEY_CURRENT_USER" + strings.TrimPrefix(physical, "HKCU")
+			text := "Windows Registry Editor Version 5.00\r\n"
+			for _, section := range sections {
+				text += "\r\n" + root + section + "\r\n"
+			}
+			return os.WriteFile(destination, []byte(text), 0o600)
+		}
+		collection, err := collectRegistryKeyCapture(mod, bundleValidationWorkRoot(t, context, name), context)
+		if err != nil || len(collection.Paths) != 1 {
+			t.Fatalf("%s: collection = %+v, %v; want one export", name, collection, err)
+		}
+		data, err := os.ReadFile(filepath.Join(context.Root(), "state", name, filepath.FromSlash(collection.Paths[0])))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(data), "\x00", ""), collection.SecretsExcluded
+	}
+
+	settings := []string{"]\r\n\"mode\"=dword:00000001", "\\Child]\r\n\"binary\"=hex:01,02"}
+	clean, removed := capture("clean", settings...)
+	if removed != 0 || !strings.Contains(clean, `"mode"=dword:00000001`) || !strings.Contains(clean, `"binary"=hex:01,02`) {
+		t.Fatalf("export without secrets = %q, removed %d; want it unchanged", clean, removed)
+	}
+	filtered, removed := capture("filtered", append(settings, "\\Hosts\\1]\r\n\"address\"=\"SECRET\"")...)
+	if removed == 0 || strings.Contains(filtered, "SECRET") || strings.Contains(filtered, "Hosts") || strings.TrimSpace(filtered) != strings.TrimSpace(clean) {
+		t.Fatalf("export with a secret key = %q, removed %d; want %q", filtered, removed, clean)
 	}
 }
 

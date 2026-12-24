@@ -120,18 +120,19 @@ For directory copy with exclusions:
 After creating/modifying a module:
 ```powershell
 $env:ENDSTATE_ALLOW_DIRECT = '1'
-.\bin\endstate.ps1 capture --dry-run --json 2>&1 | Select-Object -Last 1
+.\bin\endstate.ps1 capture --only apps.<id> --out <folder>\module-check.endstate --json 2>&1 | Select-Object -Last 1
 ```
 
 For engine-source verification, use:
 
 ```bash
-cd go-engine && go run ./cmd/endstate capture --dry-run --json
+cd go-engine && go run ./cmd/endstate capture --only apps.<id> --out <folder>/module-check.endstate --json
 ```
 
 ## Common Mistakes
 
 - Forgetting `"optional": true` on restore entries (causes failure if payload not yet captured)
+- Removing or changing a restore target without `cd go-engine && go run ./cmd/endstate-former-targets`: an older save still has the old target, and `catalog/former-targets.json` lets a filter bring it back
 - Using `\` instead of `\\` in JSON paths
 - Missing `excludeGlobs` for cache/log directories (bloats capture bundles)
 - Not creating matching `payload/apps/<id>/` directory
