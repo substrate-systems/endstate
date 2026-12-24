@@ -137,7 +137,7 @@ func (c *Computer) remember(run, folder string) error {
 	if err := safepath.AtomicWriteFile(path, data, 0o600); err != nil {
 		return err
 	}
-	if err := sync.renamed(path); err != nil {
+	if err := errors.Join(sync.renamed(path), sync.all(c.copiesFolder())); err != nil {
 		return err
 	}
 	checkpoint.Reached("remembered", path)

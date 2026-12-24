@@ -9,5 +9,5 @@ import "github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 
 // SyncVolume gives ErrNoVolumeSync: macOS does not wait until it is done.
 func SyncVolume(folder string) error {
-	return checkpoint.FlushVolume(folder, func() error { return ErrNoVolumeSync })
+	return flushError(checkpoint.FlushVolume(folder, func() error { return ErrNoVolumeSync }))
 }
