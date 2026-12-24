@@ -334,7 +334,9 @@ func (r *copier) stop(err error) (*CopyResult, error) {
 }
 
 // diskProblem makes the reason of a stop from an error of the disk.
-func (r *copier) diskProblem(err error) error {
+func (r *copier) diskProblem(err error) error { return diskProblem(err) }
+
+func diskProblem(err error) error {
 	var stopped *stopError
 	switch {
 	case err == nil, errors.As(err, &stopped), errors.Is(err, context.Canceled):
@@ -1059,7 +1061,7 @@ func (r *copier) copyFile(way, source string) (version, string, error) {
 	case nameIsOurs:
 		err = safepath.AtomicRename(temporary, target)
 		if err == nil {
-			err = r.names.flush(stored)
+			err = r.names.sync.renamed(target)
 		}
 	default:
 		err = r.c.move(temporary, target)
@@ -1083,7 +1085,10 @@ func (r *copier) copyFile(way, source string) (version, string, error) {
 // oneName decides whether an error of a name on the disk is a matter of this one name or of
 // the disk.
 func (r *copier) oneName(err error) (string, error) {
+	var stopped *stopError
 	switch {
+	case errors.As(err, &stopped):
+		return "", err
 	case errors.Is(err, errNoFreeName):
 		return ReasonTooManyNames, nil
 	case nameTooLong(err):

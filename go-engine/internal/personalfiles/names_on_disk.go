@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/durable"
@@ -47,15 +48,24 @@ func (f *flushes) name(path string) error   { return f.known(durable.FlushName(p
 
 // newFolder brings a folder that this run made to the disk. One driver of Linux for NTFS
 // leaves a folder that nobody can open when only its name is there, so the whole volume is
-// flushed where the system can do that.
+// flushed where the system can do that. A volume that cannot be flushed ends the run.
 func (f *flushes) newFolder(path string) error {
 	if err := f.name(path); err != nil {
 		return err
 	}
 	if err := durable.SyncVolume(path); !errors.Is(err, durable.ErrNoVolumeSync) {
-		return err
+		return diskProblem(err)
 	}
 	return nil
+}
+
+// renamed brings the new name of a file to the disk. Two drivers of Linux do that only with a
+// flush of the file. On Windows the move did it, and there another program can hold the file.
+func (f *flushes) renamed(path string) error {
+	if err := f.folder(filepath.Dir(path)); err != nil || runtime.GOOS == "windows" {
+		return err
+	}
+	return durable.SyncFile(path)
 }
 
 const (

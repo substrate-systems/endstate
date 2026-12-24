@@ -30,10 +30,10 @@ func RenameNoReplace(temporary, destination string) error {
 	if err != nil {
 		return err
 	}
-	if err := SyncFile(destination); err != nil {
+	if err := SyncFolder(filepath.Dir(destination)); err != nil {
 		return err
 	}
-	if err := SyncFolder(filepath.Dir(destination)); err != nil || filepath.Dir(temporary) == filepath.Dir(destination) {
+	if err := SyncFile(destination); err != nil || filepath.Dir(temporary) == filepath.Dir(destination) {
 		return err
 	}
 	return SyncFolder(filepath.Dir(temporary))
