@@ -174,7 +174,13 @@ func captureContractEngineRuntime(t *testing.T, mod *modules.Module, scenario va
 		}
 		plan.Targets[index].Resolved = resolved
 	}
-	authority := t.TempDir()
+	// Beside the sandbox: after the activation, t.TempDir can be the folder for temporary
+	// files in the sandbox, and the child must not work there.
+	authority, err := os.MkdirTemp(filepath.Dir(plan.root), "endstate-validation-task-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(authority) })
 	child := filepath.Join(authority, "child")
 	if err := os.Mkdir(child, 0o700); err != nil {
 		t.Fatal(err)
