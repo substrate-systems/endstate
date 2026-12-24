@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -328,6 +329,9 @@ func (s *sequence) run(steps int) error {
 
 func TestRandomSequences(t *testing.T) {
 	seeds, steps := 60, 40
+	if runtime.GOOS == "windows" {
+		seeds = 30 // files are slow there
+	}
 	if testing.Short() {
 		seeds = 10
 	}

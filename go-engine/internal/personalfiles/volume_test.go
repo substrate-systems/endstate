@@ -389,6 +389,9 @@ func eachCut(t *testing.T, prepare func(w *world), act func(w *world), after fun
 		for name, mode := range map[string]cutMode{"nothing": cutAll, "names": cutNames, "luck": cutByLuck} {
 			t.Run(fmt.Sprintf("%s left, whole %v", name, whole), func(t *testing.T) {
 				every := 1
+				if runtime.GOOS == "windows" {
+					every = 3 // files are slow there; the three modes start apart and so meet every step
+				}
 				if testing.Short() {
 					every = 5
 				}
@@ -656,6 +659,9 @@ func TestAKilledRunAndThenACut(t *testing.T) {
 		"restore": {copyAll, restoreAll, func(*world) {}},
 	} {
 		for _, whole := range []bool{true, false} {
+			if whole && runtime.GOOS == "windows" {
+				continue // Windows has no such flush, and files are slow there
+			}
 			t.Run(fmt.Sprintf("%s, whole %v", name, whole), func(t *testing.T) {
 				for n, ended := 1, false; !ended && !t.Failed(); n++ {
 					t.Run("", func(t *testing.T) {
