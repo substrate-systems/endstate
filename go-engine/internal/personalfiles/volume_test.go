@@ -306,9 +306,10 @@ func (v *volume) look(w *world, step, path string) error {
 		}
 	}
 	switch step {
-	case "listed", "named", "placed", "check-written", "ended", "restore-finished", "journal-started", "remembered", "list-named",
-		"setup-named", "taken":
+	case "listed", "named", "placed", "check-written", "ended", "journal-started", "remembered", "list-named", "setup-named", "taken":
 		return v.has(path)
+	case "restore-finished", "undone":
+		return errors.Join(v.has(path), v.homeIsThere(w))
 	case "planned":
 		return v.planIsThere(w, path)
 	}
@@ -352,6 +353,16 @@ func (v *volume) listIsTrue(w *world, named bool) error {
 		}
 	}
 	return nil
+}
+
+// homeIsThere wants every file of the new computer on the disk, with the folders on the way.
+func (v *volume) homeIsThere(w *world) error {
+	return filepath.WalkDir(w.new.Home, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && !strings.Contains(path, incomingFolder) {
+			err = v.has(path)
+		}
+		return err
+	})
 }
 
 // planIsThere wants the plan for target on the disk, and the unfinished file that it names.
@@ -675,9 +686,17 @@ func TestAKilledRunAndThenACut(t *testing.T) {
 			w.t.Fatalf("the restore: %+v", result)
 		}
 	}
+	undoAll := func(w *world) {
+		if result, err := w.new.Undo(context.Background(), UndoOptions{}); errors.Is(err, ErrNoRestore) {
+			return // the last flush was the one of its last line
+		} else if err != nil || result.State != StateComplete {
+			w.t.Fatalf("the undo: %+v, %v", result, err)
+		}
+	}
 	for name, test := range map[string]struct{ prepare, act, after func(w *world) }{
 		"copy":    {func(*world) {}, copyAll, restoreAll},
 		"restore": {copyAll, restoreAll, func(*world) {}},
+		"undo":    {func(w *world) { copyAll(w); restoreAll(w) }, undoAll, nil},
 	} {
 		for _, whole := range []bool{true, false} {
 			if whole && runtime.GOOS == "windows" {
@@ -700,6 +719,14 @@ func TestAKilledRunAndThenACut(t *testing.T) {
 						v.before = nil
 						_, _ = v.until(w, 0, func() { test.act(w) })
 						v.cut(cutAll, nil)
+						if test.after == nil {
+							there := slices.Sorted(valuesOf(w.contents(w.new)))
+							if want := slices.Sorted(valuesOf(tree(t, w.old.Home))); !slices.Equal(there, want) {
+								t.Errorf("the new computer has %q, want %q", there, want)
+							}
+							w.sameContents("undone", w.withoutTaken(), map[string]string{})
+							return
+						}
 						_, _ = v.until(w, 0, func() { test.after(w) })
 						w.sameContents("the new computer", w.contents(w.new), tree(t, w.old.Home))
 						_, _ = v.until(w, 0, func() { w.undo() })

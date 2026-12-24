@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/durable"
@@ -31,8 +32,8 @@ type storedNames struct {
 	sync    *flushes
 }
 
-// flushes brings folders to the disk, and remembers when the system refused one: then nobody
-// can say that the names in it are there.
+// flushes brings folders to the disk, and remembers when the system refused one, or gave an
+// error: then nobody can say that the names in it are there, and no run is complete.
 type flushes struct{ refused bool }
 
 func (f *flushes) known(err error) error {
@@ -40,24 +41,46 @@ func (f *flushes) known(err error) error {
 		f.refused = true
 		return nil
 	}
+	f.failed(err)
 	return err
+}
+
+// failed remembers an error of a flush, also one that came with a move. Whoever goes on after an
+// error on the disk asks this first.
+func (f *flushes) failed(err error) bool {
+	failed := durable.FlushFailed(err)
+	f.refused = f.refused || failed
+	return failed
+}
+
+func (f *flushes) warn(warnings []string) []string {
+	if f.refused && !slices.Contains(warnings, "disk_not_flushed") {
+		return append(warnings, "disk_not_flushed")
+	}
+	return warnings
 }
 
 func (f *flushes) folder(path string) error { return f.known(durable.FlushFolder(path)) }
 func (f *flushes) name(path string) error   { return f.known(durable.FlushName(path)) }
 func (f *flushes) volume(path string) error { return f.known(durable.SyncVolume(path)) }
 
+// all brings everything on the volume with path to the disk, where the system can do that. Where
+// it cannot, each name must be there already.
+func (f *flushes) all(path string) error {
+	if err := f.volume(path); !errors.Is(err, durable.ErrNoVolumeSync) {
+		return err
+	}
+	return nil
+}
+
 // newFolder brings a folder that this run made to the disk. One driver of Linux for NTFS
 // leaves a folder that nobody can open when only its name is there, so the whole volume is
-// flushed where the system can do that. A volume that cannot be flushed ends the run.
+// flushed where the system can do that.
 func (f *flushes) newFolder(path string) error {
 	if err := f.name(path); err != nil {
 		return err
 	}
-	if err := f.volume(path); !errors.Is(err, durable.ErrNoVolumeSync) {
-		return diskProblem(err)
-	}
-	return nil
+	return f.all(path)
 }
 
 // renamed brings the new name of a file to the disk. Two drivers of Linux do that only with a
@@ -66,7 +89,7 @@ func (f *flushes) renamed(path string) error {
 	if err := f.folder(filepath.Dir(path)); err != nil || runtime.GOOS == "windows" {
 		return err
 	}
-	return durable.SyncFile(path)
+	return f.known(durable.SyncFile(path))
 }
 
 const (
@@ -122,8 +145,9 @@ func (s *storedNames) full(stored string) string {
 func (s *storedNames) folder(original string) (string, error) {
 	if stored, ok := s.folders[original]; ok {
 		err := s.make(stored)
-		for i := 0; err != nil && i < len(stored); i++ {
-			// The folders above it can be gone too, or be a file now.
+		for i := 0; gone(err) && i < len(stored); i++ {
+			// The folders above it are gone too, or one is a file now. After any other error a
+			// second attempt would only hide the first one.
 			if stored[i] == '/' {
 				if err = s.make(stored[:i]); err != nil {
 					break
@@ -200,7 +224,7 @@ func (s *storedNames) flush(stored string) error {
 			s.flushed[folder] = true
 		}
 	}
-	return errors.Join(durable.SyncFile(s.full(stored)), s.sync.folder(filepath.Dir(s.full(stored))))
+	return errors.Join(s.sync.known(durable.SyncFile(s.full(stored))), s.sync.folder(filepath.Dir(s.full(stored))))
 }
 
 // flushAll brings everything on the disk there once more, before the list says that it is there:

@@ -16,5 +16,5 @@ func SyncVolume(folder string) error {
 		return err
 	}
 	defer unix.Close(descriptor)
-	return checkpoint.FlushVolume(folder, func() error { return unix.Syncfs(descriptor) })
+	return flushError(checkpoint.FlushVolume(folder, func() error { return unix.Syncfs(descriptor) }))
 }

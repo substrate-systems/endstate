@@ -331,6 +331,10 @@ func (r *copier) stop(err error) (*CopyResult, error) {
 	}
 	r.missed.addCount(ReasonNotReached, Count{r.result.Chosen.Files - reached.Files, max(0, r.result.Chosen.Bytes-reached.Bytes)})
 	r.finishCounts(nil)
+	if r.names != nil {
+		r.names.sync.failed(err)
+		r.result.Warnings = r.names.sync.warn(r.result.Warnings)
+	}
 	return r.result, stopped
 }
 
@@ -476,9 +480,31 @@ func exists(path string) bool {
 // gone says that nothing has this name. A file can stand where a folder above it was.
 func gone(err error) bool { return os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) }
 
+// leavesHome says that the way to path leads out of the home folder, also through a link to
+// something that is not there.
+func (c *Computer) leavesHome(path string) bool {
+	home := resolvedPath(c.Home)
+	if !within(home, resolvedPath(path)) {
+		return true
+	}
+	for path = filepath.Clean(path); ; path = filepath.Dir(path) {
+		if resolved := resolvedPath(path); resolved == home || filepath.Dir(path) == path {
+			return false
+		}
+		if info, err := os.Lstat(path); err == nil && safepath.LeadsElsewhere(path, info) {
+			if _, err := os.Stat(path); err != nil {
+				return true
+			}
+		}
+	}
+}
+
 // placeAway says that a folder is not there. One that nobody may read is there.
 func placeAway(path string) bool {
 	info, err := os.Lstat(path)
+	if err == nil && safepath.LeadsElsewhere(path, info) {
+		info, err = os.Stat(path)
+	}
 	return gone(err) || err == nil && info.Mode().IsRegular()
 }
 
@@ -528,7 +554,9 @@ func (r *copier) header() (*record, []sourceRoot, error) {
 	missing := func(id, start, path string) {
 		r.result.PlacesMissing = append(r.result.PlacesMissing, MissingPlace{ID: id, Folder: start, Path: validText(path)})
 		r.absent = append(r.absent, start)
-		if slices.Contains(r.asked, id) || known[start] {
+		// A place in the home folder that this computer never had is only named. One that the person
+		// moved to another drive, or to a share, is one that the engine did not see.
+		if slices.Contains(r.asked, id) || known[start] || path != "" && r.c.leavesHome(path) {
 			r.away = append(r.away, StillOpen{ID: id, Folder: start, Reason: ReasonPlaceMissing})
 		}
 	}
@@ -573,7 +601,7 @@ func (r *copier) source(way string) string {
 // number of files does not matter for the memory, and counts the room that the run needs.
 func (r *copier) plan(roots []sourceRoot) (string, int64, error) {
 	folder := filepath.Join(r.c.StateDir, "files")
-	if err := r.c.stateFolder(folder); err != nil {
+	if err := r.c.stateFolder(&flushes{}, folder); err != nil {
 		return "", 0, err
 	}
 	name := "copy.jsonl"
@@ -813,7 +841,7 @@ func (r *copier) copySetup() {
 		var file *os.File
 		if file, err = os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644); err == nil {
 			_, err = safepath.CopyPersonFile(r.ctx, r.options.Setup, file, nil)
-			if err = errors.Join(err, checkpoint.Flush(file.Name(), file.Sync), file.Close()); err == nil {
+			if err = errors.Join(err, durable.Flush(file.Name(), file.Sync), file.Close()); err == nil {
 				err = r.c.move(temporary, target)
 			}
 			if err != nil {
@@ -822,6 +850,7 @@ func (r *copier) copySetup() {
 		}
 	}
 	if err != nil {
+		r.names.sync.failed(err)
 		r.setupFailed(err)
 		return
 	}
@@ -955,7 +984,9 @@ func (r *copier) keep(way, source string, old version) (bool, error) {
 	}
 	if !r.index.ended[old.run] {
 		// The run that wrote it stopped. What the system only remembers is no copy.
-		if err := r.names.flush(old.stored); err != nil {
+		if err := r.names.flush(old.stored); r.names.sync.failed(err) {
+			return false, r.diskProblem(err)
+		} else if err != nil {
 			return false, nil
 		}
 	}
@@ -1031,7 +1062,7 @@ func (r *copier) copyFile(way, source string) (version, string, error) {
 		return drop(sourceProblem(err), nil)
 	}
 	checkpoint.Reached("copied", temporary)
-	if err := errors.Join(checkpoint.Flush(file.Name(), file.Sync), file.Close(), r.names.sync.folder(filepath.Dir(temporary))); err != nil {
+	if err := errors.Join(durable.Flush(file.Name(), file.Sync), file.Close(), r.names.sync.folder(filepath.Dir(temporary))); err != nil {
 		return drop("", r.diskProblem(err))
 	}
 	// Only for a person who looks at the disk; the list holds the exact date.
@@ -1090,6 +1121,8 @@ func (r *copier) oneName(err error) (string, error) {
 	switch {
 	case errors.As(err, &stopped):
 		return "", err
+	case r.names.sync.failed(err):
+		return "", r.diskProblem(err) // a flush of another file could say yes and hide it
 	case errors.Is(err, errNoFreeName):
 		return ReasonTooManyNames, nil
 	case nameTooLong(err):
@@ -1350,7 +1383,7 @@ func (r *copier) end(sure bool, failed map[string]string) error {
 	}
 	if r.names.sync.refused {
 		state = checkNotRun
-		r.result.Warnings = append(r.result.Warnings, "disk_not_flushed")
+		r.result.Warnings = r.names.sync.warn(r.result.Warnings)
 	}
 	if !sure || r.result.Chosen.Files == 0 && r.since == "" && !r.c.tellsPastMemory(r.folder) {
 		state = checkNotRun

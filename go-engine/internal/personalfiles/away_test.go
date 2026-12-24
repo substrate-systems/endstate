@@ -436,6 +436,72 @@ func TestASystemThatDoesNotFlushFolders(t *testing.T) {
 	}
 }
 
+// linkToNothing makes a link to a folder that is not there. Windows wants to see it first.
+func linkToNothing(t *testing.T, folder, link string) {
+	t.Helper()
+	must(t, os.MkdirAll(folder, 0o755))
+	if err := os.Symlink(folder, link); err != nil {
+		t.Skip(err)
+	}
+	must(t, os.Remove(folder))
+}
+
+// A place that the person moved to another drive, or to a share, and that is not there now, is no
+// place that this computer never had. The very first run says so.
+func TestAPlaceOnADriveThatIsOff(t *testing.T) {
+	at := slices.IndexFunc(usualPlaces, func(p usualPlace) bool { return p.id == "documents" })
+	for name, test := range map[string]struct {
+		open bool
+		move func(t *testing.T, w *world, drive string)
+	}{
+		"moved to the drive": {true, func(_ *testing.T, w *world, drive string) {
+			w.old.Places[at].Path = filepath.Join(drive, "Documents")
+		}},
+		"a link to the drive": {true, func(t *testing.T, w *world, drive string) {
+			linkToNothing(t, filepath.Join(drive, "Documents"), w.old.Places[at].Path)
+		}},
+		"below a link to the drive": {true, func(t *testing.T, w *world, drive string) {
+			link := filepath.Join(w.old.Home, "drive")
+			linkToNothing(t, drive, link)
+			w.old.Places[at].Path = filepath.Join(link, "Documents")
+		}},
+		"another name in the home folder": {false, func(_ *testing.T, w *world, _ string) {
+			w.old.Places[at].Path = filepath.Join(w.old.Home, "Papers", "Documents")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.write(w.old, "Pictures/c.jpg", "photo")
+			drive := filepath.Join(w.root, "drive")
+			test.move(t, w, drive)
+			want, open := StateComplete, []string{}
+			if test.open {
+				want, open = StateIncomplete, []string{"Documents " + ReasonPlaceMissing}
+			}
+			if result := w.copy(dry); !slices.Equal(openOf(result.StillOpen), open) {
+				t.Errorf("a dry run = %+v", result)
+			}
+			result := w.copy()
+			if result.State != want || !slices.Equal(openOf(result.StillOpen), open) || !slices.ContainsFunc(result.PlacesMissing, func(p MissingPlace) bool { return p.ID == "documents" }) {
+				t.Errorf("the first run = %+v", result)
+			}
+			if brought := w.restore(); brought.State != want || !slices.Equal(openOf(brought.StillOpen), open) {
+				t.Errorf("the new computer = %+v", brought)
+			}
+			if !test.open {
+				return
+			}
+			writeFile(t, filepath.Join(drive, "Documents", "a.txt"), "a")
+			if result := w.copy(); result.State != StateComplete || result.Copied.Files != 1 {
+				t.Errorf("with the drive = %+v", result)
+			}
+			if brought := w.restore(); brought.State != StateComplete || w.contents(w.new)["Documents/a.txt"] != "a" {
+				t.Errorf("the new computer after it = %+v", brought)
+			}
+		})
+	}
+}
+
 // The first list can be the one that is lost, with a place that nothing else names.
 func TestTheFirstListIsGone(t *testing.T) {
 	w := newWorld(t)

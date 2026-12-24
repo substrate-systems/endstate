@@ -53,7 +53,7 @@ func syncWindowsPath(path string, wantDirectory bool) error {
 	if isDirectory != wantDirectory {
 		return fmt.Errorf("durability path %q has unexpected file type", path)
 	}
-	if err := checkpoint.Flush(path, func() error { return windows.FlushFileBuffers(handle) }); err != nil {
+	if err := Flush(path, func() error { return windows.FlushFileBuffers(handle) }); err != nil {
 		return err
 	}
 	checkpoint.Reached("synced", path)

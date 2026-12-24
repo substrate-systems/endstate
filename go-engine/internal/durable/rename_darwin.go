@@ -4,6 +4,7 @@
 package durable
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -27,7 +28,8 @@ func RenameNoReplace(temporary, destination string) error {
 	if err != nil {
 		return err
 	}
-	if err := SyncFolder(filepath.Dir(destination)); err != nil || filepath.Dir(temporary) == filepath.Dir(destination) {
+	// A flush of the file under its new name too, as on Linux.
+	if err := errors.Join(SyncFolder(filepath.Dir(destination)), SyncFile(destination)); err != nil || filepath.Dir(temporary) == filepath.Dir(destination) {
 		return err
 	}
 	return SyncFolder(filepath.Dir(temporary))

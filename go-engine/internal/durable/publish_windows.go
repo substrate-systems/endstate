@@ -43,8 +43,8 @@ func moveThrough(temporary, destination string, flags uint32) (State, error) {
 	}
 	// These flush nothing. They tell a test that plays a disk what the move brought there. So a
 	// disk that refuses the flush of a folder does not matter here.
-	for _, folder := range []string{filepath.Dir(destination), filepath.Dir(temporary)} {
-		if err := checkpoint.Flush(folder, func() error { return nil }); err != nil && !noSuchCall(err) {
+	for _, path := range []string{destination, filepath.Dir(destination), filepath.Dir(temporary)} {
+		if err := Flush(path, func() error { return nil }); err != nil && !noSuchCall(err) {
 			return Ambiguous, errors.Join(ErrAmbiguous, err)
 		}
 	}

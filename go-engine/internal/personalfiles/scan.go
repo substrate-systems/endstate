@@ -155,7 +155,7 @@ func (c *Computer) Scan(ctx context.Context, options ScanOptions) (*ScanResult, 
 		}
 	}
 	result := &ScanResult{NamesFile: filepath.Join(c.StateDir, "files", "scan.jsonl")}
-	if err := c.stateFolder(filepath.Dir(result.NamesFile)); err != nil {
+	if err := c.stateFolder(&flushes{}, filepath.Dir(result.NamesFile)); err != nil {
 		return nil, err
 	}
 	temporary, err := os.CreateTemp(filepath.Dir(result.NamesFile), temporaryPrefix+"scan-*")

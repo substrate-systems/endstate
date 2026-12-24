@@ -215,14 +215,29 @@ func (c *Computer) Restore(ctx context.Context, options RestoreOptions) (*Restor
 		options.Progress(r.done)
 	}
 	r.clearIncoming()
-	if err := r.journal.addNow(step{Type: "finished"}); err != nil {
+	for _, place := range r.places {
+		if place.folders[""].path == "" {
+			continue // nothing came here
+		}
+		if err := r.sync.all(place.root); noRoom(err) {
+			return r.stop(recordProblem(err), nil, 0)
+		} else if err != nil {
+			r.sync.refused = true
+		}
+	}
+	// "finished" says that the disk has it all. Without it the next run continues this journal.
+	last := func() error { return r.journal.addNow(step{Type: "finished"}) }
+	if r.sync.refused {
+		last = r.journal.flush
+	}
+	if err := last(); err != nil {
 		return r.stop(recordProblem(err), nil, 0)
 	}
-	checkpoint.Reached("restore-finished", r.journal.path)
-	r.finishCounts()
-	if r.sync.refused {
-		r.result.Warnings = append(r.result.Warnings, "disk_not_flushed")
+	if !r.sync.refused {
+		checkpoint.Reached("restore-finished", r.journal.path)
 	}
+	r.finishCounts()
+	r.result.Warnings = r.sync.warn(r.result.Warnings)
 	r.result.State = StateIncomplete
 	if len(r.result.NotBrought) == 0 && len(r.result.NotCopied) == 0 && r.result.NotFinished == 0 && r.result.OlderVersions.Files == 0 && len(r.result.StillOpen) == 0 && !r.sync.refused {
 		r.result.State = StateComplete
@@ -311,6 +326,8 @@ func (r *restorer) stop(err error, paths []string, reached int) (*RestoreResult,
 		r.missed.add(ReasonNotReached, path, r.index.files[path][0].size)
 	}
 	r.finishCounts()
+	r.sync.failed(err)
+	r.result.Warnings = r.sync.warn(r.result.Warnings)
 	r.result.State, r.result.Stopped = StateStopped, stopped.reason
 	return r.result, stopped
 }
@@ -636,21 +653,19 @@ func (r *restorer) settle(run string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(settleLines(lines, j), lines.file.Close())
+	return errors.Join(r.settleLines(lines, j), lines.file.Close())
 }
 
-func settleLines(lines *lineFile, j *journal) error {
-	flushed := map[string]bool{}
+func (r *restorer) settleLines(lines *lineFile, j *journal) error {
 	for _, b := range j.files {
 		line := step{Type: "dropped"}
 		if b.placed {
 			line.Type = "placed"
 			// Its unfinished file goes next. Before that, its name must be on the disk.
-			if folder := filepath.Dir(b.path); b.open && !flushed[folder] {
-				if err := durable.SyncFolder(folder); err != nil {
+			if b.open {
+				if err := errors.Join(r.sync.renamed(b.path), r.sync.all(filepath.Dir(b.path))); err != nil {
 					return err
 				}
-				flushed[folder] = true
 			}
 		}
 		line.setPath(b.path)
@@ -673,7 +688,7 @@ func (r *restorer) clearIncoming() {
 // openJournal continues the journal of a run that stopped, so that one step takes back all
 // that both parts brought, or starts a new one.
 func (r *restorer) openJournal() error {
-	if err := r.c.stateFolder(r.c.restoresFolder()); err != nil {
+	if err := errors.Join(r.c.stateFolder(&r.sync, r.c.restoresFolder()), r.sync.all(r.c.restoresFolder())); err != nil {
 		return err
 	}
 	heads, err := r.c.journals()
@@ -701,12 +716,12 @@ func (r *restorer) openJournal() error {
 					return err
 				}
 				// The stop can have come before its name was on the disk.
-				if err := durable.SyncFolder(filepath.Dir(j.file)); err != nil {
+				if err := r.sync.folder(filepath.Dir(j.file)); err != nil {
 					return err
 				}
 				r.run, r.result.RunID = last.Run, last.Run
 				// Say now what a stop left open: later the unfinished file is gone.
-				return settleLines(r.journal, j)
+				return r.settleLines(r.journal, j)
 			}
 		}
 	}
@@ -719,7 +734,7 @@ func (r *restorer) openJournal() error {
 	if err := r.journal.addNow(step{Type: "restore", Run: r.run, Number: number, Origin: origin, Computer: r.result.Computer, Date: r.c.time().Format(time.RFC3339)}); err != nil {
 		return err
 	}
-	if err := durable.SyncFolder(filepath.Dir(path)); err != nil {
+	if err := r.sync.folder(filepath.Dir(path)); err != nil {
 		return err
 	}
 	checkpoint.Reached("journal-started", path)
@@ -797,6 +812,8 @@ func (r *restorer) one(path string) error {
 		}
 		checkpoint.Reached("planned", target)
 		state, err := r.c.giveName(temporary, target)
+		unknown := err
+		r.sync.failed(err)
 		if err != nil && state == durable.Ambiguous {
 			if err = r.afterAmbiguous(temporary, target, v, err); errors.Is(err, durable.ErrAmbiguous) {
 				return &stopError{StopComputer, err} // the journal says what was planned
@@ -826,6 +843,9 @@ func (r *restorer) one(path string) error {
 			}
 			if older {
 				r.result.OlderVersions.add(path, target)
+			}
+			if noRoom(unknown) {
+				return &stopError{StopDiskFull, homeProblem(unknown)}
 			}
 			return nil
 		}
@@ -880,7 +900,7 @@ func (r *restorer) afterAmbiguous(temporary, target string, v version, err error
 	if there, failed := safepath.CopyPersonFile(r.ctx, target, io.Discard, nil); failed != nil || there.SHA256 != v.sha256 {
 		return err
 	}
-	if r.sync.folder(filepath.Dir(target)) != nil {
+	if r.sync.renamed(target) != nil {
 		return err
 	}
 	return nil
@@ -1064,7 +1084,7 @@ func (r *restorer) newFolder(path string) (folderAnswer, error) {
 	if err := r.journal.add(line); err != nil {
 		return folderAnswer{}, recordProblem(err)
 	}
-	if err := r.sync.name(path); err != nil {
+	if err := r.sync.newFolder(path); err != nil {
 		return r.folderProblem(err)
 	}
 	return folderAnswer{path: path}, nil
@@ -1094,8 +1114,12 @@ func (r *restorer) makeRoot(place *destination) (folderAnswer, error) {
 		}
 	}
 	if len(missing) == 0 {
-		// A run that stopped can have made it. The parent can be one that this person cannot open.
+		// A run that stopped can have made it, and folders below it. The parent can be one that this
+		// person cannot open.
 		if err := r.sync.name(place.root); err != nil && !os.IsPermission(err) {
+			return r.folderProblem(err)
+		}
+		if err := r.sync.all(place.root); err != nil {
 			return r.folderProblem(err)
 		}
 	}
@@ -1116,7 +1140,7 @@ func (r *restorer) incoming(place *destination) (string, error) {
 		if err := realFolder(path); err != nil {
 			return "", err
 		}
-		if err := r.sync.name(path); err != nil {
+		if err := r.sync.newFolder(path); err != nil {
 			return "", err
 		}
 	}
@@ -1224,7 +1248,7 @@ func (r *restorer) toIncoming(place *destination, stored string) (string, safepa
 		r.options.Progress(now)
 	})
 	if err == nil {
-		if err = checkpoint.Flush(file.Name(), file.Sync); err != nil {
+		if err = r.sync.known(durable.Flush(file.Name(), file.Sync)); err != nil {
 			err = &safepath.WriteError{Err: err}
 		}
 	}
@@ -1266,5 +1290,5 @@ func (r *restorer) marks(path string, v version) error {
 		}
 	}
 	_ = os.Chtimes(path, v.modified, v.modified) // a date that the system cannot hold is no reason to lose the file
-	return errors.Join(durable.SyncFile(path), r.sync.folder(filepath.Dir(path)))
+	return errors.Join(r.sync.known(durable.SyncFile(path)), r.sync.folder(filepath.Dir(path)))
 }

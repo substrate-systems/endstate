@@ -153,6 +153,8 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 				return u.result, &stopError{StopCancelled, ctx.Err()}
 			}
 			u.result.State, u.result.Stopped = StateStopped, StopReason(err)
+			u.sync.failed(err)
+			u.result.Warnings = u.sync.warn(u.result.Warnings)
 			return u.result, err
 		}
 		again = again || reason != "" && reason != keptChanged && reason != keptMissing
@@ -172,18 +174,24 @@ func (c *Computer) Undo(ctx context.Context, options UndoOptions) (*UndoResult, 
 		return u.result, nil
 	}
 	u.emptyFolders()
-	if !again {
-		// Nothing is left that another attempt could take.
+	for _, folder := range u.folders {
+		if err := u.sync.all(folder); noRoom(err) {
+			return u.stopRecord(err)
+		} else if err != nil {
+			u.sync.refused = true
+		}
+	}
+	if !again && !u.sync.refused {
+		// Nothing is left that another attempt could take, and the disk has it all.
 		if err := u.lines.addNow(step{Type: "undone"}); err != nil {
 			return u.stopRecord(err)
 		}
+		checkpoint.Reached("undone", u.lines.path)
 	} else if err := u.lines.addNow(step{Type: "tried"}); err != nil {
 		return u.stopRecord(err)
 	}
 	u.result.State = StateComplete
-	if u.sync.refused {
-		u.result.Warnings = append(u.result.Warnings, "disk_not_flushed")
-	}
+	u.result.Warnings = u.sync.warn(u.result.Warnings)
 	if u.result.Kept > 0 || u.sync.refused {
 		u.result.State = StateIncomplete
 	}
@@ -206,6 +214,7 @@ func (c *Computer) canTake(j *journal) bool {
 func (u *undoer) stopRecord(err error) (*UndoResult, error) {
 	err = recordProblem(err)
 	u.result.State, u.result.Stopped = StateStopped, StopReason(err)
+	u.result.Warnings = u.sync.warn(u.result.Warnings)
 	return u.result, err
 }
 
@@ -217,8 +226,11 @@ func (u *undoer) one(b *brought) (string, error) {
 	info, err := os.Lstat(b.path)
 	if gone(err) {
 		// A run that stopped after the move did not come to write it down.
-		if u.wasTaken(b) {
-			return "", nil
+		if target := u.wasTaken(b); target != "" {
+			if u.dry {
+				return "", nil
+			}
+			return u.taken(b, u.sync.renamed(target))
 		}
 		if placeAway(b.root) {
 			return ReasonPlaceMissing, nil // its drive can be off
@@ -269,8 +281,9 @@ func (u *undoer) one(b *brought) (string, error) {
 	target = free
 	if err := u.c.move(b.path, target); err != nil {
 		if exists(target) && !exists(b.path) {
-			return "", u.wroteDown(b) // moved, but the folder could not be flushed
+			return u.taken(b, err)
 		}
+		u.sync.failed(err)
 		if usedByAnother(err) {
 			return ReasonInUse, nil
 		}
@@ -279,11 +292,26 @@ func (u *undoer) one(b *brought) (string, error) {
 	moved, err := os.Lstat(target)
 	if err == nil && (!os.SameFile(info, moved) || moved.Size() != now.Size || !moved.ModTime().Equal(now.Modified)) {
 		// The person saved the file while it was compared.
-		if u.c.move(target, b.path) == nil {
+		if err := u.c.move(target, b.path); err == nil || exists(b.path) && !exists(target) {
+			u.sync.refused = u.sync.refused || err != nil // it is back, and nobody knows whether the disk knows it
 			return keptChanged, nil
 		}
 	}
 	checkpoint.Reached("taken", target)
+	return u.taken(b, nil)
+}
+
+// taken ends the work for a file that was moved. err is what the flush of its new name gave. After
+// one, the journal does not name the file: a loss of power can bring it back to its old place, and
+// then the next attempt takes it again.
+func (u *undoer) taken(b *brought, err error) (string, error) {
+	if noRoom(err) {
+		return "", recordProblem(err)
+	}
+	if err != nil {
+		u.sync.refused = true
+		return "", nil
+	}
 	return "", u.wroteDown(b)
 }
 
@@ -297,13 +325,16 @@ func (u *undoer) wroteDown(b *brought) error {
 	return nil
 }
 
-func (u *undoer) wasTaken(b *brought) bool {
+// wasTaken gives the place of a file that an earlier attempt moved, or nothing.
+func (u *undoer) wasTaken(b *brought) string {
 	target, err := u.target(b, false)
 	if err != nil {
-		return false
+		return ""
 	}
-	info, err := os.Lstat(target)
-	return err == nil && info.Mode().IsRegular() && info.Size() == b.size
+	if info, err := os.Lstat(target); err != nil || !info.Mode().IsRegular() || info.Size() != b.size {
+		return ""
+	}
+	return target
 }
 
 // target gives the place of a file in the folder for what is taken back, with the folders
@@ -341,15 +372,20 @@ func (u *undoer) folder(path, top string) error {
 	if u.flushed[path] {
 		return nil
 	}
+	flush := u.sync.newFolder // the top one always: an earlier attempt can have stopped below it
 	if path != top {
 		if err := u.folder(filepath.Dir(path), top); err != nil {
 			return err
 		}
-		if _, err := makeFolder(path); err != nil {
+		made, err := makeFolder(path)
+		if err != nil {
 			return err
 		}
+		if !made {
+			flush = u.sync.name
+		}
 	}
-	if err := u.sync.name(path); err != nil {
+	if err := flush(path); err != nil {
 		return err
 	}
 	u.flushed[path] = true

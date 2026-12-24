@@ -21,7 +21,8 @@ func TestUnixPublicationContractAroundDestinationDurability(t *testing.T) {
 		syncCalls := 0
 		removed := ""
 		state, err := publishNoReplaceUnix(temporary, destination, unixPublicationOps{
-			link: func(from, to string) error { return nil },
+			link:     func(from, to string) error { return nil },
+			syncFile: func(string) error { return nil },
 			remove: func(path string) error {
 				removed = path
 				return nil
@@ -39,10 +40,24 @@ func TestUnixPublicationContractAroundDestinationDurability(t *testing.T) {
 		}
 	})
 
+	t.Run("a failed flush of the file is cleanly undone", func(t *testing.T) {
+		removed := ""
+		state, err := publishNoReplaceUnix(temporary, destination, unixPublicationOps{
+			link:          func(from, to string) error { return nil },
+			syncFile:      func(path string) error { return syncFailure },
+			remove:        func(path string) error { removed = path; return nil },
+			syncDirectory: func(path string) error { return nil },
+		})
+		if state != NotDurable || !errors.Is(err, syncFailure) || removed != destination {
+			t.Fatalf("state=%v err=%v removed=%q", state, err, removed)
+		}
+	})
+
 	t.Run("failed cleanup after failed sync is ambiguous", func(t *testing.T) {
 		state, err := publishNoReplaceUnix(temporary, destination, unixPublicationOps{
-			link:   func(from, to string) error { return nil },
-			remove: func(path string) error { return removeFailure },
+			link:     func(from, to string) error { return nil },
+			syncFile: func(string) error { return nil },
+			remove:   func(path string) error { return removeFailure },
 			syncDirectory: func(path string) error {
 				return syncFailure
 			},
@@ -56,8 +71,9 @@ func TestUnixPublicationContractAroundDestinationDurability(t *testing.T) {
 	t.Run("temporary cleanup cannot reverse durable success", func(t *testing.T) {
 		syncCalls := 0
 		state, err := publishNoReplaceUnix(temporary, destination, unixPublicationOps{
-			link:   func(from, to string) error { return nil },
-			remove: func(path string) error { return removeFailure },
+			link:     func(from, to string) error { return nil },
+			syncFile: func(string) error { return nil },
+			remove:   func(path string) error { return removeFailure },
 			syncDirectory: func(path string) error {
 				syncCalls++
 				return nil

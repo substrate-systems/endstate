@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
 // State says what is known about a file after PublishNoReplace.
@@ -31,6 +33,33 @@ var ErrNoVolumeSync = errors.New("the system does not flush a whole volume")
 // ErrNoFolderSync says that the system refuses the flush of a folder on this disk, and has no
 // other way to flush it. It writes the names in the folder at a time of its own.
 var ErrNoFolderSync = errors.New("the system does not flush a folder on this disk")
+
+// FlushError is an error of a flush itself, and not of the way to it. After it nobody knows what
+// the disk has. A second flush proves nothing: a system can give such an error only once.
+type FlushError struct{ Err error }
+
+func (e *FlushError) Error() string { return e.Err.Error() }
+func (e *FlushError) Unwrap() error { return e.Err }
+
+// FlushFailed says that err holds a FlushError.
+func FlushFailed(err error) bool {
+	var failed *FlushError
+	return errors.As(err, &failed)
+}
+
+// Flush runs flush, which brings the file or the folder at path to the disk, and marks its error.
+func Flush(path string, flush func() error) error {
+	return flushError(checkpoint.Flush(path, flush))
+}
+
+// flushError marks the error of a flush. That a system has no such flush is an answer, and no
+// failure.
+func flushError(err error) error {
+	if err == nil || noSuchCall(err) || errors.Is(err, ErrNoVolumeSync) || errors.Is(err, ErrNoFolderSync) {
+		return err
+	}
+	return &FlushError{err}
+}
 
 // FlushFolder is SyncDirectory for a disk whose file system can have no such call. There it
 // flushes the whole volume, or gives ErrNoFolderSync.

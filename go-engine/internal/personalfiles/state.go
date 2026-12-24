@@ -75,12 +75,12 @@ type knownRun struct {
 
 // stateFolder makes a folder below the state folder, and brings the names of all on the way to
 // the disk, also of one that a stopped run made.
-func (c *Computer) stateFolder(folder string) error {
-	if err := newFolders(c.StateDir); err != nil {
+func (c *Computer) stateFolder(sync *flushes, folder string) error {
+	if err := newFolders(sync, c.StateDir); err != nil {
 		return err
 	}
 	// The parent can be one that this person cannot open.
-	if err := durable.SyncName(c.StateDir); err != nil && !os.IsPermission(err) {
+	if err := sync.name(c.StateDir); err != nil && !os.IsPermission(err) {
 		return err
 	}
 	below, err := filepath.Rel(c.StateDir, folder)
@@ -93,7 +93,7 @@ func (c *Computer) stateFolder(folder string) error {
 		if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
-		if err := durable.SyncName(path); err != nil {
+		if err := sync.name(path); err != nil {
 			return err
 		}
 	}
@@ -102,7 +102,7 @@ func (c *Computer) stateFolder(folder string) error {
 
 // newFolders makes folder with its missing parents, and brings the name of each new one to
 // the disk.
-func newFolders(folder string) error {
+func newFolders(sync *flushes, folder string) error {
 	info, err := os.Stat(folder)
 	switch {
 	case err == nil && !info.IsDir():
@@ -112,18 +112,21 @@ func newFolders(folder string) error {
 	case !os.IsNotExist(err) || filepath.Dir(folder) == folder:
 		return err
 	}
-	if err := newFolders(filepath.Dir(folder)); err != nil {
+	if err := newFolders(sync, filepath.Dir(folder)); err != nil {
 		return err
 	}
 	if err := os.Mkdir(folder, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
-	return durable.SyncName(folder)
+	return sync.name(folder)
 }
 
 // remember saves the ID of a run and brings it to the disk.
 func (c *Computer) remember(run, folder string) error {
-	if err := c.stateFolder(c.copiesFolder()); err != nil {
+	// Where the system refuses to flush a folder, the next run may not know this one. The result
+	// speaks only of the disk.
+	sync := &flushes{}
+	if err := errors.Join(c.stateFolder(sync, c.copiesFolder()), sync.all(c.copiesFolder())); err != nil {
 		return err
 	}
 	data, err := json.Marshal(knownRun{Run: run, Folder: folder, Date: c.time().UTC().Format(time.RFC3339)})
@@ -134,7 +137,7 @@ func (c *Computer) remember(run, folder string) error {
 	if err := safepath.AtomicWriteFile(path, data, 0o600); err != nil {
 		return err
 	}
-	if err := durable.SyncFolder(c.copiesFolder()); err != nil {
+	if err := sync.renamed(path); err != nil {
 		return err
 	}
 	checkpoint.Reached("remembered", path)
@@ -173,7 +176,7 @@ func (l *lineFile) add(r any) error {
 	return err
 }
 
-func (l *lineFile) flush() error { return checkpoint.Flush(l.path, l.file.Sync) }
+func (l *lineFile) flush() error { return durable.Flush(l.path, l.file.Sync) }
 
 func (l *lineFile) addNow(r any) error {
 	if err := l.add(r); err != nil {

@@ -13,7 +13,7 @@ import (
 
 func PublishNoReplace(temporary, destination string) (State, error) {
 	return publishNoReplaceUnix(temporary, destination, unixPublicationOps{
-		link: os.Link, remove: os.Remove, syncDirectory: SyncDirectory,
+		link: os.Link, remove: os.Remove, syncDirectory: SyncDirectory, syncFile: SyncFile,
 	})
 }
 
@@ -24,6 +24,7 @@ type unixPublicationOps struct {
 	link          func(string, string) error
 	remove        func(string) error
 	syncDirectory func(string) error
+	syncFile      func(string) error
 }
 
 func publishNoReplaceUnix(temporary, destination string, ops unixPublicationOps) (State, error) {
@@ -31,7 +32,13 @@ func publishNoReplaceUnix(temporary, destination string, ops unixPublicationOps)
 		return NotDurable, err
 	}
 	directory := filepath.Dir(destination)
-	if err := ops.syncDirectory(directory); err != nil {
+	err := ops.syncDirectory(directory)
+	if err == nil {
+		// Some drivers bring no name to the disk with a flush of the folder. A flush of the file
+		// under its new name does; see RenameNoReplace.
+		err = ops.syncFile(destination)
+	}
+	if err != nil {
 		removeErr := ops.remove(destination)
 		if os.IsNotExist(removeErr) {
 			removeErr = nil
@@ -45,8 +52,9 @@ func publishNoReplaceUnix(temporary, destination string, ops unixPublicationOps)
 
 	// The destination is authoritative once its directory entry is durable.
 	// Temporary-link cleanup is best effort and cannot turn terminal success
-	// into a rollback instruction.
-	if err := ops.remove(temporary); err == nil {
+	// into a rollback instruction. A caller with its unfinished files in another
+	// folder needs no flush here, and so no error of one is lost.
+	if err := ops.remove(temporary); err == nil && filepath.Dir(temporary) == directory {
 		_ = ops.syncDirectory(directory)
 	}
 	return Durable, nil

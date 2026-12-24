@@ -22,27 +22,65 @@ import (
 // complete after it, nothing of the person changes, and the next run ends the work.
 func TestAFlushThatFails(t *testing.T) {
 	broken := errors.New("broken")
-	runs := map[string]struct {
-		prepare func(w *world)
-		act     func(w *world) (state, stopped string, err error)
-	}{
-		"copy": {func(w *world) {}, func(w *world) (string, string, error) {
-			result, err := w.tryCopy(w.old)
-			if result == nil {
-				return "", "", err
-			}
-			return result.State, result.Stopped, err
-		}},
-		"restore": {func(w *world) { w.copy() }, func(w *world) (string, string, error) {
-			result, err := w.tryRestore()
-			if result == nil {
-				return "", "", err
-			}
-			return result.State, result.Stopped, err
-		}},
+	type answer struct {
+		state, stopped string
+		warnings       []string
+		err            error
 	}
-	for name, run := range runs {
+	copies := func(w *world) answer {
+		result, err := w.tryCopy(w.old)
+		if result == nil {
+			return answer{err: err}
+		}
+		return answer{result.State, result.Stopped, result.Warnings, err}
+	}
+	restores := func(w *world) answer {
+		result, err := w.tryRestore()
+		if result == nil {
+			return answer{err: err}
+		}
+		return answer{result.State, result.Stopped, result.Warnings, err}
+	}
+	runs := []struct {
+		name    string
+		prepare func(w *world)
+		act     func(w *world) answer
+	}{
+		{"copy", func(*world) {}, copies},
+		{"restore", func(w *world) { w.copy() }, restores},
+		// These start with something that is there, or is there no more. An error can hide behind a
+		// second flush of the same thing.
+		{"copy after a stopped one", func(w *world) { w.stoppedCopy("named", 2) }, copies},
+		{"copy that replaces", func(w *world) {
+			w.copy()
+			w.write(w.old, "Documents/a.txt", "a, and more")
+		}, copies},
+		{"copy after a folder of the disk is gone", func(w *world) {
+			w.copy()
+			must(w.t, os.RemoveAll(filepath.Join(w.folder(), filesFolder, "Documents")))
+		}, copies},
+		{"restore after a stopped one", func(w *world) {
+			w.copy()
+			count := 0
+			stop := checkpoint.Observe(func(step, _ string) {
+				if step == "placed" {
+					if count++; count == 2 {
+						panic(killed{step})
+					}
+				}
+			})
+			defer letGo()
+			defer func() { _ = recover() }()
+			defer stop()
+			_, _ = w.tryRestore()
+		}, restores},
+	}
+	for i, run := range runs {
+		name := run.name
 		for _, cause := range []error{errDiskFull, broken} {
+			if i > 1 && cause == errDiskFull && runtime.GOOS == "windows" {
+				continue // files are slow there
+			}
 			t.Run(name+" "+cause.Error(), func(t *testing.T) {
 				for n := 1; ; n++ {
 					w := newWorld(t)
@@ -50,16 +88,16 @@ func TestAFlushThatFails(t *testing.T) {
 					w.write(w.new, "Documents/a.txt", "of the new computer")
 					run.prepare(w)
 					before := tree(t, w.old.Home)
-					count, failed, previous, again, later := 0, "", "", false, false
+					count, failed := 0, ""
 					stop := checkpoint.FlushInstead(func(path string, _ bool) error {
 						if count++; count == n {
-							failed, again = path, path == previous
+							failed = path
 							return &os.PathError{Op: "sync", Path: path, Err: cause}
 						}
-						previous, later = path, later || path == failed
-						return nil
+						return nil // as a system that tells of an error only once
 					})
-					state, stopped, err := run.act(w)
+					got := run.act(w)
+					state, stopped, err := got.state, got.stopped, got.err
 					stop()
 					if failed == "" {
 						if state != StateComplete || n < 10 {
@@ -67,27 +105,24 @@ func TestAFlushThatFails(t *testing.T) {
 						}
 						return
 					}
-					if again && state == StateComplete {
-						continue // the second flush of a folder only tells that the unfinished file is gone
-					}
-					if runtime.GOOS == "windows" && state == StateComplete && (later || strings.Contains(failed, incomingFolder)) {
-						continue // Windows flushes the name with the move, and the run made sure of it once more
-					}
 					where, _ := filepath.Rel(w.root, failed)
 					if state == StateComplete {
 						t.Errorf("flush %d of %s failed, and the run is complete", n, where)
 					}
+					if state == StateIncomplete && !slices.Contains(got.warnings, "disk_not_flushed") {
+						t.Errorf("flush %d of %s failed, and the run does not say so: %v", n, where, got.warnings)
+					}
 					if cause == errDiskFull && stopped != StopDiskFull && !errors.Is(err, ErrHomeFull) {
 						t.Errorf("flush %d of %s found no room: %s, %v", n, where, stopped, err)
 					}
-					if atHome := name == "restore" || where == "old" || strings.HasPrefix(filepath.ToSlash(where), "old/"); cause == errDiskFull && atHome != errors.Is(err, ErrHomeFull) {
+					if atHome := strings.HasPrefix(name, "restore") || where == "old" || strings.HasPrefix(filepath.ToSlash(where), "old/"); cause == errDiskFull && atHome != errors.Is(err, ErrHomeFull) {
 						t.Errorf("flush %d of %s blames the wrong disk: %v", n, where, err)
 					}
 					sameTree(t, "the old computer", tree(t, w.old.Home), before)
 					if got := w.contents(w.new)["Documents/a.txt"]; got != "of the new computer" {
 						t.Errorf("flush %d of %s: a.txt of the new computer is %q", n, where, got)
 					}
-					if name == "copy" {
+					if strings.HasPrefix(name, "copy") {
 						if result := w.copy(); result.State != StateComplete {
 							t.Errorf("the run after flush %d of %s: %+v", n, where, result)
 						}
@@ -101,7 +136,48 @@ func TestAFlushThatFails(t *testing.T) {
 	}
 }
 
-// Undo names the file, or stops. What it could not take, the next one takes.
+// The setup never stops the files, but it is a flush too, and it can be the only one that tells
+// of the error of another file.
+func TestAFlushOfTheSetupThatFails(t *testing.T) {
+	for n := 1; ; n++ {
+		w := newWorld(t)
+		w.write(w.old, "Documents/a.txt", "a")
+		setup := filepath.Join(w.root, "Setup.endstate")
+		writeSetup(t, setup)
+		count, on := 0, false
+		observed := checkpoint.Observe(func(step, _ string) {
+			switch step {
+			case "list-named":
+				on = true
+			case "copy-started":
+				on = false
+			}
+		})
+		stop := checkpoint.FlushInstead(func(path string, _ bool) error {
+			if on {
+				if count++; count == n {
+					return &os.PathError{Op: "sync", Path: path, Err: errors.New("broken")}
+				}
+			}
+			return nil
+		})
+		result, err := w.tryCopy(w.old, func(o *CopyOptions) { o.Setup = setup })
+		stop()
+		observed()
+		if count < n {
+			if err != nil || result.State != StateComplete || n < 4 {
+				t.Fatalf("without a fault: %+v, %v, %d flushes", result, err, n)
+			}
+			return
+		}
+		if result == nil || result.State == StateComplete || err == nil && !slices.Contains(result.Warnings, "disk_not_flushed") {
+			t.Errorf("flush %d failed: %+v, %v", n, result, err)
+		}
+	}
+}
+
+// Undo says so, or stops, and never writes that all is done. What it could not take, the next one
+// takes.
 func TestAFlushThatFailsInAnUndo(t *testing.T) {
 	for _, cause := range []error{errDiskFull, errors.New("broken")} {
 		for n := 1; ; n++ {
@@ -115,18 +191,25 @@ func TestAFlushThatFailsInAnUndo(t *testing.T) {
 				}
 				return nil
 			})
-			_, _ = w.new.Undo(context.Background(), UndoOptions{})
+			result, err := w.new.Undo(context.Background(), UndoOptions{})
 			stop()
 			if count < n {
+				if err != nil || result.State != StateComplete || n < 10 {
+					t.Fatalf("without a fault: %+v, %v, %d flushes", result, err, n)
+				}
 				break
+			}
+			if err == nil && (result.State != StateIncomplete || !slices.Contains(result.Warnings, "disk_not_flushed")) {
+				t.Errorf("flush %d failed: %+v", n, result)
 			}
 			for _, content := range []string{"a", "b"} {
 				if !slices.Contains(slices.Collect(valuesOf(w.contents(w.new))), content) {
 					t.Fatalf("flush %d: %q is lost", n, content)
 				}
 			}
-			if _, err := w.new.Undo(context.Background(), UndoOptions{}); err != nil && !errors.Is(err, ErrNoRestore) {
-				t.Errorf("the undo after flush %d: %v", n, err)
+			// The last flush is the one of the line that ends the journal: that all is done, was true.
+			if result, err := w.new.Undo(context.Background(), UndoOptions{}); !errors.Is(err, ErrNoRestore) && (err != nil || result.State != StateComplete || result.Taken.Files != 2) {
+				t.Errorf("the undo after flush %d: %+v, %v", n, result, err)
 			}
 			if left := w.withoutTaken(); len(left) != 0 {
 				t.Errorf("after flush %d these are left: %v", n, left)

@@ -12,11 +12,11 @@ import (
 )
 
 // SyncVolume brings to the disk everything that the system still holds in memory for the
-// volume with folder. Windows offers this only to an administrator. But on a disk with FAT or
+// volume with folder. Windows documents this only for an administrator. But on a disk with FAT or
 // exFAT, a flush of the top folder does the same, and there a flush of any other folder does
 // nothing and gives no error. Other file systems give ErrNoVolumeSync.
 func SyncVolume(folder string) error {
-	return checkpoint.FlushVolume(folder, func() error {
+	return flushError(checkpoint.FlushVolume(folder, func() error {
 		top, fileSystem, err := volumeOf(folder)
 		if err != nil {
 			return err
@@ -41,7 +41,7 @@ func SyncVolume(folder string) error {
 			return &os.PathError{Op: "flush", Path: top, Err: err}
 		}
 		return nil
-	})
+	}))
 }
 
 // volumeOf gives the top folder of the volume with folder, and the name of its file system.
