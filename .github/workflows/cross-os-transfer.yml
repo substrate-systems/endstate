@@ -166,7 +166,7 @@ jobs:
       - name: Pull disks out in the middle of a copy and right after it
         working-directory: go-engine
         env:
-          TESTS: ^(TestWhatBringsANameToTheDisk|TestADiskThatIsPulled.*)$
+          TESTS: ^(TestWhatBringsANameToTheDisk|TestADiskThatIsPulled.*|TestAPersonWithoutRights)$
         run: |
           set -o pipefail
           go test -c -tags pulleddisk -o "$RUNNER_TEMP/pulleddisk.exe" ./internal/personalfiles
