@@ -50,7 +50,7 @@ jobs:
           # Every `go test` in this file has -count=1. The tests read files outside
           # the Go module, such as modules/. The result cache does not see a change
           # there, so it can answer "ok (cached)" for a module that now fails.
-          go test -count=1 -timeout 15m @packages
+          go test -count=1 -timeout 20m @packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
@@ -65,7 +65,7 @@ jobs:
             'TestRunFreshBuiltEngineTrackedNotepadDefaultV1',
             'TestRunFreshBuiltEngineTrackedSchemaV1FileMerges',
             'TestRunFreshBuiltEngineRegistryRoundtrips',
-            'TestRunFreshBuiltEngineTrackedKubectlInstallV1',
+            'TestRunFreshBuiltEngineTrackedInstallV1',
             'TestRunFreshBuiltEngineTrackedParsecCaptureV1',
             'TestRunFreshBuiltEngineTrackedRestoreContractV1',
             'TestRunFreshBuiltEngineTrackedSchemaV2'

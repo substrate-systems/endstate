@@ -4,6 +4,9 @@
 package restore
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -171,6 +174,34 @@ func SourceIsFolder(action RestoreAction, opts RestoreOptions) bool {
 		}
 	}
 	return false
+}
+
+// maxLocalSourceBytes is the size up to which ReadLocalSource reads a file, the same as for a
+// file in an archive.
+const maxLocalSourceBytes = 64 << 20 // 64 MiB
+
+// ReadLocalSource gives the content of the source of action when it is a file inside the setup.
+// The error is fs.ErrNotExist when the setup does not have it. A source that this process does
+// not look at, as for SourceIsFolder, is another error.
+func ReadLocalSource(action RestoreAction, opts RestoreOptions) ([]byte, error) {
+	source, ok := LocalSource(action)
+	if !ok {
+		return nil, fmt.Errorf("the source %s is not in the setup", action.Source)
+	}
+	for _, dir := range sourceDirs(opts) {
+		if share, err := safepath.LeadsToShare(dir, source); err != nil || share != "" || safepath.NetworkShare(dir) != "" {
+			return nil, fmt.Errorf("the source %s is on a network share", action.Source)
+		}
+		if _, err := statInside(dir, source); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return nil, err
+		}
+		data, _, err := safepath.ReadRegularFileBounded(filepath.Join(dir, source), maxLocalSourceBytes)
+		return data, err
+	}
+	return nil, fs.ErrNotExist
 }
 
 // LocalSource gives the path that action reads, relative to the setup. It reports false for

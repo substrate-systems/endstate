@@ -162,8 +162,9 @@ target, never one inside or above it, never a pattern.
   filter it runs, as every entry does.
 - An exception can name a registry key below a target that the module still has, if the
   module's `secrets` withhold it. Only this key stays behind then. The restore step takes it
-  out of the `.reg` text that it writes anew anyway, so the warning is in the result of the
-  entry: only the file shows whether the save has the key.
+  out of the `.reg` text that it writes anew anyway. `plan` and each run read the saved file
+  first, and the warning of the module names the key when the file has it, or when the file
+  cannot be looked at. The result of the entry says it too, where there is one.
 - On Linux and macOS the entries of `platforms.<os>` replace those of the save. An entry
   with a former target of that system stays beside them.
 

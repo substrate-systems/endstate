@@ -16,6 +16,10 @@ import (
 var tokenStarts = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:gh[opsur]_|github_pat_|gl[a-z]{2,6}-[a-z0-9_-]{10}|hf_[a-z0-9]{10}|xox[a-z]-|sk-[a-z0-9_-]{10}|npm_[a-z0-9]{10}|pypi-[a-z0-9_-]{10}|atbb[a-z0-9]{10}|atatt[a-z0-9]{10}|dckr_pat_|eyj[a-z0-9_-]{10}|akia[a-z0-9]{12}|asia[a-z0-9]{12})`)
 
 // loginNames are the names, without case and punctuation, that a query gives to a login.
+// They are the parameters of OAuth, signed storage addresses and package registries, not
+// words of a text. Each server can choose others, so the list is no proof that an address
+// holds no login. A name too many only leaves an address out of a save, and says so.
+// nosemgrep: ep-word-search-go -- names of query parameters in a parsed address, not free text
 var loginNames = regexp.MustCompile(`(?:token|password|passwd|passphrase|passcode|secret|credentials?|signature|apikey|accesskey|privatekey|authkey|authorization)$|^(?:auth|key|pass|pwd|pw|pat|sig|jwt|bearer|session|sessionid|sid|sas|code|otp|creds?|oauth|login|xamzcredential)$`)
 
 // HoldsLogin says whether text has an address with a password or a token in it: as the user

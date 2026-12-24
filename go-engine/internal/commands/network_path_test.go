@@ -237,7 +237,11 @@ func TestNothingBesideASetupIsReadOnAShare(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(away, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink("/"+filepath.Join(away, name), filepath.Join(dir, name)); err != nil {
+		share := "/" + filepath.Join(away, name)
+		if runtime.GOOS == "windows" {
+			share = `\\server.invalid\share\` + name
+		}
+		if err := os.Symlink(share, filepath.Join(dir, name)); err != nil {
 			t.Skipf("symlink unavailable: %v", err)
 		}
 	}

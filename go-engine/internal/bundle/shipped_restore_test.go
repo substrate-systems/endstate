@@ -96,7 +96,9 @@ func TestShippedVerifyHoldsAfterAnyPartialRestore(t *testing.T) {
 				for _, restore := range restores {
 					machine := t.TempDir()
 					if !strings.HasPrefix(restore.Type, "registry-") {
-						if err := os.MkdirAll(pathOnMachine(restore.Target, machine), 0o755); err != nil {
+						// No name on Windows holds the wildcard of a target.
+						target := strings.ReplaceAll(restore.Target, "*", "0")
+						if err := os.MkdirAll(pathOnMachine(target, machine), 0o755); err != nil {
 							t.Fatal(err)
 						}
 					}

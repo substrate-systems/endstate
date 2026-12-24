@@ -34,6 +34,24 @@ var (
 	}
 )
 
+// ReplaceRegistryImportForTest gives each file that a restore imports to imported, in place of the
+// registry of this computer, which then has no key. The returned function takes that back.
+func ReplaceRegistryImportForTest(imported func(file []byte)) func() {
+	supported, query, apply := registryImportSupported, registryImportQueryNative, registryImportApplyNative
+	registryImportSupported = true
+	registryImportQueryNative = func(registryfile.Place) (bool, error) { return false, nil }
+	registryImportApplyNative = func(path string) error {
+		file, err := os.ReadFile(path)
+		if err == nil {
+			imported(file)
+		}
+		return err
+	}
+	return func() {
+		registryImportSupported, registryImportQueryNative, registryImportApplyNative = supported, query, apply
+	}
+}
+
 // exportWholeRegistryKey exports the key at place to path, for a restore, its preview and a revert. No
 // other function exports a key that something then writes or deletes. reg.exe leaves out what it cannot
 // write and says that it succeeded, so this fails unless the export has each key and value that Windows
@@ -112,17 +130,27 @@ func readRegistryImport(source, target string, leaveOut []manifest.RegistryKeyLe
 	return importWithout(data, target, target, leaveOut)
 }
 
-func importWithout(data []byte, target, destination string, leaveOut []manifest.RegistryKeyLeftOut) ([]byte, []string, error) {
+// RegistryKeysLeftOut gives the keys that action leaves alone and that data, the content of its
+// source, has.
+func RegistryKeysLeftOut(data []byte, action RestoreAction) []manifest.RegistryKeyLeftOut {
+	_, found, _ := importWithoutKeys(data, action.Target, action.Target, action.LeaveOut) // the restore itself reports an unusable file
+	return found
+}
+
+func importWithoutKeys(data []byte, target, destination string, leaveOut []manifest.RegistryKeyLeftOut) ([]byte, []manifest.RegistryKeyLeftOut, error) {
 	keys := make([]string, 0, len(leaveOut))
 	for _, left := range leaveOut {
 		keys = append(keys, left.Key)
 	}
 	file, found, err := registryfile.ImportFileWithout(data, target, destination, keys)
+	return file, slices.DeleteFunc(slices.Clone(leaveOut), func(left manifest.RegistryKeyLeftOut) bool { return !slices.Contains(found, left.Key) }), err
+}
+
+func importWithout(data []byte, target, destination string, leaveOut []manifest.RegistryKeyLeftOut) ([]byte, []string, error) {
+	file, found, err := importWithoutKeys(data, target, destination, leaveOut)
 	var warnings []string
-	for _, left := range leaveOut {
-		if slices.Contains(found, left.Key) {
-			warnings = append(warnings, fmt.Sprintf("This run does not restore %s. %s", left.Key, left.Reason))
-		}
+	for _, left := range found {
+		warnings = append(warnings, fmt.Sprintf("This run does not restore %s. %s", left.Key, left.Reason))
 	}
 	return file, warnings, err
 }

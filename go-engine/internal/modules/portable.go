@@ -165,25 +165,35 @@ func (t SettingTarget) AppMakesFile() bool {
 // path of a group and Key is a property in it.
 const FormatLibreOffice = "libreoffice-xcu"
 
-// libreOfficeGroups lists what a module can name in the file. The list decides,
-// not what a module says of itself: the same file holds macro security, trusted
-// places, passwords, accounts and paths. A new group needs a review of all that
-// LibreOffice keeps in it.
-var libreOfficeGroups = map[string]bool{
-	"/org.openoffice.Office.Calc/Input":                          true,
-	"/org.openoffice.Office.Common/AutoCorrect":                  true,
-	"/org.openoffice.Office.Common/Help":                         true,
-	"/org.openoffice.Office.Common/Misc":                         true,
-	"/org.openoffice.Office.Common/Save/Document":                true,
-	"/org.openoffice.Office.Impress/Misc/NewDoc":                 true,
-	"/org.openoffice.Office.Recovery/AutoSave":                   true,
-	"/org.openoffice.Office.Writer/Content/NonprintingCharacter": true,
-	"/org.openoffice.Office.Writer/Layout/Window":                true,
+// libreOfficePreferences lists what a module can name in the file, each as the path
+// of its group and the name of the property. The list decides, not what a module says
+// of itself: the same file holds macro security, trusted places, passwords, accounts
+// and paths, and a group of preferences can hold such a property too. A new line needs
+// a look at what LibreOffice keeps under that name.
+var libreOfficePreferences = map[string]bool{
+	"/org.openoffice.Office.Calc/Input/HighlightSelection":                      true,
+	"/org.openoffice.Office.Calc/Input/MoveSelection":                           true,
+	"/org.openoffice.Office.Calc/Input/MoveSelectionDirection":                  true,
+	"/org.openoffice.Office.Calc/Input/SwitchToEditMode":                        true,
+	"/org.openoffice.Office.Common/AutoCorrect/CapitalAtStartSentence":          true,
+	"/org.openoffice.Office.Common/AutoCorrect/ChangeDash":                      true,
+	"/org.openoffice.Office.Common/AutoCorrect/CorrectAccidentalCapsLock":       true,
+	"/org.openoffice.Office.Common/AutoCorrect/RemoveDoubleSpaces":              true,
+	"/org.openoffice.Office.Common/AutoCorrect/SetInetAttribute":                true,
+	"/org.openoffice.Office.Common/AutoCorrect/TwoCapitalsAtStart":              true,
+	"/org.openoffice.Office.Common/AutoCorrect/UseReplacementTable":             true,
+	"/org.openoffice.Office.Common/Help/ExtendedTip":                            true,
+	"/org.openoffice.Office.Common/Misc/ShowTipOfTheDay":                        true,
+	"/org.openoffice.Office.Common/Save/Document/CreateBackup":                  true,
+	"/org.openoffice.Office.Common/Save/Document/EditProperty":                  true,
+	"/org.openoffice.Office.Common/Save/Document/WarnAlienFormat":               true,
+	"/org.openoffice.Office.Impress/Misc/NewDoc/AutoPilot":                      true,
+	"/org.openoffice.Office.Recovery/AutoSave/Enabled":                          true,
+	"/org.openoffice.Office.Recovery/AutoSave/TimeIntervall":                    true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/MetaCharacters": true,
+	"/org.openoffice.Office.Writer/Layout/Window/SmoothScroll":                  true,
+	"/org.openoffice.Office.Writer/Layout/Window/VerticalRuler":                 true,
 }
-
-// A listed group can hold such a property too: Common/Misc has the switch of the
-// macro recorder, of plug-ins and of Java, and addresses of servers.
-var libreOfficeRefused = regexp.MustCompile(`(?i)macro|script|basic|plugin|java|jvm|secur|passw|trust|certificate|credential|master|url|service|userdata|persona`)
 
 // libreOfficeProfiles is the normal user profile, below the home directory.
 var libreOfficeProfiles = map[string][]string{
@@ -198,7 +208,7 @@ func libreOfficeTarget(os, kind string, target SettingTarget) bool {
 	return (kind == "boolean" || kind == "integer") && target.RegistryKey == "" &&
 		slices.Contains(libreOfficeProfiles[os], target.File) &&
 		configdoc.ValidateXCUAddress(target.Section, target.Key) == nil &&
-		libreOfficeGroups[target.Section] && !libreOfficeRefused.MatchString(target.Key)
+		libreOfficePreferences[target.Section+"/"+target.Key]
 }
 
 // hasSettingsFile reports whether a preference of the module lives in file.

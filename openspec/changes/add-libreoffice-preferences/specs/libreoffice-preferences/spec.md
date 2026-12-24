@@ -81,10 +81,14 @@ Apply SHALL change only the text of the named value, or add one item before the 
 
 ### Requirement: Security settings cannot be declared
 
-Catalogue validation SHALL accept for `libreoffice-xcu` only listed groups of preferences, a bare property name, the types `boolean` and `integer`, the file of the normal user profile on Windows or Linux, and a module with `portableSettingsRequireAppClosed`.
+Catalogue validation SHALL accept for `libreoffice-xcu` only listed preferences, each a group and a bare property name, the types `boolean` and `integer`, the file of the normal user profile on Windows or Linux, and a module with `portableSettingsRequireAppClosed`.
 
 #### Scenario: A module names a security setting
 - **WHEN** a module declares macro security, a trusted place, a trusted author, a password or the macro recorder
+- **THEN** validation SHALL fail and name the setting
+
+#### Scenario: A module names a property that is not listed
+- **WHEN** a module declares a property that is not listed, in a group that holds a listed one
 - **THEN** validation SHALL fail and name the setting
 
 #### Scenario: A module names another file or another type

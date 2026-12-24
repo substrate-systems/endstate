@@ -93,7 +93,7 @@ $env:ENDSTATE_PROVISIONING_CLI = "C:\nonexistent\cli.ps1"
 - An explicit `--out` that already names a bundle (`.endstate` or `.zip`, case-insensitive) is honoured exactly as given
 - Zip contains at minimum: `manifest.jsonc` + `metadata.json`
 - Config payloads are automatically bundled when config modules match captured apps
-- Sensitive files (listed in `module.secrets.files`) are NEVER included in the zip
+- Sensitive files (listed in `module.secrets.files`) are NEVER included in the zip, except through a link: when a person put a link to such a file into a folder that the module captures or in place of a file that it captures, the content behind the link can be in the zip
 - A capture containing any schema-v2 config set uses bundle metadata schema `2.0` and embedded manifest version `2`
 - Generation-aware payloads exist only under `configs/<captureId>/` and are referenced only by `configCaptures[]`; they never receive a flat restore entry
 

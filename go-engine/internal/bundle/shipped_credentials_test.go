@@ -3155,6 +3155,9 @@ func loadShippedApp(t *testing.T, id string) *modules.Module {
 // collection uses there; on Windows the bundle holds the filtered export too.
 func captureInventedMachine(t *testing.T, shipped *modules.Module, row shippedCredentialRow, machine string) map[string][]byte {
 	t.Helper()
+	if strings.ContainsAny(machine, "%$") {
+		t.Fatalf("a capture would read a variable in the name of the invented machine: %s", machine)
+	}
 	writeInventedFiles(t, machine, inventedCredential, row.credentialPaths())
 	writeInventedFiles(t, machine, portableSetting, row.portablePaths())
 

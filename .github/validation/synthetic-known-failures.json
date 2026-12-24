@@ -3219,35 +3219,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.remmina",
-        "scenarioId": "install-v1",
-        "kind": "install-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.remmina",
-          "moduleRevision": "924feecaf90d319e0b7ce1e7dd6a394abeb9d0ba0d682cb8ad3546c2dccd0f8d",
-          "scenarioId": "install-v1",
-          "scenarioKind": "install-contract",
-          "scenarioDigest": "1289244166277c1a36a44bdb8cbb13c57168990b60dac38ebdff91fbb89c4ca0",
-          "shard": 3,
-          "rowSha256": "e33f0cfde3ca3a076b70c4e70398f9ba21c65a2f6de221f2f2e55cd4faee7d67"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "matches",
-        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.renoise",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"

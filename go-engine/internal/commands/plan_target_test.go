@@ -266,11 +266,20 @@ func TestPlanTargetUsesNothingOfThisComputer(t *testing.T) {
 	}
 	tree := func() (files []string) {
 		for _, dir := range []string{root, home, temp, filepath.Dir(bundle)} {
-			_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, _ error) error {
-				info, _ := entry.Info()
+			if err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				// Windows lists the times of a folder late, and gives them on request.
+				info, err := os.Lstat(path)
+				if err != nil {
+					return err
+				}
 				files = append(files, fmt.Sprint(path, info.ModTime(), info.Size()))
 				return nil
-			})
+			}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		return files
 	}

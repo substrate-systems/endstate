@@ -223,8 +223,9 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 			nobody++
 		}
 	}
-	if !chosen.own && !filtered && chosen.owners != nil {
-		chosen.warnings = append(chosen.warnings, chosen.owners.withheldWarnings(WarningOnlySettingsLeftOut, runs, func(id string) bool { return chosen.modules[id] })...)
+	if !filtered && chosen.owners != nil {
+		chosen.warnings = append(chosen.warnings, chosen.owners.withheldWarnings(WarningOnlySettingsLeftOut, runs, mf.ConfigCaptures, false, chosen.owns,
+			func(id string) bool { return chosen.modules[id] })...)
 	}
 	for _, set := range mf.ConfigCaptures {
 		ids = append(ids, set.ModuleID)

@@ -148,13 +148,17 @@ func TestApplyStartsOnlyWithTheHashThatWasShown(t *testing.T) {
 	refused := func(t *testing.T, path, expected string) {
 		t.Helper()
 		actual := hashOf(path)
-		// Another run holds the lock: the file is wrong whether or not this one can start.
-		unlock, lockErr := lockMachineState()
-		if lockErr != nil {
-			t.Fatal(lockErr)
+		hold := func() func() {
+			unlock, err := lockMachineState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return unlock
 		}
-		defer unlock()
+		hold()() // the lock is a file, which nothing else reads on Windows while it is held
 		before, saved := readTree(t, home), readTree(t, root)
+		// Another run holds the lock: the file is wrong whether or not this one can start.
+		unlock := hold()
 		sent.Reset()
 		noQueries(t)
 		for name, flags := range previews {
@@ -168,6 +172,7 @@ func TestApplyStartsOnlyWithTheHashThatWasShown(t *testing.T) {
 				t.Errorf("%s: detail %v, remediation %q, want %v", name, err.Detail, err.Remediation, want)
 			}
 		}
+		unlock()
 		if !maps.Equal(before, readTree(t, home)) || !maps.Equal(saved, readTree(t, root)) || sent.Len() > 0 {
 			t.Errorf("a refused run wrote something, or sent %s", sent.String())
 		}

@@ -4,7 +4,9 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -22,6 +24,7 @@ type restoreEntryOwners struct {
 	catalog map[string]*modules.Module
 	folders restore.RestoreOptions // the folders that a restore reads a source from
 	archive func(path string) bool // whether the archive has path as a folder, for a setup in one
+	bundle  string                 // the archive of such a setup
 	targets map[string][]restore.WriteTarget
 	former  map[string][]*formerTarget // by the module that an older save names
 }
@@ -50,6 +53,7 @@ func newRestoreEntryOwners(catalog map[string]*modules.Module, manifestPath, exp
 	}
 	if manifest.IsBundlePath(manifestPath) {
 		owners.folders.ManifestDir = "" // what lies beside the archive is no part of the setup
+		owners.bundle = manifestPath
 		var err error
 		if owners.archive, err = manifest.BundleHasFolder(manifestPath); err != nil {
 			owners.archive = func(string) bool { return false }
@@ -160,6 +164,27 @@ func (o *restoreEntryOwners) leavingOut(entry manifest.RestoreEntry) manifest.Re
 	return entry
 }
 
+// keysLeftIn gives the registry keys that a run of a selection leaves alone in entry and that
+// its saved file has. When this process cannot look at the file, it gives all of them.
+func (o *restoreEntryOwners) keysLeftIn(entry manifest.RestoreEntry) []manifest.RegistryKeyLeftOut {
+	leaveOut := o.leavingOut(entry).LeaveOut
+	if len(leaveOut) == 0 {
+		return nil
+	}
+	action := restore.RestoreAction{Type: entry.Type, Source: entry.Source, Target: entry.Target, LeaveOut: leaveOut}
+	data, err := restore.ReadLocalSource(action, o.folders)
+	if source, ok := restore.LocalSource(action); errors.Is(err, fs.ErrNotExist) && ok && o.bundle != "" {
+		data, err = manifest.ReadBundleFile(o.bundle, source)
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return leaveOut
+	}
+	return restore.RegistryKeysLeftOut(data, action)
+}
+
 // declaredTarget expands a target of the catalogue as a restore expands that of an entry.
 func declaredTarget(declared modules.RestoreDef) (restore.WriteTarget, bool) {
 	if strings.HasPrefix(declared.Target, "${") {
@@ -234,17 +259,19 @@ func (s *restoreEntrySelection) apply(inputs *configRestoreInputs) {
 }
 
 // leftOutWarnings says which entries a run leaves out that no name of a module brings, and
-// why. The filter then does not contain the reserved word.
-func (s *restoreEntrySelection) leftOutWarnings(entries []manifest.RestoreEntry) []CommandWarning {
+// why, and what the run leaves alone of the modules that it brings. sets are the config
+// sets of the setup. The reserved word brings the entries.
+func (s *restoreEntrySelection) leftOutWarnings(entries []manifest.RestoreEntry, sets []manifest.ConfigCapture) []CommandWarning {
 	if s == nil {
 		return nil
 	}
-	if _, named := s.filter[manifestEntriesWord]; named {
-		return nil
-	}
-	warnings := s.owners.withheldWarnings(WarningRestoreEntriesNotSelected, entries, func(id string) bool {
+	_, own := s.filter[manifestEntriesWord]
+	warnings := s.owners.withheldWarnings(WarningRestoreEntriesNotSelected, entries, sets, own, s.selects, func(id string) bool {
 		return configRestoreFilterIncludes(s.filter, id)
 	})
+	if own {
+		return warnings
+	}
 	count := 0
 	var named []string
 	for _, entry := range entries {
@@ -271,24 +298,54 @@ func (s *restoreEntrySelection) leftOutWarnings(entries []manifest.RestoreEntry)
 // staysInSetup is what a person can do about settings that a run leaves out.
 const staysInSetup = "They stay in the setup, and you can copy them from there yourself."
 
-// withheldWarnings gives a warning for each module of an older save that has settings which
-// a restore leaves alone. chosen reports a module that the person selected. One of which
-// nothing else is in the setup counts as well, because no row offers it.
-func (o *restoreEntryOwners) withheldWarnings(code string, entries []manifest.RestoreEntry, chosen func(id string) bool) (warnings []CommandWarning) {
-	owned, withheld := map[string]bool{}, map[string][]string{}
+// withheldWarnings gives one warning for each module of an older save that has settings which
+// a restore leaves alone: entries, unless own says that the setup's own part comes too, keys
+// in an entry that runs, and config sets that the module has no more. chosen reports a module
+// that the person selected. One of which nothing else is in the setup counts as well, because
+// no row offers it.
+func (o *restoreEntryOwners) withheldWarnings(code string, entries []manifest.RestoreEntry, sets []manifest.ConfigCapture, own bool,
+	runs func(manifest.RestoreEntry) bool, chosen func(id string) bool) (warnings []CommandWarning) {
+	owned, whole, part := map[string]bool{}, map[string][]string{}, map[string][]string{}
 	for _, entry := range entries {
-		if former := o.withheld(entry); former != nil {
-			withheld[former.Module] = append(withheld[former.Module], former.Target+": "+former.Reason)
+		if former := o.withheld(entry); former != nil && !own {
+			whole[former.Module] = append(whole[former.Module], former.Target+": "+former.Reason)
 		}
-		for _, id := range o.names(entry) {
+		names := o.names(entry)
+		for _, id := range names {
 			owned[id] = true
 		}
-	}
-	for _, id := range slices.Sorted(maps.Keys(withheld)) {
-		if chosen(id) || !owned[id] {
-			warnings = append(warnings, CommandWarning{Code: code, ModuleID: id, Message: fmt.Sprintf(
-				"This run does not restore these settings of %s. %s %s", moduleLabel(o.catalog, id), strings.Join(withheld[id], " "), staysInSetup)})
+		if len(names) == 0 || !runs(entry) {
+			continue
 		}
+		for _, key := range o.keysLeftIn(entry) {
+			part[names[0]] = append(part[names[0]], key.Key+": "+key.Reason)
+		}
+	}
+	for _, set := range sets {
+		module := o.catalog[set.ModuleID]
+		if module == nil || !chosen(set.ModuleID) {
+			continue
+		}
+		for _, former := range module.Former {
+			if former.ConfigSet != "" && former.ConfigSet == set.ConfigSetID {
+				part[set.ModuleID] = append(part[set.ModuleID], former.ConfigSet+": "+former.Reason)
+			}
+		}
+	}
+	for id, reasons := range whole {
+		if chosen(id) || !owned[id] {
+			part[id] = append(reasons, part[id]...)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(part)) {
+		var reasons []string
+		for _, reason := range part[id] {
+			if !slices.Contains(reasons, reason) {
+				reasons = append(reasons, reason)
+			}
+		}
+		warnings = append(warnings, CommandWarning{Code: code, ModuleID: id, Message: fmt.Sprintf(
+			"This run does not restore these settings of %s. %s %s", moduleLabel(o.catalog, id), strings.Join(reasons, " "), staysInSetup)})
 	}
 	return warnings
 }

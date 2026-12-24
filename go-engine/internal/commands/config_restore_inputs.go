@@ -117,11 +117,13 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 	} else if envErr := buildV2ConfigRestoreInputs(&inputs, request, mappings, filter); envErr != nil {
 		return emptyConfigRestoreInputs(), envErr
 	}
-	if len(filter) > 0 && len(request.Manifest.Restore) > 0 {
+	if len(filter) > 0 && len(request.Manifest.Restore)+len(request.Manifest.ConfigCaptures) > 0 {
 		inputs.selection = &restoreEntrySelection{
 			filter: filter, owners: newRestoreEntryOwners(hostCatalog(request.Catalog, request.RepoRoot), request.ManifestPath, request.Export),
 		}
-		inputs.selection.apply(&inputs)
+		if len(request.Manifest.Restore) > 0 {
+			inputs.selection.apply(&inputs)
+		}
 	}
 	return inputs, nil
 }

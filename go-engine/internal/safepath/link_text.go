@@ -62,6 +62,13 @@ func windowsLinkText(data []byte) (string, error) {
 		return `\\?\GLOBALROOT\` + strings.TrimLeft(text, `\`), nil
 	case len(named) > 2 && named[1] == ':' && named[2] == '\\' && 'a' <= named[0]|0x20 && named[0]|0x20 <= 'z':
 		return named, nil
+	case len(named) > 4 && strings.EqualFold(named[:4], `UNC\`):
+		// A place on a share, as a person writes it. The names of devices are no servers,
+		// also not before a "/", which NetworkShare reads as a separator.
+		server, share, _ := strings.Cut(named[4:], `\`)
+		if server != "" && server != "?" && server != "." && !strings.Contains(server, "/") && share != "" && share[0] != '\\' {
+			return `\\` + server + `\` + share, nil
+		}
 	}
 	return `\\?\` + named, nil
 }

@@ -267,7 +267,8 @@ var loginLikeNames = []string{
 // under any name, so no list of names to leave out can be complete.
 func TestShippedScriptFoldersLeaveLoginsBehind(t *testing.T) {
 	for _, row := range scriptFolderRows {
-		t.Run(row.module+"/"+row.folder, func(t *testing.T) {
+		// The folder of the invented machine takes this name.
+		t.Run(row.module+"/"+strings.ReplaceAll(row.folder, "%", ""), func(t *testing.T) {
 			var logins, kept []string
 			for _, name := range loginLikeNames {
 				for _, copyOf := range []string{"", ".bak", "~"} {

@@ -335,13 +335,17 @@ func TestPreflightValidationProductionModuleRejectsFabricatedCaptureOnlyProvenan
 // No package leads to such a module, so its name is the only provenance that a
 // manifest can carry. A module that has a package stays refused above.
 func TestPreflightValidationProductionModuleAcceptsVerifyOnlyModuleWithoutAPackage(t *testing.T) {
-	mod := loadValidationProductionModule(t, "waveform")
-	mf := manifestForValidationModule(mod)
-	context, session := validationPreflightSessionFor(t, "waveform")
-	if err := preflightValidationProductionModule(validationProductionModulePreflight{
-		Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
-	}); err != nil {
-		t.Fatalf("verify-only preflight: %v; isolation=%v", err, session.IsolationError())
+	for _, name := range []string{"fastrawviewer", "flycast", "remmina", "rpcs3", "waveform"} {
+		t.Run(name, func(t *testing.T) {
+			mod := loadValidationProductionModule(t, name)
+			mf := manifestForValidationModule(mod)
+			context, session := validationPreflightSessionFor(t, name)
+			if err := preflightValidationProductionModule(validationProductionModulePreflight{
+				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
+			}); err != nil {
+				t.Fatalf("verify-only preflight: %v; isolation=%v", err, session.IsolationError())
+			}
+		})
 	}
 }
 

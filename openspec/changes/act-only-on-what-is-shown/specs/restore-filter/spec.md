@@ -154,7 +154,7 @@ A former target SHALL be an exact target. The catalogue SHALL refuse one that is
 
 ### Requirement: A setting of an older save that would do harm is left out with a reason
 
-The list of former targets SHALL name each exception with a reason. A filter without `_manifest` SHALL leave an exception out. The run SHALL then warn with the module and the reason when the module is selected, or when nothing else of the module is in the setup.
+The list of former targets SHALL name each exception with a reason. A filter without `_manifest` SHALL leave an exception out. The run SHALL then warn with the module and the reason when the module is selected, or when nothing else of the module is in the setup. One warning SHALL name everything of a module that stays behind, also a part of an entry and a config set that the module has no more.
 
 #### Scenario: Setting that would do harm
 
@@ -168,7 +168,7 @@ The list of former targets SHALL name each exception with a reason. A filter wit
 - **WHEN** an exception names a registry key below one that apps.demo restores, and the module does not capture that key any more
 - **AND** a save has both, and `apply --enable-restore --restore-filter apps.demo` or `--only apps.demo` is run
 - **THEN** the entry is executed without that key and the keys below it
-- **AND** `warnings` of its result has the key and the reason, also with `--dry-run`
+- **AND** the warning `restore_entries_not_selected`, or `only_settings_left_out` for `--only`, has `moduleId` apps.demo, the key and the reason, also with `--dry-run`, in `plan` and when the entry does not name its module
 - **AND** without a filter and without `--only` the key is written too
 
 ### Requirement: Results list everything that a restore can write

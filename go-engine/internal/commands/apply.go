@@ -543,7 +543,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	}
 	configRuntime.notes = notes
 	if flags.EnableRestore {
-		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore)...)
+		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore, mf.ConfigCaptures)...)
 	}
 	flags.configRestoreRuntime = configRuntime
 	flags.configRestoreRepoRoot = repoRoot

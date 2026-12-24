@@ -167,7 +167,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		p.RestoreEntries, p.selection = rows, selection
 		appendCommandWarnings(p, warnings)
 		if selection != nil {
-			appendCommandWarnings(p, selection.entries.leftOutWarnings(restoreOn(whole, owners, placementGOOS())))
+			appendCommandWarnings(p, selection.entries.leftOutWarnings(restoreOn(whole, owners, placementGOOS()), whole.ConfigCaptures))
 		}
 	}()
 	defer func() { // after the preferences below are in the result

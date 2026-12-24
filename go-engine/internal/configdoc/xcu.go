@@ -111,6 +111,8 @@ var (
 		"it":        {nil, []string{"unicode"}, ""},
 		"unicode":   {[]string{"oor:scalar"}, nil, "oor:scalar"},
 	}
+	// The four that the writer of LibreOffice knows (configmgr/source/writemodfile.cxx).
+	// nosemgrep: ep-word-set-hint-go -- a closed set of the file format
 	xcuOperations = []string{"fuse", "replace", "remove", "modify"}
 	xcuEntities   = map[string]string{
 		"amp": "&", "lt": "<", "gt": ">", "quot": `"`, "apos": "'",

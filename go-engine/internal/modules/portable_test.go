@@ -155,7 +155,7 @@ func TestFirstVersionWithTheSettingsFilesIsAVersion(t *testing.T) {
 	}
 }
 
-// A libreoffice-xcu target names a listed group of preferences in the person's
+// A libreoffice-xcu target names a listed preference in the person's
 // profile. Macro security, trusted places, authors and passwords have no
 // spelling that validation accepts.
 func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
@@ -205,9 +205,17 @@ func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
 		}
 	}
 
+	for address := range libreOfficePreferences {
+		cut := strings.LastIndexByte(address, '/')
+		if err := check(yesNo, "linux", SettingTarget{File: linux, Section: address[:cut], Key: address[cut+1:]}, true); err != nil {
+			t.Errorf("a listed preference: %v", err)
+		}
+	}
+
 	// Every property below Security and Passwords in Common.xcs of LibreOffice
 	// 24.2, and those elsewhere that switch macros or name a trusted or secret
-	// thing. A made-up name shows that a later version's stay out too.
+	// thing, or that the list does not name. A made-up name shows that a later
+	// version's stay out too.
 	forbidden := map[string][]string{
 		"Common/Passwords":                                         {"UseStorage", "StorageVersion", "HasMaster", "MasterInitializationVector", "Master", "AuthenticateUsingSystemCredentials", "TrySystemCredentialsFirst"},
 		"Common/Security":                                          {"LoadExoticFileFormats", "EnableExpertConfiguration", "MacroSecurityLevel"},
@@ -215,7 +223,7 @@ func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
 		"Common/Security/Scripting":                                {"SecureURL", "WarnSaveOrSendDoc", "WarnSignDoc", "CertDir", "ManualCertDir", "CertMgrPath", "TSAURLs", "WarnPrintDoc", "WarnCreatePDF", "RemovePersonalInfoOnSaving", "KeepRedlineInfoOnSaving", "KeepDocUserInfoOnSaving", "KeepNoteAuthorDateInfoOnSaving", "KeepDocVersionInfoOnSaving", "RecommendPasswordProtection", "PasswordPolicy", "PasswordPolicyErrorMessage", "HyperlinksWithCtrlClick", "BlockUntrustedRefererLinks", "MacroSecurityLevel", "DisableMacrosExecution", "DisableActiveContent", "CheckDocumentEvents", "AllowedDocumentEventURLs", "TrustedAuthors", "AddedInALaterVersion"},
 		"Common/Security/Scripting/WindowsSecurityZone":            {"ZoneLocal", "ZoneIntranet", "ZoneTrusted", "ZoneInternet", "ZoneUntrusted"},
 		"Common/Security/Scripting/TrustedAuthors/a0":              {"SubjectName", "SerialNumber", "RawData"},
-		"Common/Misc":                                              {"MacroRecorderMode", "PluginsEnabled", "PreloadJVM", "FilePickerLastService", "CmisServersUrls"},
+		"Common/Misc":                                              {"UseLocking", "MacroRecorderMode", "PluginsEnabled", "PreloadJVM", "FilePickerLastService", "CmisServersUrls"},
 		"Common/VBA":                                               {"x"},
 		"Common/Save/Document":                                     {"UseUserData"},
 		"Common/Help":                                              {"HelpRootURL"},

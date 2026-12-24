@@ -58,10 +58,10 @@ func TestLinksOfWindows(t *testing.T) {
 		share    bool
 	}{
 		{"junction", tagJunction, false, `\??\BASE\away`, `BASE\away\a`, false},
-		{"junction to a share", tagJunction, false, `\??\UNC\server.invalid\share`, `\\?\UNC\server.invalid\share\a`, true},
+		{"junction to a share", tagJunction, false, `\??\UNC\server.invalid\share`, `\\server.invalid\share\a`, true},
 		{"junction to a kernel name", tagJunction, false, `\Device\Mup\server.invalid\share`, `\\?\GLOBALROOT\Device\Mup\server.invalid\share\a`, true},
 		{"symlink", tagSymlink, false, `\??\BASE\away`, `BASE\away\a`, false},
-		{"symlink to a share", tagSymlink, false, `\??\UNC\server.invalid\share`, `\\?\UNC\server.invalid\share\a`, true},
+		{"symlink to a share", tagSymlink, false, `\??\UNC\server.invalid\share`, `\\server.invalid\share\a`, true},
 		{"symlink to a kernel name", tagSymlink, false, `\Device\Mup\server.invalid\share`, `\\?\GLOBALROOT\Device\Mup\server.invalid\share\a`, true},
 		{"relative symlink", tagSymlink, true, `..\away`, `BASE\away\a`, false},
 		{"symlink to a relative share", tagSymlink, true, `\\server.invalid\share`, `\\server.invalid\share\a`, true},

@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
@@ -748,7 +749,7 @@ func copyRegularFile(source, destination string, expectedDigest [sha256.Size]byt
 	if err := verifyConfigCaptureSourceIdentity(source, preOpenInfo, info); err != nil {
 		return err
 	}
-	if err := output.Sync(); err != nil {
+	if err := checkpoint.Flush(output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

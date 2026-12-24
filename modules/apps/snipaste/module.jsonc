@@ -66,9 +66,9 @@
 
   "secrets": {
     "files": [],
-    "warning": "Snipaste config.ini does not store credentials or tokens; no secret paths identified. If a future version introduces license key storage in config.ini, review before restoring.",
+    "warning": "No secret path is known. The sources found name the place of config.ini and do not say whether the file can hold a licence key.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the Snipaste preferences (config.ini): hotkeys, capture and paste options, output and colours. The Store app keeps the file in the LocalState folder of its package. The other editions keep it beside Snipaste.exe, in the folder that a person chooses: only the folders %LOCALAPPDATA%\\Snipaste and %APPDATA%\\Snipaste are captured, and each file comes back to the same folder. The file holds no login. It can name a folder for automatic saving on the old PC: choose it again. Confidence: medium - public setup scripts name the place of the Store app; the program folder varies."
+  "notes": "Captures and restores the Snipaste preferences (config.ini): hotkeys, capture and paste options, output and colours. The Store app keeps the file in the LocalState folder of its package. The other editions keep it beside Snipaste.exe, in the folder that a person chooses: only the folders %LOCALAPPDATA%\\Snipaste and %APPDATA%\\Snipaste are captured, and each file comes back to the same folder. No source found says that the file holds a login, and none lists everything in it. It can name a folder for automatic saving on the old PC: choose it again. Confidence: medium - public setup scripts name the place of the Store app; the program folder varies."
 }

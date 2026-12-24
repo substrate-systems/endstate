@@ -7,8 +7,10 @@ So some apps come back without settings, or with a part of them. This page lists
 The lists describe the version of Endstate that this page belongs to. They come from the modules in [`modules/apps/`](../modules/apps/).
 The `notes` field of each `module.jsonc` names the exact files and gives the reason.
 
-When an app or a Home Manager configuration was installed from an address with a password or a token in it, a save leaves the app or the configuration out and says so. Install it again yourself.
+When an app or a Home Manager configuration was installed from an address in which Endstate recognises a login, a save leaves the app or the configuration out and says so. Install it again yourself.
+Endstate looks before the host, in the query and in the fragment of the address. It does not recognise a token in the path, or a short one that stands alone before the host.
 This holds only for what is installed. Endstate does not look for a login in the addresses that the settings of an app hold.
+When you put a link into a settings folder yourself, a save takes the file behind it, also one that it would leave out by its name.
 
 An app that no list here names has its settings saved and restored as its module describes.
 
@@ -177,6 +179,8 @@ Endstate saves some files as they are, because they are the settings themselves.
 - The remote command and the environment variables of a PuTTY session.
 - The commands of Sunshine and Snipaste.
 - The keyword commands of Listary.
+- The settings of Home Manager that a setup recorded, saved as they were typed. Only the program, file or field with an address in which Endstate recognises a login stays out.
+- Playlists, for example of AIMP and foobar2000: the address of a stream can hold a login.
 - An address of a server in the options: the proxy of Cemu and Parsec, the print server of OpenSCAD and the online service of Shotcut. Endstate does not look for a login in it.
 
 A save can also name you or your files. Rhinoceros saves the e-mail address that you gave it. No source lists the options of Honeyview, so they can name the last files.

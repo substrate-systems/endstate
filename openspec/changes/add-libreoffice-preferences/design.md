@@ -125,11 +125,11 @@ engine cannot see another value. It never says that a lock was found. A run with
 
 ### Validation
 
-A closed list of groups decides which paths a module can name, so a new name
-below `Security` or `Passwords` in a later version stays out too. Words such as
-`macro`, `password` and `trust` are refused in a property as well, because
-`Common/Misc` also holds the switch of the macro recorder. A new group needs a
-change of the engine and a review.
+A closed list of preferences, each a group and the name of a property, decides what
+a module can name. So a new name below `Security` or `Passwords` in a later version
+stays out, and so does the switch of the macro recorder in `Common/Misc`. No rule
+judges a property by the words in its name. A new preference needs a line in the
+engine and a review.
 
 ### The app must be closed
 

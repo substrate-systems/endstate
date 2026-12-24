@@ -66,37 +66,48 @@ func officeLeft(t *testing.T, home, want string) {
 }
 
 // Each type is captured, written into a file that LibreOffice wrote, and undone
-// to the same bytes. Everything else in the file stays.
+// to the same bytes. Everything else in the file stays, with either line end: a
+// checkout on Windows can give the recorded file the other one.
 func TestLibreOfficeValuesOfEachTypeAndTheWayBack(t *testing.T) {
-	real, err := os.ReadFile("../configdoc/testdata/registrymodifications.xcu")
+	recorded, err := os.ReadFile("../configdoc/testdata/registrymodifications.xcu")
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, home := officeCatalog(t), t.TempDir()
-	putSettings(t, home, officeFile, strings.Replace(string(real), officeTail,
-		officeItem("Calc/Input", "MoveSelection", "true")+officeItem("Common/Misc", "ShowTipOfTheDay", "true")+officeTail, 1))
-	before, err := os.ReadFile(filepath.Join(home, officeFile))
-	if err != nil {
-		t.Fatal(err)
+	real := strings.ReplaceAll(string(recorded), "\r\n", "\n")
+	for name, end := range map[string]string{"LF": "\n", "CRLF": "\r\n"} {
+		t.Run(name, func(t *testing.T) {
+			// replace fails when the file has no such text, so no case checks nothing.
+			replace := func(text, from, to string) string {
+				t.Helper()
+				from, to = strings.ReplaceAll(from, "\n", end), strings.ReplaceAll(to, "\n", end)
+				if !strings.Contains(text, from) {
+					t.Fatalf("the file has no %q", from)
+				}
+				return strings.Replace(text, from, to, 1)
+			}
+			catalog, home := officeCatalog(t), t.TempDir()
+			before := replace(strings.ReplaceAll(real, "\n", end), officeTail,
+				officeItem("Calc/Input", "MoveSelection", "true")+officeItem("Common/Misc", "ShowTipOfTheDay", "true")+officeTail)
+			putSettings(t, home, officeFile, before)
+			changes := applyAll(t, catalog, home, officeApps, officeSettings("move", "false", "direction", "2", "tips", "false"))
+			want := replace(before, `"MoveSelection" oor:op="fuse"><value>true<`, `"MoveSelection" oor:op="fuse"><value>false<`)
+			want = replace(want, `"ShowTipOfTheDay" oor:op="fuse"><value>true<`, `"ShowTipOfTheDay" oor:op="fuse"><value>false<`)
+			want = replace(want, officeTail, officeItem("Calc/Input", "MoveSelectionDirection", "2")+officeTail)
+			if after, err := os.ReadFile(filepath.Join(home, officeFile)); err != nil || string(after) != want {
+				t.Fatalf("the write changed something else than the three values (%v)", err)
+			}
+			values, notes := catalog.Capture(home, "linux", officeApps, nil)
+			got := map[string]string{}
+			for _, v := range values {
+				got[v.ID] = string(v.Value)
+			}
+			if len(notes) != 0 || len(got) != 3 || got["move"] != "false" || got["direction"] != "2" || got["tips"] != "false" {
+				t.Fatalf("captured %v, notes %+v", got, notes)
+			}
+			undoAll(t, catalog, home, changes)
+			officeLeft(t, home, before)
+		})
 	}
-	changes := applyAll(t, catalog, home, officeApps, officeSettings("move", "false", "direction", "2", "tips", "false"))
-	after, _ := os.ReadFile(filepath.Join(home, officeFile))
-	want := strings.Replace(string(before), `"MoveSelection" oor:op="fuse"><value>true<`, `"MoveSelection" oor:op="fuse"><value>false<`, 1)
-	want = strings.Replace(want, `"ShowTipOfTheDay" oor:op="fuse"><value>true<`, `"ShowTipOfTheDay" oor:op="fuse"><value>false<`, 1)
-	want = strings.Replace(want, officeTail, officeItem("Calc/Input", "MoveSelectionDirection", "2")+officeTail, 1)
-	if string(after) != want {
-		t.Fatal("the write changed something else than the three values")
-	}
-	values, notes := catalog.Capture(home, "linux", officeApps, nil)
-	got := map[string]string{}
-	for _, v := range values {
-		got[v.ID] = string(v.Value)
-	}
-	if len(notes) != 0 || len(got) != 3 || got["move"] != "false" || got["direction"] != "2" || got["tips"] != "false" {
-		t.Fatalf("captured %v, notes %+v", got, notes)
-	}
-	undoAll(t, catalog, home, changes)
-	officeLeft(t, home, string(before))
 }
 
 // Without a profile apply writes a file as LibreOffice writes it, and undo takes
