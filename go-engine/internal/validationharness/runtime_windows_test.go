@@ -165,7 +165,7 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 				validFailure = failure.Coordinate == "capture.files[4].dest" && failure.Detail == "capture destinations collide after the production flattened payload rewrite"
 			}
 			if !validFailure || failure.Code != CodeUnsupportedFixture || failure.Phase != "fixture" {
-				t.Fatalf("registry contract %s = %+v", moduleID, failure)
+				t.Errorf("registry contract %s = %+v", moduleID, failure)
 			}
 			continue
 		}
@@ -173,20 +173,22 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 	}
 	sort.Strings(rows)
 	if len(rows) != 26 {
-		t.Fatalf("safe registry rows = %d, want 26 (%v)", len(rows), rows)
+		t.Errorf("safe registry rows = %d, want 26 (%v)", len(rows), rows)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
 	for _, moduleID := range rows {
-		result, err := Run(context.Background(), Request{
-			EnginePath: engine, RepoRoot: repoRoot, ModuleID: moduleID, ScenarioID: "default-v1",
-			ResultPath: filepath.Join(t.TempDir(), moduleID+".json"),
+		t.Run(moduleID, func(t *testing.T) {
+			result, err := Run(context.Background(), Request{
+				EnginePath: engine, RepoRoot: repoRoot, ModuleID: moduleID, ScenarioID: "default-v1",
+				ResultPath: filepath.Join(t.TempDir(), moduleID+".json"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Status != ResultStatusPassed || result.Failure != nil {
+				t.Fatalf("failure = %+v; counts=%v", result.Failure, result.AssertionCounts)
+			}
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.Status != ResultStatusPassed || result.Failure != nil {
-			t.Fatalf("registry roundtrip %s = %+v; counts=%v", moduleID, result.Failure, result.AssertionCounts)
-		}
 	}
 }
 
