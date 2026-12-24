@@ -4718,6 +4718,38 @@
     },
     {
       "identity": {
+        "moduleId": "apps.faststone-image-viewer",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.faststone-image-viewer becomes install-only: FastStone keeps its settings in databases, and no public source says what they hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.files",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.files becomes install-only: user_settings.json also holds what a person typed. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.freecommander",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.freecommander becomes install-only: the settings folder holds the FTP connections, and no public source says what the other files hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.glasswire",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.glasswire becomes install-only: GlassWire can keep a password and an API key, and no public source says in which file. With no capture entries the module has no capture contract to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
         "moduleId": "apps.irfanview",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4795,6 +4827,22 @@
         "kind": "capture-contract"
       },
       "reason": "apps.nomachine saves nothing: its player files can hold the login of a connection. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.nomacs",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.nomacs becomes install-only: settings.ini also holds the searches that a person typed. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.ocenaudio",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.ocenaudio becomes install-only: no public source says what the settings hold. With no capture entries the module has no capture contract to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -4947,6 +4995,30 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.stream-deck becomes install-only: a profile can hold the password of a plug-in. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.tableplus",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.tableplus becomes install-only: no public source says what the registry key holds beside the preferences. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.totalcommander",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.totalcommander becomes install-only: wincmd.ini also holds the commands that a person typed. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.treesize-free",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.treesize-free becomes install-only: no public source says what the options hold. With no capture entries the module has no capture contract to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
