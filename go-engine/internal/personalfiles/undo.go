@@ -291,10 +291,23 @@ func (u *undoer) one(b *brought) (string, error) {
 	}
 	moved, err := os.Lstat(target)
 	if err == nil && (!os.SameFile(info, moved) || moved.Size() != now.Size || !moved.ModTime().Equal(now.Modified)) {
-		// The person saved the file while it was compared.
-		if err := u.c.move(target, b.path); err == nil || exists(b.path) && !exists(target) {
-			u.sync.refused = u.sync.refused || err != nil // it is back, and nobody knows whether the disk knows it
-			return keptChanged, nil
+		// Either the person saved the file while it was compared, or this is a file system, such as
+		// FAT32 and exFAT under Windows, where a file that moves becomes another one for the
+		// system. The content tells them apart.
+		reason := ""
+		read, err := safepath.CopyPersonFile(u.ctx, target, io.Discard, nil)
+		switch {
+		case err == nil && read.SHA256 == now.SHA256:
+		case err == nil || errors.Is(err, safepath.ErrSourceChanged):
+			reason = keptChanged
+		default:
+			reason = ReasonNotReadable
+		}
+		if reason != "" {
+			if err := u.c.move(target, b.path); err == nil || exists(b.path) && !exists(target) {
+				u.sync.refused = u.sync.refused || err != nil // it is back, and nobody knows whether the disk knows it
+				return reason, u.ctx.Err()
+			}
 		}
 	}
 	checkpoint.Reached("taken", target)
