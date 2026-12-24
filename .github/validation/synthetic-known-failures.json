@@ -4718,6 +4718,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.fastrawviewer",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.fastrawviewer becomes install-only: it needs a licence, and no public source says what its registry key holds. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
         "moduleId": "apps.faststone-image-viewer",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4747,6 +4755,14 @@
         "kind": "capture-contract"
       },
       "reason": "apps.glasswire becomes install-only: GlassWire can keep a password and an API key, and no public source says in which file. With no capture entries the module has no capture contract to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.gpu-z",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.gpu-z becomes install-only: no public source lists the values of its registry key. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -4934,6 +4950,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.process-lasso",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.process-lasso becomes install-only: prolasso.ini holds a password together with the rules. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
         "moduleId": "apps.proton-vpn",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -4955,6 +4979,14 @@
         "kind": "capture-contract"
       },
       "reason": "apps.rekordbox saves nothing: no public source lists which of its files are safe to move. Nothing is captured, so an install-v1 scenario replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.revo-uninstaller",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.revo-uninstaller becomes install-only: the Pro edition has a licence, and no public source says what the registry key holds. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
