@@ -31,16 +31,26 @@ When a person chooses a password, the app SHALL capture into its own folder and 
 - **WHEN** the save with a password goes to a disk with documents
 - **THEN** the app locks in its own folder and `files copy` carries the locked file
 
-### Requirement: The app removes what it unlocked
-The app SHALL unlock and unpack a locked save only into a local folder of its own that no service syncs, and SHALL delete the unlocked ZIP after unpacking. It SHALL remove the unpacked folder when the setup is finished or cancelled, and SHALL remove any such folder at its next start.
+### Requirement: An opened copy stays only after a setup
+The app SHALL unpack a locked save only into a local folder that holds nothing but opened saves, and SHALL keep the logs of its previews and runs there. It SHALL delete the unlocked ZIP after unpacking. It SHALL mark the folder before the first run that changes anything. It SHALL remove a folder without the mark when the person leaves, and at its next start. It SHALL NOT remove a marked folder by itself.
 
 #### Scenario: A person only looks
-- **WHEN** a person opens a locked save and leaves without a setup
-- **THEN** no readable copy of the save is left on the computer
+- **WHEN** a person opens a locked save and leaves without starting a setup, or the app stops before one
+- **THEN** no part of the save and no log of it is left, at the latest after the next start
 
-#### Scenario: The app ends unexpectedly
-- **WHEN** the app stopped while an unpacked folder was there
-- **THEN** its next start removes the folder and asks for the password again
+#### Scenario: The app is closed during a setup
+- **WHEN** the app is closed while the engine sets up the computer, and is started again
+- **THEN** the folder is still there and all settings arrive
+
+#### Scenario: After a setup
+- **WHEN** a setup from a locked save has ended
+- **THEN** the screen says where the readable copy is and offers to remove it
+- **AND** it cannot be removed while a run uses it
+
+#### Scenario: A later save on Linux
+- **WHEN** the setup brought Home Manager settings and the person kept the copy
+- **THEN** a later save of that computer holds these settings
+- **AND** before a removal, the screen says that later saves can lose them
 
 ### Requirement: A locked save is an age file with a password
 A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt recipient, and its content SHALL be the unchanged ZIP container. The engine SHALL recognise it by its first line, whatever its name. `lock` SHALL write only names that end in `.endstate`.
@@ -150,6 +160,7 @@ Every command that reads the content of a save, except `unlock` and `files`, SHA
 #### Scenario: The app sets the baseline
 - **WHEN** a person saves with a password and scheduled checks are on
 - **THEN** the app does not make the locked file the baseline
+- **AND** the screen says that the scheduled checks do not use this file
 
 #### Scenario: Locking twice
 - **WHEN** `lock` gets a file that is locked already
@@ -192,6 +203,10 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 #### Scenario: A token in a script
 - **WHEN** the shell profile of a module with the sensitivity `low` is saved
 - **THEN** `privateContent[]` names that app
+
+#### Scenario: Settings without a module
+- **WHEN** the save holds Home Manager settings
+- **THEN** `privateContent[]` names them
 
 #### Scenario: A suggestion that can be declined
 - **WHEN** `privateContent[]` is not empty

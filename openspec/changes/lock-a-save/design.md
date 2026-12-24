@@ -2,11 +2,12 @@
 
 ## 1. Two commands, one door
 
-Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordinary save. **Best alternative:** every command takes the password. It leaves no readable copy behind, but some ten commands and the app's reader would each need a password path. We limit the copy instead:
+Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordinary save. **Best alternative:** every command takes the password. No readable copy, but a password path in some ten commands and the app's reader. We limit the copy instead:
 
 - **Saving in the app:** it captures into its own folder and locks straight to the chosen place. No ordinary save is ever written there. For a disk with documents, it locks in its own folder, and `files copy` carries the locked file.
-- **Opening in the app:** it unlocks and unpacks into a local folder of its own that no service syncs, and deletes the unlocked ZIP at once. The unpacked folder goes when the setup is finished or cancelled, or at the next start of the app. To go on after a restart, the person types the password again.
-- **At a terminal:** `unlock` names the readable copy, which is the person's to delete.
+- **Opening in the app:** each opened save gets a folder with its logs below `opened-saves` in the app's local data, which no service syncs. The unlocked ZIP goes after unpacking. When no setup was started, the folder goes too, at the latest at the next start.
+- **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. After a crash during a setup, nothing reminds the person of it.
+- **At a terminal:** `unlock` names the readable copy and leaves it.
 
 The password is one line of UTF-8 on standard input. At a terminal the engine asks without showing it, and `lock` asks twice. No option or environment variable accepts it, and no output, event, error or log holds it. `lock` wants at least 12 characters, the rule of the Endstate account. The hint is: "Take four words that have nothing to do with each other."
 
@@ -25,7 +26,7 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 ## 3. What a person sees
 
 - **Before locking:** "Nobody can open this file without the password. Endstate cannot reset it or look it up. Write it down." The button stays off until the password is typed twice.
-- **After locking:** "The other computer needs Endstate X or newer. Update it first. An older one says that the file is damaged." The result of `lock` says the same. We cannot change the older text, and the file is not damaged.
+- **After locking:** "The other computer needs Endstate X or newer. Update it first. An older one says that the file is damaged." The result of `lock` says the same.
 - **Wrong password:** "This password does not open the save. Check capital letters and the keyboard language. If you are sure, copy the file again: it may be damaged." A changed key part looks the same. No limit on attempts.
 - **Forgotten:** "Without the password this file cannot be opened. If the old computer still works, make a new save there, or use one that Endstate kept there. If you use Endstate Cloud, open the save from there."
 
@@ -37,16 +38,14 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 
 The app says: "Settings of 3 programs can hold private text. We suggest a password." "Go on without one" stands beside it. An empty list never means "safe". **Best alternative:** search the files for secrets. It misses many, and silence would look like a promise.
 
-Logins that were found are already left out. A password would not bring them back.
-
 ## 5. Every place that takes a save
 
 | Place | A locked save |
 |---|---|
 | `plan`, `apply`, `restore`, `rebuild`, `verify`, `scan` (compare), `capture --update`, `export-config`, `validate-export`, `profile validate`, `profile inspect`, icons | `SAVE_LOCKED`, nothing changes. |
-| `schedule enable`, `schedule run` | `SAVE_LOCKED`. `enable` only looks whether the file exists today, so it gets its own check. The app never makes a locked file the baseline of the checks. |
-| `saves keep` | `SAVE_LOCKED`. The app keeps the ordinary capture and hands over the path of the locked file, so that the list names the file that the person has. |
-| Kept saves, daily save | Stay unlocked in the person's own folder on the old computer. They run without a person. |
+| `schedule enable`, `schedule run` | `SAVE_LOCKED`. `enable` only looks whether the file exists today, so it gets its own check. The app never makes a locked file the baseline, and says after saving: "The scheduled checks do not use this file." |
+| `saves keep` | `SAVE_LOCKED`. The app keeps the ordinary capture and names the locked file as the person's file. |
+| Kept saves, daily save | Stay unlocked on the old computer: they run without a person. |
 | `backup push`, `backup estimate` | Work as today: they carry any file unchanged. After a download it still needs its password. The app uploads the ordinary capture. |
 | `files copy --setup`, `files` | Copy the locked file as it is and show "locked". The list on the disk still names the documents. |
 | App: open, double click, drag and drop | Asks for the password, then section 1. |
@@ -59,7 +58,7 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 
 ## 7. Damaged, cut or changed files
 
-`unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to a temporary file that gets its name at the end. After a power cut that file can remain, unencrypted. The next `unlock` into the same folder removes it, and the app clears its own folder at each start. `lock` opens its result again before it reports success. Neither command replaces an existing file.
+`unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to a temporary file that gets its name at the end. After a power cut that file can remain, unencrypted. The next `unlock` into the same folder removes it. `lock` opens its result again before it reports success. Neither command replaces an existing file.
 
 ## 8. What stays readable, and what is not protected
 
@@ -67,7 +66,7 @@ Readable from outside: the file name, date and size, and that it is locked with 
 
 Not protected:
 
-- an ordinary copy that still exists: kept saves, a file sent earlier, the source of `lock` at a terminal
+- an ordinary copy that still exists: kept saves, a file sent earlier, the source of `lock` at a terminal, the opened copy after a setup
 - a password that is easy to guess, or that travels with the file
 - a computer that somebody else controls
 - the origin: a stranger cannot change the file unseen, but can send another one with a password of their own. An unlocked save is checked like any received file.

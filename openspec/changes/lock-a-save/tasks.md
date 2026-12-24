@@ -12,7 +12,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [ ] 1.8 Let `files copy --setup` and `files` handle a locked setup. Test that `backup push` and `backup pull` return the same bytes.
 - [ ] 1.9 Change the texts that stand against a password:
   - the change `endstate-file-extension`, first requirement
-  - `openspec/specs/capture-bundle-zip.md`, INV-BUNDLE-5 and the non-goal "No encryption or signing"
+  - `openspec/specs/capture-bundle-zip.md`, INV-BUNDLE-5 and the non-goal "No encryption or signing", also in `openspec/changes/capture-bundle-zip/proposal.md`
   - `docs/contracts/capture-artifact-contract.md`, INV-CAPTURE-5 (another document uses the same number for another rule)
   - `docs/contracts/profile-contract.md`, "opens in any archiver"
   - `docs/contracts/gui-integration-contract.md`, "never asks for, reads or forwards a password": this is about the password of the administrator
@@ -25,7 +25,11 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 ## 2. Slice: the app opens it (4 to 6 hours)
 
 - [ ] 2.1 Recognise a locked file in the app's own reader, for opening, double click, and drag and drop. Check that the engine names `unlock`, and ask for an update if it does not.
-- [ ] 2.2 Unlock and unpack into a local folder of the app, delete the ZIP, and remove the folder when the setup is finished or cancelled and at each start. Test each of these ways, a stop of the app in between, and that nothing is ever written to the documents folder. Test that an undo still works after the folder is gone.
+- [ ] 2.2 Unpack into `opened-saves`, with the logs that go to `Setups/Runs` for an ordinary save. Delete the ZIP, set the mark, and add the line and the button of the result screen. Test:
+  - close the app during a setup on Windows and start it again: all settings arrive
+  - only look, cancel, or stop the app before a setup: nothing of the save and no log is left
+  - finish a setup with Home Manager settings, then save that computer: the settings are in the save. After a removal, the engine warns as today
+  - an undo works after the removal
 - [ ] 2.3 Show the texts for a wrong password, a forgotten one and too little memory.
 - [ ] 2.4 Test keyboard, screen reader, a wrong password followed by the right one, and closing the window in between.
 
@@ -33,14 +37,14 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
 - [ ] 3.1 Add `lock`: the warning at a terminal, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and the oldest version that opens the file in the result. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
 - [ ] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
-- [ ] 3.3 Turn "What can still hold a login" into a list that a test can read, mark those modules, and keep page and marks equal by test. Then look once at each `high` and `medium` module, and add what is missing to both. Add `privateContent[]` to `capture`.
+- [ ] 3.3 Turn "What can still hold a login" into a list that a test can read, mark those modules, and keep page and marks equal by test. Then look once at each `high` and `medium` module, and add what is missing to both. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`.
 - [ ] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.
 - [ ] 3.5 Give the released older engine and app a locked save. Compare what they say with the sentence that stands after locking.
 
 ## 4. Slice: the app offers it (2 to 3 hours)
 
 - [ ] 4.1 When the engine names `lock`, add the choice when saving, the suggestion, the warning, the sentence about the version, and the one about documents. Capture into the app's folder, keep the capture, then lock to the chosen place.
-- [ ] 4.2 Watch the chosen place during a save with a password, also with a full disk and a failed locking: no ordinary save ever appears there. The locked file never becomes the baseline of scheduled checks.
+- [ ] 4.2 Watch the chosen place during a save with a password, also with a full disk and a failed locking: no ordinary save ever appears there. The locked file never becomes the baseline of scheduled checks, and the screen says so.
 - [ ] 4.3 Have somebody who does not know this design read each screen text and say what it means. Rewrite what they get wrong.
 
 ## 5. Proof (2 to 4 hours)
@@ -48,4 +52,4 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [ ] 5.1 One run from end to end on Windows and one on Linux: save, lock, copy to a disk, unlock on a clean computer, apply.
 - [ ] 5.2 Two independent reviews of the password path and the file handling, by reviewers who did not write it. The second one starts from the code and not from this design.
 
-The long parts are the damage tests, the folders that the app must clear, the look at each module and the runs on three systems. The encryption itself is short, because the library does it.
+The long parts are the damage tests, the opened copies, the look at each module and the runs on three systems. The encryption itself is short, because the library does it.
