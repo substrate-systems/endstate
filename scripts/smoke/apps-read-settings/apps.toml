@@ -23,6 +23,8 @@
 #   env       more variables for the app. @HOME@ becomes the home of the run
 #   first     a command that belongs to the first start without the files, for a program
 #             that args does not start in full
+#   opens     true: first runs before args and not after, for a program whose args need the
+#             files that first makes
 #   windows_lines  true: the files about which something is claimed get the line endings
 #             of Windows, as in a save from there
 #   see       the evidence for one file, beside the one that every file gets: how is
@@ -558,13 +560,14 @@ title = "Audacity"
 settle = 40
 windows_lines = true
 keys = ["key Escape", "sleep 3", "shot before-menu", "key alt+t", "sleep 3", "shot tools-menu"]
-note = "One macro in the folder of version 3 and one in the folder of version 4. The picture shows whether this version has a menu for macros."
+note = "One macro in the folder of version 3 and one in the folder of version 4. Version 4.0.2 does not build the macros of version 3 and has no others yet, so it reads neither."
 
 [[app]]
 id = "beekeeper-studio"
 source = "flatpak:io.beekeeperstudio.Studio"
 title = "Beekeeper Studio"
 settle = 40
+env = { XDG_SESSION_TYPE = "x11" }
 windows_lines = true
 
 [[app]]
@@ -572,6 +575,8 @@ id = "code-blocks"
 source = "flatpak:org.codeblocks.codeblocks"
 title = "Code::Blocks"
 settle = 30
+# The first start asks for a compiler, and the button OK keeps its choice.
+wake = { title = "Compilers auto-detection", after = 8, keys = ["mousemove 1017 605", "click 1"] }
 windows_lines = true
 # The menu File, there its first entry New, and there the last entry, From template. Some
 # versions of the toolkit choose the first entry of a menu by themselves, so the keys try both
@@ -580,11 +585,11 @@ windows_lines = true
 keys = [
   "key Escape", "sleep 2", "shot start",
   "key alt+f", "key Right", "key Up", "shot menu", "key Return", "sleep 4", "shot dialog",
-  "search --name 'New from template' windowactivate --sync mousemove --window %1 260 28 click 1",
+  "search --onlyvisible --name 'New from template' windowactivate --sync mousemove --window %1 260 28 click 1",
   "shot chosen", "key alt+g", "sleep 4", "shot folder", "key Return", "sleep 3", "key alt+y",
   "sleep 3", "shot name", "key Return", "sleep 4", "key Escape", "key Escape",
   "key alt+f", "key Down", "key Right", "key Up", "shot menu-2", "key Return", "sleep 4",
-  "search --name 'New from template' windowactivate --sync mousemove --window %1 260 28 click 1",
+  "search --onlyvisible --name 'New from template' windowactivate --sync mousemove --window %1 260 28 click 1",
   "shot chosen-2", "key alt+g", "sleep 4", "shot folder-2", "key Return", "sleep 3", "key alt+y",
   "sleep 3", "shot name-2", "key Return", "sleep 4",
 ]
@@ -607,8 +612,9 @@ command = "espanso"
 args = "match list"
 window = false
 windows_lines = true
-first = "timeout 25 $APP launcher; $APP stop"
-note = "default.yml names the file in match/extra/. The start without the files opens the program itself, which makes its first files."
+opens = true
+first = "(sleep 10; wmctrl -c Espanso; sleep 5; wmctrl -c Espanso) & timeout 40 $APP launcher; $APP stop"
+note = "default.yml names the file in match/extra/. The start without the files opens the program itself. It shows a welcome window, and makes its first files when that window closes. The list of the texts needs these files."
 see = [
   { file = "config/espanso/config/default.yml", how = "log", text = "an invented extra text", note = "a file that only the options name" },
   { file = "config/espanso/match/base.yml", how = "log", text = "an invented base text" },
@@ -650,8 +656,8 @@ args = "--showedNetworkOptIn"
 title = "MongoDB Compass"
 settle = 40
 windows_lines = true
-# My Queries is the first entry of the list at the left. The height of the menu bar is not known.
-keys = ["key Escape", "sleep 2", "shot start", "search --name 'MongoDB Compass' windowactivate --sync mousemove --window %1 110 125 click 1", "sleep 3", "search --name 'MongoDB Compass' windowactivate --sync mousemove --window %1 110 105 click 1", "sleep 3", "shot second", "search --name 'MongoDB Compass' windowactivate --sync mousemove --window %1 110 88 click 1", "sleep 5", "shot queries"]
+# My Queries is the first entry of the list at the left.
+keys = ["key Escape", "sleep 2", "shot start", "mousemove 156 194", "click 1", "sleep 5", "shot queries"]
 note = "Compass reads both folders when a person opens My Queries."
 
 [[app]]
@@ -686,8 +692,9 @@ title = "RStudio"
 settle = 45
 windows_lines = true
 marks = { "config/rstudio/keybindings/editor_bindings.json" = "Ctrl+Shift+F8", "config/rstudio/keybindings/rstudio_bindings.json" = "Ctrl+Shift+F9" }
-keys = ["key Escape", "sleep 2", "key ctrl+shift+n", "sleep 8", "type --delay 150 'inventedwrd <- 1'", "sleep 5", "shot script", "key ctrl+shift+F9", "sleep 5", "shot end"]
-note = "The options name the theme and the list of words. The keys open a new script, which takes the template, and then press the key that the file gives to the end of the program."
+# The first click closes the news of this version, when they lie over the window.
+keys = ["mousemove 1190 901", "click 1", "sleep 3", "shot clear", "key ctrl+shift+n", "sleep 8", "key ctrl+End", "key Return", "type --delay 150 '# inventedwrd is a word'", "sleep 8", "shot script", "key ctrl+shift+F9", "sleep 5", "shot end"]
+note = "The options name the theme and the list of words. The keys open a new script, which takes the template, and write a comment, because RStudio checks the spelling only in comments and texts. Then they press the key that the file gives to the end of the program."
 
 [[app]]
 id = "typora"
@@ -719,5 +726,7 @@ id = "xnviewmp"
 source = "flatpak:com.xnview.XnViewMP"
 title = "XnView"
 settle = 30
+# The button OK of the first start keeps the options that the dialog shows.
+wake = { title = "Startup Wizard", after = 8, keys = ["mousemove 948 627", "click 1"] }
 keys = ["key Escape", "sleep 2", "shot main"]
 note = "The maker does not name the folder, so both ways to write it have the files. The files have no real content, because the maker does not describe it. So this row shows the place and nothing more."

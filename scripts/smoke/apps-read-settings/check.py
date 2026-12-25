@@ -416,6 +416,9 @@ class Start:
         roots = self.app.roots(self.home)
         args = [part.replace("@HOME@", str(roots["home"])) for part in
                 shlex.split(self.row.get("args", ""))]
+        opens = self.row.get("opens", False)
+        if not self.full and opens:
+            self.shell(self.row["first"])
         log = open(self.folder / "output.txt", "wb")
         run = subprocess.Popen([*self.app.command(), *args], stdout=log, stderr=log,
                                stdin=subprocess.DEVNULL, env=self.env, cwd=self.home,
@@ -429,7 +432,7 @@ class Start:
         else:
             self.on_screen(run)
         log.close()
-        if not self.full and "first" in self.row:
+        if not self.full and "first" in self.row and not opens:
             self.shell(self.row["first"])
         if self.full:
             for item in self.row.get("see", []):
