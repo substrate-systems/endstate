@@ -50,6 +50,36 @@ row "held: python3-apt installs the app with" "$(marks 2>&1 | tail -1)"
 apt -y install --only-upgrade steps-lib > /tmp/held 2>&1; status=$?
 row "held: after apt install --only-upgrade" "$(version), exit $status; $(tail -4 /tmp/held | tr '\n' ' ')"
 
+# Which repositories the engine takes for read, with the function of the engine itself.
+read_ones() {
+  python3 - <<'PY'
+import os, re
+import apt, apt_pkg
+code = open("/engine/transaction.py").read()
+exec(re.search(r"^def has_list.*?(?=^def )", code, re.S | re.M)[0])
+cache = apt.Cache()
+print(*(f"{r.uri} {r.dist}: {'read' if has_list(r) else 'not read'} {[(i.label, i.exists) for i in r.index_files]}" for r in cache._list.list), sep="; ")
+PY
+}
+row "after an update" "$(read_ones 2>&1)"
+mkdir -p /srv/vendor; : > /srv/vendor/Packages
+echo "deb [trusted=yes] file:/srv/vendor ./" > /etc/apt/sources.list.d/vendor.list
+row "with a folder that was just added" "$(read_ones 2>&1)"
+apt-get update -qq
+row "and after the update (it has no package)" "$(read_ones 2>&1)"
+rm /etc/apt/sources.list.d/vendor.list
+dpkg --add-architecture i386
+row "with a second architecture that was just added" "$(read_ones 2>&1)"
+row "the names of a package of each architecture" "$(python3 -c 'import apt
+c = apt.Cache()
+print([(p.name, p.shortname, p.fullname) for p in c if p.shortname == "dpkg"])' 2>&1 | tail -1)"
+apt-get update -qq 2>/dev/null
+row "and after the update" "$(read_ones 2>&1); $(python3 -c 'import apt
+c = apt.Cache()
+print([(p.name, p.shortname, p.fullname) for p in c if p.shortname == "libc6"])' 2>&1 | tail -1)"
+dpkg --remove-architecture i386
+apt-get update -qq
+
 # What python3-apt knows with and without lists, and without a repository in the settings.
 lists() {
   python3 - <<'PY'
@@ -62,6 +92,6 @@ PY
 }
 row "with lists" "$(lists)"
 rm -rf /var/lib/apt/lists/*
-row "after the lists are gone" "$(lists)"
+row "after the lists are gone" "$(lists); $(read_ones 2>&1)"
 mv /etc/apt/sources.list.d /etc/apt/sources.away; mkdir /etc/apt/sources.list.d; rm -f /etc/apt/sources.list
 row "without a repository" "$(lists); apt update: $(apt-get update >/dev/null 2>&1; echo exit $?)"

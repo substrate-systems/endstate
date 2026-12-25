@@ -38,7 +38,7 @@ jobs:
         run: |
           set -o pipefail
           for image in ubuntu:24.04 ubuntu:26.04 debian:13; do
-            docker run --rm -v "$PWD/scripts/smoke:/smoke:ro" "$image" bash /smoke/apt-steps.sh
+            docker run --rm -v "$PWD/scripts/smoke:/smoke:ro" -v "$PWD/go-engine/internal/driver/apt:/engine:ro" "$image" bash /smoke/apt-steps.sh
           done | tee "$RUNNER_TEMP/apt-steps.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

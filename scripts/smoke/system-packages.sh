@@ -248,6 +248,9 @@ update_and_install() {
   if [ "$leg" != untouched ]; then
     held 'not up to date: the line names the packages to update' "$(update_line update-needed)" bash -c "[[ '$(update_line update-needed)' = 'sudo apt update && sudo apt install --only-upgrade '[a-z]*' && sudo env '* ]]"
   fi
+  if [ "$leg" != untouched ]; then # only APT writes an architecture
+    held 'and a name without the architecture of this system' "$(update_line update-needed)" bash -c "! grep -q ':amd64' <<< '$(update_line update-needed)'"
+  fi
   typed update "$(update_line update-needed)"
   held 'the update line updates and ends with the preview' "exit $status; $(tail -c 700 "$said/update.out") $(tail -c 200 "$said/update.err")" bash -c "[ '$status' -eq 0 ] && grep -q '^These packages would be installed' '$said/update.out'"
   same_as old
@@ -287,6 +290,54 @@ one_missing() {
   unchanged 'and its undo leaves the packages from before' one
   preview missing-only netbird
   held 'without another package there is no line' "exit $status; $(words missing-only 500)" bash -c "[ '$status' -ne 0 ] && ! grep -q 'sudo ' '$said/missing-only.err'"
+}
+
+# just_added: a repository that the person added, whose list APT has not read. It has an invented
+# package that no other repository has, and it is on this computer.
+just_added() {
+  local run list=/etc/apt/sources.list.d/just-added.list
+  rm -rf vendor
+  mkdir -p vendor/netbird/DEBIAN
+  printf 'Package: netbird\nVersion: 1\nArchitecture: all\nMaintainer: Example <example@example.invalid>\nDescription: An invented package\n' > vendor/netbird/DEBIAN/control
+  dpkg-deb --build vendor/netbird vendor/netbird.deb > /dev/null
+  { cat vendor/netbird/DEBIAN/control
+    printf 'Filename: ./netbird.deb\nSize: %s\nSHA256: %s\n' "$(stat -c %s vendor/netbird.deb)" "$(sha256sum vendor/netbird.deb | cut -d ' ' -f 1)"
+  } > vendor/Packages
+  python3 -m http.server --bind 127.0.0.1 --directory vendor 8009 > "$said/vendor.out" 2>&1 &
+  local server=$!
+  keep_list added
+  echo 'deb [trusted=yes] http://127.0.0.1:8009/ ./' | as_admin_file "$list"
+  preview added netbird
+  held 'a repository was just added: the line reads the lists' "exit $status; $(words added 700)" bash -c "[ '$status' -ne 0 ] && [[ '$(update_line added)' = 'sudo apt update && sudo env '* ]]"
+  held 'and nobody is told to add a repository' "$(tail -c 300 "$said/added.err")" bash -c "[ -s '$said/added.err' ] && ! grep -q 'No repository' '$said/added.err'"
+  typed added-update "$(update_line added)"
+  held 'that line ends with a preview that has the package and its place' "exit $status; $(tail -c 500 "$said/added-update.out")" bash -c "[ '$status' -eq 0 ] && grep -q '^ *netbird:.* from 127.0.0.1' '$said/added-update.out'"
+  typed added-install "$(last_line added-update)"
+  run="$(run_of added-install)"
+  held 'and its line installs the package' "exit $status; $run" test -n "$run"
+  typed added-undo-preview "$(last_line added-install)"
+  typed added-undo "$(last_line added-undo-preview)"
+  unchanged 'and its undo leaves the packages from before' added
+
+  # The same package from a folder, which has no host. APT cannot read the home folder.
+  as_admin cp -r vendor /srv/vendor
+  echo 'deb [trusted=yes] file:/srv/vendor ./' | as_admin_file "$list"
+  as_admin apt-get update -qq > "$said/folder-update.out" 2>&1
+  preview folder netbird
+  held 'a package from a folder says which folder' "exit $status; $(words folder 400)" grep -q "netbird:.* from file:/srv/vendor" "$said/folder.out"
+  as_admin sed -i '1s/.*/Package: something-else/' /srv/vendor/Packages
+  as_admin apt-get update -qq >> "$said/folder-update.out" 2>&1
+  preview folder-without netbird
+  held 'a folder whose list is read and lacks the package gives a final answer' "exit $status; $(words folder-without 400)" grep -q 'No repository of this system has netbird' "$said/folder-without.err"
+
+  # A repository that never answers.
+  kill "$server"
+  echo 'deb [trusted=yes] http://127.0.0.1:9/ ./' | as_admin_file "$list"
+  preview silent netbird
+  typed silent-update "$(update_line silent)"
+  held 'a repository that never answers: the words of the update name it' "exit $status; $(words silent-update 700)" grep -q 'http://127.0.0.1:9' "$said/silent-update.out" "$said/silent-update.err"
+  as_admin rm "$list"
+  as_admin apt-get update -qq > "$said/added-back.out" 2>&1
 }
 
 as_admin_file() { # <path>: the standard input goes in a file of the administrator
@@ -535,10 +586,6 @@ packages_leg() {
   asked plan-nix "$program" "$catalogue"
   held 'a compiler from Nix counts, so no line has a second one' "$(state_of plan-nix gcc) $(message_of plan-nix gcc); $(line_of plan-nix moby-engine)" bash -c "[ '$(state_of plan-nix gcc)' = present ] && [[ '$(line_of plan-nix moby-engine)' = sudo* && '$(line_of plan-nix moby-engine)' != *build-essential* ]]"
   rm -r ~/.nix-profile
-  mkdir -p ~/.local/state/endstate/nix-profile/bin && touch ~/.local/state/endstate/nix-profile/bin/g++
-  asked plan-own-nix "$program" "$catalogue"
-  held 'a compiler in the Nix profile of Endstate counts too' "$(state_of plan-own-nix gcc) $(message_of plan-own-nix gcc); $(line_of plan-own-nix moby-engine)" bash -c "[ '$(state_of plan-own-nix gcc)' = present ] && [[ '$(line_of plan-own-nix moby-engine)' = sudo* && '$(line_of plan-own-nix moby-engine)' != *build-essential* ]]"
-  rm -r ~/.local/state/endstate/nix-profile
 
   # What a person reads for names that Endstate does not install like this.
   typed docker-cli "$as_packaged --ref docker-cli --dry-run"
@@ -549,6 +596,47 @@ packages_leg() {
   as_admin systemctl enable --now sshd
   typed one-there "$as_packaged --ref openssh-server,docker-buildx --dry-run"
   row look 'one package is there already, typed by hand' "exit $status; $(words one-there 400)"
+  own_profile
+}
+
+# own_profile: the compiler came from Nix through Endstate, and the distribution offers one too.
+# It stays wanted, so a prune takes only what the setup does not name.
+own_profile() {
+  local own=~/.local/state/endstate/nix-profile engine="env ENDSTATE_ROOT=$catalogue $program"
+  cat > first.jsonc << 'SAVE_END'
+{"version": 1, "name": "first", "apps": [{"id": "gcc", "refs": {"linux": "gcc"}},
+ {"id": "figlet", "refs": {"linux": "figlet"}}, {"id": "hello", "refs": {"linux": "hello"}}]}
+SAVE_END
+  cat > second.jsonc << 'SAVE_END'
+{"version": 1, "name": "second", "apps": [{"id": "figlet", "refs": {"linux": "figlet"}}],
+ "sourceInventory": {"apt": ["build-essential", "docker-ce"]}}
+SAVE_END
+  local second='--manifest second.jsonc --choices choices.json --json'
+  pruned_by() { python3 -c 'import json, sys; print(*json.load(open(sys.argv[1]))["data"].get("pruned", []))' "$said/$1.out" 2>&1 | tail -1; }
+  typed nix-first "cd ~/move && $engine apply --manifest first.jsonc --bootstrap-backends --json"
+  held 'test: Endstate set up Nix and installed a compiler in its own profile' "exit $status; $(ls "$own/bin" 2>&1 | head -40 | paste -sd ' ')" test -x "$own/bin/g++" -a -x "$own/bin/hello"
+  # shellcheck disable=SC2086
+  say plan-own $engine plan $second
+  held 'a compiler in the profile of Endstate counts, and the row is the one from Nix' "$(state_of plan-own gcc) $(message_of plan-own gcc); $(line_of plan-own moby-engine)" bash -c "[ '$(state_of plan-own gcc)' = present ] && [[ '$(message_of plan-own gcc)' = nix* && '$(line_of plan-own moby-engine)' = sudo* && '$(line_of plan-own moby-engine)' != *build-essential* ]]"
+  # shellcheck disable=SC2086
+  say prune-preview $engine apply $second --prune --dry-run
+  held 'the preview of a prune names only what the setup lacks' "exit $status; $(pruned_by prune-preview)" test "$(pruned_by prune-preview)" = hello
+  # shellcheck disable=SC2086
+  say prune $engine apply $second --prune --confirm
+  held 'the prune removes only that' "exit $status; $(pruned_by prune); $(ls "$own/bin/hello" 2>&1)" bash -c "[ '$(pruned_by prune)' = hello ] && [ ! -e '$own/bin/hello' ] && [ -x '$own/bin/g++' ] && [ -x '$own/bin/figlet' ]"
+  # shellcheck disable=SC2086
+  say own-verify $engine verify $second
+  held 'verify finds the compiler' "exit $status; $(words own-verify 500)" python3 -c 'import json, sys
+sys.exit(not any(r.get("id") == "gcc" and r["status"] == "pass" for r in json.load(open(sys.argv[1]))["data"]["results"]))' "$said/own-verify.out"
+  # shellcheck disable=SC2086
+  say own-rebuild $engine rebuild --from second.jsonc --choices choices.json --confirm --json
+  held 'a rebuild installs with the same set and keeps it' "exit $status; $(words own-rebuild 300)" python3 -c 'import json, os, sys
+data = json.load(open(sys.argv[1]))["data"]
+found = any(r.get("id") == "gcc" and r["status"] == "pass" for r in data["verify"]["results"])
+sys.exit(not (data["apply"]["actions"] and found and os.path.exists(sys.argv[2])))' "$said/own-rebuild.out" "$own/bin/g++"
+  # shellcheck disable=SC2086
+  say own-rollback $engine rollback --to 1 --confirm --json
+  held 'a rollback of the prune brings back the first set' "exit $status; $(words own-rollback 400)" test -x "$own/bin/g++" -a -x "$own/bin/hello"
 }
 
 with_apt() {
@@ -587,6 +675,8 @@ with_apt() {
   }
   follow use_them
   held 'the preview has the names of this distribution' "$(grep -E '^ *docker' "$said/preview.out" | paste -sd ' ')" bash -c "grep -q '^ *docker.io:' '$said/preview.out' && grep -qE '^ *docker-compose(-v2)?:' '$said/preview.out'"
+  held 'the preview says where each package comes from' "$(grep -E ', from ' "$said/preview.out" | head -2 | tr '\n' ' ')" bash -c "grep -q ', from ' '$said/preview.out' && ! grep -q ', from /' '$said/preview.out'"
+  just_added
   one_missing containerd containerd
 
   old_package_deb containerd build-essential
