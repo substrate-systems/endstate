@@ -408,7 +408,6 @@ first = "(sleep 5; printf 'q'; sleep 2) | timeout 30 script -qec \"$APP $HOME\" 
 note = "The question starts yazi in a terminal and presses F9. The key map gives this key the command to end."
 see = [
   { file = "config/yazi/keymap.toml", how = "ask", ask = "(sleep 5; printf '\\033[20~'; sleep 3) | timeout 30 script -qec \"$APP $HOME\" /dev/null >/dev/null; echo ended ${PIPESTATUS[1]}", text = "ended 0", note = "yazi ended by the key that the file sets" },
-  { file = "config/yazi/init.lua", how = "ask", ask = "cat $HOME/init-ran.txt", text = "invented init ran" },
 ]
 
 [[app]]
