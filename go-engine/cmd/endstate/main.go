@@ -22,6 +22,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -862,7 +863,9 @@ func main() {
 			os.Exit(code)
 		}
 	}
-	os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
+	code := runCLI(os.Args[1:], os.Stdout, os.Stderr)
+	lockedsave.EndAsStopped()
+	os.Exit(code)
 }
 
 var dispatchFn = dispatch

@@ -15,6 +15,12 @@ import (
 // person logs off or Windows shuts down.
 var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
+// endBy gives the exit code of a console program that does not watch for Ctrl-C.
+func endBy(os.Signal) {
+	code := uint32(windows.STATUS_CONTROL_C_EXIT)
+	os.Exit(int(code))
+}
+
 // pipeName gives the name of a pipe, and "" for anything else.
 func pipeName(file *os.File) string {
 	handle := windows.Handle(file.Fd())

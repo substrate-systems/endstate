@@ -156,7 +156,7 @@ func TestADiskErrorSaysNothingAboutTheContent(t *testing.T) {
 }
 
 func TestATerminalThatShowsThePasswordGetsAnAdvice(t *testing.T) {
-	if got := passwordInputError(lockedsave.ErrPasswordShown); !strings.Contains(got.Message, "would show") || !strings.Contains(got.Remediation, "winpty") {
+	if got := passwordInputError(lockedsave.ErrPasswordShown); got.Code != envelope.ErrSavePasswordNotHidden || !strings.Contains(got.Message, "would show") || !strings.Contains(got.Remediation, "winpty") {
 		t.Errorf("%+v", got)
 	}
 }

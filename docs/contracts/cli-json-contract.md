@@ -114,6 +114,7 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `SAVE_PASSWORD_WRONG` | The password does not open the locked save, or the key part of the file is damaged: the two look the same. Nothing was written, and another try can follow at once. |
 | `SAVE_PASSWORD_TOO_SHORT` | `lock` got a password with fewer than 12 characters. Nothing was written. |
 | `SAVE_PASSWORD_NOT_TEXT` | The password is not UTF-8 text, has more than 4,095 bytes, or, for `lock`, holds a control character or U+FEFF. Nothing was written. |
+| `SAVE_PASSWORD_NOT_HIDDEN` | Standard input is a terminal that would show the password. The engine asked for none, and nothing was written. `remediation` names another way. |
 | `SAVE_OUTPUT_EXISTS` | `--out` of `lock` or `unlock` names a file that exists. It was not changed. |
 | `SAVE_COST_TOO_HIGH` | The locked file asks for more than 1 GiB of memory to try a password. It was refused before the work. |
 | `SAVE_STOPPED` | `lock` or `unlock` was stopped, for example with Ctrl-C or by closing the window, before the new file was complete. There is none, and no readable part of one stays. |
@@ -3816,7 +3817,7 @@ endstate unlock --from my-computer-locked.endstate --out my-computer.endstate --
 | `--from <file>` | The file to read. It stays as it is |
 | `--out <new file>` | The new file. No file has that name yet. For `lock` it ends in `.endstate`, for `unlock` in `.endstate` or `.zip`. Another ending fails with `MANIFEST_VALIDATION_ERROR` |
 
-**The password** comes only through standard input, as one line of UTF-8 without its line ending. Close standard input or keep it open: nothing after the line is read. When standard input is a terminal, the engine asks on stderr without showing what the person types, and `lock` asks twice. Otherwise it says on stderr, as one line of text, that it reads the password from standard input. The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show the password, so the commands refuse it with `INTERNAL_ERROR` and an advice. The password is never in an argument, an environment variable, an output, an event, an error, a log or a file.
+**The password** comes only through standard input, as one line of UTF-8 without its line ending. Close standard input or keep it open: nothing after the line is read. When standard input is a terminal, the engine asks on stderr without showing what the person types, and `lock` asks twice. Otherwise it says on stderr, as one line of text, that it reads the password from standard input. The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show the password, so the commands refuse it with `SAVE_PASSWORD_NOT_HIDDEN` and an advice. The password is never in an argument, an environment variable, an output, an event, an error, a log or a file.
 
 - `lock` takes at least 12 characters and no control character. Spaces count, also at both ends.
 - An accented letter counts as the same letter in each of its two Unicode forms.
@@ -3843,11 +3844,13 @@ endstate unlock --from my-computer-locked.endstate --out my-computer.endstate --
 - The new file gets its name in one step, when it is complete. An existing file is never replaced, also not the source.
 - `lock` opens its result again and checks the content before it reports success.
 - `unlock` reads and checks the whole file first, and checks that the content is a save within the limits for received saves. It writes nothing before that. Only this person can read the new file, and on Windows also the system and its administrators.
-- A run that is stopped leaves nothing of the new file: with Ctrl-C, by closing the window, by a logoff or by SIGINT, SIGTERM, SIGHUP, SIGQUIT or SIGABRT. It fails with `SAVE_STOPPED`. A run whose file is complete by then ends as usual.
+- A run that is stopped leaves nothing of the new file: with Ctrl-C, by closing the window, by a logoff or by SIGINT, SIGTERM, SIGHUP, SIGQUIT or SIGABRT. It fails with `SAVE_STOPPED`. A run whose file is complete by then ends as usual, with a success.
+- After its answer, a stopped run ends as a program that does not notice the signal, so Ctrl-C also ends a shell script or loop around it. On Linux and macOS the shell sees a program that died of SIGINT, SIGTERM or SIGHUP, normally shown as 130, 143 or 129. After SIGQUIT and SIGABRT the exit code is 131 and 134, without a dump of the memory. On Windows the exit code is 0xC000013A, as after Ctrl-C in other console programs.
+- A signal before the new file is begun, also at the question for the password, ends the run at once and without an answer. There is nothing to remove then, and Ctrl-C ends a script around it too.
 - A killed run or a power cut gives the engine no time. On Linux, on a disk that knows files without a name, nothing stays. On Windows, nothing stays after a killed run when the disk can remove a file at its last close. In all other cases a readable copy can stay in the folder of the new file, below a name `.endstate-unlock-<32 hexadecimal digits>.tmp`. `unlock` then says the place on stderr before the first byte, as one line of text. The next `unlock` into the same folder removes the copy.
 - The work on the password takes 256 MiB of memory for a file of `lock`, and at most 1 GiB for one of another program. Without enough memory the engine can end without an answer. Then no file was written.
 
-**Errors:** `SAVE_LOCKED` (`lock` of a locked file), `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_PASSWORD_NOT_TEXT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT`, as the table of codes says. `MANIFEST_NOT_FOUND` stands for a missing source, `MANIFEST_PARSE_ERROR` for a damaged file and for a content that is no save, `MANIFEST_WRITE_FAILED` for an output that cannot be written.
+**Errors:** `SAVE_LOCKED` (`lock` of a locked file), `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_PASSWORD_NOT_TEXT`, `SAVE_PASSWORD_NOT_HIDDEN`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT`, as the table of codes says. `MANIFEST_NOT_FOUND` stands for a missing source, `MANIFEST_PARSE_ERROR` for a damaged file and for a content that is no save, `MANIFEST_WRITE_FAILED` for an output that cannot be written.
 
 ### A locked save in other commands
 

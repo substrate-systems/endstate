@@ -49,6 +49,13 @@ func TestADiskThatGivesANamelessFileNoName(t *testing.T) {
 		folder := t.TempDir()
 		out := filepath.Join(folder, "out.endstate")
 		var told []string
+		flush, flushed := syncFile, ""
+		syncFile = func(file *os.File) error {
+			if absent(out) {
+				flushed = file.Name()
+			}
+			return flush(file)
+		}
 		stop := checkpoint.Observe(func(step, path string) {
 			if step == "opened" && late != "" && !strings.HasPrefix(path, "/proc/") {
 				write(t, out, []byte(late))
@@ -56,6 +63,10 @@ func TestADiskThatGivesANamelessFileNoName(t *testing.T) {
 		})
 		err := Unlock(locked, out, password, anySave, func(path string) { told = append(told, path) })
 		stop()
+		syncFile = flush
+		if late == "" && filepath.Base(flushed) != unfinished {
+			t.Errorf("the last flush before the name is one of %q", flushed)
+		}
 		if late == "" && (err != nil || !slices.Equal(read(t, out), content)) || late != "" && (!errors.Is(err, ErrOutputExists) || string(read(t, out)) != late) {
 			t.Errorf("%s: %v", name, err)
 		}

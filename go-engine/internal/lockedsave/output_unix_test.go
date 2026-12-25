@@ -145,6 +145,30 @@ func TestADiskWithoutARenameThatRefusesATakenName(t *testing.T) {
 	tellsWhatIsLeft(t, err, opened()[len(opened())-1], out)
 }
 
+// On macOS the access list takes a moment. The empty folder can go in it, as a leftover of another run.
+func TestAnEmptyFolderThatAnotherRunRemoves(t *testing.T) {
+	onADiskThatKeepsNames(t)
+	before, failed := dropAccess, errors.New("no answer about the folder")
+	t.Cleanup(func() { dropAccess = before })
+	locked, folder, calls := lockedFile(t, []byte("content")), t.TempDir(), 0
+	dropAccess = func(path string) error {
+		if calls++; calls == 1 {
+			return errors.Join(os.Remove(path), failed)
+		}
+		return before(path)
+	}
+	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil || calls != 2 || !slices.Equal(names(t, folder), []string{"out.endstate"}) {
+		t.Errorf("%v after %d folders, left %v", err, calls, names(t, folder))
+	}
+
+	// Any other failure is one of the run.
+	folder = t.TempDir()
+	dropAccess = func(string) error { return failed }
+	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); !errors.Is(err, failed) || len(names(t, folder)) != 0 {
+		t.Errorf("%v, left %v", err, names(t, folder))
+	}
+}
+
 // Between the making of the file and the lock on it, another run can take the lock, or remove the file.
 func TestAFileThatAnotherRunHoldsIsNotUsed(t *testing.T) {
 	onADiskThatKeepsNames(t)

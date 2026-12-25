@@ -11,14 +11,30 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/ptytest"
 )
 
 // TestTheProgramItself is the program, for a test that needs it at a terminal.
 func TestTheProgramItself(t *testing.T) {
 	if line := os.Getenv("ENDSTATE_TEST_LINE"); line != "" {
-		os.Exit(runCLI(strings.Split(line, "\n"), os.Stdout, os.Stderr))
+		if os.Getenv("ENDSTATE_TEST_HOLD") != "" {
+			checkpoint.Observe(func(step, path string) {
+				if step != "written" {
+					return
+				}
+				os.Stderr.WriteString("holding\n")
+				for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(time.Millisecond) {
+					if _, err := os.Stat(path); err != nil {
+						return
+					}
+				}
+			})
+		}
+		os.Args = append([]string{"endstate"}, strings.Split(line, "\n")...)
+		main()
 	}
 }
 
@@ -65,7 +81,7 @@ func TestAPersonLeavesTheQuestionForThePassword(t *testing.T) {
 	window.WaitFor("New password", 1)
 	window.WaitUntilHidden()
 	window.Type("half a pass\x03")
-	if err := window.Wait(); err == nil || err.(*exec.ExitError).ExitCode() != 130 {
+	if err := window.Wait(); err == nil || err.Error() != "signal: interrupt" {
 		t.Errorf("%v: %s", err, window.Screen())
 	}
 	if !window.Shows() {
@@ -73,5 +89,45 @@ func TestAPersonLeavesTheQuestionForThePassword(t *testing.T) {
 	}
 	if left, err := os.ReadDir(folder); err != nil || len(left) != 0 {
 		t.Errorf("left %v, %v", left, err)
+	}
+}
+
+// A shell goes on after a program that ends with a code of its own, whatever the code is.
+func TestCtrlCEndsTheScriptToo(t *testing.T) {
+	const password = "Zwölf blue ladders 88"
+	from := inventedSave(t)
+	for name, script := range map[string]string{
+		"the next command": `"$@"; echo goes on`,
+		"a loop":           `for each in 1 2 3; do "$@"; echo goes on; done`,
+	} {
+		for _, at := range []string{"question", "writing"} {
+			folder := t.TempDir()
+			program := theProgram(t, "lock", "--from", from, "--out", filepath.Join(folder, "locked.endstate"), "--json")
+			command := exec.Command("bash", append([]string{"-c", script, "bash"}, program.Args...)...)
+			command.Env = append(program.Env, "ENDSTATE_TEST_HOLD=1")
+			var stdout bytes.Buffer
+			command.Stdout = &stdout
+			window := ptytest.Start(t, command)
+			window.WaitFor("New password", 1)
+			window.WaitUntilHidden()
+			if at == "writing" {
+				window.Type(password + "\n")
+				window.WaitFor("The same password again", 1)
+				window.WaitUntilHidden()
+				window.Type(password + "\n")
+				window.WaitFor("holding", 1)
+			}
+			window.Type("\x03")
+			if err := window.Wait(); err == nil || err.Error() != "signal: interrupt" || strings.Contains(stdout.String(), "goes on") {
+				t.Errorf("%s, %s: the shell ends with %v and says %s", name, at, err, stdout.String())
+			}
+			var answer struct{ Error struct{ Code string } }
+			if at == "writing" && (json.Unmarshal(stdout.Bytes(), &answer) != nil || answer.Error.Code != "SAVE_STOPPED") {
+				t.Errorf("%s: no answer before the end: %s", name, stdout.String())
+			}
+			if left, err := os.ReadDir(folder); err != nil || len(left) != 0 {
+				t.Errorf("%s, %s: left %v, %v", name, at, left, err)
+			}
+		}
 	}
 }

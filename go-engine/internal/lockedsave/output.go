@@ -202,11 +202,12 @@ func (o *output) copyToNamed() error {
 
 // stop is what a signal does: the file goes at once, and the run ends with ErrStopped at its next
 // step. A file that is complete by then stays.
-func (o *output) stop() {
+func (o *output) stop(by os.Signal) {
 	o.lock.Lock()
 	defer o.lock.Unlock()
 	if !o.finished {
 		o.stopped = true
+		stoppedBy.Store(&by)
 		_, _ = o.discard()
 	}
 }

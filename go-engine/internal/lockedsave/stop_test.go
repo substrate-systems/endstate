@@ -20,7 +20,7 @@ import (
 )
 
 // TestARunThatIsEnded is a run of its own for the tests below. It says when it reaches a step, waits
-// there until its unfinished file is gone, and says how it ended.
+// there until its unfinished file is gone, says how it ended, and ends as the program does.
 func TestARunThatIsEnded(t *testing.T) {
 	step := os.Getenv("LOCKEDSAVE_WAIT_AT")
 	if step == "" {
@@ -33,7 +33,7 @@ func TestARunThatIsEnded(t *testing.T) {
 			return
 		}
 		fmt.Println("\nat " + step)
-		if step == "named" { // the file stays: wait for the word that the end was sent
+		if step == "named" || os.Getenv("LOCKEDSAVE_WAIT_FOR") == "word" { // that the end was sent
 			_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 			return
 		}
@@ -50,6 +50,7 @@ func TestARunThatIsEnded(t *testing.T) {
 		err = Unlock(from, out, password, anySave, func(path string) { fmt.Println("\ncan stay at " + path) })
 	}
 	fmt.Printf("\nended with %v\n", err)
+	EndAsStopped()
 	os.Exit(0)
 }
 
@@ -63,7 +64,7 @@ func ended(kind, from, out, step string) *exec.Cmd {
 	return command
 }
 
-// endAt sends an end to a run at step, and returns all that it said.
+// endAt sends an end to a run at step, and returns all that it said and then how the system saw it end.
 func endAt(t *testing.T, command *exec.Cmd, step string, send func(*os.Process) error) string {
 	t.Helper()
 	prepare(command)
@@ -98,7 +99,7 @@ func endAt(t *testing.T, command *exec.Cmd, step string, send func(*os.Process) 
 		t.Fatal(err)
 	}
 	_ = command.Wait()
-	return text.String() + string(rest)
+	return text.String() + string(rest) + command.ProcessState.String()
 }
 
 func TestAStoppedRunLeavesNoFile(t *testing.T) { onEachDisk(t, aStoppedRunLeavesNoFile) }
@@ -111,13 +112,13 @@ func aStoppedRunLeavesNoFile(t *testing.T) {
 			for _, step := range []string{"opened", "written"} {
 				folder := t.TempDir()
 				said := endAt(t, ended(kind, from, filepath.Join(folder, "out.endstate"), step), step, send)
-				if left := names(t, folder); len(left) != 0 || !strings.Contains(said, "ended with "+ErrStopped.Error()+"\n") {
+				if left := names(t, folder); len(left) != 0 || !strings.HasSuffix(said, "ended with "+ErrStopped.Error()+"\n"+endsAs[name]) {
 					t.Errorf("%s, %s at %q: left %v, said %s", kind, name, step, left, said)
 				}
 			}
 			folder := t.TempDir()
 			said := endAt(t, ended(kind, from, filepath.Join(folder, "out.endstate"), "named"), "named", send)
-			if left := names(t, folder); len(left) != 1 || left[0] != "out.endstate" || !strings.Contains(said, "ended with <nil>\n") {
+			if left := names(t, folder); len(left) != 1 || left[0] != "out.endstate" || !strings.HasSuffix(said, "ended with <nil>\nexit status 0") {
 				t.Errorf("%s, %s after the last step: left %v, said %s", kind, name, left, said)
 			}
 		}
@@ -164,7 +165,7 @@ func TestAStoppedRunNamesAFileThatItCannotRemove(t *testing.T) {
 	defer checkpoint.Observe(func(step, path string) {
 		if step == "written" {
 			place = path
-			target.stop()
+			target.stop(os.Interrupt)
 		}
 	})()
 	target, err := newOutput(out, "unlock", true, nil)

@@ -132,9 +132,9 @@ func readHidden(terminal int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer watchStop(func() {
+	defer watchStop(func(by os.Signal) {
 		_ = term.Restore(terminal, before)
-		os.Exit(130) // nothing was written yet
+		endBy(by) // nothing was written yet
 	})()
 	password, err := term.ReadPassword(terminal)
 	return string(password), err

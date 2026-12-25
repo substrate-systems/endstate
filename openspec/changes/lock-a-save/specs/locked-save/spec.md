@@ -100,11 +100,12 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 
 #### Scenario: A terminal that would show the password
 - **WHEN** standard input on Windows is the pipe that Git Bash, MSYS2 or Cygwin put in the place of a terminal
-- **THEN** the command fails without reading a password, and names another way
+- **THEN** the command fails with `SAVE_PASSWORD_NOT_HIDDEN` without reading a password, and names another way
 
 #### Scenario: Leaving the question
 - **WHEN** a person presses Ctrl-C while the engine asks for the password
 - **THEN** no file was written and the terminal shows again what the person types
+- **AND** a shell script or loop around the command ends too
 
 #### Scenario: Password given as an option
 - **WHEN** a person adds `--password` with a value
@@ -173,6 +174,15 @@ When a run of `lock` or `unlock` ends in a way that the engine can notice, it SH
 - **WHEN** a person presses Ctrl-C or closes the window while `unlock` writes
 - **THEN** no file is left
 - **AND** the error is `SAVE_STOPPED`
+
+#### Scenario: Ctrl-C in a script
+- **WHEN** a person presses Ctrl-C while `lock` writes in a shell script or loop, and other commands follow it
+- **THEN** `lock` gives its answer, also with `--json`
+- **AND** the shell sees a program that the signal ended, and runs none of the other commands
+
+#### Scenario: The closed window of a run that ignores it
+- **WHEN** `unlock` was started to ignore the closed window, as with `nohup`, and the window is closed
+- **THEN** the run goes on
 
 #### Scenario: Stopped after the last step
 - **WHEN** the signal comes when the new file has its name

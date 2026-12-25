@@ -137,7 +137,7 @@ func passwordInputError(err error) *envelope.Error {
 		return lockedSaveError(err, "")
 	}
 	if errors.Is(err, lockedsave.ErrPasswordShown) {
-		return envelope.NewError(envelope.ErrInternalError, "This terminal would show the password while you type it.").
+		return envelope.NewError(envelope.ErrSavePasswordNotHidden, "This terminal would show the password while you type it.").
 			WithRemediation("Write winpty before the command, or use PowerShell or Windows Terminal.")
 	}
 	return envelope.NewError(envelope.ErrInternalError, "cannot read the password: "+err.Error()).

@@ -20,6 +20,7 @@ var (
 	renameNew    = renameNoReplace
 	linkFile     = os.Link
 	linkNameless = giveNameless
+	dropAccess   = dropAccessList
 )
 
 // createHeld makes a new file: without a name when mayVanish and the disk can do that, else at path with
@@ -43,14 +44,17 @@ func createHeld(path string, private, mayVanish bool) (held, error) {
 			return held{}, err
 		}
 		made.path, made.folder = filepath.Join(path, unfinished), path
-		if err := dropAccessList(path); err != nil {
+		if err := dropAccess(path); err != nil {
+			if _, gone := os.Lstat(path); os.IsNotExist(gone) { // another run took the empty folder for a leftover
+				return held{}, errTaken
+			}
 			_ = os.Remove(path)
 			return held{}, err
 		}
 	}
 	file, err := os.OpenFile(made.path, os.O_RDWR|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
-		if made.folder != "" && os.IsNotExist(err) { // another run took the empty folder for a leftover
+		if made.folder != "" && os.IsNotExist(err) { // the same
 			return held{}, errTaken
 		}
 		if made.folder != "" {

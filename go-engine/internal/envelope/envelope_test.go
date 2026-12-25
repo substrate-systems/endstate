@@ -111,6 +111,7 @@ func TestErrorCodeSerialization(t *testing.T) {
 		{envelope.ErrSavePasswordWrong, "SAVE_PASSWORD_WRONG"},
 		{envelope.ErrSavePasswordTooShort, "SAVE_PASSWORD_TOO_SHORT"},
 		{envelope.ErrSavePasswordNotText, "SAVE_PASSWORD_NOT_TEXT"},
+		{envelope.ErrSavePasswordNotHidden, "SAVE_PASSWORD_NOT_HIDDEN"},
 		{envelope.ErrSaveOutputExists, "SAVE_OUTPUT_EXISTS"},
 		{envelope.ErrSaveCostTooHigh, "SAVE_COST_TOO_HIGH"},
 		{envelope.ErrSaveStopped, "SAVE_STOPPED"},

@@ -9,7 +9,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows, Linux and macOS, and what is left after each end in the table of the design: with real signals, a killed run, and Ctrl-C and a closed window at a pseudo-terminal. On macOS a folder can pass on entries of its access list, which the mode 0600 does not stop. They are taken away before the first byte is written. The tests for macOS and Windows are written and have not run yet.
   Open: the runs of the tests on Windows and macOS. The run on Windows must show these:
   - A killed run leaves nothing in the folder, and the place was told.
-  - Ctrl-Break leaves nothing and gives `SAVE_STOPPED`.
+  - Ctrl-Break leaves nothing, gives `SAVE_STOPPED`, and the exit code is 0xC000013A.
   - The file gets its name through its open handle, also a long one, and a taken name is refused.
   - The rights of the file are those that it was made with.
 
@@ -30,7 +30,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
   `docs/workflows` speaks of plain folders and `export-config`, and stays.
   Open: the requirement of `carry-files`, because that change is not in the base yet. The other texts are changed.
-- [x] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT` to the contract. The last one holds the places in its detail, and the reason of the failure. `SAVE_PASSWORD_NOT_TEXT` stands for characters that nobody types. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
+- [x] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT` to the contract. The last one holds the places in its detail, and the reason of the failure. `SAVE_PASSWORD_NOT_TEXT` stands for characters that nobody types, `SAVE_PASSWORD_NOT_HIDDEN` for a terminal that would show the password. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
 
 ## 2. Slice: the app opens it (4 to 6 hours)
 

@@ -74,6 +74,8 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 - **macOS and other disks:** an ordinary file, below a folder of its own that only the person can enter. **Best alternative:** a second program that watches the first and cleans up after a kill. It does not help after a power cut, and it can be killed too.
 - **A place in another folder:** `unlock` removes a leftover only in the folder of its new file. To find others it would need a record of where each run wrote, and such a record says where readable copies are. The texts name the place instead.
 
+**What a script sees:** after the clean-up and the answer, the program ends by the same signal. A shell stops a script or loop only when it sees that, and the next line can be the one that deletes the readable save. SIGQUIT and SIGABRT are the exception: there the system would write the memory to the disk, and the password can be in it. These two end with the usual exit code instead. **Best alternative:** exit code 130 for Ctrl-C. A shell takes it for an ordinary failure and goes on.
+
 An unfinished file of `lock` is locked. It goes in the same ways, but nobody is told of one.
 
 **The unfinished file cannot be removed:** a stick or a network folder goes away during the writing, or its rights change. Then a part of the save, or all of it, can stay there unencrypted. `unlock` fails with the reason and names each place where a readable copy can still be. Any removal that failed counts, also with "not found", because a disk that went away answers that. A network disk can also give the last name and go away before it says so, so that name is then told too. The app shows the place and says: "Connect the disk again and delete this file."

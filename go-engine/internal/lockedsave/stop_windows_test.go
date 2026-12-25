@@ -19,6 +19,9 @@ var stops = map[string]func(*os.Process) error{
 	},
 }
 
+// endsAs is what a shell sees of it: STATUS_CONTROL_C_EXIT.
+var endsAs = map[string]string{"Ctrl-Break": "exit status 0xc000013a"}
+
 // prepare gives the run a group of its own, so that the tests do not hear its Ctrl-Break.
 func prepare(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
