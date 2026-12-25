@@ -8,7 +8,8 @@
 #
 # Usage: linux-computer.sh <debian|ubuntu|fedora|arch|opensuse> <first|second>
 # Environment: ENGINE (release tag, empty for the newest), GITHUB_REPOSITORY, and
-# for "second" FROM, the system that the Linux save comes from.
+# for "second" FROM, the system that the Linux save comes from. The second computer
+# has two people: "person" may act as the administrator, "visitor" may not.
 set -euo pipefail
 
 system="${1:?Name the system}" leg="${2:?Name the leg}"
@@ -25,6 +26,7 @@ machine="$RUNNER_TEMP/computer" # the disk and the key, which nobody keeps
 result="$RUNNER_TEMP/move"      # the rows, the answers and the save
 mkdir -p "$machine" "$result/said" "$result/saves"
 password="invented-$RANDOM$RANDOM"
+visitor_password="invented-$RANDOM$RANDOM"
 
 # --- The image of the system, from the people who make it --------------------------
 
@@ -99,11 +101,16 @@ users:
     lock_passwd: false
     sudo: "ALL=(ALL) ALL"
     ssh_authorized_keys: ["$(cat "$machine/key.pub")"]
+  - name: visitor
+    shell: /bin/bash
+    lock_passwd: false
+    ssh_authorized_keys: ["$(cat "$machine/key.pub")"]
 chpasswd:
   expire: false
   users:
     - { name: person, password: "$password", type: text }
     - { name: root, password: "$password", type: text }
+    - { name: visitor, password: "$visitor_password", type: text }
 ssh_pwauth: false
 write_files:
   - { path: /etc/endstate-test-computer, content: "This computer exists for one test." }
@@ -133,8 +140,19 @@ wait_for_it() { # [boot that is over]
   return 1
 }
 
+as_visitor() { ssh -n -p 2222 "${reach[@]}" visitor@127.0.0.1 "$@"; }
+
 run_leg() { # as the person, in a new sign-in
   on_it "SYSTEM='$system' FROM='${FROM:-}' ENGINE='${ENGINE:-}' GITHUB_REPOSITORY='$GITHUB_REPOSITORY' PERSON_PASSWORD='$password' bash whole-move-linux.sh $1"
+}
+
+run_visitor() {
+  as_visitor mkdir -p move/incoming
+  scp -P 2222 "${reach[@]}" "$here/whole-move-linux.sh" visitor@127.0.0.1:
+  if [ -f "$RUNNER_TEMP/incoming/from-windows.endstate" ]; then
+    scp -P 2222 "${reach[@]}" "$RUNNER_TEMP/incoming/from-windows.endstate" visitor@127.0.0.1:move/incoming/
+  fi
+  as_visitor "SYSTEM='$system' ENGINE='${ENGINE:-}' GITHUB_REPOSITORY='$GITHUB_REPOSITORY' PERSON_PASSWORD='$visitor_password' bash whole-move-linux.sh visitor"
 }
 
 finish() {
@@ -142,6 +160,11 @@ finish() {
   set +e
   if [ -f "$machine/pid" ]; then
     on_it tar -C move -cf - said saves rows.md 2> /dev/null | tar -C "$result" -xf - 2> /dev/null
+    if [ "$leg" = second ]; then
+      mkdir -p "$result/visitor"
+      as_visitor tar -C move -cf - said rows.md 2> /dev/null | tar -C "$result/visitor" -xf - 2> /dev/null
+      cat "$result/visitor/rows.md" >> "$result/rows.md"
+    fi
     kill "$(cat "$machine/pid")"
   fi
   {
@@ -184,4 +207,13 @@ run_leg prepare
 boot="$(on_it cat /proc/sys/kernel/random/boot_id)"
 ssh -p 2222 "${reach[@]}" person@127.0.0.1 "sudo -S -p '' systemctl reboot" <<< "$password" || true
 wait_for_it "$boot"
+if [ "$leg" = second ]; then
+  run_leg bare
+  # What stops the visitor turns the job red, and the person goes on.
+  run_visitor || visitor_stopped=yes
+fi
 run_leg "$leg"
+if [ -n "${visitor_stopped:-}" ]; then
+  echo '::error::The part of the person without the right of an administrator stopped.'
+  exit 1
+fi

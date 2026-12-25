@@ -10,10 +10,14 @@
 #   first-windows  install apps, make settings, save them
 #   prepare        what this test itself needs on a test computer
 #   first          a Linux computer in use: list its programs and save it
-#   second         a new Linux computer: take both saves, check, repeat, undo
+#   bare           a new Linux computer: what it says without Flatpak and Nix
+#   visitor        the same computer, for a person who may not be the administrator
+#   second         the same computer: take both saves, check, repeat, undo
+#   old            a system with an old C library, or another one than glibc
 #
 # Environment: ENGINE (release tag, empty for the newest), GITHUB_REPOSITORY,
-# SYSTEM (name of the test computer), PERSON_PASSWORD.
+# SYSTEM (name of the test computer), PERSON_PASSWORD, and for "old" IMAGE, the
+# container image of the system.
 #
 # Each finding is one row:
 #   works              the step did what it says
@@ -25,12 +29,13 @@ set -uo pipefail
 
 leg="${1:?Name the leg}"
 engine="${ENGINE:-}"
-if [ "$leg" = first-windows ]; then
+if [ "$leg" = first-windows ] || [ "$leg" = old ]; then
   if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
     echo 'This installs programs, so it runs on a hosted runner only.' >&2
     exit 1
   fi
   os=windows work="$RUNNER_TEMP/move"
+  [ "$leg" = old ] && os=linux
 else
   if [ ! -f /etc/endstate-test-computer ] || [ "$(id -u)" -eq 0 ]; then
     echo 'This installs programs, so it runs on a test computer only, and not as root.' >&2
@@ -176,13 +181,29 @@ digest() { if [ -f "$1" ]; then sha256sum "$1" | cut -d ' ' -f 1; else echo none
 
 # --- The program, as a person gets it --------------------------------------------
 
+release_address() {
+  local base="https://github.com/$GITHUB_REPOSITORY/releases"
+  if [ -n "$engine" ]; then echo "$base/download/$engine"; else echo "$base/latest/download"; fi
+}
+
+unpack_for_linux() {
+  local archive=endstate-linux-amd64.tar.gz base
+  base="$(release_address)"
+  mkdir -p distribution
+  if ! curl -sSfL --retry 3 -o "$archive" "$base/$archive" || ! curl -sSfL --retry 3 -o "$archive.sha256" "$base/$archive.sha256"; then
+    row 'cannot be known' 'the release can be downloaded' "$base/$archive"
+    return 1
+  fi
+  held "$(yes_if grep -qi "$(digest "$archive")" "$archive.sha256")" 'breaks a contract' 'the archive has the published checksum' "$archive"
+  tar -xzf "$archive" -C distribution
+}
+
 get_endstate() {
   local archive base
-  base="https://github.com/$GITHUB_REPOSITORY/releases/${engine:+download/$engine}"
-  [ -n "$engine" ] || base="${base}latest/download"
+  base="$(release_address)"
   mkdir -p distribution
   if [ "$os" = windows ]; then
-    archive=endstate-windows-amd64.zip
+    archive="endstate-windows-amd64.zip"
     curl -sSfL --retry 3 -o "$archive" "$base/$archive" && 7z x -y -odistribution "$archive" > /dev/null
     cli="$work/distribution/endstate.exe"
     if [ ! -f "$cli" ]; then
@@ -194,13 +215,7 @@ get_endstate() {
     return 0
   fi
 
-  archive=endstate-linux-amd64.tar.gz
-  if ! curl -sSfL --retry 3 -o "$archive" "$base/$archive" || ! curl -sSfL --retry 3 -o "$archive.sha256" "$base/$archive.sha256"; then
-    row 'cannot be known' 'the release can be downloaded' "$base/$archive"
-    return 1
-  fi
-  held "$(yes_if grep -qi "$(digest "$archive")" "$archive.sha256")" 'breaks a contract' 'the archive has the published checksum' "$archive"
-  tar -xzf "$archive" -C distribution
+  unpack_for_linux || return 1
   cli="$work/distribution/endstate"
   ask bootstrap bootstrap --json
   judge bootstrap 'breaks a contract' 'bootstrap, without the administrator' .data
@@ -283,6 +298,7 @@ all_here() {
 describe_system() {
   # shellcheck disable=SC1091
   row look 'the system' "$(. /etc/os-release && echo "$PRETTY_NAME ${VERSION_ID:-rolling}"); $(uname -sr)"
+  row look 'the C library and SELinux' "$(getconf GNU_LIBC_VERSION 2>&1); SELinux: $(getenforce 2> /dev/null || echo 'not there')"
   row look 'the session' "bus: ${DBUS_SESSION_BUS_ADDRESS:-none}; runtime folder: ${XDG_RUNTIME_DIR:-none}; services: $(systemctl --user is-system-running 2>&1)"
   row look 'programs that the system comes with' "$(all_here)"
 }
@@ -497,11 +513,16 @@ value_of() { # <settings file> <key>
 # The settings as a person would find them, for a comparison before and after a step.
 settings_now() { digest "$editor_file"; digest "$picture_file"; digest "$search_file"; }
 
-second_linux() {
-  local windows="$work/incoming/from-windows.endstate" other="$work/incoming/from-linux.endstate"
-  get_endstate || return 1
+windows="$work/incoming/from-windows.endstate"
 
-  # 1. Nothing is there yet: no Flatpak, no Nix.
+own_picture_settings() { # what the person chose before the save arrives
+  mkdir -p "$(dirname "$picture_file")"
+  printf '[General]\ndrawColor=#00ff00\ndrawThickness=3\n' > "$picture_file"
+}
+
+# Nothing is there yet: no Flatpak, no Nix.
+bare_linux() {
+  get_endstate || return 1
   if [ -s "$windows" ]; then
     if here flatpak; then
       row 'cannot be known' 'bare system: what it says without Flatpak' 'this image has Flatpak'
@@ -519,13 +540,47 @@ second_linux() {
     fi
   fi
   native_preview
-
-  # 2. The person gets Flatpak and two programs from the system itself, and has used one of them.
+  # The person gets Flatpak and two programs from the system itself.
   install_packages flatpak git flameshot
-  mkdir -p "$(dirname "$picture_file")"
-  printf '[General]\ndrawColor=#00ff00\ndrawThickness=3\n' > "$picture_file"
+  return 0
+}
 
-  # 3. The save from Windows. Nix comes with the password of the person.
+# Somebody else uses this computer too, and may not act as the administrator. Flatpak is
+# there and Nix is not.
+visitor() {
+  local label='no administrator'
+  row look "$label: from here on, the rows are of a person who may not be the administrator" "$(id)"
+  terminal_program
+  get_endstate || return 1
+  if [ ! -s "$windows" ]; then
+    row 'cannot be known' "$label: the save from Windows" 'the save did not arrive'
+    return
+  fi
+  own_picture_settings
+  cp "$picture_file" "$work/visitor-picture.before"
+  limit=1800
+  ask_in_a_terminal visitor-apply apply --manifest "$windows" --bootstrap-backends --enable-restore --json
+  limit=600
+  judge visitor-apply 'breaks a contract' "$label: apply, by app" "$per_app"
+  row look "$label: apply, outcome and warnings" "$(answer visitor-apply '.data.outcome // "no outcome"'): $(answer visitor-apply "$warnings")"
+  row look "$label: what the terminal shows" "$(tail -c 700 "$said/visitor-apply.terminal") $(tail -c 300 "$said/visitor-apply.err")"
+  held "$(answer visitor-apply "$setup_named")" 'breaks a contract' "$label: it names the setup that is missing" "$(answer visitor-apply "$warnings")"
+  held "$(yes_unless has_nix)" 'cannot be known' "$label: Nix is not there" 'looked for the program'
+  agrees "$label" visitor-apply editor installed
+  agrees "$label" visitor-apply rg skipped
+  agrees "$label" visitor-apply notes skipped
+  arrived "$label" visitor-apply editor.fontSize "$editor_file" 'editor.fontSize:18'
+  arrived "$label" visitor-apply draw.thickness "$picture_file" 'drawThickness=7'
+  undo "$label" visitor
+}
+
+second_linux() {
+  local other="$work/incoming/from-linux.endstate"
+  cli="$HOME/.local/bin/endstate"
+  [ -x "$cli" ] || cli="$work/distribution/endstate"
+  own_picture_settings
+
+  # The save from Windows. Nix comes with the password of the person.
   if [ -s "$windows" ]; then
     ask consent apply --manifest "$windows" --dry-run --json
     judge consent 'breaks a contract' 'from Windows: preview before anyone agreed to Nix' "$per_app"
@@ -540,7 +595,7 @@ second_linux() {
 
   nix_of_the_system
 
-  # 4. The save from another Linux system.
+  # The save from another Linux system.
   if [ -s "$other" ]; then
     receive "$other" "from ${FROM:-Linux}" linux --no-bootstrap "$(if has_nix; then echo installed; else echo skipped; fi)"
     held "$(yes_if grep -q -- '--max-columns=150' "$search_file")" look "from ${FROM:-Linux}: the settings file of the search program is there" "$(cat "$search_file" 2>&1)"
@@ -548,6 +603,7 @@ second_linux() {
   else
     row 'cannot be known' "from ${FROM:-Linux}: the whole move" 'the save did not arrive'
   fi
+  selinux_refusals
   what_no_run_shows
 }
 
@@ -556,8 +612,10 @@ has_nix() { [ -x /nix/var/nix/profiles/default/bin/nix ] || command -v nix > /de
 # When the setup of Nix failed, a person can still take the package of the system, if it has one.
 nix_of_the_system() {
   has_nix && return
+  row look 'the setup of Nix failed: its last words' "$(sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$said/windows-apply.err" | grep -A 12 '^Error' | head -c 800)"
+  row look 'the setup of Nix failed: what it leaves on the computer' "$(ls -d /nix /nix/* /etc/nix 2>&1); $(getent group nixbld | cut -c 1-60)"
   if install_packages nix; then
-    as_admin systemctl enable --now nix-daemon.service nix-daemon.socket > "$said/nix-daemon.out" 2>&1
+    as_admin systemctl enable --now nix-daemon.service > "$said/nix-daemon.out" 2>&1
     say nix-of-the-system nix --extra-experimental-features nix-command store info --store daemon
     held "$(yes_if test "$status" -eq 0)" 'cannot be known' "test: the person installs Nix from $(manager), after the setup failed" "$(words nix-of-the-system) $(tail -3 "$said/nix-daemon.out")"
   fi
@@ -667,6 +725,68 @@ undo() {
   held "$(yes_if test ! -e "$editor_file")" breaks "$label: undo takes the new settings file away" "$(ls -l "$editor_file" 2>&1; cat "$editor_file" 2> /dev/null)"
 }
 
+# SELinux writes each refusal in the journal of the system.
+selinux_refusals() {
+  [ "$(getenforce 2> /dev/null)" = Enforcing ] || return
+  as_admin journalctl -b --no-pager -o cat > "$said/journal.out" 2>&1
+  grep -E 'avc: +denied' "$said/journal.out" | sort -u > "$said/refusals.out"
+  row look 'SELinux is on: what it refused since the start' "$(wc -l < "$said/refusals.out") kinds: $(grep -oE 'comm="[^"]*"' "$said/refusals.out" | sort | uniq -c | sort -rn | head -12)"
+}
+
+# --- A system with an old C library, or with another one ----------------------------
+
+# The program runs inside the container of that system, as a person without any right. A
+# container has no services, so this asks and looks only: nothing is installed.
+old_linux() {
+  here() { return 1; }
+  if ! docker pull -q "$IMAGE" > "$said/image.out" 2>&1; then
+    row 'cannot be known' 'test: the image of the system' "$(tail -3 "$said/image.out")"
+    return 1
+  fi
+  mkdir -p "$work/home"
+  docker run --rm "$IMAGE" cat /etc/passwd > "$work/passwd"
+  echo "person:x:$(id -u):$(id -g)::/home/person:/bin/sh" >> "$work/passwd"
+  {
+    echo '#!/usr/bin/env bash'
+    printf 'inside=(docker run --rm -i --user %q -e HOME=/home/person -v %q -v %q -v %q -w %q %q)\n' \
+      "$(id -u):$(id -g)" "$work/home:/home/person" "$work/passwd:/etc/passwd:ro" "$work:$work" "$work" "$IMAGE"
+    # shellcheck disable=SC2016
+    echo 'exec "${inside[@]}" "$@"'
+  } > "$work/inside"
+  chmod +x "$work/inside"
+  # shellcheck disable=SC2016
+  say system "$work/inside" sh -c '. /etc/os-release; echo "$PRETTY_NAME"; ldd --version 2>&1 | head -2'
+  row look 'the system and its C library' "$(cat "$said/system.out")"
+
+  unpack_for_linux || return 1
+  cli="$work/inside"
+  local endstate="$work/distribution/endstate"
+  ask bootstrap "$endstate" bootstrap --json
+  judge bootstrap 'breaks a contract' 'bootstrap' .data
+  held "$(yes_if test -L "$work/home/.local/bin/endstate")" 'breaks a contract' 'the command is in ~/.local/bin' "$(ls -l "$work/home/.local/bin" 2>&1)"
+  endstate=/home/person/.local/bin/endstate
+  ask capabilities "$endstate" capabilities --json
+  judge capabilities 'breaks a contract' 'capabilities' '{version: .cliVersion, platform: .data.platform}'
+  ask doctor "$endstate" doctor --json
+  judge doctor 'breaks a contract' 'doctor' '[.data.checks[]? | "\(.name): \(.status) \(.message)"] | join("; ")'
+  if [ -s "$windows" ]; then
+    ask plan "$endstate" plan --manifest "$windows" --json
+    judge plan 'breaks a contract' 'plan of the save from Windows' '.data | {plan, warnings: [.warnings[]?.code]}'
+    ask apply "$endstate" apply --manifest "$windows" --enable-restore --json
+    judge apply 'breaks a contract' 'apply without Flatpak and Nix' "$per_app"
+    held "$(answer apply "$setup_named")" 'breaks a contract' 'it names the setup that is missing' "$(answer apply "$warnings")"
+    agrees 'without Flatpak' apply editor skipped
+    row look 'what it says about Flatpak' "$(claim apply actions editor)"
+    agrees 'without Nix' apply rg skipped
+  else
+    row 'cannot be known' 'the save from Windows' 'the save did not arrive'
+  fi
+  ask capture "$endstate" capture --out "$work/old.endstate" --json
+  judge capture 'breaks a contract' 'capture' '{apps: [.data.appsIncluded[]?.id], packages: .data.sourceInventoryCounts, warnings: [.data.warnings[]? | "\(.code): \(.message)"]}'
+  row look 'capture: every source and its state' "$(answer capture '[.data.discovery.sources[]? | "\(.id): \(.state) \(.discovered)"] | join("; ")')"
+  row 'cannot be known' 'installs on this system' 'a container has no services, so no program was installed'
+}
+
 what_no_run_shows() {
   row 'cannot be known' 'settings of the desktop itself' 'the image of this system has no desktop'
   row 'cannot be known' 'whether an app shows its window and uses the setting' 'there is no screen; the file and the start of its closed space were checked'
@@ -678,11 +798,14 @@ case "$leg" in
   first-windows) first_windows || result=1 ;;
   prepare) prepare || result=1 ;;
   first) first_linux || result=1 ;;
+  bare) bare_linux || result=1 ;;
+  visitor) visitor || result=1 ;;
   second) second_linux || result=1 ;;
+  old) old_linux || result=1 ;;
   *) echo "Unknown leg $leg" >&2; exit 1 ;;
 esac
-if [ "$os" = windows ]; then
-  { echo '### The save from Windows'; echo; echo '| Result | What | Shown by |'; echo '|---|---|---|'; cat "$rows"; } >> "$GITHUB_STEP_SUMMARY"
+if [ "$leg" = first-windows ] || [ "$leg" = old ]; then
+  { if [ "$leg" = old ]; then echo "### $IMAGE"; else echo '### The save from Windows'; fi; echo; echo '| Result | What | Shown by |'; echo '|---|---|---|'; cat "$rows"; } >> "$GITHUB_STEP_SUMMARY"
   if grep -q '^| breaks a contract ' "$rows"; then result=1; fi
 fi
 exit "$result"

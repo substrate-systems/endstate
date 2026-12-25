@@ -185,6 +185,7 @@ jobs:
           name: answers-${{ github.job }}-${{ matrix.system }}
           path: |
             ${{ runner.temp }}/move/said
+            ${{ runner.temp }}/move/visitor/said
             ${{ runner.temp }}/move/rows.md
           retention-days: 14
 
@@ -215,6 +216,33 @@ jobs:
         env:
           FROM: ${{ matrix.from }}
         run: bash scripts/smoke/linux-computer.sh ${{ matrix.system }} second
+      - *answers
+
+  # Systems with an old C library, and one that has another library than glibc.
+  linux-old:
+    needs: linux-first
+    if: ${{ !cancelled() && inputs.run == 'whole-move-linux' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu-18, image: 'ubuntu:18.04' }
+          - { system: almalinux-8, image: 'almalinux:8' }
+          - { system: opensuse-leap-15, image: 'opensuse/leap:15' }
+          - { system: alpine, image: 'alpine:3' }
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: *release
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: save-windows
+          path: ${{ runner.temp }}/move/incoming
+      - name: Ask the program on this system
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: bash scripts/smoke/whole-move-linux.sh old
       - *answers
 
   # Every Linux name of scripts/smoke/linux-names.txt, started by hand.

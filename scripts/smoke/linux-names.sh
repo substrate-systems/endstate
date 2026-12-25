@@ -86,7 +86,7 @@ facts='let p = pkgs.lib.attrByPath (pkgs.lib.splitString "." name) null pkgs;
     processors = builtins.filter on [ "x86_64-linux" "aarch64-linux" ]; made = p.drvPath; }'
 
 try_nixpkgs() { # <name>
-  local name="$1" about how installed=no bytes='' command='' desktop=no processors unfree removed='' remark='' unpacked out="$work/result"
+  local name="$1" about how installed=no bytes='' command='' desktop=no processors unfree removed='' remark='' unpacked link parts out="$work/result"
   about="$(nix eval --impure --json --expr "$(packages) let name = \"$name\"; in $facts" 2> "$work/said/$name")"
   if [ "$(jq -r .exists <<< "$about" 2> /dev/null)" != true ]; then
     remark="$(grep -m 1 -A 3 'error:' "$work/said/$name" | tr '\n' ' ' | cut -c 1-300)"
@@ -105,14 +105,17 @@ try_nixpkgs() { # <name>
   grep -q 'will be built' "$work/said/$name" && how='built here'
   if timeout 2400 nix build --impure --expr "$(packages) pkgs.$name" --out-link "$out" >> "$work/said/$name" 2>&1; then
     installed=yes
-    bytes="$(nix path-info --closure-size "$out" | awk '{ print $2 }')"
+    # A package with several parts gives one link for each, as in result-bin.
+    parts=()
+    for link in "$out" "$out"-*; do [ -L "$link" ] && parts+=("$link"); done
+    bytes="$(nix path-info --closure-size "${parts[@]}" | awk '$2 > most { most = $2 } END { print most }')"
     command="$(jq -r .main <<< "$about")"
-    if [ -z "$command" ] || [ ! -x "$out/bin/$command" ]; then
+    if [ -z "$command" ] || [ -z "$(find -L "${parts[@]/%//bin/$command}" -maxdepth 0 -perm -u+x 2> /dev/null)" ]; then
       [ -z "$command" ] || remark="the package names the command $command, which is not there; "
-      command="$(find -L "$out/bin" -maxdepth 1 -type f -perm -u+x ! -name '.*' -printf '%f\n' 2> /dev/null | sort | head -4 | paste -sd ' ')"
+      command="$(find -L "${parts[@]/%//bin}" -maxdepth 1 -type f -perm -u+x ! -name '.*' -printf '%f\n' 2> /dev/null | sort | head -4 | paste -sd ' ')"
       [ -n "$command" ] || remark="${remark}it has no program in bin"
     fi
-    [ -n "$(find -L "$out/share/applications" -name '*.desktop' 2> /dev/null)" ] && desktop=yes
+    [ -n "$(find -L "${parts[@]/%//share/applications}" -name '*.desktop' 2> /dev/null)" ] && desktop=yes
     rm -f "$out" "$out"-*
     removed=yes
   else
