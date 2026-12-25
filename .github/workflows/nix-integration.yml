@@ -1,7 +1,8 @@
 name: Nix Integration Smoke
 
-# Non-blocking: this workflow has a distinct name ("Nix Integration Smoke")
-# so it is NOT the required "Go Tests" check. It does not block merges.
+# A failed job fails the run, so the pull request and the run list show it.
+# It is not a required check, so it does not block merges: a package source
+# that is down can also fail it.
 #
 # Triggers:
 #   - workflow_dispatch: manual one-off runs (always available)
@@ -36,10 +37,6 @@ jobs:
         os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
 
-    # Non-blocking: flakiness in upstream Nix / home-manager must not gate
-    # merges. Remove once the job is stable and promoted to a required check.
-    continue-on-error: true
-
     timeout-minutes: 45
 
     steps:
@@ -64,7 +61,6 @@ jobs:
       # Brew driver lane smoke — macOS only (the GH macOS runner ships Homebrew).
       # The script's `command -v brew` guard makes it a no-op on ubuntu, but we
       # gate the step on runner.os too so the linux leg does not even spawn it.
-      # Same non-blocking posture as the job (continue-on-error inherited).
       - name: Run brew driver real-Homebrew smoke (macOS)
         if: runner.os == 'macOS'
         run: bash scripts/smoke/brew-realbrew-smoke.sh
