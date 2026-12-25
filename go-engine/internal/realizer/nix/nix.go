@@ -506,7 +506,8 @@ func mutationRef(ins realizer.Installable) (string, error) {
 // blamed and the set fails.
 func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
 	if failure.Subcode == "collision" { // needs no connection
-		return known.learnConflict(items, set, p, failure)
+		installed, _ := b.Current()
+		return known.learnConflict(items, set, p, failure, installed)
 	}
 	if p.offline() && failure.Code == envelope.ErrInstallFailed && failure.Subcode != "store" {
 		failure.Subcode = "network"
@@ -553,35 +554,40 @@ func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set [
 }
 
 // conflictPaths captures the two files that Nix names in a file conflict.
-var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/nix/store/[^/\s"]+)/.*?from the new package:\s*"?(/nix/store/[^/\s"]+)/`)
+var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/[^\n"]+).*?from the new package:\s*"?(/[^\n"]+)`)
 
 // learnConflict records the package to leave out of a file conflict. Nix orders
 // the two by profile element name, so its "new" package can be the one that is
 // already installed. The installed one stays; of two requested packages the
 // later one is left out.
-func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
-	paths := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
-	if paths == nil {
+func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error, installed realizer.Set) bool {
+	files := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
+	if files == nil {
 		return false
 	}
-	owner := func(storePath string) int {
+	owner := func(file string) int {
 		for _, position := range set {
-			outputs := slices.Collect(maps.Values(items[position].Resolution.OutputPaths))
-			if slices.Contains(ProfilePaths(outputs), storePath) {
+			if puts(slices.Collect(maps.Values(items[position].Resolution.OutputPaths)), file) {
 				return position
 			}
 		}
 		return -1
 	}
-	later, earlier, earlierPath := owner(paths[1]), owner(paths[2]), paths[2]
+	later, earlier, earlierFile := owner(files[1]), owner(files[2]), files[2]
 	if later < earlier {
-		later, earlier, earlierPath = earlier, later, paths[1]
+		later, earlier, earlierFile = earlier, later, files[1]
 	}
 	switch {
 	case later == earlier: // neither is requested, or one package names both files
 		return false
 	case earlier < 0:
-		_, name, _ := strings.Cut(path.Base(earlierPath), "-")
+		inStore := storeRoot(earlierFile)
+		for _, element := range installed.Elements {
+			if puts(element.StorePaths, earlierFile) {
+				inStore = element.StorePaths[0]
+			}
+		}
+		_, name, _ := strings.Cut(path.Base(inStore), "-")
 		k.failed[later] = realizer.ItemFailure{Err: failure, ConflictsWithInstalled: name}
 	default:
 		k.conflicts[[2]int{earlier, later}] = failure
@@ -602,6 +608,29 @@ func ProfilePaths(storePaths []string) []string {
 		}
 	}
 	return paths
+}
+
+// conflictStore is the store in the messages of Nix. A test has its own.
+var conflictStore = StoreRoot
+
+// storeRoot is the store path that has the file.
+func storeRoot(file string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(file, conflictStore+"/"), "/")
+	return conflictStore + "/" + name
+}
+
+// puts reports whether a package with these store paths puts the file into a profile. Nix follows
+// the links to folders, so it can name a file of another package that this one only links to.
+func puts(storePaths []string, file string) bool {
+	root := storeRoot(file)
+	real, err := filepath.EvalSymlinks(file)
+	return slices.ContainsFunc(ProfilePaths(storePaths), func(path string) bool {
+		if path == root {
+			return true
+		}
+		linked, missing := filepath.EvalSymlinks(filepath.Join(path, strings.TrimPrefix(file, root)))
+		return err == nil && missing == nil && linked == real
+	})
 }
 
 func needsPreparation(items []realizer.Installable) bool {

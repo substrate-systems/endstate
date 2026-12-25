@@ -594,6 +594,26 @@ func TestTheRunThatMakesPlaceReportsNoBuildTools(t *testing.T) {
 	}
 }
 
+// A setup that names two compilers keeps the one that is there, and no run changes that.
+func TestTwoNamedCompilersStayAsTheyAre(t *testing.T) {
+	profile, _ := newProfileComputer(t)
+	profile.numbered = true
+	first, _ := chooseTools(t, false, "gcc-set")
+	if _, err := RunApply(ApplyFlags{Manifest: first}); err != nil {
+		t.Fatal(err)
+	}
+	setup, choices := chooseTools(t, true, "gcc14", "gcc-set")
+	if row := runTargetPlan(t, PlanFlags{Manifest: setup, Choices: choices}).row("gcc"); row.Ref != "gcc-set" || row.CurrentStatus != "present" {
+		t.Errorf("plan: %+v", row)
+	}
+	for range 2 {
+		raw, err := RunApply(ApplyFlags{Manifest: setup, Choices: choices, Prune: true, Confirm: true})
+		if err != nil || !slices.Equal(profile.refs(), []string{"gcc-set"}) || raw.(*ApplyResult).Summary.Failed != 1 {
+			t.Errorf("%q, %+v, %v", profile.refs(), raw, err)
+		}
+	}
+}
+
 // A cross compiler has the name of the compiler and none of its programs.
 func TestANamedPackageBesideACompilerThatTheSetupDoesNotName(t *testing.T) {
 	_, host := newProfileComputer(t)
@@ -643,6 +663,17 @@ func TestAProfileThatCannotBeReadGivesNoLine(t *testing.T) {
 	}
 }
 
+// preparedProfile resolves each request before the install, as Nix does.
+type preparedProfile struct{ *profileRealizer }
+
+func (preparedProfile) Prepare(items []realizer.Installable) ([]realizer.Installable, error) {
+	items = slices.Clone(items)
+	for i := range items {
+		items[i].Resolution = &realizer.InputResolution{ExpandedRef: items[i].Ref}
+	}
+	return items, nil
+}
+
 // The order of the rows does not decide which one of two compilers stays.
 func TestANamedPackageComesBeforeAStandIn(t *testing.T) {
 	profile, _ := newProfileComputer(t)
@@ -651,7 +682,7 @@ func TestANamedPackageComesBeforeAStandIn(t *testing.T) {
 		{ID: "tools", Refs: map[string]string{"linux": "gcc"}, StandIn: "g++"},
 		{ID: "named", Refs: map[string]string{"linux": "gcc-set"}},
 	}}
-	raw, err := runApplyRealizer(ApplyFlags{}, mf, profile, events.NewEmitter("apply-test", false), "apply-test", nil, nil, nil, nil, nil)
+	raw, err := runApplyRealizer(ApplyFlags{}, mf, preparedProfile{profile}, events.NewEmitter("apply-test", false), "apply-test", nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

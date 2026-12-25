@@ -383,3 +383,48 @@ func TestRealizeFindsTheRequestThatBringsAConflict(t *testing.T) {
 		t.Fatalf("want the set left out and the tool added, got %+v %v", res, err)
 	}
 }
+
+// A package can only link to the folder of another one, as the manual pages of a compiler do. Nix
+// follows the link and names that other one.
+func TestRealizeFollowsTheLinksToAConflict(t *testing.T) {
+	store := t.TempDir()
+	conflictStore = store
+	t.Cleanup(func() { conflictStore = StoreRoot })
+	for _, version := range []string{"13", "14"} {
+		pages := filepath.Join(store, "hash-pages-"+version, "share", "man")
+		if err := os.MkdirAll(pages, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pages, "c.1"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(store, "hash-compiler-"+version), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(store, "hash-pages-"+version, "share"), filepath.Join(store, "hash-compiler-"+version, "share")); err != nil {
+			t.Skip("this system lets no test make a link")
+		}
+	}
+	page := func(name string) string { return store + "/hash-" + name + "/share/man/c.1" }
+	for _, files := range [][2]string{
+		{page("pages-13"), page("compiler-14")}, {page("pages-14"), page("compiler-13")}, {page("pages-14"), page("pages-13")},
+	} {
+		b, items, _ := isolateBackend(t, []string{"compiler", "tool"}, map[string]string{"compiler": store + "/hash-compiler-14"}, func(args []string) (string, int) {
+			if args[0] == "profile" && names(args, "p0") {
+				return "error: An existing package already provides the following file:\n\n  \"" + files[0] + "\"\n\nThis is the conflicting file from the new package:\n\n  \"" + files[1] + "\"\n", 1
+			}
+			return "", 0
+		})
+		run := b.Run
+		b.Run = func(args ...string) ([]byte, []byte, int, error) {
+			if args[1] == "list" {
+				return []byte(`{"version":3,"elements":{"p7":{"active":true,"storePaths":["` + store + `/hash-compiler-13"]}}}`), nil, 0, nil
+			}
+			return run(args...)
+		}
+		res, err := b.Realize(items)
+		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed[0].ConflictsWithInstalled != "compiler-13" {
+			t.Errorf("%q: want the new compiler left out, got %+v %v", files, res, err)
+		}
+	}
+}
