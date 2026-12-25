@@ -109,3 +109,26 @@ func TestPackagesThatNoRepositoryHasAreNamed(t *testing.T) {
 		t.Fatalf("error: %v", err)
 	}
 }
+
+// What DNF5 printed can be cut in the middle of an address, after which nothing says that the
+// rest is a sign-in. That line goes away, and an answer that is not cut keeps its first line.
+func TestACutAddressKeepsNoSignIn(t *testing.T) {
+	const kept = 16 << 10
+	for name, tc := range map[string]struct{ printed, want string }{
+		"cut":     {"https://me:word" + strings.Repeat("x", kept-9) + "@mirror\nthe end", "the end"},
+		"not cut": {"the start\nthe end", "the start\nthe end"},
+		"full":    {"the start\n" + strings.Repeat("x", kept-10), "the start\n" + strings.Repeat("x", kept-10)},
+	} {
+		file, err := os.Create(filepath.Join(t.TempDir(), "printed"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.WriteString(tc.printed); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(lastPart(file)); got != tc.want {
+			t.Errorf("%s: %d bytes that start with %.40q", name, len(got), got)
+		}
+		file.Close()
+	}
+}

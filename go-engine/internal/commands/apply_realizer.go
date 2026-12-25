@@ -428,6 +428,15 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 	}
 
+	// The host provides these apps, so nothing installs them. The setup still names them, and a
+	// prune keeps the copy that an earlier run put into the profile.
+	kept := slices.Clone(desired)
+	for _, provided := range flags.sideLanes.hostProvided {
+		if ref := provided.app.Refs[hostOSFn()]; ref != "" && strings.TrimSpace(provided.app.Driver) == "" {
+			kept = append(kept, realizer.Installable{ID: provided.app.ID, Ref: ref})
+		}
+	}
+
 	diff, planErr := r.Plan(desired)
 	if planErr != nil {
 		if rerr, ok := planErr.(*realizer.Error); ok && isSystemic(rerr.Code) {
@@ -555,7 +564,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				return nil, perr
 			}
 			cur, _ := r.Current()
-			pruned = computeDrift(cur, desired)
+			pruned = computeDrift(cur, kept)
 		}
 
 		// Config stage preview (home-manager, realizer-only): generate the
@@ -802,7 +811,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		if readErr != nil {
 			return nil, envelope.NewError(envelope.ErrRealizerUnavailable, "Cannot determine package drift. Nothing was pruned.")
 		}
-		if drift := computeDrift(cur, desired); len(drift) > 0 {
+		if drift := computeDrift(cur, kept); len(drift) > 0 {
 			pres, removeErr := pruner.Remove(drift)
 			if removeErr != nil {
 				return nil, inputResolutionError(removeErr)

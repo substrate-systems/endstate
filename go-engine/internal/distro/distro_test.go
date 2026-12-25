@@ -114,3 +114,23 @@ func TestInstalledReportsAFailedQuery(t *testing.T) {
 		})
 	}
 }
+
+// A relative says which release of Debian or Ubuntu it is built on, or it does not.
+func TestParseReleaseFindsTheBaseOfARelative(t *testing.T) {
+	for content, want := range map[string]Release{
+		"ID=debian\nVERSION_ID=\"14\"":                                                        {Base: "debian", BaseVersion: "14"},
+		"ID=debian\nVERSION_CODENAME=forky":                                                   {Base: "debian"},
+		"ID=ubuntu\nVERSION_ID=26.04\nUBUNTU_CODENAME=any":                                    {Base: "ubuntu", BaseVersion: "26.04"},
+		"ID=example\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=22.3\nUBUNTU_CODENAME=noble":       {Base: "ubuntu"},
+		"ID=example\nID_LIKE=debian\nVERSION_ID=6\nDEBIAN_CODENAME=bookworm":                  {Base: "debian", BaseVersion: "12"},
+		"ID=example\nID_LIKE=debian\nVERSION_ID=13\nVERSION_CODENAME=trixie":                  {Base: "debian", BaseVersion: "13"},
+		"ID=example\nID_LIKE=debian\nVERSION_ID=6\nVERSION_CODENAME=own-name":                 {Base: "debian"},
+		"ID=example\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=8":                                 {Base: "ubuntu"},
+		"ID=example\nID_LIKE=\"ubuntu debian\"\nDEBIAN_CODENAME=trixie\nVERSION_CODENAME=own": {Base: "debian", BaseVersion: "13"},
+		"ID=fedora\nVERSION_ID=45":                                                            {},
+	} {
+		if got := ParseRelease([]byte(content)); got.Base != want.Base || got.BaseVersion != want.BaseVersion {
+			t.Errorf("%q is built on %q %q", content, got.Base, got.BaseVersion)
+		}
+	}
+}

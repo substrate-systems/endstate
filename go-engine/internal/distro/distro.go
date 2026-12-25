@@ -11,10 +11,12 @@ package distro
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -103,7 +105,13 @@ func New() *Host { return &Host{ReadFile: os.ReadFile, ExecCommand: exec.Command
 type Release struct {
 	ID, Version string
 	Manager     Manager
+	// Base is debian or ubuntu, also for a relative, and empty for every other family.
+	// BaseVersion is empty when the system does not say it.
+	Base, BaseVersion string
 }
+
+// debianVersions has the releases that a relative of Debian names only with a word.
+var debianVersions = map[string]string{"bookworm": "12", "trixie": "13", "forky": "14"}
 
 func ParseRelease(content []byte) Release {
 	fields := map[string]string{}
@@ -126,6 +134,15 @@ func ParseRelease(content []byte) Release {
 			release.Manager = m
 			break
 		}
+	}
+	switch like := slices.Contains(candidates, "ubuntu"); {
+	case release.Manager != APT:
+	case release.ID == "debian" || release.ID == "ubuntu":
+		release.Base, release.BaseVersion = release.ID, release.Version
+	case fields["UBUNTU_CODENAME"] != "" || like && fields["DEBIAN_CODENAME"] == "":
+		release.Base = "ubuntu"
+	default:
+		release.Base, release.BaseVersion = "debian", debianVersions[cmp.Or(fields["DEBIAN_CODENAME"], fields["VERSION_CODENAME"])]
 	}
 	return release
 }

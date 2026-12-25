@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 # Keep dpkg and package script output out of the protocol.
 reply = os.fdopen(os.dup(1), "w")
@@ -77,6 +78,21 @@ def instances(cache, effects):
     return result
 
 
+def has_list(repository):
+    # An index alone does not say it: a repository can lack one for good, for example of a
+    # second architecture, and one without a Release file has only the index.
+    dist = repository.dist if repository.dist.endswith("/") else "dists/" + repository.dist + "/"
+    name = os.path.join(apt_pkg.config.find_dir("Dir::State::lists"), apt_pkg.uri_to_filename(repository.uri + dist))
+    return any(os.path.exists(name + file) for file in ("InRelease", "Release")) or \
+        any(index.exists for index in repository.index_files)
+
+
+def source(version, origin):
+    # A repository on this computer, or a file with mirrors, has no host.
+    files = [uri.removesuffix(version.filename).rstrip("/") for uri in version.uris if not urlsplit(uri).netloc]
+    return "/".join((origin.site or ", ".join(files), origin.origin, origin.archive, origin.component))
+
+
 def plan(cache, names, undo):
     if cache.broken_count or cache.dpkg_journal_dirty or cache.req_reinstall_pkgs:
         refuse("Resolve pending package changes before running the native transaction.")
@@ -88,9 +104,8 @@ def plan(cache, names, undo):
     if not undo:
         missing = [name for name in names if name not in cache or not (cache[name].is_installed or cache[name].candidate)]
         if missing:
-            # Without the list of any repository, APT knows only the installed packages. Without
-            # a repository in its settings, there is no list to read.
-            if cache._list.list and all(file.not_source for file in cache._cache.file_list):
+            # The package can be in a repository whose list APT has not read yet.
+            if not all(has_list(repository) for repository in cache._list.list):
                 answer(updateFirst={"noList": True})
             answer(notFound={"packages": missing})
     for key in names:
@@ -110,8 +125,9 @@ def plan(cache, names, undo):
     effects = []
     residual = {}
     changes = sorted(cache.get_changes(), key=lambda p: p.fullname)
-    # APT also marks a new package as an upgrade.
-    updated = [pkg.fullname for pkg in changes if pkg.marked_upgrade and pkg.is_installed]
+    # APT also marks a new package as an upgrade. The name has the architecture when it is not
+    # the one of the system.
+    updated = [pkg.name for pkg in changes if pkg.marked_upgrade and pkg.is_installed]
     if updated and not undo and not any(pkg.marked_delete or pkg.marked_downgrade for pkg in changes):
         answer(updateFirst={"packages": updated})
     for pkg in changes:
@@ -137,7 +153,7 @@ def plan(cache, names, undo):
             requested.remove(pkg.name)
         elif not pkg.is_auto_installed:
             refuse("An unrequested package is not an automatic dependency.")
-        sources = sorted({"/".join((o.site, o.origin, o.archive, o.component)) for o in origins})
+        sources = sorted({source(version, o) for o in origins})
         effect = dict(deb=package_id(pkg, version), action="Install",
                       reason="User" if direct else "Dependency", repository=", ".join(sources),
                       sha256=version.sha256)

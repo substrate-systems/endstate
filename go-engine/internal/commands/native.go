@@ -57,7 +57,8 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 		r := &resolved.Mapped[i]
 		if r.Driver == modules.NativeDriver {
 			// Without a line for the distribution's tools, the ordinary apply installs the program.
-			if g := data.Group(r.Ref); g != nil && (len(g.Packages[release.Manager]) == 0 || !canReplay(release)) {
+			// One that Endstate installed already stays wanted, or a prune would take it away.
+			if g := data.Group(r.Ref); g != nil && (len(g.Packages[release.Manager]) == 0 || !canReplay(release) || inOwnProfile(g.Program)) {
 				installWithNix(resolved, r, g.Nix)
 				continue
 			}
@@ -110,11 +111,7 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 			t.Transport = ""
 		}
 		if g := data.Group(r.Ref); g != nil {
-			own := unmanagedCopy(&modules.OtherCopies{Nix: g.Program})
-			if own == "" && inOwnProfile(g.Program) {
-				own = "the Nix program " + g.Program
-			}
-			if own != "" {
+			if own := unmanagedCopy(&modules.OtherCopies{Nix: g.Program}); own != "" {
 				copies[r.AppID] = own
 				t.Status, r.Reason = string(packagekit.Installed), ReasonHostProvided
 				continue

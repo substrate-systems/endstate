@@ -10,16 +10,32 @@ import (
 	"unicode"
 )
 
-// address has a sign-in before the host of a repository, and perhaps a token after it.
-var address = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)(?:[^/\s]*@)?([^/\s?#"')\]]*)([^\s"')\]]*)`)
+var (
+	address = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://\S*`)
+	// host can have a port, and lacks the bracket that hostOnly takes for the end of a sentence.
+	host = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+(\]:[0-9]+|\])?|[\pL\pN._-]+(:[0-9]+)?)$`)
+)
 
+// hostOnly takes everything but the host out of each address, because a sign-in can be before
+// the host and a token after it. An address that does not follow the rules shows no host either:
+// what looks like one can be a part of the sign-in.
 func hostOnly(text string) string {
 	return address.ReplaceAllStringFunc(text, func(found string) string {
-		parts := address.FindStringSubmatch(found)
-		if parts[3] != "" {
-			parts[3] = "/..."
+		scheme, rest, _ := strings.Cut(found, "://")
+		place := strings.TrimRight(rest, `"')]>,.;:`)
+		end := rest[len(place):]
+		name, more := place, ""
+		if i := strings.IndexAny(place, "/?#"); i >= 0 {
+			name, more = place[:i], place[i:]
 		}
-		return parts[1] + parts[2] + parts[3]
+		name = name[strings.LastIndex(name, "@")+1:]
+		if strings.Contains(more, "@") || !host.MatchString(name) {
+			return scheme + "://..." + end
+		}
+		if more != "" {
+			more = "/..."
+		}
+		return scheme + "://" + name + more + end
 	})
 }
 
@@ -54,13 +70,14 @@ func Said(manager string, err error, printed []byte) error {
 type UpdateFirst struct {
 	// Packages are on the system and would get a newer version. Native only installs new ones.
 	Packages []string `json:"packages,omitempty"`
-	// NoList means that the package manager has not read the list of any repository yet.
+	// NoList means that a package is missing and the list of a repository is not read yet.
 	NoList bool `json:"noList,omitempty"`
 }
 
 func (u *UpdateFirst) Error() string {
 	if u.NoList {
-		return "The package manager has no list of the packages in its repositories yet"
+		return "The package manager has not read the list of every repository yet. " +
+			"When an update does not change that, its words name the repository that does not answer"
 	}
 	return "This installation would also change packages that the system has to a newer version: " +
 		strings.Join(u.Packages, ", ") + ". The engine installs only new packages here, so update first"

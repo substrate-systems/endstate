@@ -14,6 +14,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 // The build tools of the real catalogue on each kind of distribution. Nobody gets a second
@@ -39,6 +40,7 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 		says      string
 		driver    string
 		requests  string // what native asks the package manager for, or empty
+		compose   string // the package of docker-compose, or empty
 	}{
 		"Fedora":                           {release: fedora, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "gcc-c++ gcc make moby-engine"},
 		"Fedora without make":              {release: fedora, installed: compiler, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "make moby-engine"},
@@ -47,9 +49,14 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 		"Fedora with all of them":          {release: fedora, installed: all, status: "present", driver: "packagekit", requests: "moby-engine"},
 		"Fedora with one from Endstate":    {release: fedora, nix: ".local/state/endstate/nix-profile", status: "present", driver: "nix"},
 		"a relative of RHEL with DNF 4":    {release: distro.Release{ID: "rocky", Version: "9.6", Manager: distro.DNF}, dnf4: true, status: "missing", driver: "nix"},
-		"Debian":                           {release: distro.Release{ID: "debian", Version: "13", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential docker.io docker-cli"},
+		"Debian":                           {release: distro.ParseRelease([]byte("ID=debian\nVERSION_ID=13")), reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential docker.io docker-cli", compose: "docker-compose"},
 		"Fedora with a compiler from Nix":  {release: fedora, nix: ".nix-profile", status: "present", driver: "nix", requests: "gcc-c++ gcc make moby-engine"},
-		"Ubuntu":                           {release: distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential docker.io"},
+		"Ubuntu":                           {release: distro.ParseRelease([]byte("ID=ubuntu\nVERSION_ID=26.04")), reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential docker.io", compose: "docker-compose-v2"},
+		"Debian 12":                        {release: distro.ParseRelease([]byte("ID=debian\nVERSION_ID=12")), reason: "native_preview_required", says: "moby-engine", requests: "build-essential docker.io"},
+		"Debian 14":                        {release: distro.ParseRelease([]byte("ID=debian\nVERSION_ID=14")), reason: "native_preview_required", says: "moby-engine", requests: "build-essential docker.io docker-cli"},
+		"a relative of Debian 12":          {release: distro.ParseRelease([]byte("ID=example\nID_LIKE=debian\nVERSION_ID=6\nDEBIAN_CODENAME=bookworm")), reason: "native_preview_required", says: "moby-engine", requests: "build-essential docker.io"},
+		"a relative of Debian 13":          {release: distro.ParseRelease([]byte("ID=example\nID_LIKE=debian\nVERSION_ID=7\nVERSION_CODENAME=trixie")), reason: "native_preview_required", says: "moby-engine", requests: "build-essential docker.io docker-cli"},
+		"a relative of Ubuntu":             {release: distro.ParseRelease([]byte("ID=example\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=22.3\nUBUNTU_CODENAME=noble")), reason: "native_preview_required", says: "moby-engine", requests: "build-essential docker.io", compose: "docker-compose-v2"},
 		"openSUSE":                         {release: distro.Release{ID: "opensuse-tumbleweed", Version: "20261201", Manager: distro.Zypper}, reason: "native_approval_unavailable", says: "Install gcc-c++, gcc, make with it yourself"},
 		"Arch":                             {release: distro.Release{ID: "arch", Manager: distro.Pacman}, reason: "native_approval_unavailable", says: "Install gcc, make with it yourself"},
 		"a distribution without an answer": {status: "missing", driver: "nix"},
@@ -87,6 +94,10 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 				t.Setenv("XDG_STATE_HOME", "")
 				t.Setenv("ENDSTATE_NIX_PROFILE", "")
 				writeRepoFile(t, home, tc.nix+"/bin/g++", "")
+				if tc.nix == ".local/state/endstate/nix-profile" {
+					installed := &profileRealizer{generations: []map[string]realizer.Element{{"gcc": {Name: "gcc"}}}}
+					newRealizerFn = func() (realizer.Realizer, error) { return installed, nil }
+				}
 			}
 			hasDNF5 = func() bool { return !tc.dnf4 }
 			t.Cleanup(func() { hasDNF5 = func() bool { return true } })
@@ -113,6 +124,11 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 			requests, err := nativeRequests("build-essential,moby-engine", tc.release)
 			if err != nil || !slices.Equal(requests, strings.Fields(tc.requests)) {
 				t.Errorf("requests %q, %v", requests, err)
+			}
+			if tc.compose != "" {
+				if requests, err := nativeRequests("docker-compose", tc.release); err != nil || !slices.Equal(requests, []string{tc.compose}) {
+					t.Errorf("Compose is %q, %v", requests, err)
+				}
 			}
 			for _, name := range append(slices.Clone(all), "build-essential") {
 				host.installed[name] = true

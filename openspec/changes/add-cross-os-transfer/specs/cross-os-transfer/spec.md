@@ -192,17 +192,17 @@ It SHALL NOT change what native checks before it changes packages.
 #### Scenario: The package manager fails
 - **WHEN** DNF5 or APT ends with an error in a preview or an installation
 - **THEN** the error SHALL have the last lines that the package manager printed
-- **AND** an address in them SHALL keep only its host
+- **AND** an address in them SHALL keep only its scheme, host and port, and not even the host when it is not certain which part that is
 - **AND** the outcome of an installation SHALL stay uncertain
 
 #### Scenario: The system needs an update first
 - **WHEN** an installation would also move an installed package to a newer version, and removes, replaces and downgrades nothing
 - **THEN** the engine SHALL change no package and SHALL give one line that updates with the package manager and makes the preview again
 - **AND** the APT line SHALL name the packages to update, so that an update given out in steps is not held back
-- **AND** the line SHALL only read the lists of packages when APT has no list of any repository
+- **AND** the line SHALL only read the lists of packages when APT does not know a package and has not read the list of every repository
 
 #### Scenario: No repository has a package
-- **WHEN** the package manager has its lists and a requested package is in none of them
+- **WHEN** the package manager has the list of every repository in its settings and a requested package is in none of them
 - **THEN** the engine SHALL name the package and its ref, and SHALL NOT ask for the same preview again
 - **AND** it SHALL give the preview line of the other refs, when there are any
 
@@ -230,6 +230,14 @@ The engine SHALL install a compiler through Nix instead only on a distribution w
 #### Scenario: The person has a compiler already
 - **WHEN** the distribution's build tools are installed, or a compiler from Nix is in the profile of the person or of Endstate
 - **THEN** the plan SHALL report the build tools as present and SHALL NOT put them in the line
+
+#### Scenario: Endstate installed a program that something else provides now
+- **WHEN** the setup names a program that is in the profile of Endstate, and the distribution or the person's own profile has it too
+- **THEN** a prune SHALL keep it in the profile
+
+#### Scenario: A relative of Debian or Ubuntu
+- **WHEN** the system says which release of Debian or Ubuntu it is built on
+- **THEN** a package SHALL have its name in that release
 
 #### Scenario: The engine installs no system packages on this distribution
 - **WHEN** the catalogue names the build tools of openSUSE or Arch

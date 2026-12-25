@@ -12,7 +12,8 @@
     {"ref":"qdigidoc","distribution":"fedora","release":"45","package":"qdigidoc"}
   ],
   "names": [
-    {"ref":"moby-engine","manager":"apt","distribution":"debian","release":"13","packages":["docker.io","docker-cli"]},
+    {"ref":"moby-engine","manager":"apt","distribution":"debian","release":"12","packages":["docker.io"]},
+    {"ref":"moby-engine","manager":"apt","distribution":"debian","packages":["docker.io","docker-cli"]},
     {"ref":"moby-engine","manager":"apt","packages":["docker.io"]},
     {"ref":"docker-compose","manager":"apt","distribution":"ubuntu","packages":["docker-compose-v2"]},
     {"ref":"spectacle","manager":"apt","packages":["kde-spectacle"]}

@@ -152,7 +152,7 @@ sudo install -d -m 755 /opt/endstate &&
   sudo tar -xzf /opt/endstate/endstate-linux-amd64.tar.gz --no-same-owner -C /opt/endstate
 ```
 
-The check reads the copy that only the administrator can change. Nothing is unpacked unless it prints "OK". Then make your plan again. It gives the line. When an installation needs newer packages than your system has, `endstate native` stops and gives a line that updates first. When DNF or APT fails, you see its own words. To update this copy, do the download and these steps again.
+Nothing is unpacked unless the check prints "OK". It proves only that the copy is whole. It does not prove who made the download, because the checksum comes from your home folder too, where your other programs can change both files. So do these steps right after a fresh download. Then make your plan again. It gives the line. When an installation needs newer packages than your system has, `endstate native` stops and gives a line that updates first. When DNF or APT fails, you see its own words. To update this copy, do the download and these steps again.
 
 ### Build from source
 

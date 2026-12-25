@@ -55,8 +55,8 @@ type NativeGroup struct {
 	Nix string `json:"nix"`
 }
 
-// nativeNames is for each system that has the given manager, distribution and release. An empty
-// field fits every system.
+// nativeNames is for each system that has the given manager and is, or is built on, the given
+// distribution and release. An empty field fits every system, and the first one that fits counts.
 type nativeNames struct {
 	Ref          string         `json:"ref"`
 	Manager      distro.Manager `json:"manager"`
@@ -141,7 +141,7 @@ func (data NativeCatalog) Target(ref string, release distro.Release, arch string
 		t.Package = t.Packages[0]
 	}
 	for _, n := range data.Names {
-		if n.Ref == ref && n.Manager == release.Manager && (n.Distribution == "" || n.Distribution == release.ID) && (n.Release == "" || n.Release == release.Version) {
+		if n.Ref == ref && n.Manager == release.Manager && (n.Distribution == "" || n.Distribution == release.Base) && (n.Release == "" || n.Release == release.BaseVersion) {
 			t.Packages, t.Package = n.Packages, n.Packages[0]
 			break
 		}

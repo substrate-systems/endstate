@@ -19,32 +19,35 @@ import (
 
 // systemAPT stands in for python3-apt: "editor" is new, and may need a newer "library".
 const systemAPT = `
-import json, os, subprocess, sys, types
+import json, os, subprocess, sys, tempfile, types
 
 class Version:
     architecture, sha256 = "amd64", "a" * 64
     origins = [types.SimpleNamespace(site="s", origin="o", archive="a", component="c", trusted=True, not_automatic=False)]
-    def __init__(self, version): self.version = version
+    filename = "pool/editor.deb"
+    def __init__(self, version):
+        self.version, self.uris = version, ["http://s/pool/editor.deb"]
+        if case == "mirror list":
+            self.origins = [types.SimpleNamespace(**{**vars(self.origins[0]), "site": ""})]
+            self.uris = ["mirror+file:/etc/apt/mirrors/example.list/pool/editor.deb"]
 
 class Package:
     essential = has_config_files = marked_delete = marked_install = marked_upgrade = marked_downgrade = is_auto_installed = False
     def __init__(self, name, installed):
-        self.name = self.fullname = name
+        self.name, self.shortname, self.fullname = name, name.partition(":")[0], name if ":" in name else name + ":amd64"
         self.is_installed, self.installed, self.candidate = bool(installed), installed, Version("2")
     def mark_install(self, **_):
         self.marked_install = self.marked_upgrade = True  # python3-apt says both of a new package
-        if case in ("update", "update and removal", "update and downgrade"): library.marked_upgrade = library.is_auto_installed = True
+        if case.startswith("update"): library.marked_upgrade = library.is_auto_installed = True
         if case in ("removal", "update and removal"): other.marked_delete = True
         if case == "update and downgrade": other.marked_downgrade = True
 
 class Cache(dict):
     broken_count, dpkg_journal_dirty, req_reinstall_pkgs = 0, False, []
     def __init__(self, **_):
-        super().__init__({p.name: p for p in (editor, library, other)} if case not in ("no list", "no list, no repository", "not found") else {})
-        self._cache = types.SimpleNamespace(file_list=[types.SimpleNamespace(not_source=True)] +
-            ([types.SimpleNamespace(not_source=False)] if "list" not in case else []))
-        self._list = types.SimpleNamespace(list=[] if case == "no list, no repository" else ["a repository"])
-        if case in ("no candidate", "no candidate, no list"): editor.candidate = None
+        super().__init__({p.name: p for p in (editor, library, other)} if case.startswith(("update", "removal", "no candidate")) or case in ("new", "locked", "mirror list") else {})
+        self._list = types.SimpleNamespace(list=repositories)
+        if case.startswith("no candidate"): editor.candidate = None
     def __enter__(self): return self
     def __exit__(self, *_): pass
     def get_changes(self): return [p for p in self.values() if p.marked_install or p.marked_upgrade or p.marked_delete or p.marked_downgrade]
@@ -57,10 +60,27 @@ class Lock:
         if case == "locked": raise SystemError("E:Could not get lock /var/lib/dpkg/lock-frontend")
     def __exit__(self, *_): pass
 
-editor, library, other = Package("editor", None), Package("library", Version("1")), Package("other", Version("1"))
+editor, other = Package("editor", None), Package("other", Version("1"))
+library = Package("library:i386" if case == "update of another architecture" else "library", Version("1"))
+
+# Repositories, and the lists that APT has read. An index says so itself, or the Release file does.
+folder, repositories = tempfile.mkdtemp(), []
+def repository(uri, dist, *files, index=False):
+    for file in files: open(os.path.join(folder, file), "w").close()
+    repositories.append(types.SimpleNamespace(uri=uri, dist=dist, index_files=[
+        types.SimpleNamespace(exists=False), types.SimpleNamespace(exists=index)]))
+def distribution(): repository("http://mirror/debian/", "stable", "mirror_debian_dists_stable_InRelease")
+if case in ("no list", "no candidate, no list"): repository("http://mirror/debian/", "stable")
+elif "no repository" not in case: distribution()
+if "vendor" in case: repository("https://vendor/linux/", "stable")
+if "two more" in case:
+    repository("https://second/", "./", "second_._Release")
+    repository("https://third/linux/", "stable-updates", index=True)
+if "older name" in case: repository("http://mirror/debian/", "stable-updates")
 sys.modules["apt"] = types.SimpleNamespace(Cache=Cache)
 sys.modules["apt_pkg"] = types.SimpleNamespace(config={}, SystemLock=Lock)
-sys.modules["apt_pkg"].config = types.SimpleNamespace(set=lambda *_: None)
+sys.modules["apt_pkg"].config = types.SimpleNamespace(set=lambda *_: None, find_dir=lambda _: folder)
+sys.modules["apt_pkg"].uri_to_filename = lambda uri: uri.partition("://")[2].replace("/", "_")
 subprocess.check_output = lambda *_, **__: b""
 os.geteuid = lambda: 0
 `
@@ -89,6 +109,11 @@ func TestAPTSaysWhyItFailed(t *testing.T) {
 		t.Fatalf("a new package: %+v, %v", preview, err)
 	}
 	commit := request{Names: names, Effects: preview.Effects, Commit: true}
+	for name, from := range map[string]string{"new": "s/o/a/c", "mirror list": "mirror+file:/etc/apt/mirrors/example.list/o/a/c"} {
+		if preview, err := ask(t, name, request{Names: names}); err != nil || preview.Effects[0].Repository != from {
+			t.Errorf("%s: comes from %+v, %v", name, preview.Effects, err)
+		}
+	}
 
 	_, err = ask(t, "new", commit)
 	if !errors.Is(err, native.ErrUncertain) || !strings.Contains(err.Error(), "APT says:\n") ||
@@ -111,9 +136,17 @@ func TestAPTNeedsAnUpdateFirst(t *testing.T) {
 		"no list, no repository": &native.NotFound{Packages: []string{"editor", "viewer"}},
 		"not found":              &native.NotFound{Packages: []string{"editor", "viewer"}},
 		"no candidate":           &native.NotFound{Packages: []string{"editor", "viewer"}},
-		"removal":                nil,
-		"update and removal":     nil,
-		"update and downgrade":   nil,
+		// Each repository has its own list, and the package can be in the one that is not read yet.
+		"vendor not read":                 &native.UpdateFirst{NoList: true},
+		"vendor not read, two more read":  &native.UpdateFirst{NoList: true},
+		"no candidate, vendor not read":   &native.UpdateFirst{NoList: true},
+		"older name, its updates are not": &native.UpdateFirst{NoList: true},
+		"two more read":                   &native.NotFound{Packages: []string{"editor", "viewer"}},
+		// A package of another architecture keeps it in its name, because it is another package.
+		"update of another architecture": &native.UpdateFirst{Packages: []string{"library:i386"}},
+		"removal":                        nil,
+		"update and removal":             nil,
+		"update and downgrade":           nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			names := []string{"editor"}
