@@ -22,7 +22,9 @@ jobs:
         include:
           - { what: trial, runner: wine, program: rode-central }
           - { what: trial, runner: proton, program: rode-central }
-          - { what: bottles, runner: bottles, program: notepad-plus-plus }
+          - { what: starts, runner: wine, program: fastrawviewer }
+          - { what: starts, runner: proton, program: fastrawviewer }
+          - { what: switch, runner: proton, program: fastrawviewer }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

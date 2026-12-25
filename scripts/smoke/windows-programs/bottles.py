@@ -189,7 +189,9 @@ def microphones():
     began = time.time()
     code, _ = inside(script, "msiexec", "/i", t.dos(FILES / "rode.msi"), *want["installer"]["args"], command="bash", timeout=600)
     inside("stop", "-b", "rode")
-    exe = f"{want['folder']}/{want['start']}"
+    found = list((bottle("rode") / "drive_c").rglob(want["start"]))
+    print("found:", found)
+    exe = str(found[0].relative_to(bottle("rode") / "drive_c")) if found else f"{want['folder']}/{want['start']}"
     t.note("RODE Central: install without a click", "passed" if code == 0 and "=True" in there("rode", want["listed"], exe) else "failed", f"exit {code}, {time.time() - began:.0f} s; {there('rode', want['listed'], exe)}")
     line = ["dbus-run-session", "--", "flatpak", "run", "--user", "--command=bash", APP, str(script), "C:\\" + exe.replace("/", "\\")]
     with open(OUT / "programs.log", "a") as log:

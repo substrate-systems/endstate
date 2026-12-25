@@ -219,10 +219,10 @@ class Program:
             self.receipt.unlink(missing_ok=True)
             code = self.run(*self.install_command(file))
             self.settle()
-            have = self.read()
-            if code or have.get("version") != self.want["version"]:
-                sys.exit(f"not installed: exit code {code}, listed version {have.get('version')}")
-            self.receipt.write_text(json.dumps({"files": self.files(), "everything": self.everything()}, indent=1))
+            have, files = self.read(), self.files()
+            if code or have.get("version") != self.want["version"] or self.want["start"] not in files:
+                sys.exit(f"not installed: exit code {code}, listed version {have.get('version')}, files in the folder {len(files)}")
+            self.receipt.write_text(json.dumps({"files": files, "everything": self.everything()}, indent=1))
         if any(kind == "registry" for kind, _ in self.plan()):
             text = "REGEDIT4\n"
             for key, values in self.want["registry"].items():

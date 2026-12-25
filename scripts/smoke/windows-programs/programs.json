@@ -44,7 +44,7 @@
       "inside": "RODE_Central_WIN.msi",
       "args": ["/qn"]
     },
-    "folder": "Program Files/RØDE Microphones/RODE Central", "start": "RODECentral.exe", "listed": "^RODE Central"
+    "folder": "Program Files/RØDE Microphones/RODE Central", "start": "RODE Central.exe", "listed": "^RODE Central"
   },
   "foobar2000": {
     "program": "foobar2000", "version": "2.26.5",

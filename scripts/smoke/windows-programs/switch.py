@@ -127,8 +127,9 @@ def open_there(file):
     size = t.sh(["identify", "-format", "%wx%h %k colours", picture]) if picture.exists() else "no picture"
     print((done.stdout + done.stderr)[-1500:])
     t.note("A the other app reads the photo", "passed" if picture.exists() else "failed", f"exit {done.returncode}, {size}")
+    (file.parent / "target.CR2.xmp").unlink(missing_ok=True)  # the command line wrote one; now it is the turn of the window
     log = open(OUT / "programs.log", "a")
-    process = subprocess.Popen(["flatpak", "run", "--socket=x11", OTHER, file], stdout=log, stderr=log, start_new_session=True)
+    process = subprocess.Popen(["dbus-run-session", "--", "flatpak", "run", "--socket=x11", OTHER, file], stdout=log, stderr=log, start_new_session=True)
     ident, title, seconds = t.wait_window("darktable", 120)
     time.sleep(25)
     t.shot("other-app")

@@ -4,10 +4,10 @@ set -uo pipefail
 runner=$1
 export WINEPREFIX=$HOME/space WINEDEBUG=-all
 unset WINEDLLOVERRIDES
-installer=$HOME/Downloads/notepad.exe
+installer=$HOME/Downloads/viewer.msi
 mkdir -p "$HOME/Downloads"
-curl -sSfL -o "$installer" https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe
-echo "ce3267f5c4e7e42f847e00f4b20234da6150647203033cdde34a69593efc3152  $installer" | sha256sum -c - || exit 1
+curl -sSfL -o "$installer" https://github.com/sylikc/jpegview/releases/download/v1.3.46/JPEGView64_en-us_1.3.46.msi
+echo "3108a85b5d408fa17027b25454f0ee7e7b450e680dbc1dab68d26d9099e18bf2  $installer" | sha256sum -c - || exit 1
 list() { (cd "$HOME" && find . \( -path ./space -o -path ./.local/share/umu \) -prune -o -type f -printf '%p %s\n' | sort); }
 list > /tmp/before.txt
 if [ "$runner" = proton ]; then
@@ -23,8 +23,9 @@ else
   # Without an answer it would ask for Mono and Gecko in a window.
   WINEDLLOVERRIDES="mscoree=d;mshtml=d" wineboot -u
 fi
-timeout 300 "${run[@]}" "$installer" /S
+timeout 300 "${run[@]}" msiexec /i "Z:${installer//\//\\}" /qn
 echo "installer exit $?"
+find "$WINEPREFIX" -name JPEGView.exe
 sleep 15
 list > /tmp/between.txt
 echo "=== $runner: new in the home after the installation"
@@ -36,4 +37,4 @@ rm -rf "$WINEPREFIX"
 list > /tmp/after.txt
 echo "=== $runner: still there after the space is gone"
 diff /tmp/before.txt /tmp/after.txt | sed -n 's/^> //p' | tee /tmp/left.txt | head -60
-echo "RESULT|$runner|notepad-plus-plus|4 a runner as it comes, space removed|look|$(wc -l < /tmp/left.txt) files stay in the home"
+echo "RESULT|$runner|jpegview|4 a runner as it comes, space removed|look|$(wc -l < /tmp/left.txt) files stay in the home"

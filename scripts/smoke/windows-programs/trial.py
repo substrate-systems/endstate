@@ -630,7 +630,13 @@ def main():
     shutil.rmtree("/tmp/kept", ignore_errors=True)
     before = home_list()
     want, program, there = install_and_state()
+    if not there and (hits := list((program.space / "drive_c").rglob(program.want["start"]))):
+        PROGRAMS[NAME]["folder"] = str(hits[0].parent.relative_to(program.space / "drive_c"))
+        note("1 the folder is another one", "look", repr(PROGRAMS[NAME]["folder"]))
+        tool("undo", want)
+        want, program, there = install_and_state()
     if not there:
+        print("on the drive:", *sorted({ascii("/".join(f.split("/")[:4])) for f in program.everything() if not f.startswith("windows/")}), sep="\n  ")
         print(sh(f"tail -c 6000 '{OUT}/programs.log'"))
         note("the rest", "not tried", "the program is not there")
         return
