@@ -68,6 +68,8 @@ Set up again what stays behind, or export it in the app.
 
 A save of an earlier version also brings back what a new save leaves out. A few settings are an exception when you choose single apps for a restore (`--restore-filter` or `--only`), because they would do harm on the new computer. The restore leaves them alone, names them and gives the reason. A restore of the whole save can write them.
 
+A save of an earlier version that holds the settings of Notepad++ also checks for the command `notepad++`, which the installer does not put on `PATH`. A verify of that save then reports "Command not found: notepad++" although the app is installed. Make a new save to end this.
+
 ### The main options or accounts stay behind
 
 | App | What stays behind |
