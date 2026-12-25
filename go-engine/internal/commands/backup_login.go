@@ -116,10 +116,9 @@ var loginBase64 = stdBase64Pkg.StdEncoding
 
 // readPassphraseFromStdin reads the passphrase as a single line of r, and asks for it at a terminal.
 func readPassphraseFromStdin(r io.Reader) (string, error) {
-	next, done, err := secretLines(r)
+	answers, err := readSecrets(r, secret{question: "Passphrase of your Endstate account (it stays invisible): "})
 	if err != nil {
 		return "", err
 	}
-	defer done()
-	return next("Passphrase of your Endstate account (it stays invisible): ")
+	return answers[0], nil
 }

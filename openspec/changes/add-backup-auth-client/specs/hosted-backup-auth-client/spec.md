@@ -75,7 +75,7 @@ The refresh token SHALL be stored in Windows Credential Manager via a single nam
 
 The engine SHALL read passphrases and recovery keys from stdin only. Accepting them as CLI flags is forbidden because that would expose secrets in shell history and process listings.
 
-When stdin is a terminal, the engine SHALL ask for each secret on stderr and SHALL NOT show what the person types. Input from a pipe or a file SHALL be read line by line as it is, without a question.
+When stdin is a terminal, the engine SHALL ask for each secret on stderr and SHALL NOT show what the person types. It SHALL ask for a new passphrase twice, and for a secret that exists already once. Input from a pipe or a file SHALL be read line by line as it is, without a question.
 
 #### Scenario: Passphrase flag rejected
 
@@ -89,10 +89,15 @@ When stdin is a terminal, the engine SHALL ask for each secret on stderr and SHA
 - **THEN** the engine SHALL ask for the passphrase, and for the recovery phrase where the command takes one
 - **AND** the terminal SHALL NOT show either, and SHALL be as before when the questions end
 
+#### Scenario: New passphrase typed in two ways
+
+- **WHEN** the two entries of a new passphrase at `signup`, `claim` or `recover` are not the same
+- **THEN** the engine SHALL say so and ask for both again, and SHALL NOT contact the backend before they are the same
+
 #### Scenario: Passphrase from another program
 
 - **WHEN** a program writes the lines to a pipe
-- **THEN** the engine SHALL read the same lines as before and SHALL NOT ask
+- **THEN** the engine SHALL read each secret from one line as it is, and SHALL NOT ask
 
 ### Requirement: HTTP Status Mapped to Stable Engine Error Codes
 

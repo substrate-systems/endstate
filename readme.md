@@ -524,8 +524,10 @@ endstate account delete --confirm
 ### Commands
 
 At a terminal, `backup signup`, `login`, `claim` and `recover` ask for each
-passphrase or phrase and do not show it while you type. From a pipe they read
-the lines of the last column.
+passphrase or phrase and do not show it while you type. They ask for a new
+passphrase twice. From a pipe they read the lines of the last column, each once.
+The terminal of Git Bash shows what you type at these four commands, so write
+`winpty` before the command there, or use PowerShell.
 
 | Command | Purpose | Stdin |
 |---|---|---|

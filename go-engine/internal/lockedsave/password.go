@@ -104,37 +104,66 @@ func (a Asker) New() (string, error) {
 	defer shown()
 	fmt.Fprintln(a.say, Warning)
 	fmt.Fprintln(a.say, "Take four words that have nothing to do with each other. Spaces count.")
+	return a.twice(read, "New password (it stays invisible): ", "password", func(password string) error {
+		_, err := newPassword(password)
+		return err
+	})
+}
+
+// twice asks until check takes the first entry and the second one is the same.
+func (a Asker) twice(read reader, question, name string, check func(string) error) (string, error) {
 	for {
-		first, err := a.ask(read, "New password (it stays invisible): ")
+		first, err := a.ask(read, question)
 		if err != nil {
 			return "", err
 		}
-		if _, err := newPassword(first); err != nil {
+		if err := check(first); errors.Is(err, ErrNoPassword) {
+			return "", err
+		} else if err != nil {
 			fmt.Fprintf(a.say, "Try again: %v.\n", err)
 			continue
 		}
-		second, err := a.ask(read, "The same password again: ")
+		second, err := a.ask(read, "The same "+name+" again: ")
 		if err != nil {
 			return "", err
 		}
 		if first == second {
 			return first, nil
 		}
-		fmt.Fprintln(a.say, "Try again: the two passwords are not the same.")
+		fmt.Fprintf(a.say, "Try again: the two %ss are not the same.\n", name)
 	}
 }
 
-// Hidden returns how to ask a person for a line that the terminal does not show, and what to do after the
-// last question. Without a terminal, ask is nil and nothing was read.
-func (a Asker) Hidden() (ask func(question string) (string, error), shown func(), err error) {
+// Hidden asks a person for other secrets than the password of a save.
+type Hidden struct {
+	asker Asker
+	read  reader
+	Done  func() // after the last question
+}
+
+// Hidden returns nil without a terminal, and has read nothing then.
+func (a Asker) Hidden() (*Hidden, error) {
 	if a.hide == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	read, shown, err := a.hide()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return func(question string) (string, error) { return a.ask(read, question) }, shown, nil
+	return &Hidden{a, read, shown}, nil
+}
+
+// Once asks for a secret that exists already. It can be empty.
+func (h *Hidden) Once(question string) (string, error) { return h.asker.ask(h.read, question) }
+
+// Twice asks for a new secret in the way of Asker.New. An empty one ends with ErrNoPassword.
+func (h *Hidden) Twice(question, name string) (string, error) {
+	return h.asker.twice(h.read, question, name, func(secret string) error {
+		if strings.TrimSpace(secret) == "" {
+			return ErrNoPassword
+		}
+		return nil
+	})
 }
 
 func (a Asker) ask(read reader, question string) (string, error) {

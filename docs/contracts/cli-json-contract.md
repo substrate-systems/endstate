@@ -3869,6 +3869,20 @@ Every command that reads the content of a save fails with `SAVE_LOCKED` for a lo
 
 `schedule run` gives the same code when its save has become a locked one. `backup push`, `backup estimate` and `backup pull` carry a locked file unchanged.
 
+## Secrets of `backup signup`, `login`, `claim` and `recover`
+
+These commands read every passphrase and recovery phrase from standard input, one line for each, and never from an option.
+
+| Command | Line 1 | Line 2 |
+|---------|--------|--------|
+| `backup login` | The passphrase | |
+| `backup signup`, `backup claim` | The new passphrase | The recovery phrase. When it is empty or missing, the engine makes a new one and needs `--save-recovery-to` |
+| `backup recover` | The recovery phrase | The new passphrase |
+
+- **At a terminal**, the engine asks for each on stderr and does not show what the person types. It asks for a new passphrase twice. When the two are not the same, it says so and asks for both again, until they are the same or the person ends the command with Ctrl-C. It asks once for a passphrase or a recovery phrase that exists already.
+- **From a pipe or a file**, the engine reads the lines as they are, asks nothing and wants no line twice. This is the way for the desktop app and for scripts.
+- The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine. It shows what the person types there, and the engine does not ask.
+
 ## Command: `report`
 
 Retrieves run history.

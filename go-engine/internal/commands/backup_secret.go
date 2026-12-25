@@ -13,49 +13,58 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 )
 
-// secretLines returns how to read the next secret line of r, and what to do after the last one. A person
-// at a terminal reads the question and does not see what they type. Any other input is read line by line,
-// without a question. An end of the input counts as an empty line.
-func secretLines(r io.Reader) (next func(question string) (string, error), done func(), err error) {
+// secret is one line that an account command reads from standard input.
+type secret struct {
+	question string
+	isNew    bool // nobody can look it up later, so a person types it twice
+}
+
+// askNewPassphrase is the secret that signup, claim and recover set.
+var askNewPassphrase = secret{"New passphrase for your Endstate account (it stays invisible): ", true}
+
+// readSecrets reads one line of r for each secret. A person at a terminal reads the questions and does not
+// see what they type. Any other input is read line by line, without a question. An end of the input counts
+// as an empty line, and the command says what is missing.
+func readSecrets(r io.Reader, secrets ...secret) ([]string, error) {
+	answers := make([]string, len(secrets))
 	if stdin, ok := r.(*os.File); ok {
-		ask, shown, err := lockedsave.AskAt(stdin, os.Stderr).Hidden()
+		person, err := lockedsave.AskAt(stdin, os.Stderr).Hidden()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if ask != nil {
-			return func(question string) (string, error) {
-				line, err := ask(question)
-				if errors.Is(err, lockedsave.ErrNoPassword) {
-					err = nil
+		if person != nil {
+			defer person.Done()
+			for i, secret := range secrets {
+				if secret.isNew {
+					answers[i], err = person.Twice(secret.question, "passphrase")
+				} else {
+					answers[i], err = person.Once(secret.question)
 				}
-				return line, err
-			}, shown, nil
+				if errors.Is(err, lockedsave.ErrNoPassword) {
+					return answers, nil
+				}
+				if err != nil {
+					return nil, err
+				}
+			}
+			return answers, nil
 		}
 	}
 	lines := bufio.NewReader(r)
-	return func(string) (string, error) {
+	for i := range secrets {
 		line, err := lines.ReadString('\n')
 		if err != nil && err != io.EOF {
-			return "", err
+			return nil, err
 		}
-		return strings.TrimRight(strings.TrimRight(line, "\n"), "\r"), nil
-	}, func() {}, nil
+		answers[i] = strings.TrimRight(strings.TrimRight(line, "\n"), "\r")
+	}
+	return answers, nil
 }
 
-// readTwoSecrets reads two lines, for the commands that need a passphrase and a recovery phrase.
-func readTwoSecrets(r io.Reader, first, second string) (string, string, error) {
-	next, done, err := secretLines(r)
+func readTwoSecrets(r io.Reader, first, second secret) (string, string, error) {
+	answers, err := readSecrets(r, first, second)
 	if err != nil {
 		return "", "", err
 	}
-	defer done()
-	one, err := next(first)
-	if err != nil {
-		return "", "", err
-	}
-	two, err := next(second)
-	if err != nil {
-		return "", "", err
-	}
-	return one, two, nil
+	return answers[0], answers[1], nil
 }

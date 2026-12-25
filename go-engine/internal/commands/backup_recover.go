@@ -159,11 +159,11 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 
 // readRecoveryFromStdin reads two lines: the first is the recovery
 // phrase (BIP39 24-word mnemonic), the second is the new passphrase. At a
-// terminal it asks for each.
+// terminal it asks for each, and for the new passphrase twice.
 func readRecoveryFromStdin(r io.Reader) (string, string, error) {
 	return readTwoSecrets(r,
-		"Recovery phrase of 24 words (it stays invisible): ",
-		"New passphrase for your Endstate account (it stays invisible): ")
+		secret{question: "Recovery phrase of 24 words (it stays invisible): "},
+		askNewPassphrase)
 }
 
 // recoveryPhrase is a named string for clarity in the WithRecoveryReader

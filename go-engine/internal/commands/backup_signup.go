@@ -196,11 +196,11 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 
 // readSignupFromStdin reads up to two lines from r. The first is the
 // passphrase; the second (optional) is the recovery phrase. At a terminal
-// it asks for each.
+// it asks for each, and for the passphrase twice.
 func readSignupFromStdin(r io.Reader) (string, string, error) {
 	return readTwoSecrets(r,
-		"New passphrase for your Endstate account (it stays invisible): ",
-		"Recovery phrase of 24 words, or only Enter for a new one (it stays invisible): ")
+		askNewPassphrase,
+		secret{question: "Recovery phrase of 24 words, or only Enter for a new one (it stays invisible): "})
 }
 
 // writeRecoveryFile writes the mnemonic + a short header to path with

@@ -52,7 +52,7 @@ func TestTheReaderItself(t *testing.T) {
 }
 
 func TestThePassphraseIsInvisible(t *testing.T) {
-	const phrase, passphrase = "invented words of nobody", "Zwölf blue ladders"
+	const phrase, passphrase, again = "invented words of nobody", "Zwölf blue ladders", "The same passphrase again"
 	for _, c := range []struct {
 		reader    string
 		questions []string
@@ -61,16 +61,26 @@ func TestThePassphraseIsInvisible(t *testing.T) {
 	}{
 		{"login", []string{"Passphrase of"}, []string{passphrase + "\n"}, []string{passphrase}},
 		{"login", []string{"Passphrase of"}, []string{"\x04"}, []string{""}},
-		{"signup", []string{"New passphrase", "Recovery phrase"}, []string{passphrase + "\n", phrase + "\n"}, []string{passphrase, phrase}},
-		{"signup", []string{"New passphrase", "Recovery phrase"}, []string{passphrase + "\n", "\n"}, []string{passphrase, ""}},
-		{"recover", []string{"Recovery phrase", "New passphrase"}, []string{phrase + "\n", passphrase + "\n"}, []string{phrase, passphrase}},
+		{"signup", []string{"New passphrase", again, "Recovery phrase"}, []string{passphrase + "\n", passphrase + "\n", phrase + "\n"}, []string{passphrase, phrase}},
+		{"signup", []string{"New passphrase", again, "Recovery phrase"}, []string{passphrase + "\n", passphrase + "\n", "\n"}, []string{passphrase, ""}},
+		{"signup", []string{"New passphrase"}, []string{" \n"}, []string{"", ""}},
+		{"signup", []string{"New passphrase", again}, []string{passphrase + "\n", "\x04"}, []string{"", ""}},
+		{"recover", []string{"Recovery phrase", "New passphrase", again}, []string{phrase + "\n", passphrase + "\n", passphrase + "\n"}, []string{phrase, passphrase}},
+		{"recover", []string{"Recovery phrase", "New passphrase", again, "are not the same.", again},
+			[]string{phrase + "\n", passphrase + "\n", "Zwölf blue laders\n", passphrase + "\n", passphrase + "\n"}, []string{phrase, passphrase}},
 	} {
 		out := filepath.Join(t.TempDir(), "secrets")
 		command := exec.Command(os.Args[0], "-test.run=^TestTheReaderItself$")
 		command.Env = append(os.Environ(), "ENDSTATE_TEST_SECRETS="+out, "ENDSTATE_TEST_READER="+c.reader, "TMPDIR="+t.TempDir())
 		window := ptytest.Start(t, command)
 		for i, question := range c.questions {
-			window.WaitFor(question, 1)
+			times := 1
+			for _, earlier := range c.questions[:i] {
+				if earlier == question {
+					times++
+				}
+			}
+			window.WaitFor(question, times)
 			window.WaitUntilHidden()
 			window.Type(c.typed[i])
 		}
