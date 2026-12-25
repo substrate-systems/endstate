@@ -7,11 +7,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os/exec"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -56,6 +58,7 @@ type nixEvidence struct {
 	Status    string   `json:"status"`
 	Unfree    bool     `json:"unfree"`
 	OutPaths  []string `json:"outPaths"`
+	Priority  int      `json:"priority"`
 }
 
 // installProblems names each module install that the pinned revision cannot
@@ -122,100 +125,255 @@ func profileSkips(file string) bool {
 	return false
 }
 
-// sharesAProfile reports whether one profile can hold both files at one path.
-// Directories merge. A link may point at a directory, which a list does not say,
-// so a link beside a directory is not judged.
-func sharesAProfile(a, b *storeNode) bool {
-	switch {
-	case a.Type == "directory" && b.Type == "directory":
-		return true
-	case a.Type == "directory":
-		return b.Type == "symlink"
-	case b.Type == "directory":
-		return a.Type == "symlink"
-	}
-	return a.Type == "symlink" && b.Type == "symlink" && path.IsAbs(a.Target) && a.Target == b.Target
+// profileEntry is what one package brings to one place of a profile.
+type profileEntry struct {
+	attribute string
+	priority  int
+	file      string // where it is in the store, with no link before the last part
+	node      *storeNode
 }
 
-// profileClashes names each pair of attributes whose packages bring a different
-// file to the same place in a profile, so that no profile can hold both. It also
-// returns the attributes that it could not compare in full, because the cache
-// lists no files for one of their outputs.
-func profileClashes(evaluated []byte, listOf func(storePath string) (*storeNode, error)) (clashes, unlisted []string, err error) {
+func (e profileEntry) folder() bool { return e.node.Type == "directory" }
+
+// refuses reports whether Nix cannot build a profile with both entries at one
+// place (createLinks in Nix's buildenv.cc). Folders merge. Packages of one
+// priority cannot bring anything else to one place, not even two links to one
+// file. Of two priorities the lower number goes first and its file stays; only a
+// folder that follows that file stops the profile.
+func refuses(a, b profileEntry) bool {
+	switch {
+	case a.folder() && b.folder():
+		return false
+	case a.priority == b.priority:
+		return true
+	case a.priority < b.priority:
+		return b.folder()
+	default:
+		return a.folder()
+	}
+}
+
+const (
+	storeDir = "/nix/store/"
+	maxLinks = 40
+)
+
+// errUnread means that the lists cannot say what a link points at.
+var errUnread = errors.New("the target of a link is not listed")
+
+// followStorePath returns what a store path names and where that is, following
+// every link on the way as stat does. It returns no node for a link that points
+// at nothing, which a profile leaves out.
+func followStorePath(file string, listOf func(string) (*storeNode, error), links int) (*storeNode, string, error) {
+	rest, inStore := strings.CutPrefix(file, storeDir)
+	parts := strings.Split(rest, "/")
+	if !inStore || parts[0] == "" || parts[0] == ".." {
+		return nil, "", errUnread
+	}
+	at := storeDir + parts[0]
+	node, err := listOf(at)
+	if err != nil {
+		return nil, "", err
+	}
+	if node == nil {
+		return nil, "", errUnread
+	}
+	var above []*storeNode
+	for i := 1; ; i++ {
+		if node.Type == "symlink" {
+			if links == 0 {
+				return nil, "", errUnread
+			}
+			target := node.Target
+			if !path.IsAbs(target) {
+				target = path.Dir(at) + "/" + target
+			}
+			return followStorePath(strings.Join(append([]string{target}, parts[i:]...), "/"), listOf, links-1)
+		}
+		if i == len(parts) {
+			return node, at, nil
+		}
+		switch part := parts[i]; part {
+		case "", ".":
+		case "..":
+			if len(above) == 0 { // out of this store path
+				return followStorePath(storeDir+strings.Join(parts[i+1:], "/"), listOf, links)
+			}
+			node, above, at = above[len(above)-1], above[:len(above)-1], path.Dir(at)
+		default:
+			child := node.Entries[part]
+			if child == nil {
+				return nil, "", nil
+			}
+			above = append(above, node)
+			node, at = child, at+"/"+part
+		}
+	}
+}
+
+// profileClashes names each pair of attributes whose packages no one profile can
+// hold, with the places where Nix would stop. It also returns what it could not
+// compare: each attribute with an output that the cache lists no files for, and
+// each place where a link leads to a target that no list covers.
+func profileClashes(evaluated []byte, listOf func(storePath string) (*storeNode, error)) (clashes, unlisted, unjudged []string, err error) {
 	var result struct {
 		Mappings []nixEvidence `json:"mappings"`
 		Installs []nixEvidence `json:"installs"`
 	}
 	if err := json.Unmarshal(evaluated, &result); err != nil {
-		return nil, nil, fmt.Errorf("read install evidence: %w", err)
+		return nil, nil, nil, fmt.Errorf("read install evidence: %w", err)
 	}
-	outputs := map[string][]string{}
-	for _, answer := range append(result.Mappings, result.Installs...) {
-		if answer.Status == "available" {
-			outputs[answer.Attribute] = answer.OutPaths
+	answers := append(result.Mappings, result.Installs...)
+	sort.SliceStable(answers, func(i, j int) bool { return answers[i].Attribute < answers[j].Attribute })
+	// A profile takes each store path once, whatever number of names it has.
+	packages := map[string]profileEntry{}
+	for _, answer := range answers {
+		if answer.Status != "available" {
+			continue
+		}
+		for _, output := range answer.OutPaths {
+			held, found := packages[output]
+			if !found {
+				held = profileEntry{attribute: answer.Attribute, priority: answer.Priority, file: output}
+			}
+			held.priority = min(held.priority, answer.Priority)
+			packages[output] = held
 		}
 	}
-	attributes := make([]string, 0, len(outputs))
-	for attribute := range outputs {
-		attributes = append(attributes, attribute)
+	outputs := make([]string, 0, len(packages))
+	for output := range packages {
+		outputs = append(outputs, output)
 	}
-	sort.Strings(attributes)
+	sort.Strings(outputs)
 
-	type owned struct {
-		attribute string
-		node      *storeNode
+	lists := map[string]*storeNode{}
+	listed := func(storePath string) (*storeNode, error) {
+		if root, asked := lists[storePath]; asked {
+			return root, nil
+		}
+		root, err := listOf(storePath)
+		if err != nil {
+			return nil, fmt.Errorf("list the files of %s: %w", storePath, err)
+		}
+		lists[storePath] = root
+		return root, nil
 	}
-	owners := map[string][]owned{}
-	for _, attribute := range attributes {
-		complete := true
-		for _, output := range outputs[attribute] {
-			root, err := listOf(output)
-			if err != nil {
-				return nil, nil, fmt.Errorf("list the files of %s: %w", attribute, err)
+
+	shared, unread := map[string]map[string]bool{}, map[string]map[string]bool{}
+	note := func(into map[string]map[string]bool, name, file string) {
+		if into[name] == nil {
+			into[name] = map[string]bool{}
+		}
+		into[name][file] = true
+	}
+	var merge func(place string, folders []profileEntry) error
+	merge = func(place string, folders []profileEntry) error {
+		named := map[string][]profileEntry{}
+		for _, folder := range folders {
+			for name, child := range folder.node.Entries {
+				if !profileSkips(path.Join(place, name)) {
+					named[name] = append(named[name], profileEntry{folder.attribute, folder.priority, folder.file + "/" + name, child})
+				}
 			}
-			if root == nil {
-				complete = false
-				continue
+		}
+		for name, entries := range named {
+			if len(entries) < 2 {
+				continue // one package alone brings it, so nothing can stop the profile
 			}
-			var walk func(prefix string, node *storeNode)
-			walk = func(prefix string, node *storeNode) {
-				for name, child := range node.Entries {
-					file := path.Join(prefix, name)
-					if profileSkips(file) {
-						continue
+			file := path.Join(place, name)
+			clash := func(a, b profileEntry) {
+				pair := []string{a.attribute, b.attribute}
+				sort.Strings(pair)
+				note(shared, pair[0]+" and "+pair[1], file)
+			}
+			var held, inner []profileEntry
+			for _, entry := range entries {
+				node, at, err := followStorePath(entry.file, listed, maxLinks)
+				switch {
+				case errors.Is(err, errUnread):
+					note(unread, entry.attribute, file)
+				case err != nil:
+					return err
+				case node != nil:
+					entry.node, entry.file = node, at
+					held = append(held, entry)
+				}
+			}
+			for i, first := range held {
+				if first.folder() {
+					inner = append(inner, first)
+				}
+				for _, second := range held[i+1:] {
+					if refuses(first, second) {
+						clash(first, second)
 					}
-					owners[file] = append(owners[file], owned{attribute, child})
-					walk(file, child)
 				}
 			}
-			walk("", root)
+			// Two folders of lower numbers leave a real folder behind, and no file
+			// can take its place.
+			for _, entry := range held {
+				if entry.folder() {
+					continue
+				}
+				var before []profileEntry
+				for _, folder := range inner {
+					if folder.priority < entry.priority {
+						before = append(before, folder)
+					}
+				}
+				if len(before) > 1 {
+					for _, folder := range before {
+						clash(folder, entry)
+					}
+				}
+			}
+			if len(inner) > 1 {
+				if err := merge(file, inner); err != nil {
+					return err
+				}
+			}
 		}
-		if !complete {
-			unlisted = append(unlisted, attribute)
-		}
+		return nil
 	}
 
-	files := map[string][]string{}
-	for file, held := range owners {
-		for i, first := range held {
-			for _, second := range held[i+1:] {
-				if first.attribute != second.attribute && !sharesAProfile(first.node, second.node) {
-					pair := first.attribute + " and " + second.attribute
-					files[pair] = append(files[pair], file)
-				}
-			}
+	var roots []profileEntry
+	for _, output := range outputs {
+		entry := packages[output]
+		node, at, err := followStorePath(output, listed, maxLinks)
+		switch {
+		case errors.Is(err, errUnread):
+			unlisted = append(unlisted, entry.attribute)
+		case err != nil:
+			return nil, nil, nil, err
+		case node != nil && node.Type == "directory": // Nix leaves a package that is a file out
+			entry.node, entry.file = node, at
+			roots = append(roots, entry)
 		}
 	}
-	for pair, shared := range files {
-		sort.Strings(shared)
-		clash := pair + " both bring " + shared[0]
-		if len(shared) > 1 {
-			clash += fmt.Sprintf(" and %d more", len(shared)-1)
-		}
-		clashes = append(clashes, clash)
+	if err := merge("", roots); err != nil {
+		return nil, nil, nil, err
 	}
-	sort.Strings(clashes)
-	return clashes, unlisted, nil
+	slices.Sort(unlisted)
+	return inPlaces(shared, " both bring "), slices.Compact(unlisted), inPlaces(unread, " at "), nil
+}
+
+// inPlaces writes one line for each name: its first place and how many more.
+func inPlaces(found map[string]map[string]bool, word string) []string {
+	var lines []string
+	for name, files := range found {
+		sorted := make([]string, 0, len(files))
+		for file := range files {
+			sorted = append(sorted, file)
+		}
+		sort.Strings(sorted)
+		line := name + word + sorted[0]
+		if len(sorted) > 1 {
+			line += fmt.Sprintf(" and %d more", len(sorted)-1)
+		}
+		lines = append(lines, line)
+	}
+	sort.Strings(lines)
+	return lines
 }
 
 // storeListAt returns the files of storePath from a binary cache's list, or

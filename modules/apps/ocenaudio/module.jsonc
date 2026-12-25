@@ -16,8 +16,12 @@
     { "type": "file-exists", "path": "%APPDATA%\\ocenaudio\\ocenaudio.conf" }
   ],
 
-  // No Linux install: the maker no longer serves the file that nixpkgs pins, so the package
-  // cannot be built, and Flathub has no ocenaudio.
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. The download that the Linux package is built from is gone, and Flathub does not have ocenaudio. Download it from https://www.ocenaudio.com/download."
+    }
+  },
 
   "restore": [],
 

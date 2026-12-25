@@ -5,12 +5,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -94,46 +96,171 @@ func TestInstallProblemsNamesWhatThePinCannotCarryOut(t *testing.T) {
 	}
 }
 
-func TestProfileClashesNamesPackagesThatOneProfileCannotHold(t *testing.T) {
+func TestProfileClashesSaysWhatNixCannotPutInOneProfile(t *testing.T) {
+	type nodes = map[string]*storeNode
 	file := func() *storeNode { return &storeNode{Type: "regular"} }
 	link := func(target string) *storeNode { return &storeNode{Type: "symlink", Target: target} }
-	dir := func(entries map[string]*storeNode) *storeNode { return &storeNode{Type: "directory", Entries: entries} }
-	lists := map[string]*storeNode{
-		"/nix/store/a-cluster": dir(map[string]*storeNode{
-			"bin":         dir(map[string]*storeNode{"ctl": link("cluster"), "cluster": file()}),
-			"share":       dir(map[string]*storeNode{"common": link("/nix/store/s-common/x"), "tree": link("/nix/store/s-tree")}),
-			"nix-support": dir(map[string]*storeNode{"setup": file()}),
-			".keep":       file(),
-		}),
-		"/nix/store/b-ctl": dir(map[string]*storeNode{
-			"bin":         dir(map[string]*storeNode{"ctl": file()}),
-			"share":       dir(map[string]*storeNode{"common": link("/nix/store/s-common/x"), "tree": dir(map[string]*storeNode{"y": file()})}),
-			"nix-support": dir(map[string]*storeNode{"setup": file()}),
-			".keep":       file(),
-		}),
-		"/nix/store/c-shadow": dir(map[string]*storeNode{"bin": file()}),
+	dir := func(entries nodes) *storeNode { return &storeNode{Type: "directory", Entries: entries} }
+	bin := func(names ...string) *storeNode {
+		entries := nodes{}
+		for _, name := range names {
+			entries[name] = file()
+		}
+		return dir(entries)
 	}
-	const evidence = `{"mappings":[
-		{"attribute":"ctl","status":"available","outPaths":["/nix/store/b-ctl"]}],
-		"installs":[
-		{"attribute":"cluster","status":"available","outPaths":["/nix/store/a-cluster"]},
-		{"attribute":"ctl","status":"available","outPaths":["/nix/store/b-ctl"]},
-		{"attribute":"shadow","status":"available","outPaths":["/nix/store/c-shadow"]},
-		{"attribute":"unfree","status":"available","outPaths":["/nix/store/d-unfree"]},
-		{"attribute":"elsewhere","status":"unavailable"}]}`
-	listOf := func(storePath string) (*storeNode, error) { return lists[storePath], nil }
-	clashes, unlisted, err := profileClashes([]byte(evidence), listOf)
-	if err != nil {
-		t.Fatal(err)
+	// Each store path is named after its package.
+	pkg := func(attribute string, priority int, store string) nixEvidence {
+		return nixEvidence{Attribute: attribute, Status: "available", Priority: priority, OutPaths: []string{"/nix/store/" + store}}
 	}
-	want := []string{"cluster and ctl both bring bin/ctl", "cluster and shadow both bring bin", "ctl and shadow both bring bin"}
-	if !reflect.DeepEqual(clashes, want) {
-		t.Errorf("clashes %q, want %q", clashes, want)
+	for _, row := range []struct {
+		name                        string
+		packages                    []nixEvidence
+		lists                       nodes
+		clashes, unlisted, unjudged []string
+	}{
+		{
+			name:     "folder links merge",
+			packages: []nixEvidence{pkg("bind", 5, "bind"), pkg("gnupg", 5, "gnupg")},
+			lists: nodes{
+				"bind":  dir(nodes{"bin": bin("named"), "sbin": link("bin")}),
+				"gnupg": dir(nodes{"bin": bin("gpg"), "sbin": link("bin")}),
+			},
+		},
+		{
+			name:     "a file behind a folder link clashes",
+			packages: []nixEvidence{pkg("bind", 5, "bind"), pkg("gnupg", 5, "gnupg")},
+			lists: nodes{
+				"bind":  dir(nodes{"bin": bin("named"), "sbin": link("bin")}),
+				"gnupg": dir(nodes{"sbin": bin("named")}),
+			},
+			clashes: []string{"bind and gnupg both bring sbin/named"},
+		},
+		{
+			name:     "two names of one store path",
+			packages: []nixEvidence{pkg("postgresql", 5, "postgresql"), pkg("postgresql_18", 5, "postgresql")},
+			lists:    nodes{"postgresql": dir(nodes{"bin": bin("psql")})},
+		},
+		{
+			name:     "two links to one file",
+			packages: []nixEvidence{pkg("a", 5, "a"), pkg("b", 5, "b")},
+			lists: nodes{
+				"a": dir(nodes{"common": link("/nix/store/s/x")}),
+				"b": dir(nodes{"common": link("/nix/store/s/x")}),
+				"s": dir(nodes{"x": file()}),
+			},
+			clashes: []string{"a and b both bring common"},
+		},
+		{
+			name:     "two links to one folder bring its files twice",
+			packages: []nixEvidence{pkg("a", 5, "a"), pkg("b", 5, "b")},
+			lists: nodes{
+				"a": dir(nodes{"share": link("/nix/store/s/share")}),
+				"b": dir(nodes{"share": link("/nix/store/s/share")}),
+				"s": dir(nodes{"share": bin("y")}),
+			},
+			clashes: []string{"a and b both bring share/y"},
+		},
+		{
+			name:     "a lower number wins between two files",
+			packages: []nixEvidence{pkg("firefox", 4, "firefox"), pkg("other", 5, "other")},
+			lists:    nodes{"firefox": dir(nodes{"bin": bin("x")}), "other": dir(nodes{"bin": bin("x")})},
+		},
+		{
+			name:     "a folder cannot follow a file of a lower number",
+			packages: []nixEvidence{pkg("first", 4, "first"), pkg("later", 5, "later"), pkg("last", 10, "last")},
+			lists: nodes{
+				"first": dir(nodes{"one": file(), "two": bin("x")}),
+				"later": dir(nodes{"one": bin("x"), "two": file()}),
+				"last":  dir(nodes{"two": file()}),
+			},
+			clashes: []string{"first and later both bring one"},
+		},
+		{
+			name:     "no file takes the place of a folder that two packages merged",
+			packages: []nixEvidence{pkg("a", 4, "a"), pkg("b", 4, "b"), pkg("c", 5, "c")},
+			lists: nodes{
+				"a": dir(nodes{"share": bin("a")}),
+				"b": dir(nodes{"share": bin("b")}),
+				"c": dir(nodes{"share": file()}),
+			},
+			clashes: []string{"a and c both bring share", "b and c both bring share"},
+		},
+		{
+			name:     "minikube brings a kubectl of its own",
+			packages: []nixEvidence{pkg("kubectl", 5, "kubectl"), pkg("minikube", 5, "minikube")},
+			lists: nodes{
+				"kubectl":  dir(nodes{"bin": bin("kubectl")}),
+				"minikube": dir(nodes{"bin": dir(nodes{"minikube": file(), "kubectl": link("minikube")})}),
+			},
+			clashes: []string{"kubectl and minikube both bring bin/kubectl"},
+		},
+		{
+			name:     "a link into another store path is followed",
+			packages: []nixEvidence{pkg("a", 5, "a"), pkg("b", 5, "b")},
+			lists: nodes{
+				"a":     dir(nodes{"share": dir(nodes{"man": link("/nix/store/man/pages"), "icons": link("../../icons/theme")})}),
+				"b":     dir(nodes{"share": dir(nodes{"man": bin("a.1", "b.1"), "icons": bin("other")})}),
+				"man":   dir(nodes{"pages": bin("a.1", "b.1")}),
+				"icons": dir(nodes{"theme": bin("own")}),
+			},
+			clashes: []string{"a and b both bring share/man/a.1 and 1 more"},
+		},
+		{
+			name:     "a target that no list covers is named, not judged",
+			packages: []nixEvidence{pkg("a", 5, "a"), pkg("b", 5, "b")},
+			lists: nodes{
+				"a": dir(nodes{"etc": link("/etc/own"), "share": link("/nix/store/unlisted/share")}),
+				"b": dir(nodes{"etc": bin("x"), "share": bin("y")}),
+			},
+			unjudged: []string{"a at etc and 1 more"},
+		},
+		{
+			name:     "a link to nothing is left out",
+			packages: []nixEvidence{pkg("a", 5, "a"), pkg("b", 5, "b")},
+			lists: nodes{
+				"a": dir(nodes{"bin": dir(nodes{"tool": link("gone"), "through": link("../bin/tool/x")})}),
+				"b": dir(nodes{"bin": bin("tool", "through")}),
+			},
+		},
+		{
+			name:     "files that a profile leaves out",
+			packages: []nixEvidence{pkg("a", 5, "a"), pkg("b", 5, "b")},
+			lists: nodes{
+				"a": dir(nodes{"nix-support": bin("setup"), ".keep": file(), "share": dir(nodes{"info": bin("dir"), "log": file()})}),
+				"b": dir(nodes{"nix-support": bin("setup"), ".keep": file(), "share": dir(nodes{"info": bin("dir"), "log": file()})}),
+			},
+		},
+		{
+			name:     "a package without a list is named",
+			packages: []nixEvidence{pkg("free", 5, "free"), pkg("paid", 5, "paid")},
+			lists:    nodes{"free": dir(nodes{"bin": bin("x")})},
+			unlisted: []string{"paid"},
+		},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			evidence, err := json.Marshal(map[string]any{"installs": row.packages})
+			if err != nil {
+				t.Fatal(err)
+			}
+			listOf := func(storePath string) (*storeNode, error) {
+				return row.lists[strings.TrimPrefix(storePath, "/nix/store/")], nil
+			}
+			clashes, unlisted, unjudged, err := profileClashes(evidence, listOf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, got := range []struct {
+				what      string
+				got, want []string
+			}{{"clashes", clashes, row.clashes}, {"unlisted", unlisted, row.unlisted}, {"unjudged", unjudged, row.unjudged}} {
+				if !slices.Equal(got.got, got.want) {
+					t.Errorf("%s %q, want %q", got.what, got.got, got.want)
+				}
+			}
+		})
 	}
-	if !reflect.DeepEqual(unlisted, []string{"unfree"}) {
-		t.Errorf("unlisted %q, want the package without a list", unlisted)
-	}
-	if _, _, err := profileClashes([]byte(evidence), func(string) (*storeNode, error) { return nil, errors.New("offline") }); err == nil {
+	const one = `{"installs":[{"attribute":"a","status":"available","outPaths":["/nix/store/a"]}]}`
+	if _, _, _, err := profileClashes([]byte(one), func(string) (*storeNode, error) { return nil, errors.New("offline") }); err == nil {
 		t.Error("an unanswered list was accepted")
 	}
 }

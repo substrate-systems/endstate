@@ -22,8 +22,8 @@
 
   "platforms": {
     "linux": {
-      "class": "exact",
-      "note": "In a Wayland session some features may not work. On GNOME, CopyQ needs its Shell extension to watch the clipboard.",
+      "class": "lossy",
+      "note": "In a Wayland session some features may not work. On GNOME with Wayland, the Flatpak of CopyQ 17.0.0 does not record what you copy: run `flatpak override --user --nosocket=wayland --env=QT_QPA_PLATFORM=xcb com.github.hluk.copyq` and restart CopyQ, or install CopyQ from your distribution and use its GNOME Shell extension.",
       "install": { "ref": "com.github.hluk.copyq", "driver": "flatpak" },
       "equivalents": { "apt": ["copyq"], "dnf": ["copyq"], "pacman": ["copyq"] }
     }

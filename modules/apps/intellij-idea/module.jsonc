@@ -19,6 +19,7 @@
   "platforms": {
     "linux": {
       "class": "exact",
+      "note": "IntelliJ IDEA Community and Ultimate are one program since 2025.3. The former Community features are free; the others need an Ultimate subscription.",
       "install": { "ref": "com.jetbrains.IntelliJ-IDEA-Ultimate", "driver": "flatpak" }
     }
   },

@@ -40,7 +40,10 @@ func TestPrebuiltProblemsNamesWhatThePublicCacheLacks(t *testing.T) {
 		{"attribute":"sourceonly","status":"available","free":true,"outPaths":["/nix/store/e-source"]},
 		{"attribute":"stale","status":"available","free":true,"outPaths":["/nix/store/f-stale"]},
 		{"attribute":"unfree","status":"available","free":false,"outPaths":["/nix/store/g-unfree"]},
-		{"attribute":"elsewhere","status":"unavailable"}]}`
+		{"attribute":"elsewhere","status":"unavailable"}],
+		"installs":[
+		{"attribute":"moduleonly","status":"available","unfree":false,"outPaths":["/nix/store/h-moduleonly"]},
+		{"attribute":"modulepaid","status":"available","unfree":true,"outPaths":["/nix/store/i-unfree"]}]}`
 	const exceptions = `{"sourceonly":"small script","stale":"was not cached","gone":"left the catalogue"}`
 	cached := map[string]bool{"/nix/store/a-cached": true, "/nix/store/b-cached-man": true, "/nix/store/c-half": true, "/nix/store/f-stale": true}
 	var asked []string
@@ -51,8 +54,8 @@ func TestPrebuiltProblemsNamesWhatThePublicCacheLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(problems) != 3 || !strings.HasPrefix(problems[0], "gone:") || !strings.HasPrefix(problems[1], "halfcached:") || !strings.HasPrefix(problems[2], "stale:") {
-		t.Fatalf("want gone, halfcached and stale named, got %q", problems)
+	if len(problems) != 4 || !strings.HasPrefix(problems[0], "gone:") || !strings.HasPrefix(problems[1], "halfcached:") || !strings.HasPrefix(problems[2], "moduleonly:") || !strings.HasPrefix(problems[3], "stale:") {
+		t.Fatalf("want gone, halfcached, moduleonly and stale named, got %q", problems)
 	}
 	if strings.Contains(strings.Join(asked, " "), "unfree") {
 		t.Fatalf("an unfree package was required from the public cache: %v", asked)

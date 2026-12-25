@@ -10,6 +10,15 @@
       # Evaluate advertised unfree targets without installing or weakening validity checks.
       config.allowUnfree = true;
     };
+    # What a profile takes from a package, as `nix profile add` reads it.
+    selected = pkg:
+      if pkg.outputSpecified or false then {
+        priority = 5;
+        outPaths = [ pkg.outPath ];
+      } else {
+        priority = pkg.meta.priority or 5;
+        outPaths = map (name: pkg.${name}.outPath) (pkg.meta.outputsToInstall or [ pkg.outputName or "out" ]);
+      };
     evaluate = entry:
       let
         pkg = pkgs.lib.attrByPath
@@ -19,11 +28,10 @@
         identity = { inherit (entry) id; attribute = entry.nix.attribute; };
       in
       if pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg then
-        identity // {
+        identity // selected pkg // {
           status = "available";
           drvPath = pkg.drvPath;
-          # The outputs a profile installs. The public cache holds free packages only.
-          outPaths = map (name: pkg.${name}.outPath) (pkg.meta.outputsToInstall or [ pkg.outputName or "out" ]);
+          # The public cache holds free packages only.
           free = !(pkg.meta.unfree or false);
         }
       else
@@ -40,10 +48,9 @@
       else if !(pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg) then known // { status = "unavailable"; }
       else if meta.broken or false then known // { status = "broken"; }
       else if (meta.knownVulnerabilities or [ ]) != [ ] then known // { status = "insecure"; }
-      else known // {
+      else known // selected pkg // {
         status = "available";
         drvPath = pkg.drvPath;
-        outPaths = map (name: pkg.${name}.outPath) (meta.outputsToInstall or [ pkg.outputName or "out" ]);
       };
   in
   assert source.rev == input.revision;

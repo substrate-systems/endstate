@@ -17,8 +17,12 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.minikube\\config\\config.json" }
   ],
 
-  // No Linux install: the nixpkgs minikube package also brings bin/kubectl, so one
-  // profile cannot hold it together with the kubectl module.
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. The Nix package also brings its own kubectl, so it cannot be installed beside kubectl. Follow the maker's steps at https://minikube.sigs.k8s.io/docs/start/."
+    }
+  },
 
   "restore": [
     {
