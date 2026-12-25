@@ -28,11 +28,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - &checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - &setup
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
@@ -51,7 +51,7 @@ jobs:
           Expand-Archive endstate-windows-amd64.zip "$env:RUNNER_TEMP/distribution"
       - shell: pwsh
         run: ./scripts/smoke/cross-os-transfer.ps1 source
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: from-windows
           path: ${{ runner.temp }}/outbound.endstate
@@ -85,7 +85,7 @@ jobs:
     steps:
       - *checkout
       - *setup
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: from-windows
           path: ${{ runner.temp }}
@@ -100,7 +100,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/endstate.tar.gz" -C "$RUNNER_TEMP/distribution"
       - shell: pwsh
         run: ./scripts/smoke/cross-os-transfer.ps1 relay
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: from-linux
           path: ${{ runner.temp }}/outbound.endstate
@@ -115,7 +115,7 @@ jobs:
       - *checkout
       - *setup
       - *windows
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: from-linux
           path: ${{ runner.temp }}

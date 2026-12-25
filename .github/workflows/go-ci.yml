@@ -27,13 +27,11 @@ jobs:
         shell: pwsh
         run: exit 1
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Set up Go
-        # v6.0.0
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
@@ -92,16 +90,16 @@ jobs:
         system: [x86_64-linux, aarch64-linux]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e # main
         with:
           github-token: ''
           diagnostic-endpoint: ''
       - name: Set up Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
@@ -115,7 +113,7 @@ jobs:
         run: go run ./cmd/endstate-hm-registry --render-typed --registry "$GITHUB_WORKSPACE/catalog/home-manager/registry.jsonc" --probe-timeout 6m
       - name: Upload mapping evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nix-catalog-${{ matrix.system }}
           path: ${{ runner.temp }}/nix-catalog.json
@@ -133,13 +131,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Set up Go
-        # v6.0.0
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
@@ -151,8 +147,7 @@ jobs:
           bash scripts/smoke/linux-distribution.sh "$binary.tar.gz"
       - name: Upload capture evidence
         if: always()
-        # v4.6.2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-no-nix-capture-${{ matrix.runner }}
           path: ${{ runner.temp }}/no-nix-capture.json
@@ -164,13 +159,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Set up Go
-        # v6.0.0
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
@@ -180,8 +173,7 @@ jobs:
           go build -o endstate.exe ./cmd/endstate
           go build -o endstate-validation.exe ./cmd/endstate-validation
       - name: Upload built binaries
-        # v4.6.2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: endstate-windows-binaries
           path: |
@@ -195,13 +187,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Download built engine
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: endstate-windows-binaries
           path: go-engine
@@ -220,13 +210,11 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Download built binaries
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: endstate-windows-binaries
           path: ${{ runner.temp }}/endstate-bin
@@ -243,8 +231,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Upload shard evidence
         if: always()
-        # v4.6.2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: synthetic-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/endstate-validation-results/shard-${{ matrix.shard }}.json
@@ -258,13 +245,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Download built binaries
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: endstate-windows-binaries
           path: ${{ runner.temp }}/endstate-bin
@@ -281,8 +266,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Upload catalog evidence
         if: always()
-        # v4.6.2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: catalog-matrix
           path: ${{ runner.temp }}/endstate-validation-results/catalog.json
@@ -296,13 +280,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Download built binaries
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: endstate-windows-binaries
           path: ${{ runner.temp }}/endstate-bin
@@ -319,8 +301,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Upload synthetic canary evidence
         if: always()
-        # v4.6.2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: notepad-engine-contract
           path: ${{ runner.temp }}/endstate-validation-results/canary.json
@@ -334,33 +315,28 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
           fetch-depth: 2
       - name: Download built binaries
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: endstate-windows-binaries
           path: ${{ runner.temp }}/endstate-bin
       - name: Download shard evidence
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           pattern: synthetic-shard-*
           path: ${{ runner.temp }}/validation-input
           merge-multiple: true
       - name: Download catalog evidence
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: catalog-matrix
           path: ${{ runner.temp }}/validation-input
       - name: Download synthetic canary evidence
-        # v5.0.0
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: notepad-engine-contract
           path: ${{ runner.temp }}/validation-input
@@ -474,8 +450,7 @@ jobs:
           }
       - name: Upload compact aggregate evidence
         if: always()
-        # v4.6.2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verified-module-matrix-aggregate
           path: ${{ runner.temp }}/endstate-validation-results/aggregate.json
@@ -491,13 +466,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Set up Go
-        # v6.0.0
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
@@ -533,15 +506,13 @@ jobs:
       actions: read
     steps:
       - name: Checkout repository
-        # v5.0.0
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        # v6.0.0
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.26'
           cache-dependency-path: go-engine/go.sum
-      - uses: Artexis10/engineering-practices@v1
+      - uses: Artexis10/engineering-practices@b7126521e5d819435e63221964926ec8cafac167 # v1
