@@ -362,69 +362,73 @@ func TestRealizeOfflineKeepsACauseThatNeedsNoConnection(t *testing.T) {
 	}
 }
 
-// Nix names the package that has the file, also when another one only brings it.
-func TestRealizeFindsTheRequestThatBringsAConflict(t *testing.T) {
-	store := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(store, "nix-support"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	brought := "/nix/store/hash-brought"
-	if err := os.WriteFile(filepath.Join(store, "nix-support", "propagated-user-env-packages"), []byte(brought+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	b, items, _ := isolateBackend(t, []string{"set", "tool"}, map[string]string{"set": store}, func(args []string) (string, int) {
-		if args[0] == "profile" && names(args, "p0") {
-			return conflictBetween("installed", "brought"), 1
-		}
-		return "", 0
-	})
-	res, err := b.Realize(items)
-	if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed[0].ConflictsWithInstalled != "installed" {
-		t.Fatalf("want the set left out and the tool added, got %+v %v", res, err)
-	}
-}
-
-// A package can only link to the folder of another one, as the manual pages of a compiler do. Nix
-// follows the link and names that other one.
-func TestRealizeFollowsTheLinksToAConflict(t *testing.T) {
+// A package can only link to a folder of another one, as a compiler does with its manual pages, or
+// bring another one with it. Nix then names one package twice, or two that nobody asked for.
+func TestRealizeFindsTheTwoPackagesOfAConflict(t *testing.T) {
 	store := t.TempDir()
 	conflictStore = store
 	t.Cleanup(func() { conflictStore = StoreRoot })
+	write := func(content string, names ...string) {
+		t.Helper()
+		file := filepath.Join(append([]string{store}, names...)...)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, version := range []string{"13", "14"} {
-		pages := filepath.Join(store, "hash-pages-"+version, "share", "man")
-		if err := os.MkdirAll(pages, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(pages, "c.1"), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(filepath.Join(store, "hash-compiler-"+version), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		write("", "hash-pages-"+version, "share", "man", "c.1")
+		write("", "hash-compiler-"+version, "bin", "c"+version)
+		write(store+"/hash-compiler-"+version+"\n", "hash-set-"+version, "nix-support", "propagated-user-env-packages")
 		if err := os.Symlink(filepath.Join(store, "hash-pages-"+version, "share"), filepath.Join(store, "hash-compiler-"+version, "share")); err != nil {
 			t.Skip("this system lets no test make a link")
 		}
 	}
 	page := func(name string) string { return store + "/hash-" + name + "/share/man/c.1" }
-	for _, files := range [][2]string{
-		{page("pages-13"), page("compiler-14")}, {page("pages-14"), page("compiler-13")}, {page("pages-14"), page("pages-13")},
+	twice := func(name string) string {
+		return "error: An existing package already provides the following file:\n\n  \"" + page(name) + "\"\n\nThis is the conflicting file from the new package:\n\n  \"" + page(name) + "\"\n\nTo remove the existing package:\n"
+	}
+	neither := func(a, b string) string {
+		return "error: Unable to build profile. There is a conflict for the following files:\n\n  " + page(a) + "\n  " + page(b)
+	}
+	for _, tc := range []struct {
+		message, installed string
+		requested          []string
+		excluded           int
+		other              string
+	}{
+		{twice("compiler-14"), "compiler-13", []string{"tool", "compiler-14"}, 1, "compiler-13"},
+		{twice("compiler-13"), "compiler-13", []string{"tool", "compiler-14"}, 1, "compiler-13"},
+		{neither("pages-14", "compiler-13"), "set-13", []string{"set-14", "tool"}, 0, "set-13"},
+		{twice("compiler-13"), "compiler-13", []string{"set-14", "tool"}, 0, "compiler-13"},
+		{twice("compiler-14"), "", []string{"compiler-13", "tool", "compiler-14"}, 2, "compiler-13"},
+		{twice("compiler-13"), "", []string{"compiler-13", "tool", "compiler-14"}, 2, "compiler-13"},
+		{neither("pages-14", "compiler-13"), "", []string{"set-14", "tool", "set-13"}, 2, "set-14"},
 	} {
-		b, items, _ := isolateBackend(t, []string{"compiler", "tool"}, map[string]string{"compiler": store + "/hash-compiler-14"}, func(args []string) (string, int) {
-			if args[0] == "profile" && names(args, "p0") {
-				return "error: An existing package already provides the following file:\n\n  \"" + files[0] + "\"\n\nThis is the conflicting file from the new package:\n\n  \"" + files[1] + "\"\n", 1
+		outputs := map[string]string{}
+		for _, name := range tc.requested {
+			outputs[name] = store + "/hash-" + name
+		}
+		b, items, calls := isolateBackend(t, tc.requested, outputs, func(args []string) (string, int) {
+			if args[0] == "profile" && names(args, "p"+strconv.Itoa(tc.excluded)) {
+				return tc.message, 1
 			}
 			return "", 0
 		})
 		run := b.Run
 		b.Run = func(args ...string) ([]byte, []byte, int, error) {
-			if args[1] == "list" {
-				return []byte(`{"version":3,"elements":{"p7":{"active":true,"storePaths":["` + store + `/hash-compiler-13"]}}}`), nil, 0, nil
+			if args[1] == "list" && tc.installed != "" {
+				paths := `"` + store + "/hash-" + tc.installed + `-man","` + store + "/hash-" + tc.installed + `"`
+				return []byte(`{"version":3,"elements":{"p7":{"active":true,"storePaths":[` + paths + `]}}}`), nil, 0, nil
 			}
 			return run(args...)
 		}
 		res, err := b.Realize(items)
-		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed[0].ConflictsWithInstalled != "compiler-13" {
-			t.Errorf("%q: want the new compiler left out, got %+v %v", files, res, err)
+		if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || len(*calls) != 2 ||
+			res.Failed[tc.excluded].ConflictsWith+res.Failed[tc.excluded].ConflictsWithInstalled != tc.other {
+			t.Errorf("%q beside %q: want %d left out for %s, got %+v %v", tc.requested, tc.installed, tc.excluded, tc.other, res, err)
 		}
 	}
 }

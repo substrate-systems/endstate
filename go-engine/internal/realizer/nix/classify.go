@@ -37,6 +37,7 @@ var anchorTable = []anchor{
 	{"couldn't resolve host", envelope.ErrInstallFailed, "network"},
 	{"an existing package already provides the following file", envelope.ErrInstallFailed, "collision"},
 	{"the conflicting packages have a priority of", envelope.ErrInstallFailed, "collision"},
+	{"there is a conflict for the following files", envelope.ErrInstallFailed, "collision"}, // the text in Nix 2.35.6
 	{"cannot build '", envelope.ErrInstallFailed, "build"},
 	{"no space left", envelope.ErrInstallFailed, "store"},
 }

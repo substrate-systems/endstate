@@ -553,46 +553,92 @@ func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set [
 	return len(failed) > 0
 }
 
-// conflictPaths captures the two files that Nix names in a file conflict.
-var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/[^\n"]+).*?from the new package:\s*"?(/[^\n"]+)`)
+// conflictPaths captures the two files that Nix names in a file conflict. Nix has the second text
+// when neither file is in a package that somebody asked for.
+var conflictPaths = regexp.MustCompile(`(?s)(?:already provides the following file:\s*"?(/[^\n"]+).*?from the new package:\s*"?(/[^\n"]+)|conflict for the following files:\s*"?(/[^\n"]+)"?\s*"?(/[^\n"]+))`)
 
 // learnConflict records the package to leave out of a file conflict. Nix orders
 // the two by profile element name, so its "new" package can be the one that is
 // already installed. The installed one stays; of two requested packages the
 // later one is left out.
 func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error, installed realizer.Set) bool {
-	files := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
-	if files == nil {
+	found := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
+	if found == nil {
 		return false
+	}
+	files := [2]string{found[1] + found[3], found[2] + found[4]}
+	outputs := func(position int) []string {
+		return slices.Collect(maps.Values(items[position].Resolution.OutputPaths))
 	}
 	owner := func(file string) int {
 		for _, position := range set {
-			if puts(slices.Collect(maps.Values(items[position].Resolution.OutputPaths)), file) {
+			if slices.Contains(outputs(position), storeRoot(file)) {
 				return position
 			}
 		}
 		return -1
 	}
-	later, earlier, earlierFile := owner(files[1]), owner(files[2]), files[2]
+	later, earlier, earlierPath := owner(files[0]), owner(files[1]), storeRoot(files[1])
 	if later < earlier {
-		later, earlier, earlierFile = earlier, later, files[1]
+		later, earlier, earlierPath = earlier, later, storeRoot(files[0])
 	}
-	switch {
-	case later == earlier: // neither is requested, or one package names both files
-		return false
-	case earlier < 0:
-		inStore := storeRoot(earlierFile)
-		for _, element := range installed.Elements {
-			if puts(element.StorePaths, earlierFile) {
-				inStore = element.StorePaths[0]
+	if later == earlier {
+		// Nix follows a link to a folder, and it knows only the packages that somebody asked for. So
+		// it can name one package twice, or none. Those that have the file are the two.
+		var with []int
+		for _, position := range set {
+			if position != later && hasFile(outputs(position), files) {
+				with = append(with, position)
 			}
 		}
-		_, name, _ := strings.Cut(path.Base(inStore), "-")
-		k.failed[later] = realizer.ItemFailure{Err: failure, ConflictsWithInstalled: name}
-	default:
-		k.conflicts[[2]int{earlier, later}] = failure
+		there := slices.ContainsFunc(slices.Collect(maps.Values(installed.Elements)), func(element realizer.Element) bool {
+			return hasFile(element.StorePaths, files)
+		})
+		switch {
+		case there && later >= 0:
+			earlier = -1
+		case there && len(with) > 0:
+			later = with[0]
+		case later >= 0 && len(with) > 0:
+			later, earlier = max(later, with[0]), min(later, with[0])
+		case len(with) > 1:
+			later, earlier = with[1], with[0]
+		default:
+			return false
+		}
 	}
+	if earlier >= 0 {
+		k.conflicts[[2]int{earlier, later}] = failure
+		return true
+	}
+	for _, element := range installed.Elements {
+		if hasFile(element.StorePaths, files) { // the shortest name is the one without an output
+			earlierPath = slices.MinFunc(element.StorePaths, func(a, b string) int { return len(a) - len(b) })
+		}
+	}
+	_, name, _ := strings.Cut(path.Base(earlierPath), "-")
+	k.failed[later] = realizer.ItemFailure{Err: failure, ConflictsWithInstalled: name}
 	return true
+}
+
+// conflictStore is the store in the messages of Nix. A test has its own.
+var conflictStore = StoreRoot
+
+// storeRoot is the store path that has the file.
+func storeRoot(file string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(file, conflictStore+"/"), "/")
+	return conflictStore + "/" + name
+}
+
+// hasFile reports whether a package with these store paths puts one of the files into a profile.
+func hasFile(storePaths []string, files [2]string) bool {
+	return slices.ContainsFunc(ProfilePaths(storePaths), func(path string) bool {
+		return slices.ContainsFunc(files[:], func(file string) bool {
+			root := storeRoot(file)
+			_, err := os.Lstat(filepath.Join(path, strings.TrimPrefix(file, root)))
+			return path == root || err == nil
+		})
+	})
 }
 
 // ProfilePaths are the store paths that a package puts into a profile: its own and those of the
@@ -608,29 +654,6 @@ func ProfilePaths(storePaths []string) []string {
 		}
 	}
 	return paths
-}
-
-// conflictStore is the store in the messages of Nix. A test has its own.
-var conflictStore = StoreRoot
-
-// storeRoot is the store path that has the file.
-func storeRoot(file string) string {
-	name, _, _ := strings.Cut(strings.TrimPrefix(file, conflictStore+"/"), "/")
-	return conflictStore + "/" + name
-}
-
-// puts reports whether a package with these store paths puts the file into a profile. Nix follows
-// the links to folders, so it can name a file of another package that this one only links to.
-func puts(storePaths []string, file string) bool {
-	root := storeRoot(file)
-	real, err := filepath.EvalSymlinks(file)
-	return slices.ContainsFunc(ProfilePaths(storePaths), func(path string) bool {
-		if path == root {
-			return true
-		}
-		linked, missing := filepath.EvalSymlinks(filepath.Join(path, strings.TrimPrefix(file, root)))
-		return err == nil && missing == nil && linked == real
-	})
 }
 
 func needsPreparation(items []realizer.Installable) bool {

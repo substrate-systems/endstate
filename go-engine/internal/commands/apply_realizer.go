@@ -766,7 +766,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 					for _, i := range rows[ins.Ref] {
 						emitter.EmitPackage(provider, driverName, "installed", "", "Installed", actions[i].Name)
 						actions[i].Status, actions[i].Reason, actions[i].Ref = "installed", "", stringPtr(provider)
-						actions[i].Resolution, actions[i].Version = element.Resolution, nix.StorePathVersion(element.Name, element.StorePaths)
+						actions[i].Version = nix.StorePathVersion(element.Name, element.StorePaths)
 						successCount++
 					}
 					for i := range entries {
