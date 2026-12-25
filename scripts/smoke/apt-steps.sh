@@ -49,3 +49,19 @@ back auto; apt-mark hold steps-lib >/dev/null
 row "held: python3-apt installs the app with" "$(marks 2>&1 | tail -1)"
 apt -y install --only-upgrade steps-lib > /tmp/held 2>&1; status=$?
 row "held: after apt install --only-upgrade" "$(version), exit $status; $(tail -4 /tmp/held | tr '\n' ' ')"
+
+# What python3-apt knows with and without lists, and without a repository in the settings.
+lists() {
+  python3 - <<'PY'
+import apt
+cache = apt.Cache()
+name = "gsmartcontrol"
+print("repositories", len(cache._list.list), "lists", sum(not f.not_source for f in cache._cache.file_list),
+      name, "known" if name in cache else "not known", "candidate", bool(name in cache and cache[name].candidate))
+PY
+}
+row "with lists" "$(lists)"
+rm -rf /var/lib/apt/lists/*
+row "after the lists are gone" "$(lists)"
+mv /etc/apt/sources.list.d /etc/apt/sources.away; mkdir /etc/apt/sources.list.d; rm -f /etc/apt/sources.list
+row "without a repository" "$(lists); apt update: $(apt-get update >/dev/null 2>&1; echo exit $?)"
