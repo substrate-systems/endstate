@@ -3924,6 +3924,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.dbgate",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.dbgate becomes install-only: the file that it captures is not where DbGate keeps its data on Windows, and the real folder holds the saved connections with their passwords. With no capture entries there is no capture contract to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
         "moduleId": "apps.digikam",
         "scenarioId": "install-v1",
         "kind": "install-contract"
@@ -3972,6 +3980,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.plex",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.plex becomes install-only: on Windows the server keeps its settings in a registry key together with the token of the account, and the file that the module captures does not exist there. With no capture entries there is no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
         "moduleId": "apps.premiere-pro",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -4001,6 +4017,14 @@
         "kind": "install-contract"
       },
       "reason": "apps.rancher-desktop captures settings.json without the password of a proxy. With a capture entry the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.redisinsight",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.redisinsight becomes install-only: the file that it captures is not where Redis Insight keeps its data on Windows, and the real file holds connections with their passwords. With no capture entries there is no capture contract to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
