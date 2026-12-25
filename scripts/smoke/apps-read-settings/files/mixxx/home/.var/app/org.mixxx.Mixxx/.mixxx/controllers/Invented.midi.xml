@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MixxxControllerPreset mixxxVersion="2.4.0" schemaVersion="1">
+  <info>
+    <name>Invented controller</name>
+    <author>Nobody</author>
+    <description>An invented mapping.</description>
+  </info>
+  <controller id="Invented">
+    <scriptfiles>
+      <file filename="Invented.js" functionprefix="Invented"/>
+    </scriptfiles>
+    <controls/>
+    <outputs/>
+  </controller>
+</MixxxControllerPreset>

@@ -1,0 +1,11 @@
+{
+  "id": "66666666-7777-4888-9999-000000000000",
+  "name": "Invented pipeline",
+  "namespace": "invented.things",
+  "host": "localhost:27017",
+  "comments": true,
+  "autoPreview": true,
+  "collationString": "",
+  "pipelineText": "[\n  {\n    $match: { kind: \"invented\" },\n  },\n]",
+  "lastModified": 1767323045000
+}

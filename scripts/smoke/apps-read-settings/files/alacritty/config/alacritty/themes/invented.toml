@@ -1,0 +1,4 @@
+# Invented colours.
+[colors.primary]
+background = "#123456"
+foreground = "#fedcba"

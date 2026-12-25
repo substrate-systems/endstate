@@ -1,0 +1,6 @@
+[
+    {
+        "command": "close.window",
+        "keybinding": "ctrl+shift+f9"
+    }
+]

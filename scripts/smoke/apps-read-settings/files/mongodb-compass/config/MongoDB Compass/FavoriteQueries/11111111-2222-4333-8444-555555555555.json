@@ -1,0 +1,19 @@
+{
+  "_id": "11111111-2222-4333-8444-555555555555",
+  "_name": "Invented query",
+  "_ns": "invented.things",
+  "_host": "localhost:27017",
+  "_lastExecuted": {
+    "$date": "2026-01-02T03:04:05.000Z"
+  },
+  "_dateModified": {
+    "$date": "2026-01-02T03:04:05.000Z"
+  },
+  "_dateSaved": {
+    "$date": "2026-01-02T03:04:05.000Z"
+  },
+  "filter": {
+    "kind": "invented"
+  },
+  "limit": 12
+}

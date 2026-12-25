@@ -1,0 +1,4 @@
+# Invented options.
+search_shortcut: "off"
+extra_includes:
+  - "../match/extra/_invented.yml"

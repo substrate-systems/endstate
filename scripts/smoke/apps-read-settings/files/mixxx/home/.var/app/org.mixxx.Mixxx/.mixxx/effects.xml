@@ -1,0 +1,16 @@
+<!DOCTYPE MixxxEffects>
+<MixxxEffects>
+ <Rack>
+  <Group>[EffectRack1]</Group>
+  <Chains>
+   <EffectChain>
+    <Id></Id>
+    <Name>Invented chain</Name>
+    <Description></Description>
+    <MixMode>DRY/WET</MixMode>
+    <SuperParameterValue>0.25</SuperParameterValue>
+    <Effects/>
+   </EffectChain>
+  </Chains>
+ </Rack>
+</MixxxEffects>

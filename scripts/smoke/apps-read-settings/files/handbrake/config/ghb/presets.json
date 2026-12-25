@@ -1,0 +1,61 @@
+{
+  "PresetList": [
+    {
+      "ChildrenArray": [
+        {
+          "AlignAVStart": true,
+          "AudioCopyMask": [
+            "copy:aac"
+          ],
+          "AudioEncoderFallback": "av_aac",
+          "AudioLanguageList": [],
+          "AudioList": [
+            {
+              "AudioBitrate": 123,
+              "AudioCompressionLevel": 0.0,
+              "AudioEncoder": "av_aac",
+              "AudioMixdown": "stereo",
+              "AudioNormalizeMixLevel": false,
+              "AudioSamplerate": "auto",
+              "AudioTrackQualityEnable": false,
+              "AudioTrackQuality": -1.0,
+              "AudioTrackGainSlider": 0.0,
+              "AudioTrackDRCSlider": 0.0
+            }
+          ],
+          "AudioSecondaryEncoderMode": true,
+          "AudioTrackSelectionBehavior": "first",
+          "ChapterMarkers": true,
+          "ChildrenArray": [],
+          "Default": true,
+          "FileFormat": "av_mkv",
+          "Folder": false,
+          "FolderOpen": false,
+          "Optimize": false,
+          "PictureKeepRatio": true,
+          "PictureWidth": 1234,
+          "PictureHeight": 0,
+          "PresetDescription": "An invented description.",
+          "PresetName": "Invented preset",
+          "PresetDisabled": false,
+          "Type": 1,
+          "VideoEncoder": "x264",
+          "VideoFramerateMode": "vfr",
+          "VideoPreset": "medium",
+          "VideoProfile": "main",
+          "VideoLevel": "auto",
+          "VideoQualityType": 2,
+          "VideoQualitySlider": 23.0
+        }
+      ],
+      "Folder": true,
+      "FolderOpen": true,
+      "PresetDescription": null,
+      "PresetName": "Invented folder",
+      "Type": 1
+    }
+  ],
+  "VersionMajor": 77,
+  "VersionMicro": 0,
+  "VersionMinor": 0
+}

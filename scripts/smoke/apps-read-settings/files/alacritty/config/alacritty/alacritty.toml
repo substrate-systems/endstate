@@ -1,0 +1,10 @@
+# Invented options.
+[general]
+import = ["~/.config/alacritty/themes/invented.toml"]
+
+[font]
+size = 13.5
+
+[[keyboard.bindings]]
+key = "F9"
+action = "Quit"

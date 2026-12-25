@@ -1,0 +1,16 @@
+/** Invented options. */
+{
+  "defaultFontFamily": {
+    "standard": null,
+    "serif": null,
+    "sansSerif": null,
+    "monospace": null
+  },
+  "autoHideMenuBar": false,
+  "searchService": [
+    ["Search with an invented service", "https://example.org/?q=%s"]
+  ],
+  "keyBinding": {
+    "Source Code Mode": "Ctrl+Shift+F9"
+  }
+}

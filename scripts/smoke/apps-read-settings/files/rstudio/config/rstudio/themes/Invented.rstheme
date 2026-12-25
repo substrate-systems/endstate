@@ -1,0 +1,6 @@
+/* rs-theme-name: Invented */
+/* rs-theme-is-dark: FALSE */
+.ace_editor, .rstudio-themes-flat.ace_editor_theme .profvis-flamegraph {
+  background-color: #fedcba;
+  color: #123456;
+}

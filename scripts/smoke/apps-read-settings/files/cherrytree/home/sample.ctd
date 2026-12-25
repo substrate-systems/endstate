@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cherrytree>
+  <bookmarks list=""/>
+  <node name="sample" unique_id="1" prog_lang="invented" tags="" readonly="0" custom_icon_id="0" is_bold="0" foreground="" ts_creation="0" ts_lastsave="0">
+    <rich_text>invented word</rich_text>
+  </node>
+</cherrytree>

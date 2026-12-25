@@ -302,13 +302,12 @@ windows_lines = true
 [[app]]
 id = "zed"
 source = "flatpak:dev.zed.Zed"
-title = "(?i)zed|empty project|welcome|untitled"
+title = "(?i)zed|empty project|welcome|untitled|README"
 settle = 30
 windows_lines = true
-env = { ZED_ALLOW_EMULATED_GPU = "1" }
-keys = ["key ctrl+shift+F9"]
+keys = ["mousemove 769 613", "click 1", "sleep 3", "key Return", "sleep 3", "shot editor", "key ctrl+shift+F9"]
 packages = ["libvulkan1", "mesa-vulkan-drivers", "libegl1", "libgl1-mesa-dri"]
-note = "Zed leaves its sandbox and draws with the drivers of the computer. This screen has none, so the packages bring one that draws with the processor."
+note = "Zed leaves its sandbox and draws with the drivers of the computer. This screen has none, so the packages bring one that draws with the processor. Zed asks whether to go on with it, and whether to trust the page of the Flatpak that it opens first. The keys answer both."
 see = [
   { file = "config/zed/keymap.json", how = "ends" },
 ]
@@ -478,14 +477,19 @@ title = "Zettlr|Welcome"
 settle = 30
 windows_lines = true
 support = ["config/Zettlr/config.json"]
+marks = { "config/Zettlr/dict/en-ZW/en-ZW.aff" = "SET UTF-8" }
 note = "config.json names the dictionary, as after a choice of a person."
 
 [[app]]
 id = "cherrytree"
 source = "flatpak:net.giuspen.cherrytree"
-title = "CherryTree"
+args = "@HOME@/sample.ctd"
+title = "(?i)cherrytree"
 settle = 20
 windows_lines = true
+support = ["home/sample.ctd"]
+marks = { "config/cherrytree/styles/user-style-1.xml" = "#123456" }
+note = "sample.ctd has one note with code in the invented language."
 
 [[app]]
 id = "gajim"
@@ -519,3 +523,201 @@ note = "The keys run the command that the file in user-lisp has."
 see = [
   { file = "home/.emacs.d/early-init.el", how = "log", text = "invented early init ran" },
 ]
+
+[[app]]
+id = "alacritty"
+source = "nix:alacritty"
+command = "alacritty"
+args = "--version"
+window = false
+windows_lines = true
+first = "timeout 15 $APP"
+note = "alacritty.toml names the file in themes/ as a person writes it. The question starts Alacritty, which reads its options before it draws. A screen without a video driver can end it there."
+see = [
+  { file = "config/alacritty/alacritty.toml", how = "ask", ask = "timeout 15 $APP -vv 2>&1", text = "alacritty/alacritty.toml" },
+  { file = "config/alacritty/themes/invented.toml", how = "ask", ask = "timeout 15 $APP -vv 2>&1", text = "themes/invented.toml" },
+]
+
+[[app]]
+id = "arduino-ide"
+source = "flatpak:cc.arduino.IDE2"
+title = "Arduino IDE"
+settle = 60
+windows_lines = true
+marks = { "home/.arduinoIDE/keymaps.json" = "ctrl+shift+f9" }
+keys = ["key ctrl+shift+F9"]
+note = "The key closes the window."
+see = [
+  { file = "home/.arduinoIDE/keymaps.json", how = "ends" },
+]
+
+[[app]]
+id = "audacity"
+source = "flatpak:org.audacityteam.Audacity"
+title = "Audacity"
+settle = 40
+windows_lines = true
+keys = ["key Escape", "sleep 3", "shot before-menu", "key alt+t", "sleep 3", "shot tools-menu"]
+note = "One macro in the folder of version 3 and one in the folder of version 4. The picture shows whether this version has a menu for macros."
+
+[[app]]
+id = "beekeeper-studio"
+source = "flatpak:io.beekeeperstudio.Studio"
+title = "Beekeeper Studio"
+settle = 40
+windows_lines = true
+
+[[app]]
+id = "code-blocks"
+source = "flatpak:org.codeblocks.codeblocks"
+title = "Code::Blocks"
+settle = 30
+windows_lines = true
+# The menu File, there its first entry New, and there the last entry, From template. Some
+# versions of the toolkit choose the first entry of a menu by themselves, so the keys try both
+# ways. Then the first template of the list, the button Go, the folder that the dialog shows,
+# and yes to a folder that has files.
+keys = [
+  "key Escape", "sleep 2", "shot start",
+  "key alt+f", "key Right", "key Up", "shot menu", "key Return", "sleep 4", "shot dialog",
+  "search --name 'New from template' windowactivate --sync mousemove --window %1 260 28 click 1",
+  "shot chosen", "key alt+g", "sleep 4", "shot folder", "key Return", "sleep 3", "key alt+y",
+  "sleep 3", "shot name", "key Return", "sleep 4", "key Escape", "key Escape",
+  "key alt+f", "key Down", "key Right", "key Up", "shot menu-2", "key Return", "sleep 4",
+  "search --name 'New from template' windowactivate --sync mousemove --window %1 260 28 click 1",
+  "shot chosen-2", "key alt+g", "sleep 4", "shot folder-2", "key Return", "sleep 3", "key alt+y",
+  "sleep 3", "shot name-2", "key Return", "sleep 4",
+]
+note = "Code::Blocks reads a template when a person makes a project from it. The keys do that."
+
+[[app]]
+id = "dolphin-emulator"
+source = "flatpak:org.DolphinEmu.dolphin-emu"
+args = "-v Null -e @HOME@/.var/app/org.DolphinEmu.dolphin-emu/data/invented.dol"
+title = "Dolphin"
+settle = 30
+windows_lines = true
+support = ["data/invented.dol", "config/dolphin-emu/Dolphin.ini", "config/dolphin-emu/Qt.ini"]
+note = "invented.dol is a program of one instruction that waits. Its options lie in the file with its name. The two files in config/ name the style and the theme, as after a choice of a person."
+
+[[app]]
+id = "espanso"
+source = "nix:espanso"
+command = "espanso"
+args = "match list"
+window = false
+windows_lines = true
+first = "timeout 25 $APP launcher; $APP stop"
+note = "default.yml names the file in match/extra/. The start without the files opens the program itself, which makes its first files."
+see = [
+  { file = "config/espanso/config/default.yml", how = "log", text = "an invented extra text", note = "a file that only the options name" },
+  { file = "config/espanso/match/base.yml", how = "log", text = "an invented base text" },
+  { file = "config/espanso/match/invented.yml", how = "log", text = "an invented text" },
+  { file = "config/espanso/match/extra/_invented.yml", how = "log", text = "an invented extra text" },
+]
+
+[[app]]
+id = "handbrake"
+source = "flatpak:fr.handbrake.ghb"
+title = "HandBrake"
+settle = 25
+marks = { "config/ghb/presets.json" = "Invented preset" }
+windows_lines = true
+note = "The file has the form of the program for Windows and an older version number. So HandBrake converts it and writes it again."
+see = [
+  { file = "config/ghb/presets.json", how = "ask", ask = "grep -c '\"PresetName\"' $CONFIG/ghb/presets.json; grep '\"PictureWidth\": 1234' $CONFIG/ghb/presets.json", text = "1234", note = "a value of the preset after the end" },
+]
+
+[[app]]
+id = "mixxx"
+source = "flatpak:org.mixxx.Mixxx"
+title = "Mixxx"
+settle = 30
+windows_lines = true
+beside = ["home/.var/app/org.mixxx.Mixxx/.mixxx/controllers/Invented.js"]
+marks = { "home/.var/app/org.mixxx.Mixxx/.mixxx/Custom.kbd.cfg" = "crossfader_up h" }
+logs = ["home/.var/app/org.mixxx.Mixxx/.mixxx/mixxx.log"]
+keys = ["shot folder", "search --name 'music library' windowactivate --sync key Escape", "sleep 45", "shot main"]
+note = "Mixxx first asks for the folder with the music. The keys answer with none. It reads the script of a controller only when the device is there."
+see = [
+  { file = "home/.var/app/org.mixxx.Mixxx/.mixxx/Custom.kbd.cfg", how = "log", text = "will use custom keyboard mapping" },
+]
+
+[[app]]
+id = "mongodb-compass"
+source = "flatpak:com.mongodb.Compass"
+args = "--showedNetworkOptIn"
+title = "MongoDB Compass"
+settle = 40
+windows_lines = true
+# My Queries is the first entry of the list at the left. The height of the menu bar is not known.
+keys = ["key Escape", "sleep 2", "shot start", "search --name 'MongoDB Compass' windowactivate --sync mousemove --window %1 110 125 click 1", "sleep 3", "search --name 'MongoDB Compass' windowactivate --sync mousemove --window %1 110 105 click 1", "sleep 3", "shot second", "search --name 'MongoDB Compass' windowactivate --sync mousemove --window %1 110 88 click 1", "sleep 5", "shot queries"]
+note = "Compass reads both folders when a person opens My Queries."
+
+[[app]]
+id = "neovim"
+source = "nix:neovim"
+command = "nvim"
+args = "--headless @HOME@/sample.invented '+compiler invented' \"+echo 'compiler gives ' . get(g:, 'invented', 'nothing')\" \"+lua vim.treesitter.query.get('lua', 'invented')\" +qa"
+window = false
+windows_lines = true
+support = ["home/sample.invented"]
+note = "init.lua asks for the other files. compiler/invented.vim is a Vim script: Neovim opens it, and the line endings of Windows stop it at its first command."
+see = [
+  { file = "config/nvim/init.lua", how = "log", text = "invented init ran" },
+  { file = "config/nvim/filetype.lua", how = "log", text = "invented filetype ran" },
+  { file = "config/nvim/lua/invented.lua", how = "log", text = "invented module ran" },
+  { file = "config/nvim/after/plugin/invented.lua", how = "log", text = "invented after ran" },
+  { file = "config/nvim/lsp/invented.lua", how = "log", text = "invented lsp ran" },
+  { file = "config/nvim/ftplugin/inventedtype.lua", how = "log", text = "invented ftplugin ran" },
+  { file = "config/nvim/ftdetect/invented.lua", how = "log", text = "invented ftdetect ran" },
+  { file = "config/nvim/colors/invented.lua", how = "log", text = "invented colours ran" },
+  { file = "config/nvim/indent/inventedtype.lua", how = "log", text = "invented indent ran" },
+  { file = "config/nvim/syntax/inventedtype.lua", how = "log", text = "invented syntax ran" },
+  { file = "config/nvim/compiler/invented.vim", how = "log", text = "compiler gives 42" },
+]
+
+[[app]]
+id = "rstudio"
+source = "nix:rstudio"
+command = "rstudio"
+args = "--disable-gpu"
+title = "RStudio"
+settle = 45
+windows_lines = true
+marks = { "config/rstudio/keybindings/editor_bindings.json" = "Ctrl+Shift+F8", "config/rstudio/keybindings/rstudio_bindings.json" = "Ctrl+Shift+F9" }
+keys = ["key Escape", "sleep 2", "key ctrl+shift+n", "sleep 8", "type --delay 150 'inventedwrd <- 1'", "sleep 5", "shot script", "key ctrl+shift+F9", "sleep 5", "shot end"]
+note = "The options name the theme and the list of words. The keys open a new script, which takes the template, and then press the key that the file gives to the end of the program."
+
+[[app]]
+id = "typora"
+source = "flatpak:io.typora.Typora"
+args = "@HOME@/sample.md"
+title = "Typora"
+settle = 30
+windows_lines = true
+support = ["home/sample.md"]
+chosen = { "config/Typora/themes/invented.css" = "which gives the menu Themes, and reads one when a person chooses it (https://support.typora.io/About-Themes/)" }
+
+[[app]]
+id = "vagrant"
+source = "nix-unfree:vagrant"
+command = "vagrant"
+args = "--version"
+window = false
+windows_lines = true
+support = ["home/project/Vagrantfile"]
+env = { VAGRANT_CHECKPOINT_DISABLE = "1" }
+first = "cd $HOME/project; $APP validate --ignore-provider"
+see = [
+  { file = "home/.vagrant.d/Vagrantfile", how = "ask", ask = "cd $HOME/project; $APP validate --ignore-provider", text = "invented options ran" },
+  { file = "home/.vagrant.d/aliases", how = "ask", ask = "cd $HOME/project; $APP invented", text = "invented alias ran" },
+]
+
+[[app]]
+id = "xnviewmp"
+source = "flatpak:com.xnview.XnViewMP"
+title = "XnView"
+settle = 30
+keys = ["key Escape", "sleep 2", "shot main"]
+note = "The maker does not name the folder, so both ways to write it have the files. The files have no real content, because the maker does not describe it. So this row shows the place and nothing more."
