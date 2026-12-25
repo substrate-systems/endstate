@@ -27,8 +27,27 @@ jobs:
           path: ${{ runner.temp }}/apt-names.txt
           retention-days: 14
 
+  steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Show how APT treats an update that comes in steps
+        run: |
+          set -o pipefail
+          for image in ubuntu:24.04 ubuntu:26.04 debian:13; do
+            docker run --rm -v "$PWD/scripts/smoke:/smoke:ro" "$image" bash /smoke/apt-steps.sh
+          done | tee "$RUNNER_TEMP/apt-steps.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apt-steps-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/apt-steps.txt
+          retention-days: 14
+
   system:
-    if: ${{ !contains(github.event.head_commit.message, 'only the names') }}
+    if: ${{ !contains(github.event.head_commit.message, 'only APT itself') }}
     strategy:
       fail-fast: false
       matrix:
