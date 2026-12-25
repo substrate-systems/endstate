@@ -135,7 +135,7 @@ func TestProjectConfigResolution_NormalizesLegacyWireShapeWithoutFabricatingInst
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"captureId":"legacy-capture","moduleId":"apps.legacy","configSetId":"legacy","targetCandidates":[],"resolution":"legacy_unverified","reason":null,"migrationPath":[],"resolvedTargets":["legacy-target"],"status":"skipped","label":"Compatibility unknown","message":"These settings predate compatibility checks, so compatibility could not be verified.","remediation":"Review the legacy settings and enable restore only if you trust this backup."}`
+	want := `{"captureId":"legacy-capture","moduleId":"apps.legacy","configSetId":"legacy","targetCandidates":[],"resolution":"legacy_unverified","reason":null,"migrationPath":[],"resolvedTargets":["legacy-target"],"status":"skipped","label":"Compatibility unknown","message":"These settings carry no version, so compatibility could not be verified.","remediation":"Review the legacy settings and enable restore only if you trust this backup."}`
 	if got := string(encoded); got != want {
 		t.Fatalf("legacy projection JSON:\n got: %s\nwant: %s", got, want)
 	}
@@ -187,7 +187,7 @@ func TestProjectConfigResolution_AuthorsLockedResolutionCopy(t *testing.T) {
 		{name: "migrate without generations", resolution: ResolutionMigrate, wantLabel: "Will be upgraded", wantMessage: "Settings will be upgraded before restore."},
 		{name: "incompatible", resolution: ResolutionIncompatible, wantLabel: "Not supported", wantMessage: "These settings cannot be restored to the selected target.", wantFix: textPointer("Choose a compatible target version or restore without these settings.")},
 		{name: "unknown", resolution: ResolutionUnknown, wantLabel: "Compatibility unknown", wantMessage: "Settings compatibility could not be verified.", wantFix: textPointer("Review the compatibility details or choose another detected target.")},
-		{name: "legacy", resolution: ResolutionLegacyUnverified, wantLabel: "Compatibility unknown", wantMessage: "These settings predate compatibility checks, so compatibility could not be verified.", wantFix: textPointer("Review the legacy settings and enable restore only if you trust this backup.")},
+		{name: "legacy", resolution: ResolutionLegacyUnverified, wantLabel: "Compatibility unknown", wantMessage: "These settings carry no version, so compatibility could not be verified.", wantFix: textPointer("Review the legacy settings and enable restore only if you trust this backup.")},
 	}
 
 	for _, tt := range tests {
