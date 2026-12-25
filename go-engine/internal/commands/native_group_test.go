@@ -32,7 +32,8 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 		release   distro.Release
 		installed []string
 		absent    []string // what no repository has, as PackageKit says
-		nix       bool
+		nix       string   // a compiler from Nix in this profile
+		dnf4      bool     // a relative of RHEL that has no DNF5
 		reason    string
 		status    string // of a row that is not skipped
 		says      string
@@ -44,8 +45,11 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 		"Fedora without repository data":   {release: fedora, absent: append([]string{"moby-engine"}, all...), reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run"},
 		"Fedora without one package":       {release: fedora, absent: []string{"moby-engine"}, reason: "native_preview_required", says: "--ref build-essential --dry-run"},
 		"Fedora with all of them":          {release: fedora, installed: all, status: "present", driver: "packagekit", requests: "moby-engine"},
-		"Fedora with a compiler from Nix":  {release: fedora, nix: true, status: "present", driver: "nix", requests: "gcc-c++ gcc make moby-engine"},
-		"Ubuntu":                           {release: distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential moby-engine"},
+		"Fedora with one from Endstate":    {release: fedora, nix: ".local/state/endstate/nix-profile", status: "present", driver: "nix"},
+		"a relative of RHEL with DNF 4":    {release: distro.Release{ID: "rocky", Version: "9.6", Manager: distro.DNF}, dnf4: true, status: "missing", driver: "nix"},
+		"Debian":                           {release: distro.Release{ID: "debian", Version: "13", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential docker.io docker-cli"},
+		"Fedora with a compiler from Nix":  {release: fedora, nix: ".nix-profile", status: "present", driver: "nix", requests: "gcc-c++ gcc make moby-engine"},
+		"Ubuntu":                           {release: distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential docker.io"},
 		"openSUSE":                         {release: distro.Release{ID: "opensuse-tumbleweed", Version: "20261201", Manager: distro.Zypper}, reason: "native_approval_unavailable", says: "Install gcc-c++, gcc, make with it yourself"},
 		"Arch":                             {release: distro.Release{ID: "arch", Manager: distro.Pacman}, reason: "native_approval_unavailable", says: "Install gcc, make with it yourself"},
 		"a distribution without an answer": {status: "missing", driver: "nix"},
@@ -78,10 +82,14 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 				}
 				return out, nil
 			}
-			if tc.nix {
+			if tc.nix != "" {
 				home, _ := os.UserHomeDir()
-				writeRepoFile(t, home, ".nix-profile/bin/g++", "")
+				t.Setenv("XDG_STATE_HOME", "")
+				t.Setenv("ENDSTATE_NIX_PROFILE", "")
+				writeRepoFile(t, home, tc.nix+"/bin/g++", "")
 			}
+			hasDNF5 = func() bool { return !tc.dnf4 }
+			t.Cleanup(func() { hasDNF5 = func() bool { return true } })
 			plan := runTargetPlan(t, PlanFlags{
 				Manifest: writeTempManifest(t, `{"version":1,"name":"fixture","apps":[],"sourceInventory":{"apt":["build-essential","docker-ce"]}}`),
 				Choices:  writeTempManifest(t, `{"version":1,"target":"linux","apps":{"apt:build-essential":{"alternative":"gcc"},"apt:docker-ce":{"alternative":"moby-engine"}}}`),
@@ -89,6 +97,9 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 			row := plan.row("gcc")
 			if row.Reason != tc.reason || !strings.Contains(row.Message, tc.says) || tc.status != "" && (row.CurrentStatus != tc.status || row.Driver != tc.driver) {
 				t.Errorf("%q, driver %q, reason %q, message %q", row.CurrentStatus, row.Driver, row.Reason, row.Message)
+			}
+			if tc.dnf4 && (plan.row("moby-engine").Reason == "native_preview_required" || strings.Contains(plan.row("moby-engine").Message, "endstate native")) {
+				t.Errorf("a line that DNF 4 cannot run: %+v", plan.row("moby-engine"))
 			}
 			if tc.status == "missing" && row.Ref != "gcc" {
 				t.Errorf("the compiler from Nix: %+v", row)

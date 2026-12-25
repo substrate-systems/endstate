@@ -30,8 +30,8 @@ func fakeDNF(t *testing.T, body string) runCommand {
 
 func TestAFailedPreviewSaysWhatDNFSaid(t *testing.T) {
 	_, err := prepare(context.Background(), []string{"editor"}, false, fakeDNF(t,
-		`echo "Updating and loading repositories:"; echo "No match for argument: editor" >&2; exit 1`))
-	if err == nil || !strings.Contains(err.Error(), "DNF5 says:\n") || !strings.Contains(err.Error(), "No match for argument: editor") {
+		`echo "Updating and loading repositories:"; echo "Failed to download metadata" >&2; exit 1`))
+	if err == nil || !strings.Contains(err.Error(), "DNF5 says:\n") || !strings.Contains(err.Error(), "Failed to download metadata") {
 		t.Fatalf("error: %v", err)
 	}
 	if errors.Is(err, ErrUncertain) {
@@ -81,7 +81,10 @@ func TestAnInstallationThatNeedsAnUpdateSaysSo(t *testing.T) {
 		"downgrade":          {[]string{effect("Downgrade", "editor-lib-1-1.x86_64"), effect("Replaced", "editor-lib-2-1.x86_64")}, nil},
 		"removal":            {[]string{effect("Remove", "editor-lib-1-1.x86_64")}, nil},
 		"update and removal": {[]string{effect("Upgrade", "editor-lib-2-1.x86_64"), effect("Remove", "other-1-1.x86_64")}, nil},
-		"replaced only":      {[]string{effect("Replaced", "other-1-1.x86_64")}, nil},
+		"an update that replaces another package": {[]string{effect("Upgrade", "editor-lib-2-1.x86_64"), effect("Replaced", "editor-lib-1-1.x86_64"), effect("Replaced", "other-1-1.x86_64")}, nil},
+		"a new package that replaces another":     {[]string{effect("Install", "editor-2-1.x86_64"), effect("Upgrade", "editor-lib-2-1.x86_64"), effect("Replaced", "editor-lib-1-1.x86_64"), effect("Replaced", "old-editor-1-1.x86_64")}, nil},
+		"two architectures":                       {[]string{effect("Upgrade", "editor-lib-2-1.x86_64"), effect("Replaced", "editor-lib-1-1.x86_64"), effect("Upgrade", "editor-lib-2-1.i686"), effect("Replaced", "editor-lib-1-1.i686")}, []string{"editor-lib"}},
+		"replaced only":                           {[]string{effect("Replaced", "other-1-1.x86_64")}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture := &fixtureRunner{store: `{"version":"1.0","rpms":[` + strings.Join(tc.effects, ",") + `]}`}
@@ -94,5 +97,15 @@ func TestAnInstallationThatNeedsAnUpdateSaysSo(t *testing.T) {
 				t.Errorf("error: %v", err)
 			}
 		})
+	}
+}
+
+// These are the words of DNF5 for packages that no repository has.
+func TestPackagesThatNoRepositoryHasAreNamed(t *testing.T) {
+	_, err := prepare(context.Background(), []string{"editor", "viewer"}, false, fakeDNF(t,
+		`printf 'Failed to resolve the transaction:\nNo match for argument: editor\nNo match for argument: viewer\nYou can try to add to command line:\n' >&2; exit 1`))
+	var missing *native.NotFound
+	if !errors.As(err, &missing) || !slices.Equal(missing.Packages, []string{"editor", "viewer"}) {
+		t.Fatalf("error: %v", err)
 	}
 }

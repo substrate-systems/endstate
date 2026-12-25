@@ -146,12 +146,13 @@ Docker, an SSH server and the compiler of your distribution are system packages.
 
 ```bash
 cd endstate-download
-echo "$(cat endstate-linux-amd64.tar.gz.sha256)  endstate-linux-amd64.tar.gz" | sha256sum -c &&
-  sudo install -d -m 755 /opt/endstate &&
-  sudo tar -xzf endstate-linux-amd64.tar.gz --no-same-owner -C /opt/endstate
+sudo install -d -m 755 /opt/endstate &&
+  sudo install -m 644 endstate-linux-amd64.tar.gz /opt/endstate/ &&
+  echo "$(cat endstate-linux-amd64.tar.gz.sha256)  /opt/endstate/endstate-linux-amd64.tar.gz" | sha256sum -c &&
+  sudo tar -xzf /opt/endstate/endstate-linux-amd64.tar.gz --no-same-owner -C /opt/endstate
 ```
 
-Nothing runs as the administrator unless the check prints "OK". Then make your plan again. It gives the line. When an installation needs newer packages than your system has, `endstate native` stops and gives a line that updates the system first. When DNF or APT fails, you see its own words. To update this copy, do the download and these steps again.
+The check reads the copy that only the administrator can change. Nothing is unpacked unless it prints "OK". Then make your plan again. It gives the line. When an installation needs newer packages than your system has, `endstate native` stops and gives a line that updates first. When DNF or APT fails, you see its own words. To update this copy, do the download and these steps again.
 
 ### Build from source
 

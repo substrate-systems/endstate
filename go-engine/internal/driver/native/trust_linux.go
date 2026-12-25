@@ -60,6 +60,11 @@ func CheckStateDir(dir string) error {
 	return nil
 }
 
+// administratorsOwn has the same answer for each user who asks.
+func administratorsOwn(info os.FileInfo) bool {
+	return (info.IsDir() || info.Mode().IsRegular()) && ownedBy(info, 0) && info.Mode().Perm()&0o022 == 0
+}
+
 // CheckCatalog keeps administrator replay independent of user-writable mappings.
 // If the installed catalogue is untrusted, user plans remain available. The answer is the
 // same for each user, so a plan can say which catalogue the administrator would accept.
@@ -70,7 +75,7 @@ func CheckCatalog(root string) error {
 	for _, name := range []string{"modules", "catalog"} {
 		base := filepath.Join(root, name)
 		err := filepath.Walk(base, func(path string, info os.FileInfo, err error) error {
-			if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) || !ownedBy(info, 0) || info.Mode().Perm()&0022 != 0 {
+			if err != nil || !administratorsOwn(info) {
 				return ErrUnavailable
 			}
 			if path == base {

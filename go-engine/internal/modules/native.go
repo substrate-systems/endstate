@@ -55,11 +55,24 @@ type NativeGroup struct {
 	Nix string `json:"nix"`
 }
 
+// nativeNames is for each system that has the given manager, distribution and release. An empty
+// field fits every system.
+type nativeNames struct {
+	Ref          string         `json:"ref"`
+	Manager      distro.Manager `json:"manager"`
+	Distribution string         `json:"distribution,omitempty"`
+	Release      string         `json:"release,omitempty"`
+	Packages     []string       `json:"packages"`
+}
+
 type NativeCatalog struct {
 	Version       int                                  `json:"version"`
 	Architectures map[distro.Manager]map[string]string `json:"architectures"`
 	Variants      []nativeVariant                      `json:"variants"`
-	Groups        []NativeGroup                        `json:"groups,omitempty"`
+	// Names has the packages of a ref whose name differs on a distribution. The first one that
+	// fits counts, so the ones for one release come first.
+	Names  []nativeNames `json:"names,omitempty"`
+	Groups []NativeGroup `json:"groups,omitempty"`
 }
 
 func LoadNative(root string) (NativeCatalog, error) {
@@ -80,6 +93,11 @@ func LoadNative(root string) (NativeCatalog, error) {
 			return data, fmt.Errorf("invalid or duplicate native package variant")
 		}
 		seen[key] = true
+	}
+	for _, n := range data.Names {
+		if n.Ref == "" || data.Architectures[n.Manager] == nil || len(n.Packages) == 0 || slices.Contains(n.Packages, "") {
+			return data, fmt.Errorf("invalid native package names %q", n.Ref)
+		}
 	}
 	for i, g := range data.Groups {
 		if g.Ref == "" || g.Program == "" || g.Nix == "" || data.Group(g.Ref) != &data.Groups[i] {
@@ -121,6 +139,12 @@ func (data NativeCatalog) Target(ref string, release distro.Release, arch string
 	if g := data.Group(ref); g != nil && len(g.Packages[release.Manager]) > 0 {
 		t.Packages = g.Packages[release.Manager]
 		t.Package = t.Packages[0]
+	}
+	for _, n := range data.Names {
+		if n.Ref == ref && n.Manager == release.Manager && (n.Distribution == "" || n.Distribution == release.ID) && (n.Release == "" || n.Release == release.Version) {
+			t.Packages, t.Package = n.Packages, n.Packages[0]
+			break
+		}
 	}
 	for _, v := range data.Variants {
 		if v.Ref == ref && v.Distribution == release.ID && v.Release == release.Version {

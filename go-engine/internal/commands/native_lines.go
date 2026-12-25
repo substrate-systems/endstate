@@ -15,6 +15,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/dnf5"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/native"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -87,14 +88,19 @@ func nativeRemediation(request []string) string {
 	return administratorCopy
 }
 
-// nativeUpdateFirst says how to update the system and then make the preview again. The package
-// manager itself downloads the update and checks its signatures.
+// nativeUpdateFirst says how to update and then make the preview again. The package manager
+// itself downloads the update, with the signature checks that its settings ask for.
 func nativeUpdateFirst(manager distro.Manager, needs *native.UpdateFirst, request []string) string {
 	line := "sudo dnf upgrade --refresh"
 	if manager == distro.APT {
 		line = "sudo apt update"
-		if needs.Unknown == "" {
-			line += " && sudo apt upgrade"
+		if !needs.NoList {
+			// "apt upgrade" holds back packages, for example while Ubuntu gives out an update in
+			// steps. Then the same preview would ask for the same update again.
+			line += " && sudo apt install --only-upgrade"
+			for _, name := range needs.Packages {
+				line += " " + shellWord(name)
+			}
 		}
 	}
 	preview := nativeLine(append(request, "--dry-run")...)
@@ -102,6 +108,45 @@ func nativeUpdateFirst(manager distro.Manager, needs *native.UpdateFirst, reques
 		return "The administrator updates first: " + line + "\nThen the administrator makes the preview. " + administratorCopy
 	}
 	return "Update first, then make the preview again: " + line + " && " + preview
+}
+
+// nativeNotFound names the refs whose packages no repository has, and gives the line for the
+// others. names are the packages of a ref on this distribution.
+func nativeNotFound(code envelope.ErrorCode, missing *native.NotFound, refs string, names func(ref string) []string) *envelope.Error {
+	named := &native.NotFound{}
+	var left []string
+	for _, ref := range strings.Split(refs, ",") {
+		gone := false
+		for _, name := range names(ref) {
+			if !slices.Contains(missing.Packages, name) {
+				continue
+			}
+			gone = true
+			if name != ref {
+				name += " (for " + ref + ")"
+			}
+			named.Packages = append(named.Packages, name)
+		}
+		if !gone {
+			left = append(left, ref)
+		}
+	}
+	if len(named.Packages) == 0 { // a package that no ref of the request explains
+		named.Packages, left = missing.Packages, nil
+	}
+	message := named.Error()
+	if missing.Said != nil {
+		message += ". " + missing.Said.Error()
+	}
+	failed := envelope.NewError(code, message)
+	if len(left) == 0 {
+		return failed.WithRemediation("Add a repository that has it, or install the program in another way.")
+	}
+	line := nativeLine("--ref", strings.Join(left, ","), "--dry-run")
+	if line == "" {
+		return failed.WithRemediation("The administrator can install the others without it. " + administratorCopy)
+	}
+	return failed.WithRemediation("Leave it out. The preview of the others: " + line)
 }
 
 // missingKeys are the signing keys that the packages need and that the RPM database does not

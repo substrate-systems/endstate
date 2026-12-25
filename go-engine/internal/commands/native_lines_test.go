@@ -17,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/native"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 )
 
 // lineComputer has the programs that a printed line calls. sudo passes no variable on, as the
@@ -291,15 +292,16 @@ func TestNativeSaysToUpdateFirst(t *testing.T) {
 		}
 	}
 	request := []string{"--ref", "fixture-one,fixture-two"}
-	older := &native.UpdateFirst{Packages: []string{"library"}}
+	older := &native.UpdateFirst{Packages: []string{"library", "libstdc++6"}}
 	for name, tc := range map[string]struct {
 		manager distro.Manager
 		needs   *native.UpdateFirst
 		want    string
 	}{
-		"dnf":          {distro.DNF, older, "dnf upgrade --refresh\n"},
-		"apt":          {distro.APT, older, "apt update\napt upgrade\n"},
-		"apt, no list": {distro.APT, &native.UpdateFirst{Unknown: "editor"}, "apt update\n"},
+		"dnf": {distro.DNF, older, "dnf upgrade --refresh\n"},
+		// apt upgrade holds back what a distribution gives out in steps, so it could not help.
+		"apt":          {distro.APT, older, "apt update\napt install --only-upgrade library libstdc++6\n"},
+		"apt, no list": {distro.APT, &native.UpdateFirst{NoList: true}, "apt update\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			administratorTrusts = func(administratorEngine) bool { return false }
@@ -316,6 +318,47 @@ func TestNativeSaysToUpdateFirst(t *testing.T) {
 			}
 			if did, _ := os.ReadFile(updates); string(did) != tc.want {
 				t.Errorf("%s\nupdated with %q", text, did)
+			}
+		})
+	}
+}
+
+// A package that no repository has is a final answer. It names the ref, and the other packages
+// keep their line. Nobody is asked for the same line again.
+func TestNativeLeavesOutWhatNoRepositoryHas(t *testing.T) {
+	c := newLineComputer(t)
+	administratorTrusts = func(e administratorEngine) bool { return e == installedEngines[0] }
+	names := func(ref string) []string { return map[string][]string{"moby-engine": {"docker.io", "docker-cli"}}[ref] }
+	for name, tc := range map[string]struct {
+		refs, missing, says string
+		left                string // the refs of the line, or empty without one
+	}{
+		"one of three":      {"build-essential,moby-engine,netbird", "netbird", "No repository of this system has netbird", "build-essential,moby-engine"},
+		"with another name": {"build-essential,moby-engine", "docker-cli", "No repository of this system has docker-cli (for moby-engine)", "build-essential"},
+		"all of them":       {"netbird,tailscale", "netbird tailscale", "No repository of this system has netbird, tailscale", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := nativeNotFound(envelope.ErrInstallFailed, &native.NotFound{Packages: strings.Fields(tc.missing)}, tc.refs, func(ref string) []string {
+				if n := names(ref); n != nil {
+					return n
+				}
+				return []string{ref}
+			})
+			if !strings.Contains(err.Message, tc.says) {
+				t.Errorf("message: %s", err.Message)
+			}
+			at := strings.Index(err.Remediation, "sudo ")
+			if tc.left == "" {
+				if at >= 0 {
+					t.Errorf("a line that cannot help: %s", err.Remediation)
+				}
+				return
+			}
+			if at < 0 {
+				t.Fatalf("no line: %s", err.Remediation)
+			}
+			if _, _, words := c.run(t, err.Remediation[at:]); !slices.Equal(words, []string{"native", "--ref", tc.left, "--dry-run"}) {
+				t.Errorf("words %q", words)
 			}
 		})
 	}

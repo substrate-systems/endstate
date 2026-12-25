@@ -22,6 +22,17 @@ func TestCheckCatalogRefusesTheCatalogueOfAnOrdinaryUser(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The administrator's own files are fine, whoever asks. With another answer for an ordinary
+	// user, the plan would find no engine to put in its line.
+	for path, trusted := range map[string]bool{"/": true, root: false} {
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if administratorsOwn(info) != trusted {
+			t.Errorf("%s belongs to the administrator: want %v", path, trusted)
+		}
+	}
 	for _, folder := range []string{root, "", "relative"} {
 		if err := CheckCatalog(folder); !errors.Is(err, ErrCatalog) {
 			t.Errorf("%q: %v", folder, err)

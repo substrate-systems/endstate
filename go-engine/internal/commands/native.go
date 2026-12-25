@@ -5,6 +5,8 @@ package commands
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
 
 // The host's release and PackageKit answers are seams so a test never reads
@@ -21,6 +24,22 @@ var (
 	hostReleaseFn       = func() (distro.Release, error) { return distro.New().Release() }
 	packagekitResolveFn = packagekit.Resolve
 )
+
+// hasDNF5 is false on the relatives of RHEL that still have DNF 4, which native cannot use.
+var hasDNF5 = func() bool {
+	_, err := os.Stat("/usr/bin/dnf5")
+	return err == nil
+}
+
+// canReplay reports whether native has a line for this distribution, or none by design.
+func canReplay(release distro.Release) bool { return release.Manager != distro.DNF || hasDNF5() }
+
+// inOwnProfile reports whether the program is in the Nix profile of Endstate. An earlier
+// version installed the compiler there for the build tools of a distribution.
+func inOwnProfile(program string) bool {
+	_, err := os.Stat(filepath.Join(nix.DefaultProfile(), "bin", program))
+	return err == nil
+}
 
 // Resolve native targets together. A slow package service must not prevent
 // the independent user-scope lanes from planning or applying.
@@ -37,7 +56,8 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 	for i := range resolved.Mapped {
 		r := &resolved.Mapped[i]
 		if r.Driver == modules.NativeDriver {
-			if g := data.Group(r.Ref); g != nil && len(g.Packages[release.Manager]) == 0 {
+			// Without a line for the distribution's tools, the ordinary apply installs the program.
+			if g := data.Group(r.Ref); g != nil && (len(g.Packages[release.Manager]) == 0 || !canReplay(release)) {
 				installWithNix(resolved, r, g.Nix)
 				continue
 			}
@@ -86,8 +106,15 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 			r.Reason = "native_metadata_missing"
 			continue
 		}
+		if !canReplay(release) {
+			t.Transport = ""
+		}
 		if g := data.Group(r.Ref); g != nil {
-			if own := unmanagedCopy(&modules.OtherCopies{Nix: g.Program}); own != "" {
+			own := unmanagedCopy(&modules.OtherCopies{Nix: g.Program})
+			if own == "" && inOwnProfile(g.Program) {
+				own = "the Nix program " + g.Program
+			}
+			if own != "" {
 				copies[r.AppID] = own
 				t.Status, r.Reason = string(packagekit.Installed), ReasonHostProvided
 				continue

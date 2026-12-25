@@ -42,6 +42,7 @@ type response struct {
 	Installation
 	Error       string              `json:"error,omitempty"`
 	UpdateFirst *native.UpdateFirst `json:"updateFirst,omitempty"`
+	NotFound    *native.NotFound    `json:"notFound,omitempty"`
 }
 
 func run(ctx context.Context, req request) (response, error) {
@@ -71,6 +72,9 @@ func read(req request, result []byte, runErr error) (out response, err error) {
 	decodeErr := json.Unmarshal(result, &out)
 	if decodeErr == nil && out.UpdateFirst != nil {
 		return out, out.UpdateFirst
+	}
+	if decodeErr == nil && out.NotFound != nil {
+		return out, out.NotFound
 	}
 	if decodeErr == nil && out.Error != "" {
 		return out, errors.New(out.Error)

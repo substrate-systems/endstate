@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -88,7 +89,11 @@ func prepare(ctx context.Context, names []string, remove bool, run runCommand) (
 	args = append(args, "--store="+store)
 	args = append(args, requests...)
 	if err := run(ctx, dir, args...); err != nil {
-		return nil, fmt.Errorf("store DNF5 transaction: %w", err)
+		err = fmt.Errorf("store DNF5 transaction: %w", err)
+		if missing := notFound(err); !remove && missing != nil {
+			return nil, &native.NotFound{Packages: missing, Said: err}
+		}
+		return nil, err
 	}
 	if _, missing := os.Lstat(store); !remove && errors.Is(missing, os.ErrNotExist) {
 		return nil, errors.New("these packages are installed already, so there is nothing to install")
@@ -162,6 +167,16 @@ func (tx *Transaction) Close() error {
 	}
 	tx.state.dir = ""
 	return nil
+}
+
+var noMatch = regexp.MustCompile(`(?m)^\s*No match for argument: (\S+)$`)
+
+// notFound are the packages that DNF5 names when no repository has them.
+func notFound(err error) (names []string) {
+	for _, found := range noMatch.FindAllStringSubmatch(err.Error(), -1) {
+		names = append(names, found[1])
+	}
+	return names
 }
 
 func commandOptions(dir string) []string {

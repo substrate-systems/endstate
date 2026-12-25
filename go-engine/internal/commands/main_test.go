@@ -129,6 +129,7 @@ func TestMain(m *testing.M) {
 	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
 	// A snap or a system-wide Nix program of the test machine is not part of a test.
 	hostRoot = filepath.Join(os.Getenv("ENDSTATE_ROOT"), "no-host-root")
+	hasDNF5 = func() bool { return true }
 
 	// No app runs unless a test says so. The real list would make an apply
 	// depend on the programs that are open on this machine.

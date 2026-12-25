@@ -74,10 +74,14 @@ func lastPart(file *os.File) []byte {
 	if err != nil {
 		return nil
 	}
-	const most = 8 << 10
+	const most = 16 << 10
 	part := make([]byte, min(info.Size(), most))
 	n, _ := file.ReadAt(part, info.Size()-int64(len(part)))
-	return part[:n]
+	part = part[:n]
+	if info.Size() > most { // it can begin in the middle of an address, which then keeps its sign-in
+		_, part, _ = bytes.Cut(part, []byte("\n"))
+	}
+	return part
 }
 
 // rpmkeys runs the distribution's own rpmkeys. Its answer is also valid with an error.

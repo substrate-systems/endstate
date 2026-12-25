@@ -2389,17 +2389,20 @@ The engine never adds a key. When the distribution's own key file has every miss
 Without `--json`, `native` prints the packages and then this line. The receipt does not hold it.
 A refused approval, a missing administrator privilege and a catalogue that the administrator does not trust have the next step in `error.remediation`: the line for a new preview at its end, or the link to the readme when no engine belongs to the administrator.
 
-When DNF5 or APT fails, `error.message` ends with the last lines that it printed, after "DNF5 says:" or "APT says:". There are 20 lines at most, on lines of their own, without the sign-in of a repository address.
+When DNF5 or APT fails, `error.message` ends with the last lines that it printed, after "DNF5 says:" or "APT says:". There are 20 whole lines at most, on lines of their own. An address keeps only its host, because the rest can hold a sign-in or a token.
 
-Some installations need an update of the system first. Then `native` stops before it changes a package, and `error.remediation` has the update and the preview in one line. The package manager downloads the update and checks its signatures.
+Some installations need an update of the system first. Then `native` stops before it changes a package, and `error.remediation` has the update and the preview in one line. The package manager downloads the update, and checks signatures as its own settings say.
 
 | Cause | Line before the preview |
 |-------|-------------------------|
 | DNF5 would also move an installed package to a newer version | `sudo dnf upgrade --refresh` |
-| APT would also move an installed package to a newer version | `sudo apt update && sudo apt upgrade` |
-| The list of APT does not have the package, or there is no list yet | `sudo apt update` |
+| APT would also move an installed package to a newer version | `sudo apt update && sudo apt install --only-upgrade <packages>` |
+| APT has not read the list of any repository yet | `sudo apt update` |
 
-Without an engine that belongs to the administrator, the text has the update and the link to the readme. When the package manager would also remove or downgrade a package, an update does not help, and there is no line.
+Without an engine that belongs to the administrator, the text has the update and the link to the readme. When the package manager would also remove, replace or downgrade a package, an update does not help, and there is no line.
+The APT line names the packages, because `apt upgrade` can hold one back, for example while Ubuntu gives out an update in steps. APT then counts them as installed by hand, so `apt autoremove` does not remove them later. When the administrator holds one of them, the preview fails and there is no line.
+
+A package that no repository of the system has is a final answer. `error.message` names it with its ref, and `error.remediation` has the preview of the other refs, when there are any. The answer comes from the lists that the package manager has. Older lists can lack a package that is new in a repository, and then the administrator updates the lists.
 
 Each line starts with `sudo env ENDSTATE_ROOT=<folder>` and names the engine by its whole path. The engine takes the first of these that belongs to the administrator, with its catalogue, and that no other user can change:
 
@@ -2411,8 +2414,9 @@ An engine in a home folder is never one of them. When there is no other, there i
 A row whose package `native` does not accept has no line. Its message names the package to install with the distribution's package manager.
 With `plan --target`, the message has no line, because the line depends on the other computer.
 
-A ref can stand for several packages. `build-essential` is `gcc-c++`, `gcc` and `make` on Fedora, and `build-essential` on Debian and Ubuntu. `mapping.native.packages` lists them, and `mapping.native.package` is the first one.
-`native` asks only for those that are not installed. When the person has the compiler from Nix, the row is `present` with driver `nix`, and no line names the ref.
+A ref can stand for several packages. `build-essential` is `gcc-c++`, `gcc` and `make` on Fedora, and `build-essential` on Debian and Ubuntu. A package can also have another name there: `moby-engine` is `docker.io` on Debian and Ubuntu. `mapping.native.packages` lists them, and `mapping.native.package` is the first one.
+`native` asks only for those that are not installed. When the person has the compiler from Nix, installed by Endstate or not, the row is `present` with driver `nix`, and no line names the ref.
+`native` needs DNF5. A relative of RHEL that has only DNF 4 gets no line, and the Nix package of the group installs in the ordinary apply.
 On openSUSE and Arch the message names the packages to install by hand. On a distribution without an entry in `catalog/native-packages.json`, the Nix package of the group installs in the ordinary apply.
 
 The engine accepts new installations only. It uses configured repositories and each manager's trust policy.

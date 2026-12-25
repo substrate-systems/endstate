@@ -98,7 +98,7 @@ func nativeRequests(refs string, release distro.Release) ([]string, error) {
 			return nil, fmt.Errorf("no native catalogue target for %q on this distribution", ref)
 		}
 		names := t.Names()
-		if data.Group(ref) != nil {
+		if len(t.Packages) > 0 {
 			// A person who has a part of the group, such as only the compiler, needs the rest.
 			installed, err := newHostPackagesFn().Installed(release.Manager, names)
 			if err != nil {
@@ -220,6 +220,9 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 		failed := envelope.NewError(failure, err.Error())
 		if needs := (*native.UpdateFirst)(nil); errors.As(err, &needs) {
 			failed = failed.WithRemediation(nativeUpdateFirst(release.Manager, needs, request))
+		} else if missing := (*native.NotFound)(nil); errors.As(err, &missing) {
+			data, _ := modules.LoadNative(resolveRepoRootFn())
+			failed = nativeNotFound(failure, missing, refs, func(ref string) []string { return data.Target(ref, release, runtime.GOARCH).Names() })
 		}
 		return nil, failed
 	}

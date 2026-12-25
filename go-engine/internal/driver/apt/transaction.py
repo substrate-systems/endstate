@@ -18,8 +18,8 @@ def refuse(message):
     sys.exit(1)
 
 
-def update_first(**needs):
-    json.dump({"updateFirst": needs}, reply)
+def answer(**reason):
+    json.dump(reason, reply)
     sys.exit(1)
 
 
@@ -85,11 +85,17 @@ def plan(cache, names, undo):
     requested = set(names)
     if not names or len(names) != len(requested):
         refuse("A native transaction needs distinct packages.")
+    if not undo:
+        missing = [name for name in names if name not in cache or not (cache[name].is_installed or cache[name].candidate)]
+        if missing:
+            # Without the list of any repository, APT knows only the installed packages. Without
+            # a repository in its settings, there is no list to read.
+            if cache._list.list and all(file.not_source for file in cache._cache.file_list):
+                answer(updateFirst={"noList": True})
+            answer(notFound={"packages": missing})
     for key in names:
         name = package_name(key) if undo else key
         if name not in cache:
-            if not undo:
-                update_first(unknown=name)
             refuse("No matching package in the system APT cache.")
         pkg = cache[name]
         if undo:
@@ -97,17 +103,17 @@ def plan(cache, names, undo):
                 refuse("The recorded package is missing, changed or essential.")
             pkg.mark_delete(auto_fix=False, purge=False)
         else:
-            if name != pkg.name or pkg.is_installed or not pkg.candidate:
-                refuse("Only new packages with an APT candidate can be installed.")
+            if name != pkg.name or pkg.is_installed:
+                refuse("Only new packages can be installed.")
             pkg.mark_install(auto_fix=False, auto_inst=True, from_user=True)
 
     effects = []
     residual = {}
     changes = sorted(cache.get_changes(), key=lambda p: p.fullname)
     # APT also marks a new package as an upgrade.
-    updated = [pkg.name for pkg in changes if pkg.marked_upgrade and pkg.is_installed]
+    updated = [pkg.fullname for pkg in changes if pkg.marked_upgrade and pkg.is_installed]
     if updated and not undo and not any(pkg.marked_delete or pkg.marked_downgrade for pkg in changes):
-        update_first(packages=updated)
+        answer(updateFirst={"packages": updated})
     for pkg in changes:
         if undo:
             if not pkg.marked_delete or package_id(pkg, pkg.installed) not in requested:

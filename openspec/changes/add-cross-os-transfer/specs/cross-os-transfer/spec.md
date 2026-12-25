@@ -192,12 +192,19 @@ It SHALL NOT change what native checks before it changes packages.
 #### Scenario: The package manager fails
 - **WHEN** DNF5 or APT ends with an error in a preview or an installation
 - **THEN** the error SHALL have the last lines that the package manager printed
+- **AND** an address in them SHALL keep only its host
 - **AND** the outcome of an installation SHALL stay uncertain
 
 #### Scenario: The system needs an update first
-- **WHEN** an installation would also move an installed package to a newer version, and removes and downgrades nothing
-- **THEN** the engine SHALL change no package and SHALL give one line that updates the system with its package manager and makes the preview again
-- **AND** the line SHALL only read the list of packages again when APT does not have a requested package in its list
+- **WHEN** an installation would also move an installed package to a newer version, and removes, replaces and downgrades nothing
+- **THEN** the engine SHALL change no package and SHALL give one line that updates with the package manager and makes the preview again
+- **AND** the APT line SHALL name the packages to update, so that an update given out in steps is not held back
+- **AND** the line SHALL only read the lists of packages when APT has no list of any repository
+
+#### Scenario: No repository has a package
+- **WHEN** the package manager has its lists and a requested package is in none of them
+- **THEN** the engine SHALL name the package and its ref, and SHALL NOT ask for the same preview again
+- **AND** it SHALL give the preview line of the other refs, when there are any
 
 #### Scenario: The plan is for another computer
 - **WHEN** a person plans with `--target linux`
@@ -210,7 +217,7 @@ It SHALL NOT change what native checks before it changes packages.
 ### Requirement: Build tools come from the distribution
 
 The counterpart of `apt:build-essential` SHALL be the distribution's own C and C++ compiler and make, as system packages.
-The engine SHALL install a compiler through Nix instead only on a distribution whose build tools the catalogue does not name.
+The engine SHALL install a compiler through Nix instead only on a distribution whose build tools the catalogue does not name, or that has DNF without DNF5.
 
 #### Scenario: The person chooses build tools and Docker on Fedora
 - **WHEN** a plan has both choices and neither is installed
@@ -221,7 +228,7 @@ The engine SHALL install a compiler through Nix instead only on a distribution w
 - **THEN** the administrator step SHALL install only the missing packages
 
 #### Scenario: The person has a compiler already
-- **WHEN** the distribution's build tools are installed, or a compiler from Nix is in the person's profile
+- **WHEN** the distribution's build tools are installed, or a compiler from Nix is in the profile of the person or of Endstate
 - **THEN** the plan SHALL report the build tools as present and SHALL NOT put them in the line
 
 #### Scenario: The engine installs no system packages on this distribution

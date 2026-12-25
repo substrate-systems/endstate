@@ -223,23 +223,28 @@ func buildPlan(stored storedPlan, requests []string, remove bool) (plan, map[str
 }
 
 // onlyUpdates are the installed packages that a newer version replaces. It is empty when an
-// update of the system does not help, because DNF5 would also remove or downgrade something.
+// update of the system does not help, because something would also go away or be downgraded.
 func onlyUpdates(rpms []storedRPM) (updated []string) {
+	var replaced []string
 	for _, entry := range rpms {
-		switch entry.Action {
-		case "Install", "Replaced":
-		case "Upgrade":
-			name, valid := nevraName(entry.NEVRA)
-			if !valid {
-				return nil
-			}
+		name, valid := nevraName(entry.NEVRA)
+		switch {
+		case !valid:
+			return nil
+		case entry.Action == "Upgrade":
 			updated = append(updated, name)
-		default:
+		case entry.Action == "Replaced":
+			replaced = append(replaced, name)
+		case entry.Action != "Install":
 			return nil
 		}
 	}
+	// A package can also replace one with another name. Then that one goes away.
+	if slices.ContainsFunc(replaced, func(name string) bool { return !slices.Contains(updated, name) }) {
+		return nil
+	}
 	slices.Sort(updated)
-	return updated
+	return slices.Compact(updated)
 }
 
 func storedRepository(id string) (string, bool) {

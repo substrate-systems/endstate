@@ -479,7 +479,8 @@ func withModuleNames(carried map[string][]string, m *modules.Module) map[string]
 var hostRoot = "/"
 
 // unmanagedCopy names a copy of an app that neither Flatpak nor the distribution
-// lists, and is empty without one. It decides nothing but the text of a warning.
+// lists and that Endstate did not install, and is empty without one. It decides the text of a
+// warning, and that a person who has the compiler from Nix needs no build tools.
 // An AppImage or an unpacked archive can be anywhere, so it leaves no sign.
 func unmanagedCopy(copies *modules.OtherCopies) string {
 	if copies == nil {
