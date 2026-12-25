@@ -73,7 +73,9 @@ def start_and_ask(window):
         check.say(ended)
         wait("the end", lambda: not runs(), 60)
         app.wait(timeout=60)
-    if "toolbar: " not in answers:
+    # An app without the invented files has less to say. end.py writes this line only after it
+    # has reached the app, so it counts as the answer in each round.
+    if not any(line.startswith("end: ") for line in ended.splitlines()):
         sys.exit("LibreOffice gave no answers")
     return [line for line in answers.splitlines() if line.strip()]
 
