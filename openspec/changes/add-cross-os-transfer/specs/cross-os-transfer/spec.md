@@ -189,6 +189,16 @@ It SHALL NOT change what native checks before it changes packages.
 - **AND** without such a file the engine SHALL give no approval line
 - **AND** the engine SHALL NOT add a key itself
 
+#### Scenario: The package manager fails
+- **WHEN** DNF5 or APT ends with an error in a preview or an installation
+- **THEN** the error SHALL have the last lines that the package manager printed
+- **AND** the outcome of an installation SHALL stay uncertain
+
+#### Scenario: The system needs an update first
+- **WHEN** an installation would also move an installed package to a newer version, and removes and downgrades nothing
+- **THEN** the engine SHALL change no package and SHALL give one line that updates the system with its package manager and makes the preview again
+- **AND** the line SHALL only read the list of packages again when APT does not have a requested package in its list
+
 #### Scenario: The plan is for another computer
 - **WHEN** a person plans with `--target linux`
 - **THEN** the message SHALL give no line and SHALL say that a plan on that computer gives it

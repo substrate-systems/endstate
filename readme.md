@@ -151,7 +151,7 @@ echo "$(cat endstate-linux-amd64.tar.gz.sha256)  endstate-linux-amd64.tar.gz" | 
   sudo tar -xzf endstate-linux-amd64.tar.gz --no-same-owner -C /opt/endstate
 ```
 
-Nothing runs as the administrator unless the check prints "OK". Then make your plan again. It gives the line. To update this copy, do the download and these steps again.
+Nothing runs as the administrator unless the check prints "OK". Then make your plan again. It gives the line. When an installation needs newer packages than your system has, `endstate native` stops and gives a line that updates the system first. When DNF or APT fails, you see its own words. To update this copy, do the download and these steps again.
 
 ### Build from source
 

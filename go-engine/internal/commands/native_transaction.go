@@ -217,7 +217,11 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 	ctx := context.Background()
 	tx, err := prepareNative(ctx, release.Manager, requests, previous)
 	if err != nil {
-		return nil, envelope.NewError(failure, err.Error())
+		failed := envelope.NewError(failure, err.Error())
+		if needs := (*native.UpdateFirst)(nil); errors.As(err, &needs) {
+			failed = failed.WithRemediation(nativeUpdateFirst(release.Manager, needs, request))
+		}
+		return nil, failed
 	}
 	if tx.Close != nil {
 		defer tx.Close()

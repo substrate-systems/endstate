@@ -87,6 +87,23 @@ func nativeRemediation(request []string) string {
 	return administratorCopy
 }
 
+// nativeUpdateFirst says how to update the system and then make the preview again. The package
+// manager itself downloads the update and checks its signatures.
+func nativeUpdateFirst(manager distro.Manager, needs *native.UpdateFirst, request []string) string {
+	line := "sudo dnf upgrade --refresh"
+	if manager == distro.APT {
+		line = "sudo apt update"
+		if needs.Unknown == "" {
+			line += " && sudo apt upgrade"
+		}
+	}
+	preview := nativeLine(append(request, "--dry-run")...)
+	if preview == "" {
+		return "The administrator updates first: " + line + "\nThen the administrator makes the preview. " + administratorCopy
+	}
+	return "Update first, then make the preview again: " + line + " && " + preview
+}
+
 // missingKeys are the signing keys that the packages need and that the RPM database does not
 // have. file is the distribution's own key file, when it has all of them.
 type missingKeys struct {

@@ -172,6 +172,9 @@ func buildPlan(stored storedPlan, requests []string, remove bool) (plan, map[str
 	p := plan{Version: stored.Version, Remove: remove, Requests: requests, Payloads: make(map[string]string)}
 	paths := make(map[string]string)
 	seen := make(map[string]bool, len(stored.RPMs))
+	if updated := onlyUpdates(stored.RPMs); !remove && updated != nil {
+		return plan{}, nil, &native.UpdateFirst{Packages: updated}
+	}
 	for _, entry := range stored.RPMs {
 		name, valid := nevraName(entry.NEVRA)
 		if !valid || seen[entry.NEVRA] || entry.Reason == "" || strings.ContainsFunc(entry.Reason, unicode.IsControl) {
@@ -217,6 +220,26 @@ func buildPlan(stored storedPlan, requests []string, remove bool) (plan, map[str
 	}
 	slices.SortFunc(p.Packages, func(a, b Package) int { return strings.Compare(a.NEVRA, b.NEVRA) })
 	return p, paths, nil
+}
+
+// onlyUpdates are the installed packages that a newer version replaces. It is empty when an
+// update of the system does not help, because DNF5 would also remove or downgrade something.
+func onlyUpdates(rpms []storedRPM) (updated []string) {
+	for _, entry := range rpms {
+		switch entry.Action {
+		case "Install", "Replaced":
+		case "Upgrade":
+			name, valid := nevraName(entry.NEVRA)
+			if !valid {
+				return nil
+			}
+			updated = append(updated, name)
+		default:
+			return nil
+		}
+	}
+	slices.Sort(updated)
+	return updated
 }
 
 func storedRepository(id string) (string, bool) {

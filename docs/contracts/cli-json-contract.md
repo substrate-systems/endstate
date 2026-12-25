@@ -2389,6 +2389,18 @@ The engine never adds a key. When the distribution's own key file has every miss
 Without `--json`, `native` prints the packages and then this line. The receipt does not hold it.
 A refused approval, a missing administrator privilege and a catalogue that the administrator does not trust have the next step in `error.remediation`: the line for a new preview at its end, or the link to the readme when no engine belongs to the administrator.
 
+When DNF5 or APT fails, `error.message` ends with the last lines that it printed, after "DNF5 says:" or "APT says:". There are 20 lines at most, on lines of their own, without the sign-in of a repository address.
+
+Some installations need an update of the system first. Then `native` stops before it changes a package, and `error.remediation` has the update and the preview in one line. The package manager downloads the update and checks its signatures.
+
+| Cause | Line before the preview |
+|-------|-------------------------|
+| DNF5 would also move an installed package to a newer version | `sudo dnf upgrade --refresh` |
+| APT would also move an installed package to a newer version | `sudo apt update && sudo apt upgrade` |
+| The list of APT does not have the package, or there is no list yet | `sudo apt update` |
+
+Without an engine that belongs to the administrator, the text has the update and the link to the readme. When the package manager would also remove or downgrade a package, an update does not help, and there is no line.
+
 Each line starts with `sudo env ENDSTATE_ROOT=<folder>` and names the engine by its whole path. The engine takes the first of these that belongs to the administrator, with its catalogue, and that no other user can change:
 
 1. The engine that is running.

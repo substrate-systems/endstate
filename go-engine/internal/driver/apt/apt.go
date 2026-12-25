@@ -40,7 +40,8 @@ type request struct {
 
 type response struct {
 	Installation
-	Error string `json:"error,omitempty"`
+	Error       string              `json:"error,omitempty"`
+	UpdateFirst *native.UpdateFirst `json:"updateFirst,omitempty"`
 }
 
 func run(ctx context.Context, req request) (response, error) {
@@ -61,16 +62,29 @@ func run(ctx context.Context, req request) (response, error) {
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 5 * time.Second
-	result, runErr := cmd.Output()
+	result, err := cmd.Output()
+	return read(req, result, err)
+}
+
+// read is the answer of the script to req.
+func read(req request, result []byte, runErr error) (out response, err error) {
 	decodeErr := json.Unmarshal(result, &out)
+	if decodeErr == nil && out.UpdateFirst != nil {
+		return out, out.UpdateFirst
+	}
 	if decodeErr == nil && out.Error != "" {
 		return out, errors.New(out.Error)
 	}
 	if runErr != nil || decodeErr != nil {
+		failed := errors.New("cannot inspect the system APT cache or package database")
 		if req.Commit {
-			return out, native.ErrUncertain
+			failed = native.ErrUncertain
 		}
-		return out, errors.New("cannot inspect the system APT cache or package database")
+		var exit *exec.ExitError
+		if errors.As(runErr, &exit) {
+			failed = native.Said("APT", failed, exit.Stderr)
+		}
+		return out, failed
 	}
 	return out, nil
 }

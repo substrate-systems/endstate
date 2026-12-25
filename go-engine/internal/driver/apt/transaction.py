@@ -18,6 +18,11 @@ def refuse(message):
     sys.exit(1)
 
 
+def update_first(**needs):
+    json.dump({"updateFirst": needs}, reply)
+    sys.exit(1)
+
+
 try:
     import apt
     import apt_pkg
@@ -83,6 +88,8 @@ def plan(cache, names, undo):
     for key in names:
         name = package_name(key) if undo else key
         if name not in cache:
+            if not undo:
+                update_first(unknown=name)
             refuse("No matching package in the system APT cache.")
         pkg = cache[name]
         if undo:
@@ -96,7 +103,12 @@ def plan(cache, names, undo):
 
     effects = []
     residual = {}
-    for pkg in sorted(cache.get_changes(), key=lambda p: p.fullname):
+    changes = sorted(cache.get_changes(), key=lambda p: p.fullname)
+    # APT also marks a new package as an upgrade.
+    updated = [pkg.name for pkg in changes if pkg.marked_upgrade and pkg.is_installed]
+    if updated and not undo and not any(pkg.marked_delete or pkg.marked_downgrade for pkg in changes):
+        update_first(packages=updated)
+    for pkg in changes:
         if undo:
             if not pkg.marked_delete or package_id(pkg, pkg.installed) not in requested:
                 refuse("APT requested removal outside the recorded transaction.")
@@ -163,4 +175,8 @@ def main():
             return {"effects": effects}
 
 
-json.dump(main(), reply)
+try:
+    result = main()
+except Exception as error:  # Without a reply, the engine shows these words of APT.
+    sys.exit(str(error) or type(error).__name__)
+json.dump(result, reply)

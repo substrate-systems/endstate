@@ -3,6 +3,7 @@
 package dnf5
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/native"
@@ -35,17 +36,48 @@ func systemCommand() (runCommand, error) {
 				return ErrOffline
 			}
 		}
-		cmd := exec.CommandContext(ctx, executable, args...)
-		cmd.Dir = dir
-		// Inherited environment settings can change DNF5's repositories or RPM behaviour.
-		cmd.Env = []string{"LANG=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "TMPDIR=" + dir}
-		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-		cmd.WaitDelay = 5 * time.Second
-		if err := cmd.Run(); err != nil {
-			return errors.Join(ctx.Err(), err)
-		}
-		return ctx.Err()
+		return runDNF(ctx, executable, dir, args)
 	}, nil
+}
+
+func runDNF(ctx context.Context, executable, dir string, args []string) error {
+	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd.Dir = dir
+	// Inherited environment settings can change DNF5's repositories or RPM behaviour.
+	cmd.Env = []string{"LANG=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "TMPDIR=" + dir}
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 5 * time.Second
+	// Files, because a program that a package starts could keep a pipe open after DNF5 ends.
+	stdout, err := os.CreateTemp(dir, "stdout-")
+	if err != nil {
+		return err
+	}
+	defer stdout.Close()
+	stderr, err := os.CreateTemp(dir, "stderr-")
+	if err != nil {
+		return err
+	}
+	defer stderr.Close()
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Run(); err != nil {
+		words := lastPart(stderr)
+		if len(bytes.TrimSpace(words)) == 0 {
+			words = lastPart(stdout)
+		}
+		return native.Said("DNF5", errors.Join(ctx.Err(), err), words)
+	}
+	return ctx.Err()
+}
+
+func lastPart(file *os.File) []byte {
+	info, err := file.Stat()
+	if err != nil {
+		return nil
+	}
+	const most = 8 << 10
+	part := make([]byte, min(info.Size(), most))
+	n, _ := file.ReadAt(part, info.Size()-int64(len(part)))
+	return part[:n]
 }
 
 // rpmkeys runs the distribution's own rpmkeys. Its answer is also valid with an error.

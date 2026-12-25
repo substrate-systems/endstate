@@ -278,3 +278,45 @@ func TestNativeWithoutACatalogueSaysWhatToType(t *testing.T) {
 		t.Errorf("words %q", words)
 	}
 }
+
+// The update comes before the preview, in one line. Without an engine of the administrator
+// the person gets the update and where the steps for a copy are.
+func TestNativeSaysToUpdateFirst(t *testing.T) {
+	c := newLineComputer(t)
+	updates := filepath.Join(c.folder, "updates")
+	for _, manager := range []string{"dnf", "apt"} {
+		body := "#!/bin/bash\necho " + manager + " \"$@\" >> " + shellWord(updates) + "\n"
+		if err := os.WriteFile(filepath.Join(c.folder, "bin", manager), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := []string{"--ref", "fixture-one,fixture-two"}
+	older := &native.UpdateFirst{Packages: []string{"library"}}
+	for name, tc := range map[string]struct {
+		manager distro.Manager
+		needs   *native.UpdateFirst
+		want    string
+	}{
+		"dnf":          {distro.DNF, older, "dnf upgrade --refresh\n"},
+		"apt":          {distro.APT, older, "apt update\napt upgrade\n"},
+		"apt, no list": {distro.APT, &native.UpdateFirst{Unknown: "editor"}, "apt update\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			administratorTrusts = func(administratorEngine) bool { return false }
+			alone := nativeUpdateFirst(tc.manager, tc.needs, request)
+			if !strings.HasSuffix(alone, administratorCopy) || strings.Contains(alone, "ENDSTATE_ROOT") {
+				t.Errorf("without a copy of the administrator: %s", alone)
+			}
+			administratorTrusts = func(e administratorEngine) bool { return e == installedEngines[0] }
+			text := nativeUpdateFirst(tc.manager, tc.needs, request)
+			_ = os.Remove(updates)
+			_, _, words := c.run(t, text[strings.Index(text, "sudo "):])
+			if !slices.Equal(words, slices.Concat([]string{"native"}, request, []string{"--dry-run"})) {
+				t.Errorf("%s\nwords %q", text, words)
+			}
+			if did, _ := os.ReadFile(updates); string(did) != tc.want {
+				t.Errorf("%s\nupdated with %q", text, did)
+			}
+		})
+	}
+}
