@@ -68,7 +68,7 @@ func TestEmitConfigResolutionExactJSON(t *testing.T) {
 				"version":1,"runId":"apply-resolution","timestamp":"<timestamp>","event":"config-resolution",
 				"captureId":"legacy-capture","moduleId":"apps.legacy","configSetId":"legacy",
 				"targetCandidates":[],"resolution":"legacy_unverified","reason":null,"migrationPath":[],
-				"label":"Compatibility unknown","message":"These settings carry no version, so compatibility could not be verified.","remediation":"Review these settings and enable restore only if you trust this backup."
+				"label":"Compatibility unknown","message":"Endstate did not record which version these settings come from, so compatibility could not be verified.","remediation":"Review these settings and enable restore only if you trust this backup."
 			}`,
 		},
 	}
