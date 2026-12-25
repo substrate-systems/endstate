@@ -227,7 +227,7 @@ class Program:
             text = "REGEDIT4\n"
             for key, values in self.want["registry"].items():
                 text += f"\n[{key.replace('HKCU', 'HKEY_CURRENT_USER').replace('HKLM', 'HKEY_LOCAL_MACHINE')}]\n"
-                text += "".join(f'"{n}"="{v}"\n' for n, v in values.items())
+                text += "".join(f'"{n}"={v}\n' if v.startswith("dword:") else f'"{n}"="{v}"\n' for n, v in values.items())
             path = self.space / "drive_c/wanted.reg"
             path.write_text(text)
             self.run("regedit", "/S", "C:\\wanted.reg")

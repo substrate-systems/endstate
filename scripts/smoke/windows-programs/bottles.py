@@ -247,7 +247,8 @@ def microphones():
     print("found:", found)
     exe = str(found[0].relative_to(bottle("rode") / "drive_c")) if found else f"{want['folder']}/{want['start']}"
     t.note("RODE Central: install without a click", "passed" if code == 0 and "=True" in there("rode", want["listed"], exe) else "failed", f"exit {code}, {time.time() - began:.0f} s; {there('rode', want['listed'], exe)}")
-    process = opened("bash", script, START, "C:\\" + exe.replace("/", "\\"))
+    begin = lambda: opened("bash", script, START, "C:\\" + exe.replace("/", "\\"))
+    process = begin()
     ident, title, seconds = t.wait_window("R.?DE", 90)
     time.sleep(12)
     t.shot("rode")

@@ -53,7 +53,7 @@ def module_of_crash(program, file):
 def main():
     file = raw_viewer.photo(t)
     for runner in (t.RUNNER, f"{t.RUNNER}-other"):
-        want = t.describe(f"starts-{runner}", runner=runner)
+        want = t.describe(f"starts-{runner}", runner=runner, registry=False)
         code, text = t.tool("apply", want)
         program = t.state.Program(want)
         label = f"{program.runner['name']} {program.runner['version']}"

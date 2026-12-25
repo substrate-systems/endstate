@@ -34,7 +34,8 @@
       "sha256": "873f6dab452bd058f8ac9ad253b410f73d8d9edf44139aa5e86214d94ad3fc93",
       "args": ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART"]
     },
-    "folder": "Program Files/LibRaw/FastRawViewer", "start": "FastRawViewer.exe", "listed": "^FastRawViewer"
+    "folder": "Program Files/LibRaw/FastRawViewer", "start": "FastRawViewer.exe", "listed": "^FastRawViewer",
+    "registry": {"HKCU\\Software\\LibRaw LLC\\FastRawViewer\\Prefs": {"GraphicsEngine3": "dword:00000003", "GPUProcessing2": "dword:00000000"}}
   },
   "rode-central": {
     "program": "RODE Central", "version": "2.2.0",

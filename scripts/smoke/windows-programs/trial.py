@@ -47,8 +47,10 @@ def describe(space, runner=RUNNER, older=False, registry=True):
         want["version"] = old["version"]
         want["installer"] |= {"url": old["url"], "sha256": old["sha256"]}
     want |= {"runner": RUNNERS[runner], "space": space}
-    if registry:
-        want["registry"] = {"HKCU\\Software\\Wine\\DllOverrides": {"winemenubuilder.exe": "disabled"}}
+    if not registry:
+        want.pop("registry", None)
+    else:
+        want["registry"] = want.get("registry", {}) | {"HKCU\\Software\\Wine\\DllOverrides": {"winemenubuilder.exe": "disabled"}}
     path = OUT / f"wanted-{space}{'-older' if older else ''}{'' if runner == RUNNER else '-' + runner}.json"
     path.write_text(json.dumps(want, indent=2))
     return path
@@ -275,23 +277,30 @@ def use_rode(program, again=False, tag=""):
         return False, f"no window, exit code {process.poll()}", process
     first = words(f"open{tag}")
     print("words:", " ".join(w for w, _, _ in first))
-    pressed, changed = [], []
-    for number in range(0 if again else 8):
-        choice = next(((w, x, y) for w, x, y in words("open" if not number else f"press-{number}")
-                       if w not in pressed and re.fullmatch(r"continue|next|skip|start|started|later|devices|recordings?|settings|preferences|help|about|support|back|close", w, re.I)), None)
-        if not choice:
-            break
-        before = sh(["import", "-window", ident, "-format", "%#", "info:"])
-        pressed.append(choice[0])
-        sh(["xdotool", "mousemove", str(choice[1]), str(choice[2]), "click", "1"])
-        time.sleep(4)
-        shot(f"press-{number + 1}")
-        after = sh(["import", "-window", ident, "-format", "%#", "info:"])
-        changed.append(f"{choice[0]}: {'the picture changed' if before != after else 'nothing changed'}")
-        print("pressed", choice, changed[-1], "| words now:", " ".join(w for w, _, _ in words(f"press-{number + 1}")))
-    print("windows:", windows())
     code = close(ident, process, f"close{tag}")
-    return bool(first) and code == 0, f"window '{title}' after {seconds:.0f} s, {len(first)} words read from the picture, pressed: {changed}, exit code {code}", process
+    if not again:
+        press_rode(lambda: launch(program), lambda started: stop(program, started))
+    return bool(first) and code == 0, f"window '{title}' after {seconds:.0f} s, {len(first)} words read from the picture, exit code {code}", process
+
+
+def press_rode(begin, end):
+    """The first page has three things to press. Each gets a fresh start; the places are from the edge of the window."""
+    for name, right, top in (("settings", 28, 46), ("help", 60, 46), ("troubleshooting", 509, 713)):
+        process = begin()
+        ident, _, _ = wait_window(r"R.?DE", 120)
+        time.sleep(10)
+        box = dict(re.findall(r"^(\w+)=(\d+)$", sh(["xdotool", "getwindowgeometry", "--shell", ident or "0"]), re.M))
+        shot(f"rode-{name}-before")
+        before = {w for w, _, _ in words(f"rode-{name}-before")}
+        if box:
+            sh(["xdotool", "mousemove", str(int(box["X"]) + int(box["WIDTH"]) - right), str(int(box["Y"]) + top), "click", "1"])
+        time.sleep(6)
+        shot(f"rode-{name}")
+        after = [w for w, _, _ in words(f"rode-{name}")]
+        print(f"after {name}:", " ".join(after))
+        note(f"2 without a device: {name}", "passed" if set(after) - before else "look", f"{len(set(after) - before)} new words: {' '.join(w for w in after if w not in before)[:200]}")
+        close(ident, process, f"rode-{name}-close")
+        end(process)
 
 
 USE = {"notepad-plus-plus": use_notepad, "jpegview": use_jpegview, "foobar2000": use_foobar, "rode-central": use_rode}
