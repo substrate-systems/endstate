@@ -210,6 +210,14 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
 			},
+			"lock": {
+				Supported: true,
+				Flags:     []string{"--from", "--out", "--json"},
+			},
+			"unlock": {
+				Supported: true,
+				Flags:     []string{"--from", "--out", "--json"},
+			},
 			"profile": {
 				Supported: true,
 				Flags:     []string{"--json"},

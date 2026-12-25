@@ -294,11 +294,33 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `updates` | List the updates that Winget, Chocolatey, Flatpak or Homebrew offer now, without installing anything. With `--events jsonl`, each package manager's updates come as soon as it answers. A package manager that gives no answer is named. Another command that needs the package managers, such as a save, stops it |
 | `install-updates` | Install the updates that you saw, for one app, several or all (`--from <answer of updates>`), with Winget, Chocolatey, Flatpak or Homebrew. `--dry-run` first says which apps get a new version, which stay and why, and how often Windows asks for permission. An app that you keep on its version, and on Windows and a Mac one that Endstate sees open, stays as it is. Endstate does not know the program of each app, so save your work first. `--stop-file <file>` ends the run after the app at work |
 | `saves` | Endstate's own copies of the saves of this computer: `saves keep --from <file>` takes a file that `capture` made here, `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
+| `lock` | Make a copy of a save that opens only with a password (`--from <file> --out <new file>`). See [A password on a save](#a-password-on-a-save) |
+| `unlock` | Make an ordinary save of a locked one (`--from <file> --out <new file>`) |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `version` | Print the version, also as `endstate --version` |
 | `report` | Show history of previous runs and their outcomes |
 | `schedule` | Save what changed once a day (`schedule set --save-changes on`), configure drift checks, inspect registration and results, run checks, or discard an uncertain upload |
 | `profile inspect <path> --json` | Read the inventory of a save or a manifest without machine evaluation |
+
+### A password on a save
+
+A save opens without a password. You can lock a copy of it before it goes to a stick or into a cloud folder:
+
+```bash
+endstate lock --from my-computer.endstate --out my-computer-locked.endstate
+endstate unlock --from my-computer-locked.endstate --out my-computer.endstate
+```
+
+Endstate asks for the password and shows nothing while you type. It has at least 12 characters. Take four words that have nothing to do with each other.
+
+**Nobody can open the locked file without the password. Endstate cannot reset it or look it up.** Write it down. If you forget it and the old computer still works, make a new save there.
+
+- `lock` leaves your save as it is, and `unlock` the locked file. Delete the readable copy yourself when you no longer need it. Neither command replaces a file that exists.
+- The password protects only the save. Photos and documents beside it on a disk stay readable for anybody who has the disk.
+- `plan`, `apply` and all other commands need the ordinary save, so unlock it first. For a locked one they say `SAVE_LOCKED` and change nothing. `backup push` uploads it as it is.
+- The other computer needs an Endstate that has `unlock`. An older one says that the file is damaged.
+- A script gives the password as one line on standard input. There is no option and no environment variable for it.
+- The locked file is an [`age`](https://age-encryption.org/v1) file, so other `age` programs open it with the password too.
 
 ### The daily run
 

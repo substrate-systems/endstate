@@ -92,7 +92,7 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 
 #### Scenario: Password given as an option
 - **WHEN** a person adds `--password` with a value
-- **THEN** the command fails and does not repeat the value
+- **THEN** the command fails and does not repeat the value, also not with `--debug-cli`
 
 #### Scenario: Password beside the options
 - **WHEN** a person adds a word that is no option to `lock` or `unlock`
@@ -189,6 +189,10 @@ Every command that reads the content of a save, except `unlock` and `files`, SHA
 - **WHEN** `schedule enable --manifest <locked save>` runs
 - **THEN** it fails with `SAVE_LOCKED` and changes no schedule
 
+#### Scenario: The baseline became a locked file
+- **WHEN** `schedule run` finds that its save is a locked one now
+- **THEN** the check fails with `SAVE_LOCKED`, and no text calls the save damaged
+
 #### Scenario: The app sets the baseline
 - **WHEN** a person saves with a password and scheduled checks are on
 - **THEN** the app does not make the locked file the baseline
@@ -211,7 +215,7 @@ Every command that reads the content of a save, except `unlock` and `files`, SHA
 - **AND** the result says that the setup holds no record of the documents
 
 ### Requirement: The person learns the consequences
-Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. After locking, the app and the result of `lock` SHALL name the oldest version that opens the file, and SHALL say that an older one calls it damaged.
+Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. After locking, the app and the result of `lock` SHALL say that the other computer needs an Endstate with the command `unlock`, and that an older one calls the file damaged. The app MAY name the oldest version that has it.
 
 #### Scenario: Before the password
 - **WHEN** a person chooses to lock a save
@@ -219,7 +223,7 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 
 #### Scenario: After locking
 - **WHEN** a save was locked
-- **THEN** the person reads which version the other computer needs and that it must be updated first
+- **THEN** the person reads that the other computer needs an Endstate with `unlock`, so an older one must be updated first
 
 #### Scenario: Save together with documents
 - **WHEN** a locked save goes to a disk with photos and documents

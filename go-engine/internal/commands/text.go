@@ -46,7 +46,7 @@ func Text(result interface{}, failed bool) string {
 		}
 	}
 	switch r := result.(type) {
-	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData:
+	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LockedSaveResult:
 		return fmt.Sprint(r)
 	}
 	return ""

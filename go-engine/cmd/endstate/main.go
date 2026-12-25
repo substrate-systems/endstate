@@ -42,6 +42,8 @@ Commands:
   updates         List the updates that the package managers offer now (changes nothing)
   install-updates Install the updates that you saw, one app after the other
   saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
+  lock            Make a copy of a save that opens only with a password
+  unlock          Make an ordinary save of a locked one
   plan            Generate execution plan
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
@@ -77,7 +79,7 @@ Per-command flags:
   --show-left-out      List also what --only and --restore-filter leave out (plan, apply --dry-run)
   --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
                        home-manager configuration during rollback (opt-in)
-  --out <path>         Output file path (capture)
+  --out <path>         Output file path (capture, lock, unlock)
   --name <name>        Manifest name (capture)
   --profile <name>     Profile name for output (capture)
   --portable           Capture apps and declared preferences without copying config files
@@ -98,6 +100,7 @@ Per-command flags:
   --restore-filter <e> Restore only these modules; _manifest selects what belongs to none (plan, restore, apply, rebuild, verify)
   --restore-target <m> Map capture ID to target instance; repeatable (restore, apply, rebuild)
   --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild); a file to keep (saves keep); the answer of updates (install-updates)
+  --from <file>        The save to lock or to unlock (lock, unlock)
   --from <source>      External package-list source to import (import; e.g. unigetui)
   --path <file>        Source bundle file to import (import)
   --no-restore         Install without restoring configuration (rebuild); verify skips settings and configuration that restore would have changed
@@ -242,6 +245,8 @@ type parsedArgs struct {
 	positionalArgs []string
 
 	unknownFlag string // the first flag that the engine does not know, without its value
+
+	lockInvalid bool // lock or unlock with anything that they do not take
 }
 
 func parseArgs(args []string) parsedArgs {
@@ -261,6 +266,10 @@ func parseArgs(args []string) parsedArgs {
 
 	if p.command != "rollback" && p.command != "native" { // these two check their own form
 		args = splitOptionValues(args)
+	}
+	if p.command == "lock" || p.command == "unlock" {
+		parseLockArgs(&p, args[i:])
+		return p
 	}
 	for i < len(args) {
 		arg := args[i]
@@ -656,6 +665,54 @@ func parseArgs(args []string) parsedArgs {
 	return p
 }
 
+// parseLockArgs takes only what lock and unlock need, and remembers nothing of the rest: a person
+// can have typed the password there.
+func parseLockArgs(p *parsedArgs, args []string) {
+	for i := 0; i < len(args); i++ {
+		value := map[string]*string{"--from": &p.from, "--out": &p.out}[args[i]]
+		switch {
+		case args[i] == "--json":
+			p.jsonMode = true
+		case args[i] == "--debug-cli":
+			p.debugCLI = true
+		case args[i] == "--help" || args[i] == "-h":
+			p.helpRequested = true
+		case value != nil && *value == "" && i+1 < len(args) && args[i+1] != "" && !strings.HasPrefix(args[i+1], "--"):
+			i++
+			*value = args[i]
+		default:
+			p.lockInvalid = true
+		}
+	}
+}
+
+// savePath gives the path of the save that a command reads, and "" for a command that reads none or
+// only carries it. lockedInputs in the tests has a row for each option of every command.
+func savePath(p parsedArgs) string {
+	first := func(subcommands ...string) bool {
+		return len(p.positionalArgs) > 0 && slices.Contains(subcommands, p.positionalArgs[0])
+	}
+	switch p.command {
+	case "plan", "apply", "verify", "restore", "scan", "capture", "export-config", "validate-export":
+		return p.manifest
+	case "schedule":
+		if first("enable") {
+			return p.manifest
+		}
+	case "rebuild":
+		return p.from
+	case "saves":
+		if first("keep") {
+			return p.from
+		}
+	case "profile":
+		if first("validate", "inspect") && len(p.positionalArgs) > 1 {
+			return p.positionalArgs[1]
+		}
+	}
+	return ""
+}
+
 // optionsWithValue are the options whose value can also stand after an equals sign. Those that
 // limit a command are not here: parseArgs reads their second form itself.
 var optionsWithValue = []string{
@@ -783,6 +840,10 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate backup <subcommand> [flags] [--json] [--events jsonl]\n\nSubcommands:\n  signup --email <addr> --save-recovery-to <path>\n                              Create account (passphrase + optional 24-word phrase via stdin)\n  claim --token <token> --save-recovery-to <path>\n                              Attach credentials to a pre-account using the bearer claim token\n                              from the buyer's purchase email (passphrase via stdin).\n                              Replaces any existing local session on success.\n  login --email <addr>          Sign in (passphrase via stdin)\n  logout                        Clear local session\n  status                        Report current session state\n  subscribe                     Start an Endstate Cloud subscription checkout (returns checkoutUrl for the GUI to open)\n  browser-session               Mint a 60s /account portal handoff token (returns sessionToken + accountUrl for the GUI to open)\n  push --profile <path> [--backup-id <id>] [--name <label>]\n                              Encrypt and upload a profile\n  pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]\n                              Download and restore a profile\n  list                          List backups\n  versions --backup-id <id>     List versions of a backup\n  delete --backup-id <id> --confirm\n                              Permanently delete a backup\n  delete-version --backup-id <id> --version-id <id> --confirm\n                              Soft-delete a backup version\n  recover --email <addr>        Reset passphrase using recovery phrase (stdin: phrase, then new passphrase)\n\nEnv vars:\n  ENDSTATE_OIDC_ISSUER_URL    Backend issuer URL (default: https://substratesystems.io)\n  ENDSTATE_OIDC_AUDIENCE      JWT audience (default: endstate-backup)\n  ENDSTATE_BACKUP_CONCURRENCY Worker pool size for chunk transfer (default 4, clamp 1..16)\n"
 	case "saves":
 		return "Usage: endstate saves <subcommand> [flags] [--json]\n\nEndstate keeps its own copies of the saves of this computer.\n\nSubcommands:\n  keep --from <file> [--events jsonl]\n                    Keep a file that capture wrote on this computer. Your file stays as it is.\n  list              Show the saves that Endstate keeps, the newest first.\n  refresh [--local-only] [--by-hand] [--events jsonl]\n                    Put new apps and other versions into the save, when \"Save what changed\" is on. Settings\n                    stay as you saved them. With --local-only, read only the lists of this computer:\n                    no Winget, and nothing on the internet. With --by-hand, do it now, and accept what changed.\n  undo --id <id> [--to <id>] [--dry-run] [--events jsonl]\n                    Take back the newest change of the save. With --to, go back to a save that the list\n                    offers. This changes the save, and nothing on the computer.\n\nOptions:\n  --id <id>         The newest save, as the list shows it. The command fails when another one is newer.\n  --dry-run         Show which apps and settings would become others in the save.\n"
+	case "lock":
+		return "Usage: endstate lock --from <file> --out <new file> [--json]\n\nMake a copy of a save that opens only with a password. The save itself stays as it is, and opens without one.\nEndstate asks for the password twice, or reads it as one line from standard input. It has at least 12 characters.\nNobody can open the copy without the password. Endstate cannot reset it or look it up.\n\nOptions:\n  --from <file>      The save to lock\n  --out <new file>   The locked copy. Its name ends in .endstate, and no file has that name yet\n"
+	case "unlock":
+		return "Usage: endstate unlock --from <file> --out <new file> [--json]\n\nMake an ordinary save of a locked one. The locked file stays as it is.\nEndstate asks for the password, or reads it as one line from standard input.\nThe new file opens without a password. Delete it when you no longer need it.\n\nOptions:\n  --from <file>      The locked save\n  --out <new file>   The ordinary save. No file has that name yet\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -818,6 +879,7 @@ var knownCommands = map[string]struct{}{
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},
 	"catalog-plan": {}, "native": {},
 	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {},
+	"lock": {}, "unlock": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
 	"version": {},
 }
@@ -1161,8 +1223,15 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			fmt.Sprintf("endstate %s has no option %q. Nothing was changed.", p.command, flag)).
 			WithRemediation("Run endstate " + p.command + " --help to see the options.")
 	}
+	if p.lockInvalid {
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "endstate "+p.command+" takes only --from <file>, --out <new file> and --json. Nothing was changed.").
+			WithRemediation("Endstate asks for the password. A program gives it as one line on standard input. If you typed a password into this command, take another one: a command line can stay readable on this computer.")
+	}
 	if p.choicesMissing {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "--choices requires a local destination profile.")
+	}
+	if err := commands.RefuseLockedSave(savePath(p)); err != nil {
+		return nil, err
 	}
 	if p.restoreFilterGiven {
 		switch p.command {
@@ -1377,6 +1446,12 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			flags.Subcommand = p.positionalArgs[0]
 		}
 		return runSavesFn(flags)
+
+	case "lock":
+		return commands.RunLock(p.from, p.out)
+
+	case "unlock":
+		return commands.RunUnlock(p.from, p.out)
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{

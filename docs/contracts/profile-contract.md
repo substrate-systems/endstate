@@ -16,7 +16,7 @@ The engine is the authority on what constitutes a valid profile; the GUI relies 
 
 ### Format 1: Bundle (Preferred)
 
-A zip container — written as `<name>.endstate`, and still accepted as `<name>.zip` — holding either a legacy/schema-v1 layout or a generation-aware layout. The extension is matched case-insensitively; `.endstate` is a rename, not a new format, so a bundle renamed to `.zip` opens in any archiver:
+A zip container — written as `<name>.endstate`, and still accepted as `<name>.zip` — holding either a legacy/schema-v1 layout or a generation-aware layout. The extension is matched case-insensitively; `.endstate` is a rename, not a new format, so a bundle renamed to `.zip` opens in any archiver. A file that `endstate lock` wrote is the exception: it opens only with its password, and it is no profile until `endstate unlock` has made an ordinary bundle of it. A bundle looks like this:
 
 ```
 <name>.endstate

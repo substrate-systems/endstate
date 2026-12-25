@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 // LockedSaveResult is the data of `lock` and `unlock`.
@@ -21,6 +23,37 @@ type LockedSaveResult struct {
 	// unlock.
 	ReadableCopy string `json:"readableCopy"`
 	Note         string `json:"note"`
+}
+
+func (r *LockedSaveResult) String() string {
+	return fmt.Sprintf("Locked save:   %s\nReadable copy: %s\n%s", terminal.Line(r.LockedSave), terminal.Line(r.ReadableCopy), r.Note)
+}
+
+// RunLock makes a locked copy of the save at from.
+func RunLock(from, out string) (interface{}, *envelope.Error) {
+	return lockAnswer(runLock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle))
+}
+
+// RunUnlock makes an ordinary save of the locked one at from.
+func RunUnlock(from, out string) (interface{}, *envelope.Error) {
+	return lockAnswer(runUnlock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle))
+}
+
+// lockAnswer gives no data at all beside an error, and not a nil pointer that looks like data.
+func lockAnswer(result *LockedSaveResult, envErr *envelope.Error) (interface{}, *envelope.Error) {
+	if envErr != nil {
+		return nil, envErr
+	}
+	return result, nil
+}
+
+// RefuseLockedSave is the answer for a command that would read the save at path, and nil when it is
+// not locked. It comes before the command, so a locked save changes nothing.
+func RefuseLockedSave(path string) *envelope.Error {
+	if path != "" && manifest.IsLockedSave(path) {
+		return saveLockedError(path)
+	}
+	return nil
 }
 
 // saveCheck looks whether an opened content is a save within the limits for received saves.
@@ -54,7 +87,7 @@ func runLock(from, out string, asker lockedsave.Asker, check saveCheck) (*Locked
 	return &LockedSaveResult{
 		LockedSave:   out,
 		ReadableCopy: from,
-		Note:         "The file at readableCopy still opens without a password. The other computer needs an Endstate that has the command unlock. Update it first: an older one says that the locked file is damaged.",
+		Note:         "Nobody can open the locked save without the password. Endstate cannot reset it or look it up. It protects only this file, and not photos and documents beside it. The readable copy still opens without a password. The other computer needs an Endstate that has the command unlock. Update it first: an older one says that the locked file is damaged.",
 	}, nil
 }
 
@@ -76,7 +109,7 @@ func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck) (*Lock
 	return &LockedSaveResult{
 		LockedSave:   from,
 		ReadableCopy: out,
-		Note:         "The file at readableCopy opens without a password. Delete it when you no longer need it.",
+		Note:         "The readable copy opens without a password. Delete it when you no longer need it.",
 	}, nil
 }
 
@@ -139,7 +172,11 @@ func lockedSaveError(err error, from string) *envelope.Error {
 		}
 	}
 	switch {
-	case errors.Is(err, errNoSave), errors.Is(err, lockedsave.ErrDamaged):
+	case errors.Is(err, errNoSave):
+		return envelope.NewError(envelope.ErrManifestParseError, "The file holds no save that Endstate can use.").
+			WithDetail(map[string]string{"path": from, "error": err.Error()}).
+			WithRemediation("Choose a file that endstate capture wrote.")
+	case errors.Is(err, lockedsave.ErrDamaged):
 		return envelope.NewError(envelope.ErrManifestParseError, err.Error()).
 			WithRemediation("Copy the file again from where it came.")
 	case errors.Is(err, lockedsave.ErrLocked):

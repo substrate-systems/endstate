@@ -366,6 +366,17 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - `schedule disable` ends only the drift check and its upload.
 - Say that settings are saved only by hand (`settings`), and that "Undo" changes the save and not the app.
 
+### A password on a save
+
+Only `lock` and `unlock` of the engine work with the password (see *Command: `lock` and `unlock`* in [`cli-json-contract.md`](cli-json-contract.md)). A GUI:
+
+- MUST offer a password only when `capabilities` names both `lock` and `unlock`. Without them, say for a locked file that Endstate must be updated, and not that the file is damaged. Its first line is `age-encryption.org/v1`.
+- MUST write the password as one line to the standard input of the engine. It MUST NOT put it into an argument, an environment variable, a log or a file.
+- MUST say before the locking that nobody can open the file without the password, and that Endstate cannot reset it. A password is always the choice of the person.
+- MUST say that a password on a save does not protect photos and documents beside it.
+- MUST show each place of `detail.paths` of `SAVE_READABLE_COPY_LEFT`: a readable copy of the save can still be there.
+- MUST treat an end without an answer as a lack of memory, and not as a wrong password.
+
 ### Backend Bootstrap Consent
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
@@ -375,7 +386,7 @@ On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs 
 - `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`. When the setup gives the account a lasting right, `undoCommands` has the commands that take it back, for the GUI to show.
 - `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.
 
-The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards a password. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
+The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards the password of an administrator. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
 
 On Windows the same signals stand for Chocolatey, with `driver: "chocolatey"`. There `backend_setup_required` comes from the same commands, `backend_setup_blocked` can also come before a run and leaves nothing to agree to, and `backend_setup_manual` does not come. Windows asks for an administrator's yes, so a text about the setup must not promise a password. A yes counts for the run that it was given for, never for another setup file.
 
@@ -502,6 +513,7 @@ Standard error codes for programmatic handling:
 | `PERMISSION_DENIED` | Insufficient permissions |
 | `INTERNAL_ERROR` | Unexpected internal error |
 | `SCHEMA_INCOMPATIBLE` | Schema version mismatch |
+| `SAVE_LOCKED` and the other `SAVE_` codes | A save with a password, see [A password on a save](#a-password-on-a-save). Display the engine-authored message and remediation |
 
 ---
 

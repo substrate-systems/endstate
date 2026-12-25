@@ -104,6 +104,28 @@ func TestLockAndUnlockASave(t *testing.T) {
 	}
 }
 
+// The program refuses a locked save before the command. These readers see one too: a save can
+// become locked after that, or be the baseline of a scheduled check.
+func TestAReaderBehindTheCommandKnowsALockedSave(t *testing.T) {
+	t.Setenv("ENDSTATE_STATE_ROOT", t.TempDir())
+	for _, name := range []string{"save.endstate", "save.jsonc"} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, []byte("age-encryption.org/v1\n-> scrypt invented 18\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for reader, read := range map[string]func() *envelope.Error{
+			"plan":         func() *envelope.Error { _, err := RunPlan(PlanFlags{Manifest: path}); return err },
+			"verify":       func() *envelope.Error { _, err := RunVerify(VerifyFlags{Manifest: path}); return err },
+			"rebuild":      func() *envelope.Error { _, err := RunRebuild(RebuildFlags{From: path, DryRun: true}); return err },
+			"loadManifest": func() *envelope.Error { _, err := loadManifest(path); return err },
+		} {
+			if err := read(); err == nil || err.Code != envelope.ErrSaveLocked {
+				t.Errorf("%s of %s: %+v, want SAVE_LOCKED", reader, name, err)
+			}
+		}
+	}
+}
+
 func TestAReadableCopyThatStaysIsNamedWithTheReason(t *testing.T) {
 	left := &lockedsave.LeftError{Paths: []string{"/disk/plain.endstate"}, Cause: errors.New("the disk is full")}
 	envErr := lockedSaveError(fmt.Errorf("unlock: %w", left), "/disk/locked.endstate")

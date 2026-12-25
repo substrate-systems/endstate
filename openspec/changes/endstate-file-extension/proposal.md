@@ -16,6 +16,8 @@ name costs three things:
 `manifest.jsonc` at its root — renaming it to `.zip` and opening it in any archiver still works.
 That transparency is deliberate and load-bearing: the promise "your setup is not locked inside our
 tool" is only credible if the artifact stays inspectable with tools the user already has.
+The change `lock-a-save` keeps this promise: a capture always writes the open container, and only a
+person who wants it makes a locked copy, in a public format that other programs open too.
 
 ## What Changes
 

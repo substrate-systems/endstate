@@ -74,7 +74,7 @@ When `success` is `false`, the `error` field contains:
 
 ### Options that a command does not have
 
-A command refuses an option that the engine does not know, such as a misspelt `--dry-run`, because without it the run could do more than the person asked for, or answer another question. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. `rollback` and `native` refuse every argument that they do not have. Two commands go on without an unknown option:
+A command refuses an option that the engine does not know, such as a misspelt `--dry-run`, because without it the run could do more than the person asked for, or answer another question. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. `rollback` and `native` refuse every argument that they do not have. [`lock` and `unlock`](#command-lock-and-unlock) do too, and their message names nothing of it. Two commands go on without an unknown option:
 
 - `capabilities`, because a client asks it before it knows the options of this engine.
 - `schedule run`, because a saved task starts it and nobody reads its error. It writes one warning line to stderr that names the option without its value. The other subcommands of `schedule` refuse.
@@ -3800,6 +3800,64 @@ A failed command leaves every save as it was.
 Consumers MUST accept an unknown `kind`, `change`, `reason`, `status`, `place` and `settings`, and MUST use
 `commands.saves` in `capabilities` to see whether the command is there. `--by-hand` in its flags says that
 `saves refresh` is there, and `--local-only` that it has this look.
+
+## Command: `lock` and `unlock`
+
+`lock` makes a copy of a save that opens only with a password. `unlock` makes an ordinary save of it. All other commands use the ordinary one. A client offers a password only when `capabilities` names both commands. Additive in schema 1.x.
+
+```powershell
+endstate lock --from my-computer.endstate --out my-computer-locked.endstate --json
+endstate unlock --from my-computer-locked.endstate --out my-computer.endstate --json
+```
+
+| Argument | Meaning |
+|----------|---------|
+| `--from <file>` | The file to read. It stays as it is |
+| `--out <new file>` | The new file. No file has that name yet. For `lock` it ends in `.endstate` |
+
+**The password** comes only through standard input, as one line of UTF-8 without its line ending. Close standard input or keep it open: nothing after the line is read. When standard input is a terminal, the engine asks on stderr without showing what the person types, and `lock` asks twice. The password is never in an argument, an environment variable, an output, an event, an error, a log or a file.
+
+- `lock` takes at least 12 characters and no control character. Spaces count, also at both ends.
+- An accented letter counts as the same letter in each of its two Unicode forms.
+- The two commands take only the options above, `--json`, `--help` and `--debug-cli`. For anything else, also a further word, they fail with `MANIFEST_VALIDATION_ERROR` before they read a file. The message does not repeat it, because it can be a password.
+
+```json
+{
+  "lockedSave": "C:\\Saves\\my-computer-locked.endstate",
+  "readableCopy": "C:\\Saves\\my-computer.endstate",
+  "note": "Nobody can open the locked save without the password. ..."
+}
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `lockedSave` | string | The whole path of the locked file: the output of `lock`, the source of `unlock` |
+| `readableCopy` | string | The whole path of the ordinary save, which opens without a password. The commands never remove it after a success |
+| `note` | string | What the person has to know now. Text for a person, not for a decision of a client |
+
+**The locked file** is a binary `age-encryption.org/v1` file with one scrypt recipient, and its content is the unchanged save. Its first line tells that it is locked, whatever its name. The file name, the date and the size stay readable from outside.
+
+**What the commands guarantee**
+
+- The new file gets its name in one step, when it is complete. An existing file is never replaced, also not the source.
+- `lock` opens its result again and checks the content before it reports success.
+- `unlock` reads and checks the whole file first, and checks that the content is a save within the limits for received saves. It writes nothing before that. Only this person can read the new file, and on Windows also the system and its administrators.
+- The work on the password takes 256 MiB of memory for a file of `lock`, and at most 1 GiB for one of another program. Without enough memory the engine can end without an answer. Then no file was written.
+
+**Errors:** `SAVE_LOCKED` (`lock` of a locked file), `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_PASSWORD_NOT_TEXT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH` and `SAVE_READABLE_COPY_LEFT`, as the table of codes says. `MANIFEST_NOT_FOUND` stands for a missing source, `MANIFEST_PARSE_ERROR` for a damaged file and for a content that is no save, `MANIFEST_WRITE_FAILED` for an output that cannot be written.
+
+### A locked save in other commands
+
+Every command that reads the content of a save fails with `SAVE_LOCKED` for a locked one, before it changes anything. None of them asks for a password.
+
+| Command | The save |
+|---------|----------|
+| `plan`, `apply`, `verify` | `--manifest`, also as `--profile` |
+| `restore`, `scan`, `capture`, `export-config`, `validate-export`, `schedule enable` | `--manifest` |
+| `rebuild`, `saves keep` | `--from` |
+| `profile validate`, `profile inspect` | The path |
+
+`schedule run` gives the same code when its save has become a locked one. `backup push`, `backup estimate` and `backup pull` carry a locked file unchanged.
 
 ## Command: `report`
 

@@ -14,6 +14,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -536,12 +537,14 @@ func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envel
 	return finishManifestLoad(path, placementGOOS(), bundleOS != nil || bundle.IsBundle(path), mf, err)
 }
 
-// saveNotUnpacked gives the error for a person when a save is damaged or over the limits, when two of its
+// saveNotUnpacked gives the error for a person when a save is locked, damaged or over the limits, when two of its
 // entries are one file that Endstate reads, or when this computer has no room for it or for one of its
 // names, and nil for any other err.
 func saveNotUnpacked(path string, err error) *envelope.Error {
 	refused := (*bundle.NameError)(nil)
 	switch {
+	case errors.Is(err, lockedsave.ErrLocked):
+		return saveLockedError(path)
 	case errors.As(err, &refused):
 		other := "a shorter name"
 		if refused.Reason == bundle.NameNotOnWindows {

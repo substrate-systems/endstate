@@ -2,15 +2,17 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
 ## 1. Slice: open a locked save (6 to 8 hours)
 
-- [ ] 1.1 Wait for the three changes that the proposal names. Let the function that opens every save also read from an open file, not only from a path.
-- [ ] 1.2 Add `filippo.io/age` 1.4.0 or newer: older versions do not limit the size of a header. Add `golang.org/x/term` for the hidden question. Record the licences and new indirect modules, and check the size of the program before and after.
-- [ ] 1.3 Recognise a locked save by its first line before the ending of the name decides, and return `SAVE_LOCKED`. Give `schedule enable` a check of its own. Test every row of the table in the design. A test lists every command and option that takes a path of a save, and fails for a new one without a row.
+- [x] 1.1 Wait for the changes that the proposal names, except `carry-files`, which only 1.8 needs. Let the function that opens every save also read from an open file, not only from a path.
+- [x] 1.2 Add `filippo.io/age` 1.4.0 or newer: older versions do not limit the size of a header. Add `golang.org/x/term` for the hidden question. Record the licences and new indirect modules, and check the size of the program before and after.
+  New modules: `filippo.io/age` (BSD-3-Clause), `golang.org/x/term` (BSD-3-Clause), and through age `filippo.io/hpke` (BSD-3-Clause). `c2sp.org/CCTV/age` holds the public test files and is used by tests only. The size of the program was checked and grows little.
+- [x] 1.3 Recognise a locked save by its first line before the ending of the name decides, and return `SAVE_LOCKED`. Give `schedule enable` a check of its own. Test every row of the table in the design. A test lists every command and option that takes a path of a save, and fails for a new one without a row.
 - [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows, Linux and macOS, and what is left after a stop during the writing. On macOS a folder can pass on entries of its access list, which the mode 0600 does not stop. They are taken away before the first byte is written. The tests for macOS and Windows are written and have not run yet.
-  Done before the three changes are there: the question for a password, the look at both files before it, the codes of all errors, and the two results, in `lock_save.go`. Open: the look at the content with the function of 1.1, the two commands in the program with a test that `--password` never repeats its value, the capabilities, and the tests on Windows and macOS.
+  Open: the runs of the tests on Windows and macOS.
 - [x] 1.5 Test the format with the public age test vectors for passwords, and with files that independent age programs wrote, also with the costs 2^19 and 2^20. Test that 2^21 is refused before the work, and that a run without enough memory leaves no file.
 - [x] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before. These files use a low cost, so that a case takes no second.
-- [ ] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
+- [x] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
 - [ ] 1.8 Let `files copy --setup` and `files` handle a locked setup. Test that `backup push` and `backup pull` return the same bytes.
+  Open: `files`, because `carry-files` is not in the base yet. The bytes of push and pull are tested.
 - [ ] 1.9 Change the texts that stand against a password:
   - the change `endstate-file-extension`, first requirement
   - `openspec/specs/capture-bundle-zip.md`, INV-BUNDLE-5 and the non-goal "No encryption or signing", also in `openspec/changes/capture-bundle-zip/proposal.md`
@@ -21,6 +23,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
   - `docs/what-a-save-holds.md`: what a password covers
 
   `docs/workflows` speaks of plain folders and `export-config`, and stays.
+  Open: the requirement of `carry-files`, because that change is not in the base yet. The other texts are changed.
 - [x] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH` and `SAVE_READABLE_COPY_LEFT` to the contract. The last one holds the places in its detail, and the reason of the failure. `SAVE_PASSWORD_NOT_TEXT` stands for characters that nobody types. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
 
 ## 2. Slice: the app opens it (4 to 6 hours)
@@ -36,7 +39,8 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
 ## 3. Slice: lock a save (3 to 5 hours)
 
-- [ ] 3.1 Add `lock`: the warning at a terminal, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and the oldest version that opens the file in the result. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
+- [ ] 3.1 Add `lock`: the warning at a terminal, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
+  Open: the runs of the tests on Windows and macOS.
 - [ ] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
 - [ ] 3.3 Turn "What can still hold a login" into a list that a test can read, mark those modules, and keep page and marks equal by test. Then look once at each `high` and `medium` module, and add what is missing to both. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`.
 - [ ] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.

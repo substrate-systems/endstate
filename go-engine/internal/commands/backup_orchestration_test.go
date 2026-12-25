@@ -939,6 +939,38 @@ func TestBackupPull_BringsBackTheVersionThatWasAskedFor(t *testing.T) {
 	}
 }
 
+// A locked save goes to the Cloud and comes back as it is, still locked.
+func TestBackupCarriesALockedSave(t *testing.T) {
+	pp := newPushPullBackend(t)
+	st, _ := stackForPushPull(pp)
+	defer commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return st })()
+
+	folder := t.TempDir()
+	locked := append([]byte("age-encryption.org/v1\n-> scrypt invented 18\n"), bytes.Repeat([]byte{0xAB, 0, '\r', '\n'}, 1024)...)
+	save := filepath.Join(folder, "save.endstate")
+	if err := os.WriteFile(save, locked, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := commands.RunBackup(commands.BackupFlags{Subcommand: "estimate", Profile: save}); err != nil {
+		t.Fatalf("estimate: %+v", err)
+	}
+	if _, err := commands.RunBackup(commands.BackupFlags{Subcommand: "push", Profile: save, BackupID: "b-1"}); err != nil {
+		t.Fatalf("push: %+v", err)
+	}
+	pp.versionsFn = func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"versions": []map[string]interface{}{{"versionId": "v-pushed", "createdAt": "2026-05-02T00:00:00Z", "size": 0, "manifestSha256": ""}},
+		})
+	}
+	target := filepath.Join(folder, "restored")
+	if _, err := commands.RunBackup(commands.BackupFlags{Subcommand: "pull", BackupID: "b-1", VersionID: "v-pushed", To: target}); err != nil {
+		t.Fatalf("pull: %+v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(target, "save.endstate")); err != nil || !bytes.Equal(got, locked) {
+		t.Errorf("another file came back: %d bytes, %v", len(got), err)
+	}
+}
+
 func TestBackupPull_RefusesOverwriteWithoutFlag(t *testing.T) {
 	pp := newPushPullBackend(t)
 	st, _ := stackForPushPull(pp)
