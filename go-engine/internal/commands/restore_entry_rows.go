@@ -145,6 +145,12 @@ func (s *restoreSelection) homeManager() *bool {
 	return &selected
 }
 
+// formerChecks names the module of each check that a released module had and lost. A save
+// made with that release still carries the check, without the name of its module.
+var formerChecks = map[manifest.VerifyEntry]string{
+	{Type: "command-exists", Command: "notepad++"}: "apps.notepad-plus-plus",
+}
+
 // checks gives the entries of verify that s selects. An entry belongs to each module of
 // catalog that has this check, because a capture copies the checks of a module without its
 // name. Every other one is part of the setup's own part, and so is a path on a network share.
@@ -160,6 +166,9 @@ func (s *restoreSelection) checks(entries []manifest.VerifyEntry, catalog map[st
 			check := manifest.VerifyEntry{Type: c.Type, Command: c.Command, Path: c.Path, ValueName: c.ValueName, ValueType: c.ValueType}
 			owners[check] = append(owners[check], id)
 		}
+	}
+	for check, id := range formerChecks {
+		owners[check] = append(owners[check], id)
 	}
 	_, named := s.filter[manifestEntriesWord]
 	own := (named || len(s.filter) == 0) && (s.only == nil || s.only.own)
