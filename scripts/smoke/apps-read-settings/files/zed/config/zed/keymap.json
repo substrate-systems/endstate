@@ -1,0 +1,8 @@
+// Invented keys.
+[
+  {
+    "bindings": {
+      "ctrl-shift-f9": "zed::Quit"
+    }
+  }
+]

@@ -1,0 +1,8 @@
+[[language]]
+name = "invented"
+scope = "source.invented"
+file-types = ["invented"]
+language-servers = ["invented-server"]
+
+[language-server.invented-server]
+command = "invented-server"

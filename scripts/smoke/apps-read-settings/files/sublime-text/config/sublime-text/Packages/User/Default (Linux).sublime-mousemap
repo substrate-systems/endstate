@@ -1,0 +1,4 @@
+// Invented mouse keys.
+[
+	{ "button": "button2", "modifiers": ["ctrl", "alt"], "command": "select_all" }
+]

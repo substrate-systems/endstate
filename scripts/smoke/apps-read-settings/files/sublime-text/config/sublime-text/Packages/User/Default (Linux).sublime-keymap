@@ -1,0 +1,4 @@
+// Invented keys.
+[
+	{ "keys": ["ctrl+shift+f9"], "command": "exit" }
+]

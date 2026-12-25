@@ -1,0 +1,6 @@
+{"camera_constants": [
+    {
+        "make_model": "Invented Camera",
+        "dcraw_matrix": [ 6000, -1500, -500, -4000, 12000, 2200, -800, 1700, 6000 ]
+    }
+]}

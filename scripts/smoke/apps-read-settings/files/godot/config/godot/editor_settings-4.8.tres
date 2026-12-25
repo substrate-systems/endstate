@@ -1,0 +1,5 @@
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+text_editor/theme/color_theme = "invented"
+_default_feature_profile = "invented"

@@ -1,0 +1,7 @@
+# An invented theme.
+"ui.background" = { bg = "invented" }
+"ui.text" = "text"
+
+[palette]
+invented = "#102030"
+text = "#e0e0e0"

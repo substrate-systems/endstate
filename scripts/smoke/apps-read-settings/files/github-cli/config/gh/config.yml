@@ -1,0 +1,6 @@
+version: "1"
+git_protocol: https
+editor: invented-editor
+prompt: enabled
+aliases:
+    invented: repo view

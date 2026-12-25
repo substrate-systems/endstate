@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<keys name="Invented shortcuts">
+  <bind gaction="app.quit" keys="&lt;Primary&gt;&lt;Shift&gt;F9" />
+</keys>

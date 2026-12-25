@@ -1,0 +1,5 @@
+# Invented options.
+theme = "invented"
+
+[keys.normal]
+F9 = ":quit!"

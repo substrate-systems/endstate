@@ -1,0 +1,5 @@
+; An invented theme.
+[color_theme]
+
+background_color="ff102030"
+text_color="ffe0e0e0"

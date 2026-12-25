@@ -1,0 +1,8 @@
+# An invented profile.
+[Version]
+AppVersion=5.13
+Version=353
+
+[Exposure]
+Auto=false
+Compensation=0.5

@@ -197,7 +197,7 @@ def output(command, timeout=30, **more):
 # --- the files ---------------------------------------------------------------
 
 
-def content(path, roots):
+def content(path, roots, windows_lines=False):
     """The bytes that a file of the row has in this round."""
     if path.is_dir():
         # The same bytes every time: a fixed date, and the order of the names.
@@ -215,6 +215,8 @@ def content(path, roots):
     data = path.read_bytes()
     for name in ("home", "config", "data"):
         data = data.replace(b"@" + name.upper().encode() + b"@", str(roots[name]).encode())
+    if windows_lines:
+        data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     return data
 
 
@@ -227,7 +229,8 @@ def place(row, roots, support_only=False):
         root, _, rest = name.partition("/")
         target = roots[root] / rest
         target.parent.mkdir(parents=True, exist_ok=True)
-        data = content(source, roots)
+        about = name not in row.get("support", [])
+        data = content(source, roots, about and row.get("windows_lines", False))
         if target.exists():
             target.unlink()
         target.write_bytes(data)
@@ -384,7 +387,8 @@ class Start:
     """One start of the app, up to its end."""
 
     def __init__(self, app, home, env, tag, folder, full):
-        self.app, self.row, self.env, self.folder = app, app.row, dict(env, **{TAG: tag}), folder
+        self.app, self.row, self.folder = app, app.row, folder
+        self.env = {**env, **app.row.get("env", {}), TAG: tag}
         self.home, self.tag, self.full = home, tag, full
         self.started, self.by_itself, self.how, self.titles = False, False, "", []
         self.answers = {}
@@ -418,6 +422,8 @@ class Start:
         else:
             self.on_screen(run)
         log.close()
+        if not self.full and "first" in self.row:
+            self.shell(self.row["first"])
         if self.full:
             for item in self.row.get("see", []):
                 if item["how"] == "ask" and item["ask"] not in self.answers:
