@@ -170,6 +170,43 @@ run_of() { sed -n 's/^Installed as \(native-.*\):$/\1/p' "$said/$1.out"; }
 plan_row() { row look "what the plan says about $2" "$(message_of "$1" "$2")"; } # <name> <row>
 has() { grep -qF -- "$2" "$said/$1.out" "$said/$1.err"; }                 # <name> <words>
 
+# dnf_itself <name> <refs> [option...]: what DNF says when it stores the same installation
+dnf_itself() {
+  local name="$1" refs="$2" folder="$work/dnf-$1"
+  shift 2
+  mkdir -p "$folder"
+  # shellcheck disable=SC2086
+  say "$name" env -i LANG=C PATH=/usr/sbin:/usr/bin "TMPDIR=$folder" dnf5 --no-plugins --assumeyes \
+    "--setopt=logdir=$folder" "$@" install "--store=$folder/stored" $refs
+  row look "DNF itself, $name" "exit $status; stderr: $(tail -c 500 "$said/$name.err") stdout: $(tail -c 200 "$said/$name.out")"
+}
+
+stored_actions() { # <name>
+  python3 - "$work/dnf-$1/stored/transaction.json" << 'PYTHON_END' 2>&1 | tail -1
+import collections, json, sys
+print(dict(collections.Counter((r["action"], r["reason"]) for r in json.load(open(sys.argv[1]))["rpms"])))
+PYTHON_END
+}
+
+# apt_itself <packages...>: what APT would do for the installation that the engine asks for
+apt_itself() {
+  python3 - "$@" << 'PYTHON_END' 2>&1 | tail -3
+import sys
+import apt
+import apt_pkg
+apt_pkg.config.set("APT::Install-Recommends", "false")
+with apt.Cache(memonly=True) as cache:
+    for name in sys.argv[1:]:
+        cache[name].mark_install(auto_fix=False, auto_inst=True, from_user=True)
+    changes = cache.get_changes()
+    new = [p.name for p in changes if p.marked_install and not p.is_installed]
+    print(cache.broken_count, "broken,", len(new), "new,",
+          "upgrade", [p.name for p in changes if p.marked_upgrade],
+          "delete", [p.name for p in changes if p.marked_delete],
+          "all", len(changes))
+PYTHON_END
+}
+
 # --- The legs ------------------------------------------------------------------
 
 # With an engine in a home folder only, the person reads where the steps are. These are the
@@ -183,6 +220,9 @@ home_folder() {
   held 'home folder: the plan links to the readme' "exit $status" has home-plan '#system-packages-on-linux'
   held 'home folder: the plan has no line and no download' "exit $status" bash -c "! grep -E 'sudo env|curl' '$said/home-plan.out'"
   typed home-native "$own native --ref docker-buildx --dry-run"
+  local preview_status=$status
+  if [ "$preview_status" -ne 0 ]; then dnf_itself dnf-after-failure docker-buildx; fi
+  status=$preview_status
   held 'home folder: the preview without sudo links to the readme' "$(tail -4 "$said/home-native.out")" has home-native '#system-packages-on-linux'
   typed home-sudo "sudo $own native --ref docker-buildx --dry-run"
   held 'home folder: the administrator refuses its catalogue and links to the readme' "exit $status; $(words home-sudo 500)" has home-sudo '#system-packages-on-linux'
@@ -228,6 +268,10 @@ untouched() {
   row look 'the system' "$(. /etc/os-release && echo "$PRETTY_NAME"); $(rpm -q dnf5 PackageKit openssh-server gcc rpm 2>&1 | paste -sd ' ')"
   home_folder
   get_endstate
+  dnf_itself dnf-no-network docker-buildx "--setopt=cachedir=$work/dnf-empty" --setopt=proxy=http://127.0.0.1:9 --setopt=retries=1
+  dnf_itself dnf-no-package no-such-package
+  dnf_itself dnf-old-system 'moby-engine containerd docker-buildx docker-compose gcc-c++ gcc make'
+  row look 'DNF itself on a system that is not up to date, the actions' "$(stored_actions dnf-old-system)"
   key_is_named 'a new system'
   # Another key of the same package, which signed nothing here.
   as_admin rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-x86_64
@@ -248,16 +292,21 @@ untouched() {
   held 'test: PackageKit is there' "$(rpm -q PackageKit)" rpm -q PackageKit
 }
 
+# The image has only the engine, so a busy registry cannot fail this test.
 docker_works() {
-  local image=public.ecr.aws/docker/library/busybox:stable
   typed docker-start 'sudo systemctl start docker'
-  typed docker-run "sudo docker run --rm $image echo container-runs"
-  held 'a container runs' "$(words docker-run 300)" grep -q container-runs "$said/docker-run.out"
   mkdir -p build
-  printf 'FROM %s\nRUN echo built-here > /built\nCMD ["cat", "/built"]\n' "$image" > build/Dockerfile
+  cp "$program" build/endstate
+  cat > build/Dockerfile << 'IMAGE_END'
+FROM scratch
+COPY endstate /endstate
+RUN ["/endstate", "capabilities", "--json"]
+CMD ["/endstate", "capabilities", "--json"]
+IMAGE_END
   typed docker-build "cd ~/move/build && sudo docker buildx build --load -t example ."
-  typed docker-built 'sudo docker run --rm example'
-  held 'Buildx builds a container' "$(words docker-built 300)" grep -q built-here "$said/docker-built.out"
+  held 'Buildx builds a container' "exit $status; $(tail -c 300 "$said/docker-build.err")" test "$status" -eq 0
+  typed docker-run 'sudo docker run --rm example'
+  held 'a container runs' "exit $status; $(words docker-run 200)" grep -q '"command":"capabilities"' "$said/docker-run.out"
 }
 
 compiler_works() { # <how to install the headers>
@@ -360,8 +409,10 @@ CHOICES_END
   asked plan-old "$program" "$catalogue"
   typed old-preview "$(line_of plan-old gcc)"
   row look 'the preview when the system is not up to date' "exit $status; $(words old-preview 300)"
+  row look 'APT itself on a system that is not up to date' "$(apt_itself containerd build-essential)"
   as_admin env DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y -qq > "$said/apt-upgrade.out" 2>&1
   row look 'the system is up to date' "$(tail -2 "$said/apt-upgrade.out")"
+  row look 'APT itself on a system that is up to date' "$(apt_itself containerd build-essential)"
   watch='containerd gcc'
   # Headers that stay would keep a part of the build tools, so they come with the test and go again.
   use_them() {

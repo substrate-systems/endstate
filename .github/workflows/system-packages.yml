@@ -43,7 +43,7 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: answers-${{ matrix.system }}
+          name: answers-${{ matrix.system }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/move/said
             ${{ runner.temp }}/move/rows.md
