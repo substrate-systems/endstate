@@ -232,8 +232,17 @@ The engine SHALL install a compiler through Nix instead only on a distribution w
 - **THEN** the plan SHALL report the build tools as present and SHALL NOT put them in the line
 
 #### Scenario: Another package of Endstate's profile has the compiler
-- **WHEN** a package in the profile of Endstate has the compiler, whatever its name or version is
+- **WHEN** a package in the profile of Endstate has the compiler, whatever its name or version is, and the setup names no other package with it
 - **THEN** no run SHALL install a second one, and a prune SHALL keep that package
+
+#### Scenario: The setup names another package with the compiler
+- **WHEN** the setup chooses the build tools and names a package with the compiler, and the profile of Endstate has another one that the setup does not name
+- **THEN** the named package SHALL count as the build tools
+- **AND** a confirmed prune SHALL remove the other one, and at most one more run SHALL install the named one
+
+#### Scenario: A cross compiler in the profile
+- **WHEN** the profile has a package that is called as the compiler and does not have its program
+- **THEN** that package SHALL NOT count as the build tools
 
 #### Scenario: Endstate installed a program that something else provides now
 - **WHEN** the setup names a program that is in the profile of Endstate, and the distribution or the person's own profile has it too

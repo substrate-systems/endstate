@@ -4,6 +4,7 @@
 package nix
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -358,5 +359,27 @@ func TestRealizeOfflineKeepsACauseThatNeedsNoConnection(t *testing.T) {
 	}
 	if res := run("error: writing to file: No space left on device"); res.Err == nil || res.Err.Subcode != "store" || len(res.Failed) != 0 {
 		t.Errorf("full disk: want a store failure, got %+v", res)
+	}
+}
+
+// Nix names the package that has the file, also when another one only brings it.
+func TestRealizeFindsTheRequestThatBringsAConflict(t *testing.T) {
+	store := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(store, "nix-support"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	brought := "/nix/store/hash-brought"
+	if err := os.WriteFile(filepath.Join(store, "nix-support", "propagated-user-env-packages"), []byte(brought+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, items, _ := isolateBackend(t, []string{"set", "tool"}, map[string]string{"set": store}, func(args []string) (string, int) {
+		if args[0] == "profile" && names(args, "p0") {
+			return conflictBetween("installed", "brought"), 1
+		}
+		return "", 0
+	})
+	res, err := b.Realize(items)
+	if err != nil || res.Err != nil || !res.Advanced || len(res.Failed) != 1 || res.Failed[0].ConflictsWithInstalled != "installed" {
+		t.Fatalf("want the set left out and the tool added, got %+v %v", res, err)
 	}
 }

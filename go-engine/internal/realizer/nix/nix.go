@@ -13,12 +13,14 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -564,10 +566,9 @@ func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p 
 	}
 	owner := func(storePath string) int {
 		for _, position := range set {
-			for _, output := range items[position].Resolution.OutputPaths {
-				if output == storePath {
-					return position
-				}
+			outputs := slices.Collect(maps.Values(items[position].Resolution.OutputPaths))
+			if slices.Contains(ProfilePaths(outputs), storePath) {
+				return position
 			}
 		}
 		return -1
@@ -586,6 +587,21 @@ func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p 
 		k.conflicts[[2]int{earlier, later}] = failure
 	}
 	return true
+}
+
+// ProfilePaths are the store paths that a package puts into a profile: its own and those of the
+// packages that it brings with it.
+func ProfilePaths(storePaths []string) []string {
+	paths := slices.Clone(storePaths)
+	for i := 0; i < len(paths); i++ {
+		more, _ := os.ReadFile(filepath.Join(paths[i], "nix-support", "propagated-user-env-packages"))
+		for _, path := range strings.Fields(string(more)) {
+			if !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+	}
+	return paths
 }
 
 func needsPreparation(items []realizer.Installable) bool {

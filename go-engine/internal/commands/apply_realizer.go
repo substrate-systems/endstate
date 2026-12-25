@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -131,6 +132,26 @@ func presentInSet(set realizer.Set, ref string) bool {
 		}
 	}
 	return false
+}
+
+func providedApps(provided []hostProvidedApp) []manifest.App {
+	var apps []manifest.App
+	for _, one := range provided {
+		apps = append(apps, one.app)
+	}
+	return apps
+}
+
+// storeOwner is the element of the set that put the package with this store name into the profile.
+func storeOwner(set realizer.Set, storeName string) string {
+	for name, element := range set.Elements {
+		for _, path := range nix.ProfilePaths(element.StorePaths) {
+			if _, one, _ := strings.Cut(filepath.Base(path), "-"); one == storeName && one != "" {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // computeDrift returns the element names in the current set that match no desired
@@ -431,6 +452,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// The host provides these apps, so nothing installs them. The setup still names them, and a
 	// prune keeps the copy that an earlier run put into the profile.
 	kept := slices.Clone(desired)
+	standIns := map[string]string{} // package reference -> the program that it stands for
+	for _, app := range slices.Concat(mf.Apps, providedApps(flags.sideLanes.hostProvided)) {
+		if app.StandIn != "" {
+			standIns[app.Refs[hostOSFn()]] = app.StandIn
+		}
+	}
 	for _, provided := range flags.sideLanes.hostProvided {
 		if ref := provided.app.Refs[hostOSFn()]; ref != "" && strings.TrimSpace(provided.app.Driver) == "" {
 			kept = append(kept, realizer.Installable{ID: provided.app.ID, Ref: ref})
@@ -701,6 +728,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			failedCount++
 		}
 	}
+	// Of two requested packages with one file the first one stays, so a package that the setup
+	// names comes before one that only stands for a program.
+	slices.SortStableFunc(toAdd, func(a, b realizer.Installable) int {
+		return cmp.Compare(len(standIns[a.Ref]), len(standIns[b.Ref]))
+	})
 	if len(toAdd) > 0 {
 		// Resolve only the installable subset. Missing attributes must not
 		// abort an independent package or make an inventory-only plan fetch inputs.
@@ -727,6 +759,44 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		failItem := func(ins realizer.Installable, failure realizer.ItemFailure) {
 			reason, msg := itemFailureText(failure, names[ins.Ref], names)
+			if standIns[ins.Ref] != "" && reason == "file_conflict" {
+				// Another package of this run can have the program.
+				if name, provider := programOwner(res.After, standIns[ins.Ref]); provider != "" {
+					element := res.After.Elements[name]
+					for _, i := range rows[ins.Ref] {
+						emitter.EmitPackage(provider, driverName, "installed", "", "Installed", actions[i].Name)
+						actions[i].Status, actions[i].Reason, actions[i].Ref = "installed", "", stringPtr(provider)
+						actions[i].Resolution, actions[i].Version = element.Resolution, nix.StorePathVersion(element.Name, element.StorePaths)
+						successCount++
+					}
+					for i := range entries {
+						if entries[i].isNix && entries[i].ins.Ref == ins.Ref {
+							entries[i].ins.Ref = provider
+						}
+					}
+					return
+				}
+			}
+			if old := storeOwner(curSet, failure.ConflictsWithInstalled); old != "" && flags.Prune && flags.Confirm {
+				// A package that only stands for a program makes place for one that the setup names.
+				for ref := range standIns {
+					without := slices.DeleteFunc(slices.Clone(kept), func(one realizer.Installable) bool { return one.Ref == ref })
+					if standIns[ins.Ref] != "" || slices.Contains(computeDrift(curSet, kept), old) || !slices.Contains(computeDrift(curSet, without), old) {
+						continue
+					}
+					kept = without
+					for _, i := range rows[ref] {
+						text := fmt.Sprintf("This run removes %s, because %s needs its place. Run the same command again.", ref, names[ins.Ref])
+						emitter.EmitPackage(ref, driverName, "failed", reason, text, actions[i].Name)
+						actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, text
+						skippedCount--
+						failedCount++
+					}
+				}
+				if slices.Contains(computeDrift(curSet, kept), old) {
+					msg = fmt.Sprintf("Not installed yet: %s has one of its files, and this run removes it. Run the same command again.", failure.ConflictsWithInstalled)
+				}
+			}
 			for _, i := range rows[ins.Ref] {
 				emitter.EmitPackage(ins.Ref, driverName, "failed", reason, msg, actions[i].Name)
 				actions[i].Status, actions[i].Reason, actions[i].Message = "failed", reason, msg

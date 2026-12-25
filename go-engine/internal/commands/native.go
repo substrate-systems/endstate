@@ -18,6 +18,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
 )
 
@@ -37,44 +38,73 @@ var hasDNF5 = func() bool {
 // canReplay reports whether native has a line for this distribution, or none by design.
 func canReplay(release distro.Release) bool { return release.Manager != distro.DNF || hasDNF5() }
 
-// ownProvider is the ref of a package in the Nix profile of Endstate that has the program of
-// this group, or empty without one. It is the group's own package (an earlier version installed
-// that one for the build tools of a distribution), or for example another version of it.
-func ownProvider(g *modules.NativeGroup) string {
+// providerFor is the ref of the Nix package that stands for this group, or empty when the
+// distribution is asked. A profile has room for one package with the program of the group, so one
+// that the setup names comes before the one in the profile of Endstate. That one can be the group's
+// own package, which an earlier version installed for the build tools, or another version of it.
+func providerFor(g *modules.NativeGroup, apps []manifest.App) (ref string, named bool) {
+	var refs []string
+	for _, app := range apps {
+		if one := app.Refs["linux"]; one != "" && app.Driver == "" {
+			refs = append(refs, one)
+		}
+	}
+	version := slices.IndexFunc(refs, func(one string) bool { return isVersionOf(one, g.Nix) })
 	if _, err := os.Stat(filepath.Join(nix.DefaultProfile(), "bin", g.Program)); err != nil {
-		return ""
+		if version >= 0 {
+			return refs[version], true
+		}
+		return "", false
 	}
 	rz, err := newRealizerFn()
 	if err != nil {
-		return g.Nix
+		return g.Nix, false
 	}
 	set, err := rz.Current()
-	if err != nil || presentInSet(set, g.Nix) {
-		return g.Nix // the run itself reports a profile that nobody can read
+	if err != nil {
+		return g.Nix, false // the run itself reports a profile that nobody can read
 	}
-	for _, name := range slices.Sorted(maps.Keys(set.Elements)) {
-		if element := set.Elements[name]; hasProgram(element.StorePaths, g.Program) {
-			return cmp.Or(element.RequestedRef, element.DefaultRef, leafAttr(element.AttrPath), name)
-		}
-	}
-	return ""
-}
-
-// hasProgram follows the packages that a package brings into a profile with it, as Nix does.
-func hasProgram(storePaths []string, program string) bool {
-	queue := slices.Clone(storePaths)
-	for i := 0; i < len(queue); i++ {
-		if _, err := os.Stat(filepath.Join(queue[i], "bin", program)); err == nil {
-			return true
-		}
-		more, _ := os.ReadFile(filepath.Join(queue[i], "nix-support", "propagated-user-env-packages"))
-		for _, path := range strings.Fields(string(more)) {
-			if !slices.Contains(queue, path) {
-				queue = append(queue, path)
+	name, own := programOwner(set, g.Program)
+	for _, one := range refs {
+		if element, there := set.Elements[name]; there {
+			if _, same := installedElement(realizer.Set{Elements: map[string]realizer.Element{name: element}}, realizer.Installable{Ref: one}); same {
+				return one, true
 			}
 		}
 	}
-	return false
+	if version >= 0 {
+		return refs[version], true
+	}
+	return own, false
+}
+
+// programOwner is the element of the set that has the program, and its reference.
+func programOwner(set realizer.Set, program string) (name, ref string) {
+	for _, name := range slices.Sorted(maps.Keys(set.Elements)) {
+		if element := set.Elements[name]; hasProgram(element.StorePaths, program) {
+			return name, cmp.Or(element.RequestedRef, element.DefaultRef, leafAttr(element.AttrPath), name)
+		}
+	}
+	return "", ""
+}
+
+// isVersionOf reports whether ref is the package name or a numbered version of it, such as gcc14.
+// A package of a set inside Nixpkgs, such as a cross compiler, is another program.
+func isVersionOf(ref, name string) bool {
+	attribute := ref[strings.LastIndex(ref, "#")+1:]
+	if parts := strings.Split(attribute, "."); len(parts) == 3 && (parts[0] == "legacyPackages" || parts[0] == "packages") {
+		attribute = parts[2]
+	}
+	version, found := strings.CutPrefix(attribute, name)
+	return found && strings.Trim(version, "0123456789") == ""
+}
+
+// hasProgram reports whether a package with these paths puts the program into a profile.
+func hasProgram(storePaths []string, program string) bool {
+	return slices.ContainsFunc(nix.ProfilePaths(storePaths), func(path string) bool {
+		_, err := os.Stat(filepath.Join(path, "bin", program))
+		return err == nil
+	})
 }
 
 // Resolve native targets together. A slow package service must not prevent
@@ -95,12 +125,16 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 			// Without a line for the distribution's tools, the ordinary apply installs the program.
 			// One that is in the profile of Endstate stays wanted, or a prune would take it away.
 			if g := data.Group(r.Ref); g != nil {
-				ref := ownProvider(g)
+				ref, named := providerFor(g, resolved.Apps)
 				if ref == "" && (len(g.Packages[release.Manager]) == 0 || !canReplay(release)) {
 					ref = g.Nix
 				}
 				if ref != "" {
-					installWithNix(resolved, r, ref)
+					standIn := g.Program
+					if named {
+						standIn = ""
+					}
+					installWithNix(resolved, r, ref, standIn)
 					continue
 				}
 			}
@@ -309,10 +343,10 @@ func joinAnswers(answers []packagekit.Resolution) packagekit.Resolution {
 }
 
 // installWithNix gives a row, and its app, the Nix package instead of one of the distribution.
-func installWithNix(resolved *modules.HostApps, r *modules.AppResolution, ref string) {
+func installWithNix(resolved *modules.HostApps, r *modules.AppResolution, ref, standIn string) {
 	for i := range resolved.Apps {
 		if app := &resolved.Apps[i]; app.ID == r.AppID && app.Driver == modules.NativeDriver {
-			app.Driver, app.Refs["linux"] = "", ref
+			app.Driver, app.Refs["linux"], app.StandIn = "", ref, standIn
 		}
 	}
 	r.Driver, r.Ref = "", ref

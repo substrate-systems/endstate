@@ -428,6 +428,9 @@ type App struct {
 	// StandsFor is the module that this app is a row for, when the file has its
 	// settings and names no app for them.
 	StandsFor string `json:"-"`
+	// StandIn is a program that the person chose without a package, such as the compiler of the
+	// build tools. The ref of the app is then a package that has it and that the setup does not name.
+	StandIn string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
 	ChoiceKey        string        `json:"-"`
 	Copy             InstalledCopy `json:"-"`

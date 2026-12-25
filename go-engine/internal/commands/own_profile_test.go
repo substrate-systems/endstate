@@ -4,8 +4,10 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -16,6 +18,9 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
@@ -25,6 +30,9 @@ import (
 type profileRealizer struct {
 	*fakeRealizer
 	store       string // has a folder for each package
+	next        int
+	numbered    bool // elements have the names and the records of the real backend
+	unreadable  error
 	generations []map[string]realizer.Element
 	active      int
 	removed     []string
@@ -35,11 +43,14 @@ func (p *profileRealizer) Capabilities() provision.Capabilities {
 }
 
 func (p *profileRealizer) Current() (realizer.Set, error) {
-	return realizer.Set{Generation: p.active, Elements: maps.Clone(p.generations[p.active])}, nil
+	return realizer.Set{Generation: p.active, Elements: maps.Clone(p.generations[p.active])}, p.unreadable
 }
 
 func (p *profileRealizer) Plan(wanted []realizer.Installable) (diff realizer.Diff, _ error) {
-	set, _ := p.Current()
+	set, err := p.Current()
+	if err != nil {
+		return diff, err
+	}
 	for _, one := range wanted {
 		if presentInSet(set, one.Ref) {
 			diff.Present = append(diff.Present, one)
@@ -54,8 +65,8 @@ func (p *profileRealizer) activate(generation int) {
 	p.active = generation
 	program := filepath.Join(nix.DefaultProfile(), "bin", "g++")
 	_ = os.Remove(program)
-	for name := range p.generations[generation] {
-		if strings.HasPrefix(name, "gcc") {
+	for _, element := range p.generations[generation] {
+		if hasProgram(element.StorePaths, "g++") {
 			_ = os.MkdirAll(filepath.Dir(program), 0o755)
 			_ = os.WriteFile(program, nil, 0o755)
 		}
@@ -71,24 +82,62 @@ func (p *profileRealizer) change(edit func(map[string]realizer.Element)) realize
 	return realizer.Result{Advanced: true, FromGeneration: from, ToGeneration: p.active, After: after}
 }
 
+// Realize refuses a second package with the compiler, as Nix does: the one in the profile
+// stays, and so does the first one of the request.
 func (p *profileRealizer) Realize(wanted []realizer.Installable) (realizer.Result, error) {
-	return p.change(func(set map[string]realizer.Element) {
-		for _, one := range wanted {
-			name := leafAttr(one.Ref)
-			folder := filepath.Join(p.store, "example-"+name)
-			if strings.HasPrefix(name, "gcc") {
-				has := folder
-				if name == "gcc-set" { // Nix also puts the packages into a profile that this file names
-					has = filepath.Join(p.store, "example-inner")
-					_ = os.MkdirAll(filepath.Join(folder, "nix-support"), 0o755)
-					_ = os.WriteFile(filepath.Join(folder, "nix-support", "propagated-user-env-packages"), []byte(has+" "+folder+"\n"), 0o644)
+	failed := map[int]realizer.ItemFailure{}
+	added := map[string]realizer.Element{}
+	collision := &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "collision"}
+	before, _ := p.Current()
+	for i, one := range wanted {
+		name := leafAttr(one.Ref)
+		element := realizer.Element{Name: name, AttrPath: name, StorePaths: []string{p.download(name)}}
+		if hasProgram(element.StorePaths, "g++") {
+			for _, there := range before.Elements {
+				if hasProgram(there.StorePaths, "g++") {
+					failed[i] = realizer.ItemFailure{Err: collision, ConflictsWithInstalled: strings.TrimPrefix(filepath.Base(there.StorePaths[0]), "example-")}
 				}
-				_ = os.MkdirAll(filepath.Join(has, "bin"), 0o755)
-				_ = os.WriteFile(filepath.Join(has, "bin", "g++"), nil, 0o755)
 			}
-			set[name] = realizer.Element{Name: name, AttrPath: name, StorePaths: []string{folder}}
+			for _, there := range added {
+				if _, stays := failed[i]; !stays && hasProgram(there.StorePaths, "g++") {
+					failed[i] = realizer.ItemFailure{Err: collision, ConflictsWith: there.RequestedRef}
+				}
+			}
+			if _, out := failed[i]; out {
+				continue
+			}
 		}
-	}), nil
+		element.RequestedRef, element.Resolution = one.Ref, &realizer.InputResolution{ExpandedRef: one.Ref}
+		if p.numbered {
+			p.next++
+			name = fmt.Sprintf("p%d", p.next)
+			element.Name, element.AttrPath, element.ID = name, "packages.x86_64-linux."+name, one.ID
+		}
+		added[name] = element
+	}
+	if len(added) == 0 {
+		return realizer.Result{Failed: failed, Err: collision, After: before}, nil
+	}
+	result := p.change(func(set map[string]realizer.Element) { maps.Copy(set, added) })
+	result.Failed = failed
+	return result, nil
+}
+
+// download puts a package into the store. The names with gcc have the compiler.
+func (p *profileRealizer) download(name string) string {
+	folder := filepath.Join(p.store, "example-"+name)
+	if !strings.HasPrefix(name, "gcc") {
+		return folder
+	}
+	has := folder
+	if name == "gcc-set" { // Nix also puts the packages into a profile that this file names
+		has = filepath.Join(p.store, "example-inner")
+		_ = os.MkdirAll(filepath.Join(folder, "nix-support"), 0o755)
+		_ = os.WriteFile(filepath.Join(folder, "nix-support", "propagated-user-env-packages"), []byte(has+" "+folder+"\n"), 0o644)
+	}
+	_ = os.MkdirAll(filepath.Join(has, "bin"), 0o755)
+	_ = os.WriteFile(filepath.Join(has, "bin", "g++"), nil, 0o755)
+	return folder
 }
 
 func (p *profileRealizer) Remove(names []string) (realizer.Result, error) {
@@ -379,5 +428,245 @@ func TestAPruneIgnoresTheNamesOfOtherPackageManagers(t *testing.T) {
 	}
 	if !slices.Equal(result.Pruned, []string{"ripgrep"}) {
 		t.Errorf("pruned %q", result.Pruned)
+	}
+}
+
+// chooseTools is a setup with these packages, and with the build tools when tools says so.
+func chooseTools(t *testing.T, tools bool, refs ...string) (setup, choices string) {
+	t.Helper()
+	var apps []string
+	for i, ref := range refs {
+		if ref != "" {
+			apps = append(apps, fmt.Sprintf(`{"id":"app-%d","refs":{"linux":%q}}`, i, ref))
+		}
+	}
+	more := ""
+	if tools {
+		more = `,"sourceInventory":{"apt":["build-essential"]}`
+	}
+	return writeTempManifest(t, `{"version":1,"name":"fixture","apps":[`+strings.Join(apps, ",")+`]`+more+`}`),
+		writeTempManifest(t, `{"version":1,"target":"linux","apps":{"apt:build-essential":{"alternative":"gcc"}}}`)
+}
+
+func (p *profileRealizer) refs() []string {
+	set, _ := p.Current()
+	var refs []string
+	for _, element := range set.Elements {
+		refs = append(refs, element.RequestedRef)
+	}
+	slices.Sort(refs)
+	return refs
+}
+
+// A setup that chooses the build tools always ends with what it names and at most one compiler.
+// A compiler that it names is the build tools. One that it does not name counts only while no
+// named one needs its place.
+func TestTheProfileConvergesToOneCompiler(t *testing.T) {
+	all := []string{"gcc", "gcc13", "example#gcc14", "gcc-set", ""}
+	for _, distribution := range []string{"has a line", "has them", "has no line"} { // for the build tools
+		for _, old := range all {
+			for _, named := range all {
+				t.Run(fmt.Sprintf("%s, %q then %q", distribution, old, named), func(t *testing.T) {
+					profile, host := newProfileComputer(t)
+					profile.numbered = true
+					line := distribution != "has no line"
+					for _, name := range []string{"gcc", "gcc-c++", "make"} {
+						host.installed[name] = distribution == "has them"
+					}
+					if !line {
+						hostReleaseFn = func() (distro.Release, error) { return distro.Release{}, distro.ErrUnavailable }
+					}
+					first, _ := chooseTools(t, false, "jq", old, "ripgrep")
+					if _, err := RunApply(ApplyFlags{Manifest: first}); err != nil {
+						t.Fatal(err)
+					}
+					setup, choices := chooseTools(t, true, "jq", named)
+					want := cmp.Or(named, old)
+					if want == "" && !line {
+						want = "gcc"
+					}
+					swaps := old != "" && named != "" && old != named
+					unknown := named == "gcc-set" && old != named // no name says what is in it
+
+					row := runTargetPlan(t, PlanFlags{Manifest: setup, Choices: choices}).row("gcc")
+					switch {
+					case want == "" && distribution == "has them":
+						if row.CurrentStatus != "present" || row.Driver != "packagekit" {
+							t.Errorf("plan: %+v", row)
+						}
+					case want == "":
+						if row.CurrentStatus != "skipped" || row.Reason != "native_preview_required" {
+							t.Errorf("plan: %+v", row)
+						}
+					case !unknown:
+						if status := map[bool]string{true: "present", false: "missing"}[want == old]; row.Ref != want || row.Driver != "nix" || row.CurrentStatus != status {
+							t.Errorf("plan: %+v, want %s %s", row, want, status)
+						}
+					}
+
+					before := profile.active
+					raw, err := RunApply(ApplyFlags{Manifest: setup, Choices: choices, Prune: true, DryRun: true})
+					if err != nil || profile.active != before {
+						t.Fatalf("a preview: %v", err)
+					}
+					gone := 1 // ripgrep
+					if swaps && !unknown {
+						gone = 2
+					}
+					if pruned := raw.(*ApplyResult).Pruned; len(pruned) != gone {
+						t.Errorf("a preview would remove %q", pruned)
+					}
+
+					// Without a prune nothing goes away, and nothing comes beside the old compiler.
+					if _, err := RunApply(ApplyFlags{Manifest: setup, Choices: choices}); err != nil {
+						t.Fatal(err)
+					}
+					if swaps && !slices.Contains(profile.refs(), old) || swaps && slices.Contains(profile.refs(), named) {
+						t.Errorf("apply: %q", profile.refs())
+					}
+
+					runs := 1
+					if swaps {
+						runs = 2 // the first one makes the place
+					}
+					for range runs {
+						raw, err = RunApply(ApplyFlags{Manifest: setup, Choices: choices, Prune: true, Confirm: true})
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+					expect := slices.DeleteFunc([]string{want, "jq"}, func(ref string) bool { return ref == "" })
+					slices.Sort(expect)
+					if got := profile.refs(); !slices.Equal(got, expect) {
+						t.Fatalf("after %d runs: %q, want %q", runs, got, expect)
+					}
+					if result := raw.(*ApplyResult); result.Summary.Failed != 0 {
+						t.Errorf("the last run: %+v", result.Actions)
+					}
+
+					settled := profile.active
+					raw, err = RunApply(ApplyFlags{Manifest: setup, Choices: choices, Prune: true, Confirm: true})
+					if err != nil || profile.active != settled || raw.(*ApplyResult).Summary.Failed != 0 {
+						t.Errorf("one more run changes something: %q, %v", profile.refs(), err)
+					}
+					if want == "" {
+						return
+					}
+					if row := runTargetPlan(t, PlanFlags{Manifest: setup, Choices: choices}).row("gcc"); row.Ref != want || row.CurrentStatus != "present" {
+						t.Errorf("the last plan: %+v", row)
+					}
+					verified, verr := RunVerify(VerifyFlags{Manifest: setup, Choices: choices})
+					if verr != nil || verified.(*VerifyResult).Summary.Fail != 0 {
+						t.Errorf("verify: %+v, %v", verified, verr)
+					}
+				})
+			}
+		}
+	}
+}
+
+// The run that takes the old compiler away says that the build tools are gone with it.
+func TestTheRunThatMakesPlaceReportsNoBuildTools(t *testing.T) {
+	profile, _ := newProfileComputer(t)
+	profile.numbered = true
+	first, _ := chooseTools(t, false, "gcc13")
+	if _, err := RunApply(ApplyFlags{Manifest: first}); err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{"gcc14", "gcc-set"} {
+		setup, choices := chooseTools(t, true, named)
+		raw, err := RunApply(ApplyFlags{Manifest: setup, Choices: choices, Prune: true, Confirm: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := raw.(*ApplyResult)
+		if len(result.Pruned) != 1 || result.Summary.Failed != 2 || result.Summary.Skipped != 0 {
+			t.Errorf("%s: %+v, pruned %q", named, result.Summary, result.Pruned)
+		}
+		for _, action := range result.Actions {
+			if action.Status != "failed" || action.Reason != "file_conflict" || !strings.HasSuffix(action.Message, "Run the same command again.") {
+				t.Errorf("%s: %+v", named, action)
+			}
+		}
+		if err := profile.Rollback(1); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A cross compiler has the name of the compiler and none of its programs.
+func TestANamedPackageBesideACompilerThatTheSetupDoesNotName(t *testing.T) {
+	_, host := newProfileComputer(t)
+	for _, name := range []string{"gcc", "gcc-c++", "make"} {
+		host.installed[name] = true
+	}
+	setup, choices := chooseTools(t, true, "jq", "pkgsCross.example.buildPackages.gcc")
+	row := runTargetPlan(t, PlanFlags{Manifest: setup, Choices: choices}).row("gcc")
+	if row.CurrentStatus != "present" || row.Driver != "packagekit" {
+		t.Errorf("a cross compiler is not the build tools: %+v", row)
+	}
+}
+
+// The profile entry counts by what it has, not by its name. Entries of an older version have no
+// record of their request.
+func TestACrossCompilerIsNotTheBuildTools(t *testing.T) {
+	profile, _ := newProfileComputer(t)
+	cross := filepath.Join(profile.store, "example-cross")
+	writeRepoFile(t, cross, "bin/example-g++", "")
+	profile.generations[0]["p1"] = realizer.Element{Name: "p1", AttrPath: "legacyPackages.x86_64-linux.pkgsCross.example.buildPackages.gcc", StorePaths: []string{cross}}
+	profile.generations[0]["p2"] = realizer.Element{Name: "p2", AttrPath: "legacyPackages.x86_64-linux.gcc13", StorePaths: []string{profile.download("gcc13")}}
+	profile.activate(0)
+	setup, choices := chooseTools(t, true)
+	if row := runTargetPlan(t, PlanFlags{Manifest: setup, Choices: choices}).row("gcc"); row.Ref != "gcc13" || row.CurrentStatus != "present" {
+		t.Errorf("plan: %+v", row)
+	}
+	raw, err := RunApply(ApplyFlags{Manifest: setup, Choices: choices, Prune: true, Confirm: true})
+	if err != nil || !slices.Equal(raw.(*ApplyResult).Pruned, []string{"p1"}) {
+		t.Errorf("pruned %+v, %v", raw, err)
+	}
+}
+
+// Nobody gets a line for a second compiler because the profile could not be read.
+func TestAProfileThatCannotBeReadGivesNoLine(t *testing.T) {
+	profile, _ := newProfileComputer(t)
+	first, _ := chooseTools(t, false, "gcc13")
+	if _, err := RunApply(ApplyFlags{Manifest: first}); err != nil {
+		t.Fatal(err)
+	}
+	profile.unreadable = &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_read"}
+	setup, choices := chooseTools(t, true)
+	if raw, err := RunPlan(PlanFlags{Manifest: setup, Choices: choices}); err == nil {
+		t.Errorf("a plan without the profile: %+v", raw)
+	}
+	if raw, err := RunVerify(VerifyFlags{Manifest: setup, Choices: choices}); err == nil {
+		t.Errorf("a verify without the profile: %+v", raw)
+	}
+}
+
+// The order of the rows does not decide which one of two compilers stays.
+func TestANamedPackageComesBeforeAStandIn(t *testing.T) {
+	profile, _ := newProfileComputer(t)
+	profile.numbered = true
+	mf := &manifest.Manifest{Name: "fixture", Apps: []manifest.App{
+		{ID: "tools", Refs: map[string]string{"linux": "gcc"}, StandIn: "g++"},
+		{ID: "named", Refs: map[string]string{"linux": "gcc-set"}},
+	}}
+	raw, err := runApplyRealizer(ApplyFlags{}, mf, profile, events.NewEmitter("apply-test", false), "apply-test", nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := raw.(*ApplyResult); !slices.Equal(profile.refs(), []string{"gcc-set"}) || result.Summary.Success != 2 || result.Summary.Failed != 0 || derefRef(result.Actions[0].Ref) != "gcc-set" || result.Actions[0].Resolution.ExpandedRef != "gcc-set" {
+		t.Errorf("%q, %+v", profile.refs(), result)
+	}
+}
+
+func TestTheNumberedVersionsOfAPackage(t *testing.T) {
+	for ref, want := range map[string]bool{
+		"gcc": true, "gcc14": true, "example#gcc13": true, "nixpkgs#legacyPackages.x86_64-linux.gcc14": true,
+		"gcc-arm-embedded": false, "gccgo": false, "gcc-unwrapped": false, "libgcc": false, "pkgsCross.example.gcc": false, "example#a.b.gcc": false,
+	} {
+		if isVersionOf(ref, "gcc") != want {
+			t.Errorf("%s: want %v", ref, want)
+		}
 	}
 }
