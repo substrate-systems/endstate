@@ -103,15 +103,20 @@ def row_of(name):
     sys.exit(f"no row {name}")
 
 
+def zipped(name):
+    """Whether a folder stands for one packed file. A hidden folder such as .emacs.d does not."""
+    return name.endswith(".d") and not name.startswith(".")
+
+
 def every_file(row):
     """Give (name, path) for each file of a row. A ".d" folder counts as one file."""
     top = HERE / "files" / row["id"]
     found = []
     for path in sorted(top.rglob("*")):
         inside = path.relative_to(top)
-        if any(part.endswith(".d") for part in inside.parts[:-1]):
+        if any(zipped(part) for part in inside.parts[:-1]):
             continue
-        if path.is_dir() and path.name.endswith(".d"):
+        if path.is_dir() and zipped(path.name):
             found.append((str(inside)[:-2], path))
         elif path.is_file():
             found.append((str(inside), path))
@@ -388,7 +393,9 @@ class Start:
 
     def __init__(self, app, home, env, tag, folder, full):
         self.app, self.row, self.folder = app, app.row, folder
-        self.env = {**env, **app.row.get("env", {}), TAG: tag}
+        more = {name: value.replace("@HOME@", str(home))
+                for name, value in app.row.get("env", {}).items()}
+        self.env = {**env, **more, TAG: tag}
         self.home, self.tag, self.full = home, tag, full
         self.started, self.by_itself, self.how, self.titles = False, False, "", []
         self.answers = {}

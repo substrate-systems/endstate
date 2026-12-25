@@ -1,0 +1,5 @@
+hotKeys:
+  f9:
+    shortCut: F9
+    description: Invented hot key
+    command: inv

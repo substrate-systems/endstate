@@ -1,0 +1,5 @@
+views:
+  v1/pods:
+    columns:
+      - NAME
+      - AGE

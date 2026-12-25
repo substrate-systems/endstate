@@ -1,0 +1,8 @@
+plugins:
+  invented:
+    shortCut: Shift-I
+    description: Invented plug-in
+    scopes:
+      - all
+    command: "true"
+    background: true

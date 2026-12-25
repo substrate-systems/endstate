@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language id="invented" name="Invented" version="2.0" section="Other">
+  <metadata>
+    <property name="globs">*.invented</property>
+  </metadata>
+  <styles>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+  </styles>
+  <definitions>
+    <context id="invented">
+      <include>
+        <context id="word" style-ref="keyword">
+          <keyword>invented</keyword>
+        </context>
+      </include>
+    </context>
+  </definitions>
+</language>

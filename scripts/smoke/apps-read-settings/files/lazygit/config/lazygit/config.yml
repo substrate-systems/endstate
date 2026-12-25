@@ -1,0 +1,4 @@
+disableStartupPopups: true
+keybinding:
+  universal:
+    quit: <f9>

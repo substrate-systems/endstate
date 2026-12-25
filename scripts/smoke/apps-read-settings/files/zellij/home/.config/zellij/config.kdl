@@ -1,0 +1,9 @@
+theme "invented"
+default_layout "invented"
+show_startup_tips false
+show_release_notes false
+keybinds {
+    shared {
+        bind "F9" { Quit; }
+    }
+}

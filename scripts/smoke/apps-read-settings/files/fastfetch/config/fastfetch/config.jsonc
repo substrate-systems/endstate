@@ -1,0 +1,5 @@
+{
+  // An invented choice of what to show.
+  "logo": { "type": "none" },
+  "modules": [{ "type": "custom", "format": "invented line" }]
+}

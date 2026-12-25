@@ -1,0 +1,4 @@
+[[mgr.prepend_keymap]]
+on = "<F9>"
+run = "quit"
+desc = "Invented key"

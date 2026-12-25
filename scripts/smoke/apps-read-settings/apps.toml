@@ -20,7 +20,7 @@
 #             that shows that the app offers it from its folder
 #   logs      log files that the app writes
 #   packages  more distribution packages for the questions
-#   env       more variables for the app
+#   env       more variables for the app. @HOME@ becomes the home of the run
 #   first     a command that belongs to the first start without the files, for a program
 #             that args does not start in full
 #   windows_lines  true: the files about which something is claimed get the line endings
@@ -235,10 +235,10 @@ args = "--disable-opencl"
 title = "darktable"
 settle = 45
 windows_lines = true
-keys = ["key ctrl+shift+F9"]
-support = ["config/darktable/darktablerc"]
+keys = ["key Escape", "sleep 2", "key ctrl+shift+F9"]
+support = ["config/darktable/darktablerc", "config/darktable/darktablerc-common"]
 marks = { "config/darktable/shortcutsrc" = "F9;shift;ctrl=global/quit" }
-note = "darktablerc says that a person has turned on the style sheet user.css. darktable writes shortcutsrc again at each start, with its own shortcuts beside the ones that it read."
+note = "darktablerc-common says that a person has turned on the style sheet user.css. The first key closes the window that welcomes a new person. darktable writes shortcutsrc again at each start, with its own shortcuts beside the ones that it read."
 see = [
   { file = "config/darktable/shortcutsrc", how = "ends" },
   { file = "config/darktable/luarc", how = "log", text = "invented luarc ran" },
@@ -263,6 +263,8 @@ id = "wireshark"
 source = "flatpak:org.wireshark.Wireshark"
 title = "Wireshark"
 settle = 25
+env = { SKIP_WARNING = "1" }
+note = "The variable leaves out the question of the package whether to go on without a capture."
 windows_lines = true
 marks = { "config/wireshark/disabled_protos" = "xmpp" }
 chosen = { "config/wireshark/vlans" = "and reads this file when a person turns on the names of VLANs (wireshark epan/addr_resolv.c, get_vlan_name)" }
@@ -286,9 +288,9 @@ args = "--editor --path @HOME@/project --rendering-driver opengl3"
 title = "Godot"
 settle = 45
 windows_lines = true
-keys = ["key ctrl+F3", "sleep 3", "key ctrl+n", "sleep 5", "shot script", "key Escape", "sleep 1"]
+keys = ["key ctrl+F3", "sleep 3", "mousemove 352 109", "click 1", "sleep 2", "shot menu", "key Down", "key Return", "sleep 5", "shot script", "key Escape", "sleep 1"]
 support = ["home/project/project.godot", "config/godot/editor_settings-4.8.tres"]
-note = "The editor settings name the theme and the profile, as after a choice in their windows. The keys open the window for a new script, which lists the templates."
+note = "The editor settings name the theme and the profile, as after a choice in their windows. The keys open the menu File of the script editor and its window for a new script, which lists the templates."
 
 [[app]]
 id = "rawtherapee"
@@ -305,7 +307,8 @@ settle = 30
 windows_lines = true
 env = { ZED_ALLOW_EMULATED_GPU = "1" }
 keys = ["key ctrl+shift+F9"]
-note = "This screen has no video driver, so Zed draws with the processor."
+packages = ["libvulkan1", "mesa-vulkan-drivers", "libegl1", "libgl1-mesa-dri"]
+note = "Zed leaves its sandbox and draws with the drivers of the computer. This screen has none, so the packages bring one that draws with the processor."
 see = [
   { file = "config/zed/keymap.json", how = "ends" },
 ]
@@ -316,10 +319,9 @@ source = "flatpak:com.github.hluk.copyq"
 title = "CopyQ"
 settle = 20
 windows_lines = true
-keys = ["key ctrl+p", "sleep 4", "shot options", "key Escape", "sleep 1"]
+keys = ["key ctrl+p", "sleep 4", "mousemove 541 441", "click 1", "sleep 3", "shot options", "key Escape", "sleep 1"]
 support = ["config/copyq/copyq.conf"]
-chosen = { "config/copyq/themes/invented.ini" = "which gives the list of themes, and reads one when a person chooses it (hluk/CopyQ src/gui/configtabappearance.cpp, addThemes and onComboBoxThemesActivated)" }
-note = "copyq.conf turns off the icon in the panel, because this screen has none. The keys open the options."
+note = "copyq.conf turns off the icon in the panel, because this screen has none. The keys open the options and the page Appearance, which reads each theme for its picture."
 
 [[app]]
 id = "gimp"
@@ -330,4 +332,190 @@ settle = 60
 note = "GIMP 3 reads its own folder. The files are in the folder of version 2.10, so this row shows what GIMP takes from there, before and after its first start."
 see = [
   { file = "config/GIMP/2.10/brushes/invented.vbr", how = "ask", ask = "ls $CONFIG/GIMP/3.2/brushes", text = "invented.vbr", note = "in the folder of the new version" },
+]
+
+[[app]]
+id = "lazygit"
+source = "nix:lazygit"
+command = "lazygit"
+args = "--version"
+window = false
+windows_lines = true
+env = { TERM = "xterm-256color" }
+marks = { "config/lazygit/config.yml" = "quit: <f9>" }
+first = "git init -q $HOME/first; cd $HOME/first; (sleep 4; printf '\\033'; sleep 1; printf 'q'; sleep 2) | timeout 30 script -qec \"$APP\" /dev/null"
+note = "The question opens a new repository in a terminal and presses F9. The options give this key the command to end."
+see = [
+  { file = "config/lazygit/config.yml", how = "ask", ask = "git init -q $HOME/sample; cd $HOME/sample; (sleep 4; printf '\\033[20~'; sleep 3) | timeout 30 script -qec \"$APP\" /dev/null >/dev/null; echo ended ${PIPESTATUS[1]}", text = "ended 0", note = "lazygit ended by the key that the file sets" },
+]
+
+[[app]]
+id = "k9s"
+source = "nix:k9s"
+command = "k9s"
+args = "version"
+window = false
+windows_lines = true
+env = { TERM = "xterm-256color" }
+support = ["home/cluster.yaml", "config/k9s/config.yaml"]
+marks = { "config/k9s/aliases.yaml" = "inv: v1/pods", "config/k9s/views.yaml" = "v1/pods", "config/k9s/skins/invented.yaml" = "#123456" }
+first = "python3 $HERE/ask/cluster.py $HOME/cluster.yaml \"$APP\""
+note = "The question starts k9s in a terminal beside a stand-in for a cluster, which has one pod. config.yaml names the skin, as after a choice of a person."
+see = [
+  { file = "config/k9s/hotkeys.yaml", how = "ask", ask = "python3 $HERE/ask/cluster.py $HOME/cluster.yaml \"$APP\"", text = "ended 0", note = "k9s came to its end" },
+]
+
+[[app]]
+id = "lazydocker"
+source = "nix:lazydocker"
+command = "lazydocker"
+args = "--version"
+window = false
+windows_lines = true
+env = { TERM = "xterm-256color", DOCKER_HOST = "unix:///nonexistent/docker.sock" }
+marks = { "config/lazydocker/config.yml" = "magenta" }
+first = "timeout 10 script -qec \"$APP\" /dev/null </dev/null"
+note = "The question starts lazydocker without Docker. It reads its options, and then ends because Docker is missing."
+see = [
+  { file = "config/lazydocker/config.yml", how = "ask", ask = "timeout 10 script -qec \"$APP\" /dev/null </dev/null", text = "docker", note = "lazydocker looks for Docker after it has its options" },
+]
+
+[[app]]
+id = "nushell"
+source = "nix:nushell"
+command = "nu"
+args = "--login --commands 'print done'"
+window = false
+windows_lines = true
+see = [
+  { file = "config/nushell/config.nu", how = "log", text = "invented config ran" },
+  { file = "config/nushell/env.nu", how = "log", text = "invented env ran" },
+  { file = "config/nushell/login.nu", how = "log", text = "invented login ran" },
+  { file = "config/nushell/autoload/invented.nu", how = "ask", ask = "(sleep 3; printf 'exit\\r'; sleep 2) | timeout 20 script -qec \"$APP\" /dev/null", text = "invented autoload ran" },
+]
+
+[[app]]
+id = "yazi"
+source = "nix:yazi"
+command = "yazi"
+args = "--version"
+window = false
+windows_lines = true
+env = { TERM = "xterm-256color" }
+marks = { "config/yazi/yazi.toml" = "show_hidden", "config/yazi/keymap.toml" = "<F9>", "config/yazi/theme.toml" = "#123456" }
+first = "(sleep 5; printf 'q'; sleep 2) | timeout 30 script -qec \"$APP $HOME\" /dev/null"
+note = "The question starts yazi in a terminal and presses F9. The key map gives this key the command to end."
+see = [
+  { file = "config/yazi/keymap.toml", how = "ask", ask = "(sleep 5; printf '\\033[20~'; sleep 3) | timeout 30 script -qec \"$APP $HOME\" /dev/null >/dev/null; echo ended ${PIPESTATUS[1]}", text = "ended 0", note = "yazi ended by the key that the file sets" },
+  { file = "config/yazi/init.lua", how = "ask", ask = "cat $HOME/init-ran.txt", text = "invented init ran" },
+]
+
+[[app]]
+id = "zellij"
+source = "nix:zellij"
+command = "zellij"
+args = "setup --check"
+window = false
+windows_lines = true
+env = { TERM = "xterm-256color" }
+first = "(sleep 5; printf '\\033'; sleep 1; printf '\\021'; sleep 2) | timeout 30 script -qec \"$APP --session invented-first\" /dev/null; $APP kill-session invented-first"
+note = "The question starts zellij in a terminal and presses F9. The options give this key the command to end, and name the theme and the layout."
+see = [
+  { file = "home/.config/zellij/config.kdl", how = "ask", ask = "(sleep 5; printf '\\033[20~'; sleep 3) | timeout 30 script -qec \"$APP --session invented\" /dev/null >/dev/null; echo ended ${PIPESTATUS[1]}; $APP kill-session invented", text = "ended 0", note = "zellij ended by the key that the file sets" },
+  { file = "home/.config/zellij/layouts/invented.kdl", how = "ask", ask = "$APP setup --dump-layout invented", text = "invented pane" },
+]
+
+[[app]]
+id = "eza"
+source = "nix:eza"
+command = "eza"
+args = "--oneline --color=always @HOME@"
+window = false
+windows_lines = true
+support = ["home/invented-folder/sample.txt"]
+marks = { "config/eza/theme.yml" = "#123456" }
+see = [
+  { file = "config/eza/theme.yml", how = "log", text = "38;2;18;52;86", note = "the colour of the file" },
+]
+
+[[app]]
+id = "fastfetch"
+source = "nix:fastfetch"
+command = "fastfetch"
+args = "--pipe true"
+window = false
+windows_lines = true
+env = { XDG_CONFIG_HOME = "@HOME@/.config" }
+note = "fastfetch takes the home folder of the account and not HOME, so the variable names the invented one."
+see = [
+  { file = "config/fastfetch/config.jsonc", how = "log", text = "invented line" },
+]
+
+[[app]]
+id = "openscad"
+source = "flatpak:org.openscad.OpenSCAD"
+args = "@HOME@/sample.scad"
+title = "OpenSCAD"
+settle = 25
+windows_lines = true
+support = ["home/sample.scad"]
+note = "The drawing uses the library. The program reads every colour scheme and template when it opens its editor."
+
+[[app]]
+id = "smplayer"
+marks = { "config/smplayer/themes/invented/main.css" = "#123456" }
+source = "flatpak:info.smplayer.SMPlayer"
+title = "SMPlayer"
+settle = 20
+windows_lines = true
+support = ["config/smplayer/smplayer.ini"]
+note = "smplayer.ini names the theme, as after a choice of a person."
+
+[[app]]
+id = "zettlr"
+source = "flatpak:com.zettlr.Zettlr"
+title = "Zettlr|Welcome"
+settle = 30
+windows_lines = true
+support = ["config/Zettlr/config.json"]
+note = "config.json names the dictionary, as after a choice of a person."
+
+[[app]]
+id = "cherrytree"
+source = "flatpak:net.giuspen.cherrytree"
+title = "CherryTree"
+settle = 20
+windows_lines = true
+
+[[app]]
+id = "gajim"
+marks = { "config/gajim/shortcuts.json" = "app.quit", "config/gajim/theme/invented.css" = "#123456" }
+source = "flatpak:org.gajim.Gajim"
+title = "(?i)gajim|account"
+settle = 25
+windows_lines = true
+chosen = { "config/gajim/theme/invented.css" = "which gives the list of themes, and reads one when a person chooses it (gajim src/gajim/gtk/css_config.py, _gather_available_themes and get_theme_path)" }
+
+[[app]]
+id = "marktext"
+marks = { "config/marktext/keybindings.json" = "Ctrl+Shift+F9" }
+source = "flatpak:com.github.marktext.marktext"
+title = "(?i)mark ?text|untitled"
+settle = 25
+windows_lines = true
+keys = ["key ctrl+shift+F9"]
+see = [
+  { file = "config/marktext/keybindings.json", how = "ends" },
+]
+
+[[app]]
+id = "emacs"
+source = "flatpak:org.gnu.emacs"
+title = "(?i)emacs"
+settle = 25
+windows_lines = true
+keys = ["key alt+x", "type --delay 150 'invented-command'", "key Return", "sleep 1", "shot command"]
+note = "The keys run the command that the file in user-lisp has."
+see = [
+  { file = "home/.emacs.d/early-init.el", how = "log", text = "invented early init ran" },
 ]

@@ -1,0 +1,15 @@
+{
+  "name": "Invented",
+  "index": 9000,
+  "paper": "#ffffff",
+  "text": "#123456",
+  "caret": {
+    "width": 2,
+    "foreground": "#000000",
+    "line-background": "#f8f8f8"
+  },
+  "colors": {
+    "keyword1": "#123456",
+    "comment": "#654321"
+  }
+}

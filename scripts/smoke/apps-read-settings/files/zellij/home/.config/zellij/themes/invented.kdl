@@ -1,0 +1,15 @@
+themes {
+    invented {
+        fg "#123456"
+        bg "#654321"
+        black "#000000"
+        red "#cc0000"
+        green "#00cc00"
+        yellow "#cccc00"
+        blue "#0000cc"
+        magenta "#cc00cc"
+        cyan "#00cccc"
+        white "#ffffff"
+        orange "#cc6600"
+    }
+}

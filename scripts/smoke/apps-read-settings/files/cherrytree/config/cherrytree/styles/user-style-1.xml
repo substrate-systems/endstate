@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<style-scheme id="user-1" name="user-1" version="1.0">
+  <color name="ink" value="#123456"/>
+  <style name="text" foreground="ink" background="#ffffff"/>
+</style-scheme>
