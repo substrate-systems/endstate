@@ -1,0 +1,46 @@
+name: LibreOffice first start on Windows
+
+# Shows what the first start of LibreOffice does with files that a restore has written.
+# See scripts/smoke/apps-read-settings/windows/first_start.py. It is no required check.
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/apps-read-their-settings]
+    paths:
+      - .github/workflows/libreoffice-first-start.yml
+      - scripts/smoke/apps-read-settings/windows/**
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install LibreOffice
+        run: |
+          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -AllUsers
+          }
+          winget install --id TheDocumentFoundation.LibreOffice --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Start LibreOffice and look at the files
+        run: |
+          $env:PYTHONUTF8 = '1'
+          python scripts/smoke/apps-read-settings/windows/first_start.py --work "$env:RUNNER_TEMP/proof"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content "$env:RUNNER_TEMP/proof/result.md" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: libreoffice-first-start
+          path: ${{ runner.temp }}/proof
+          retention-days: 7

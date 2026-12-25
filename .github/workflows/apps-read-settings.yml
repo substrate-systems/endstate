@@ -10,6 +10,9 @@ on:
         default: ''
   push:
     branches: [test/apps-read-their-settings]
+    paths:
+      - scripts/smoke/apps-read-settings/**
+      - '!scripts/smoke/apps-read-settings/windows/**'
 
 permissions:
   contents: read
