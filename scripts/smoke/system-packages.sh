@@ -700,7 +700,7 @@ print(*(f"{a["id"]}={a["status"]}/{a.get("reason", "")}" for a in json.load(open
   # shellcheck disable=SC2086
   say named-plan $engine plan $named
   # The package and the build tools are two rows with one name.
-  held 'plan: the compiler that the setup names is the build tools' "$(state_of named-plan gcc)" test "$(state_of named-plan gcc)" = 'missing missing'
+  held 'plan: the compiler that the setup names is the build tools' "$(state_of named-plan gcc)" test "$(state_of named-plan gcc | paste -sd ' ')" = 'missing missing'
   # shellcheck disable=SC2086
   say named-preview $engine apply $named --prune --dry-run
   held 'the preview of the prune names the old compiler' "exit $status; $(pruned_by named-preview)" bash -c "[ $status = 0 ] && [ $(pruned_by named-preview | wc -w) = 1 ]"
@@ -726,7 +726,13 @@ sys.exit(json.load(open(sys.argv[1]))["data"]["summary"]["fail"] != 0)' "$said/n
   held 'a package that needs the place of an unnamed compiler gets it' "exit $status; $(reasons unknown-first); $(in_profile)" test ! -e "$own/bin/g++"
   # shellcheck disable=SC2086
   say unknown-second $engine apply $named --prune --confirm
-  held 'and the second run installs it' "exit $status; $(reasons unknown-second); $(in_profile)" test -x "$own/bin/gfortran" -a ! -e "$own/bin/g++"
+  held 'and the second run installs it' "exit $status; $(reasons unknown-second); $(ls "$own/bin" 2>&1 | grep -xE 'g[+][+]|gcc|gfortran' | paste -sd ' ')" test -x "$own/bin/gfortran"
+  # The compiler counts when this package has it too.
+  local tools=skipped
+  [ -e "$own/bin/g++" ] && tools=present
+  # shellcheck disable=SC2086
+  say unknown-third $engine apply $named --prune --confirm
+  held 'a third run changes nothing here either' "exit $status; $(reasons unknown-third), build tools $tools" bash -c "[ -z '$(pruned_by unknown-third)' ] && [ -x '$own/bin/gfortran' ] && [[ '$(reasons unknown-third)' = *gfortran=present* && '$(reasons unknown-third)' = *gcc=$tools* ]]"
 }
 
 with_apt() {
