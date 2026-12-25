@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	stdBase64Pkg "encoding/base64"
@@ -196,21 +195,12 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 }
 
 // readSignupFromStdin reads up to two lines from r. The first is the
-// passphrase; the second (optional) is the recovery phrase. Trailing CR
-// / LF are stripped.
+// passphrase; the second (optional) is the recovery phrase. At a terminal
+// it asks for each.
 func readSignupFromStdin(r io.Reader) (string, string, error) {
-	br := bufio.NewReader(r)
-	pass, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", "", err
-	}
-	phrase, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", "", err
-	}
-	pass = strings.TrimRight(strings.TrimRight(pass, "\n"), "\r")
-	phrase = strings.TrimRight(strings.TrimRight(phrase, "\n"), "\r")
-	return pass, phrase, nil
+	return readTwoSecrets(r,
+		"New passphrase for your Endstate account (it stays invisible): ",
+		"Recovery phrase of 24 words, or only Enter for a new one (it stays invisible): ")
 }
 
 // writeRecoveryFile writes the mnemonic + a short header to path with

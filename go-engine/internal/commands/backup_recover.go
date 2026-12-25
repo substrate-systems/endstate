@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"bufio"
 	"context"
 	"io"
 	"os"
@@ -159,21 +158,12 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 }
 
 // readRecoveryFromStdin reads two lines: the first is the recovery
-// phrase (BIP39 24-word mnemonic), the second is the new passphrase. The
-// trailing newline on each is stripped.
+// phrase (BIP39 24-word mnemonic), the second is the new passphrase. At a
+// terminal it asks for each.
 func readRecoveryFromStdin(r io.Reader) (string, string, error) {
-	br := bufio.NewReader(r)
-	phrase, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", "", err
-	}
-	pass, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", "", err
-	}
-	return strings.TrimRight(strings.TrimRight(phrase, "\n"), "\r"),
-		strings.TrimRight(strings.TrimRight(pass, "\n"), "\r"),
-		nil
+	return readTwoSecrets(r,
+		"Recovery phrase of 24 words (it stays invisible): ",
+		"New passphrase for your Endstate account (it stays invisible): ")
 }
 
 // recoveryPhrase is a named string for clarity in the WithRecoveryReader

@@ -523,6 +523,10 @@ endstate account delete --confirm
 
 ### Commands
 
+At a terminal, `backup signup`, `login`, `claim` and `recover` ask for each
+passphrase or phrase and do not show it while you type. From a pipe they read
+the lines of the last column.
+
 | Command | Purpose | Stdin |
 |---|---|---|
 | `backup signup --email <addr> --save-recovery-to <path>` | Create account, write recovery file; an existing file stays, and the answer names the new one. When the server refuses the account, the new file goes. After any other failure it stays, and the error names it in `detail.recoveryKeySavedTo`; `detail.accountMade` is `true` when the server had already named the account | passphrase (line 1); optional mnemonic (line 2) |

@@ -124,6 +124,19 @@ func (a Asker) New() (string, error) {
 	}
 }
 
+// Hidden returns how to ask a person for a line that the terminal does not show, and what to do after the
+// last question. Without a terminal, ask is nil and nothing was read.
+func (a Asker) Hidden() (ask func(question string) (string, error), shown func(), err error) {
+	if a.hide == nil {
+		return nil, nil, nil
+	}
+	read, shown, err := a.hide()
+	if err != nil {
+		return nil, nil, err
+	}
+	return func(question string) (string, error) { return a.ask(read, question) }, shown, nil
+}
+
 func (a Asker) ask(read reader, question string) (string, error) {
 	password, err := read(question)
 	fmt.Fprintln(a.say)

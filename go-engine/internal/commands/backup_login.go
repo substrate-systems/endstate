@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"bufio"
 	"context"
 	stdBase64Pkg "encoding/base64"
 	"io"
@@ -115,14 +114,12 @@ func runBackupLogin(flags BackupFlags) (interface{}, *envelope.Error) {
 // fields on the wire (salt, wrappedDEK, etc.).
 var loginBase64 = stdBase64Pkg.StdEncoding
 
-// readPassphraseFromStdin reads a single line (terminated by \n) from r
-// and returns it with the trailing newline stripped. Suitable for both
-// interactive use (Enter terminates) and piped input.
+// readPassphraseFromStdin reads the passphrase as a single line of r, and asks for it at a terminal.
 func readPassphraseFromStdin(r io.Reader) (string, error) {
-	br := bufio.NewReader(r)
-	line, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
+	next, done, err := secretLines(r)
+	if err != nil {
 		return "", err
 	}
-	return strings.TrimRight(strings.TrimRight(line, "\n"), "\r"), nil
+	defer done()
+	return next("Passphrase of your Endstate account (it stays invisible): ")
 }
