@@ -182,11 +182,10 @@ untouched() {
     # The same two steps with dnf itself, for the words that the engine leaves out.
     typed first-dnf "sudo dnf -y --no-plugins '--setopt=*.gpgkey=' --setopt=pkg_gpgcheck=1 install --store=/root/stored docker-buildx > /dev/null 2>&1; sudo dnf -y --no-plugins --setopt=localpkg_gpgcheck=1 '--disable-repo=*' replay /root/stored"
     row look 'what dnf says about it' "exit $status; $(tail -c 600 "$said/first-dnf.out" "$said/first-dnf.err")"
-    typed first-key "sudo rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-\$(rpm -E %fedora)-\$(uname -m)"
-    row look 'the keys after an import by hand' "exit $status; $(rpmkeys --list 2>&1 | head -5)"
     preview first-again-preview docker-buildx
-    typed first-again "$as_packaged --ref docker-buildx --approve $(digest_of first-again-preview)"
-    held 'the first installation after the import' "exit $status; $(words first-again 500)" rpm -q docker-buildx
+    typed first-again "sudo rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-x86_64 && $as_packaged --ref docker-buildx --approve $(digest_of first-again-preview)"
+    held 'the first installation when the line first adds the key of Fedora' "exit $status; $(words first-again 500)" rpm -q docker-buildx
+    row look 'the keys after it' "$(rpmkeys --list 2>&1 | head -5)"
   fi
   as_admin dnf -y remove docker-buildx > "$said/first-back.out" 2>&1
 
