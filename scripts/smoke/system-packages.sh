@@ -602,7 +602,9 @@ packages_leg() {
 # own_profile: the compiler came from Nix through Endstate, and the distribution offers one too.
 # It stays wanted, so a prune takes only what the setup does not name.
 own_profile() {
-  local own=~/.local/state/endstate/nix-profile engine="env ENDSTATE_ROOT=$catalogue $program"
+  # With ENDSTATE_ROOT alone the state would go in the folder of the administrator.
+  local own=~/.local/state/endstate/nix-profile
+  local engine="env ENDSTATE_ROOT=$catalogue ENDSTATE_STATE_ROOT=$HOME/.local/state/endstate $program"
   cat > first.jsonc << 'SAVE_END'
 {"version": 1, "name": "first", "apps": [{"id": "gcc", "refs": {"linux": "gcc"}},
  {"id": "figlet", "refs": {"linux": "figlet"}}, {"id": "hello", "refs": {"linux": "hello"}}]}
