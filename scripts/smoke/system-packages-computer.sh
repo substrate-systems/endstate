@@ -6,16 +6,12 @@
 # and Docker need and a container does not have. It has no desktop.
 #
 # Usage: system-packages-computer.sh <fedora|ubuntu>
-# Environment: ENGINE (release tag), GITHUB_REPOSITORY.
+# Environment: ENGINE_FOLDER, with the archive of the engine and its checksum.
 set -euo pipefail
 
 system="${1:?Name the system}"
 if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
   echo 'This starts a computer and installs programs, so it runs on a hosted runner only.' >&2
-  exit 1
-fi
-if [[ -n "${ENGINE:-}" && ! "$ENGINE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Name the release as in v1.2.3, not $ENGINE." >&2
   exit 1
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -115,7 +111,7 @@ wait_for_it() { # [boot that is over]
 }
 
 run_leg() { # as the person, in a new sign-in
-  on_it "SYSTEM='$system' ENGINE='${ENGINE:-}' GITHUB_REPOSITORY='$GITHUB_REPOSITORY' PERSON_PASSWORD='$password' bash system-packages.sh $1"
+  on_it "SYSTEM='$system' PERSON_PASSWORD='$password' bash system-packages.sh $1"
 }
 
 restart() {
@@ -153,6 +149,8 @@ start
 wait_for_it
 on_it cloud-init status --wait || true # it also reports small faults of the image
 scp -P 2222 "${reach[@]}" "$here/system-packages.sh" person@127.0.0.1:
+scp -P 2222 "${reach[@]}" "$here/../../readme.md" person@127.0.0.1:endstate-readme.md
+scp -r -P 2222 "${reach[@]}" "${ENGINE_FOLDER:?}" person@127.0.0.1:endstate-download
 if [ "$system" = ubuntu ]; then
   run_leg ubuntu
   exit
@@ -160,5 +158,3 @@ fi
 run_leg untouched
 restart # into the renewed system
 run_leg packages
-run_leg updated
-run_leg compiler

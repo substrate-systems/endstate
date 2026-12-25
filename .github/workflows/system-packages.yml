@@ -1,6 +1,6 @@
 name: System packages on Linux
 
-# Installs system packages with a released Endstate on a new Fedora and a new Ubuntu,
+# Installs system packages with the Endstate of this commit on a new Fedora and a new Ubuntu,
 # uses them and undoes it. See scripts/smoke/system-packages.sh. It is no required check.
 on:
   push:
@@ -18,11 +18,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      ENGINE: v2.39.0
+      ENGINE_FOLDER: ${{ github.workspace }}/endstate-download
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go-engine/go.mod
+          cache-dependency-path: go-engine/go.sum
+      - name: Build the archive as a release does
+        run: |
+          mkdir "$ENGINE_FOLDER"
+          (cd go-engine && CGO_ENABLED=0 go build -trimpath -o "$ENGINE_FOLDER/endstate-linux-amd64" ./cmd/endstate)
+          bash scripts/package-unix.sh "$ENGINE_FOLDER/endstate-linux-amd64"
+          rm "$ENGINE_FOLDER/endstate-linux-amd64"
       - name: Install what starts a virtual computer
         run: |
           sudo apt-get update -qq
