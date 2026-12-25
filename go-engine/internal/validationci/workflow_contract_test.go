@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -17,6 +18,32 @@ import (
 func TestGoCIWorkflowKeepsVerifiedModuleMatrixContract(t *testing.T) {
 	for _, violation := range workflowContractViolations(t, readGoCIWorkflow(t)) {
 		t.Error(violation)
+	}
+}
+
+func TestEveryWorkflowNamesItsActionsByFullCommit(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	paths, err := filepath.Glob(filepath.Join(filepath.Dir(file), "..", "..", "..", ".github", "workflows", "*.y*ml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reference := regexp.MustCompile(`(?m)^\s*(?:-\s+)?["']?uses["']?\s*:\s*["']?([^\s"'#]+)`)
+	fullCommit := regexp.MustCompile(`@[0-9a-f]{40}$`)
+	found := 0
+	for _, path := range paths {
+		workflow, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range reference.FindAllStringSubmatch(string(workflow), -1) {
+			found++
+			if action := match[1]; !strings.HasPrefix(action, "./") && !fullCommit.MatchString(action) {
+				t.Errorf("%s: %s does not name a full commit", filepath.Base(path), action)
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("no action references found in the workflows")
 	}
 }
 
@@ -305,8 +332,8 @@ func workflowContractViolations(t *testing.T, workflow string) []string {
 	var violations []string
 	for _, wanted := range []string{
 		"name: Go Tests", "permissions:\n  contents: read", "pull_request:",
-		"actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09", "actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16",
-		"actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", "actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0",
+		"uses: actions/checkout@", "uses: actions/setup-go@",
+		"uses: actions/upload-artifact@", "uses: actions/download-artifact@",
 		"fail-fast: false", "shard: [0, 1, 2, 3, 4, 5, 6, 7]", "timeout-minutes: 15", "name: Verified Module Matrix", "if: always()",
 		"Run synthetic Notepad++ engine-contract canary", "name: Upload compact aggregate evidence", "name: verified-module-matrix-aggregate", "if-no-files-found: ignore", "name: notepad-engine-contract", "retention-days: 7",
 	} {

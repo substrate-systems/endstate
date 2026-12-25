@@ -38,6 +38,7 @@ classes:
   # CI and hook configuration. The release workflows publish, so they stay product.
   tooling:
     - ".github/quality.yml"
+    - ".github/dependabot.yml"
     - ".github/validation/*"
     - ".github/workflows/go-ci.yml"
     - ".github/workflows/nix-integration.yml"
