@@ -96,6 +96,12 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 PYTHON_END
 
 typed() { # <name> <line>: a person types the line, exactly so, in a new terminal
+  if [ -z "$2" ]; then
+    : > "$said/$1.out"
+    echo 'The step before printed no line.' > "$said/$1.err"
+    status=127
+    return
+  fi
   timeout --foreground -k 10 1800 python3 "$work/terminal.py" "$said/$1.out" "$said/$1.err" "$2" < /dev/null
   status=$?
   show "$1" "$2"
@@ -144,8 +150,14 @@ SAVE_END
 CHOICES_END
 }
 
-# asked <name> <engine> <catalogue>: the plan. message_of and line_of read it without jq.
-asked() { say "$1" env "ENDSTATE_ROOT=$3" "$2" plan --manifest save.jsonc --choices choices.json --json; }
+# asked <name> <engine> [catalogue]: the plan. message_of and line_of read it without jq.
+asked() { say "$1" env ${3:+"ENDSTATE_ROOT=$3"} "$2" plan --manifest save.jsonc --choices choices.json --json; }
+state_of() { # <name> <row>
+  python3 -c 'import json, sys
+for a in json.load(open(sys.argv[1]))["data"]["actions"]:
+    if a["id"] == sys.argv[2]: print(a.get("currentStatus"))' "$said/$1.out" "$2" 2> /dev/null
+}
+preview() { typed "$1" "$as_packaged --ref $2 --dry-run"; } # <name> <refs>
 message_of() { # <name> <row>
   python3 -c 'import json, sys
 for a in json.load(open(sys.argv[1]))["data"]["actions"]:
@@ -156,7 +168,6 @@ last_line() { sed -n '$s/^  *//p' "$said/$1.out"; }                       # the 
 run_of() { sed -n 's/^Installed as \(native-.*\):$/\1/p' "$said/$1.out"; }
 plan_row() { row look "what the plan says about $2" "$(message_of "$1" "$2")"; } # <name> <row>
 has() { grep -qF -- "$2" "$said/$1.out" "$said/$1.err"; }                 # <name> <words>
-hasnt() { ! has "$@"; }
 
 # --- The legs ------------------------------------------------------------------
 
@@ -166,7 +177,7 @@ home_folder() {
   local own=~/.local/bin/endstate steps
   mkdir -p distribution && tar -xzf ~/endstate-download/$archive -C distribution
   say home-bootstrap distribution/endstate bootstrap --json
-  asked home-plan "$own" ~/.local/share/endstate
+  asked home-plan "$own"
   plan_row home-plan moby-engine
   held 'home folder: the plan links to the readme' "exit $status" has home-plan '#system-packages-on-linux'
   held 'home folder: the plan has no line and no download' "exit $status" bash -c "! grep -E 'sudo env|curl' '$said/home-plan.out'"
@@ -187,7 +198,7 @@ PYTHON_END
   held 'readme: a download that broke stops before the administrator does anything' "exit $status; $(words steps-broken 400)" test "$status" -ne 0 -a ! -e /opt/endstate
   typed steps "cd ~/endstate-download && $steps"
   held 'readme: the steps make a copy for the administrator' "exit $status; $(words steps 300); $(ls -ld /opt/endstate/endstate /opt/endstate | paste -sd ' ')" test "$status" -eq 0
-  asked opt-plan "$own" ~/.local/share/endstate
+  asked opt-plan "$own"
   plan_row opt-plan moby-engine
   typed opt-preview "$(line_of opt-plan moby-engine)"
   row look 'the line of the next plan, typed (the image is not up to date)' "exit $status; $(tail -c 700 "$said/opt-preview.out") $(tail -c 300 "$said/opt-preview.err")"
@@ -206,7 +217,7 @@ key_is_named() {
   held "$what: the line starts with the key file of Fedora" "$line" bash -c "[[ '$line' = 'sudo rpmkeys --import $key && '* ]]"
   typed key-refused "${line#*&& }"
   held "$what: an approval without the key says which one is missing" "exit $status; $(words key-refused 600)" has key-refused 'a key that this system does not have'
-  held "$what: and it is not uncertain" "exit $status" hasnt key-refused uncertain
+  held "$what: and it is not uncertain" "exit $status" bash -c "[ -s '$said/key-refused.err' ] && ! grep -q uncertain '$said/key-refused.out' '$said/key-refused.err'"
   unchanged "$what: and no package changed" "$leg-key"
 }
 
@@ -276,7 +287,7 @@ follow() {
   row look 'packages that came' "$(grep -c '^<' changes.txt) new, $(grep -c '^>' changes.txt) gone"
   keep_list installed
   asked plan-after "$program" "$catalogue"
-  held 'the next plan has the build tools' "$(message_of plan-after gcc)" bash -c "[ -z '$(line_of plan-after gcc)' ]"
+  held 'the next plan has the build tools' "$(state_of plan-after gcc) $(message_of plan-after gcc)" test "$(state_of plan-after gcc)" = present
   typed again "$as_packaged --ref build-essential --dry-run"
   row look 'the build tools once more, typed by hand' "exit $status; $(words again 400)"
   "$@"
@@ -290,6 +301,7 @@ follow() {
 packages_leg() {
   # The test's own connection stays. A new one needs the server that Endstate installs.
   as_admin dnf -y remove --no-autoremove openssh-server > "$said/remove-sshd.out" 2>&1
+  row look 'what PackageKit finds by itself' "$(pkcon -p resolve moby-engine 2>&1 | tail -4); $(ls /var/cache/PackageKit/*/metadata 2>&1 | head -5)"
   watch='moby-engine containerd docker-buildx docker-compose openssh-server gcc'
   use_them() {
     docker_works
@@ -306,11 +318,11 @@ packages_leg() {
   plan_row plan-part gcc
   typed part-preview "$(line_of plan-part gcc)"
   held 'with only gcc there, the preview asks for the rest' "exit $status; $(grep -vE 'which the others need' "$said/part-preview.out" | tr '\n' ' ' | head -c 600) $(tail -c 300 "$said/part-preview.err")" grep -q '^  gcc-c++' "$said/part-preview.out"
-  held 'and it leaves gcc alone' '' bash -c "! grep -qE '^  gcc-[0-9]' '$said/part-preview.out'"
+  held 'and it leaves gcc alone' '' bash -c "[ -s '$said/part-preview.out' ] && ! grep -qE '^  gcc-[0-9]' '$said/part-preview.out'"
   as_admin dnf -y history undo last > "$said/only-gcc-back.out" 2>&1
   mkdir -p ~/.nix-profile/bin && touch ~/.nix-profile/bin/g++
   asked plan-nix "$program" "$catalogue"
-  held 'a compiler from Nix counts, so no line has a second one' "$(message_of plan-nix gcc); $(line_of plan-nix moby-engine)" bash -c "[ -z '$(line_of plan-nix gcc)' ] && [[ '$(line_of plan-nix moby-engine)' != *build-essential* ]]"
+  held 'a compiler from Nix counts, so no line has a second one' "$(state_of plan-nix gcc) $(message_of plan-nix gcc); $(line_of plan-nix moby-engine)" bash -c "[ '$(state_of plan-nix gcc)' = present ] && [[ '$(line_of plan-nix moby-engine)' = sudo* && '$(line_of plan-nix moby-engine)' != *build-essential* ]]"
   rm -r ~/.nix-profile
 
   # What a person reads for names that Endstate does not install like this.
@@ -340,6 +352,11 @@ SAVE_END
 CHOICES_END
   # shellcheck disable=SC1091
   row look 'the system' "$(. /etc/os-release && echo "$PRETTY_NAME"); $(dpkg-query -W python3-apt gcc g++ make 2>&1 | paste -sd ' ')"
+  asked plan-old "$program" "$catalogue"
+  typed old-preview "$(line_of plan-old gcc)"
+  row look 'the preview when the system is not up to date' "exit $status; $(words old-preview 300)"
+  as_admin env DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y -qq > "$said/apt-upgrade.out" 2>&1
+  row look 'the system is up to date' "$(tail -2 "$said/apt-upgrade.out")"
   watch='containerd gcc'
   # Headers that stay would keep a part of the build tools, so they come with the test and go again.
   use_them() {

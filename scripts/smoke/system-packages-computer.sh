@@ -139,6 +139,7 @@ finish() {
     echo '|---|---|---|'
     cat "$result/rows.md"
   } | tee -a "$GITHUB_STEP_SUMMARY"
+  if grep -q '^| breaks' "$result/rows.md"; then code=1; fi
   exit "$code"
 }
 
