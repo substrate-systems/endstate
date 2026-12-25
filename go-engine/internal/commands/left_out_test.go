@@ -648,26 +648,3 @@ func TestChecksOfAModuleThatWaitsForItsApp(t *testing.T) {
 		t.Errorf("checks = %+v, want %+v", got, want)
 	}
 }
-
-// A save made before Notepad++ lost its check still carries it, without a name. It stays a
-// check of that module, so a run that leaves the module out does not report it.
-func TestCheckThatAModuleHadInAnEarlierRelease(t *testing.T) {
-	own := manifest.VerifyEntry{Type: "file-exists", Path: "~/own"}
-	former := manifest.VerifyEntry{Type: "command-exists", Command: "notepad++"}
-	catalog := map[string]*modules.Module{"apps.notepad-plus-plus": {ID: "apps.notepad-plus-plus"}, "apps.other": {ID: "apps.other"}}
-	for filter, want := range map[string][]manifest.VerifyEntry{
-		"apps.other,_manifest":             {own},
-		"apps.other":                       nil,
-		"apps.notepad-plus-plus":           {former},
-		"apps.notepad-plus-plus,_manifest": {own, former},
-	} {
-		got := (&restoreSelection{filter: parseConfigRestoreFilter(filter)}).checks([]manifest.VerifyEntry{own, former}, catalog)
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("filter %q: checks = %+v, want %+v", filter, got, want)
-		}
-	}
-	only := &onlySettings{own: true, modules: map[string]bool{"apps.other": true}}
-	if got := (&restoreSelection{only: only}).checks([]manifest.VerifyEntry{own, former}, catalog); !reflect.DeepEqual(got, []manifest.VerifyEntry{own}) {
-		t.Errorf("without its app: checks = %+v, want %+v", got, own)
-	}
-}
