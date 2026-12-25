@@ -111,7 +111,8 @@ words() { cat "$said/$1.err" "$said/$1.out" 2> /dev/null | tr -s ' \n' ' ' | hea
 as_admin() { printf '%s\n' "$PERSON_PASSWORD" | sudo -S -p '' "$@"; }
 
 packages() {
-  if command -v rpm > /dev/null; then rpm -qa --qf '%{NEVRA}\n'; else dpkg-query -W -f '${Package}_${Version}_${Architecture} ${db:Status-Abbrev}\n'; fi | sort
+  # Keys are no packages, and APT also lists removed packages whose settings files stay.
+  if command -v rpm > /dev/null; then rpm -qa --qf '%{NEVRA}\n' | grep -v '^gpg-pubkey-'; else dpkg-query -W -f '${db:Status-Abbrev} ${Package}_${Version}_${Architecture}\n' | grep -v '^rc'; fi | sort
 }
 keep_list() { packages > "$work/$1.list"; }
 same_as() { diff <(packages) "$work/$1.list" > "$work/changes.txt"; }
@@ -238,6 +239,7 @@ untouched() {
   typed key-undo "$(last_line key-undo-preview)"
   held 'the two lines of the undo take it back' "exit $status; $(words key-undo 300)" bash -c '! rpm -q docker-buildx'
   unchanged 'after the undo the packages are the ones from before' "$leg-key"
+  row look 'the keys after the undo' "$(rpmkeys --list 2>&1 | head -5)"
 
   as_admin dnf -y upgrade --refresh > "$said/upgrade.out" 2>&1
   row look 'the system is up to date' "$(tail -3 "$said/upgrade.out")"
@@ -296,6 +298,9 @@ follow() {
   typed undo "$(last_line undo-preview)"
   held 'the line of that preview undoes it' "exit $status; $(words undo 200)" grep -q '^Removed:' "$said/undo.out"
   unchanged 'after the undo the packages are the ones from before' before
+  if command -v dpkg-query > /dev/null; then
+    row look 'removed packages whose settings files stay' "$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' | sed -n 's/^rc *//p' | paste -sd ' ')"
+  fi
 }
 
 packages_leg() {
