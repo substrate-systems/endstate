@@ -631,8 +631,11 @@ nix_of_the_system() {
   has_nix && return
   row look 'the setup of Nix failed: its last words' "$(sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$said/windows-apply.err" | grep -A 12 '^Error' | head -c 800)"
   row look 'the setup of Nix failed: what it leaves on the computer' "$(ls -d /nix /nix/* /etc/nix 2>&1); $(getent group nixbld | cut -c 1-60)"
+  as_admin /nix/nix-installer uninstall --no-confirm > "$said/nix-uninstall.out" 2>&1
+  row look 'the setup of Nix failed: what stays after its own uninstall' "$(ls -d /nix /nix/* /etc/nix 2>&1); $(tail -c 300 "$said/nix-uninstall.out")"
   if install_packages nix; then
     as_admin systemctl enable --now nix-daemon.service > "$said/nix-daemon.out" 2>&1
+    row look "Nix from $(manager): who may use its service" "$(as_admin find /nix/var/nix /var/lib/nix -maxdepth 3 \( -name 'nix*' -o -name 'daemon-socket' -o -name socket \) -printf '%M %u %g %p; ' 2>&1 | head -c 900)"
     say nix-of-the-system nix --extra-experimental-features nix-command store info --store daemon
     held "$(yes_if test "$status" -eq 0)" 'cannot be known' "test: the person installs Nix from $(manager), after the setup failed" "$(words nix-of-the-system) $(tail -3 "$said/nix-daemon.out")"
   fi
