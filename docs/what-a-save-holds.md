@@ -16,7 +16,7 @@ An app that no list here names has its settings saved and restored as its module
 
 ## Environment variables
 
-A save does not hold the environment variables of the system: on Windows neither your own nor those of the whole computer, and on Linux and macOS none that you set outside the files and settings that a save holds.
+A save does not hold the environment variables of the system, `PATH` included: on Windows neither your own nor those of the whole computer, and on Linux and macOS none that you set outside the files and settings that a save holds.
 Only a variable that stands inside something that a save holds travels with it, such as one in a saved PowerShell profile, or one in the Home Manager settings that you applied with Endstate on Linux or macOS.
 
 ## Before you wipe a computer
