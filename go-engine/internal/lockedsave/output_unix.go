@@ -7,11 +7,18 @@ package lockedsave
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"golang.org/x/sys/unix"
+)
+
+// The calls to the disk that a test lets fail.
+var (
+	renameNew = renameNoReplace
+	linkFile  = os.Link
 )
 
 // createHeld makes a new file and holds a lock on it until it is closed.
@@ -24,6 +31,7 @@ func createHeld(path string, private bool) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	checkpoint.Reached("created", path)
 	// Another run can look at the file before the lock is there, take the lock and remove the file.
 	// A disk that knows no locks is no reason to stop: there nobody gets a lock, and nothing is removed.
 	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) || !hasName(file, path) {
@@ -55,29 +63,36 @@ func removeUnused(path string) {
 	}
 }
 
-func giveName(file *os.File, path, destination string) error {
-	err := renameNoReplace(path, destination)
+func (o *output) giveName() error {
+	path := o.names[0]
+	err := renameNew(path, o.destination)
 	if noSuchCall(err) {
-		// This disk cannot refuse a taken name in the same step.
-		if err := exists(destination); err != nil {
-			return err
+		// This disk cannot refuse a taken name in a rename. It can when the file gets a second name.
+		if err = linkFile(path, o.destination); err == nil {
+			o.names = append(o.names, o.destination)
+			if err := removeFile(path); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, fs.ErrExist) {
+			// It knows no second name either. Another program can still take the name between these two
+			// lines, and would lose its file.
+			if err := exists(o.destination); err != nil {
+				return err
+			}
+			err = os.Rename(path, o.destination)
 		}
-		err = os.Rename(path, destination)
 	}
 	if err != nil {
-		return &os.LinkError{Op: "rename", Old: path, New: destination, Err: err}
+		return &os.LinkError{Op: "rename", Old: path, New: o.destination, Err: err}
 	}
-	if err := checkpoint.Flush(func() error { return flushName(file, destination) }); err != nil {
-		_ = os.Remove(destination)
-		return err
-	}
-	return nil
+	o.names = []string{o.destination}
+	return checkpoint.Flush(func() error { return flushName(o.file, o.destination) })
 }
 
 // flushName brings the new name to the disk. Some disks do it with a flush of the file, others with
 // one of the folder. A disk that has no such call, or a folder that nobody may open, is no error.
 func flushName(file *os.File, destination string) error {
-	err := file.Sync()
+	err := syncFile(file)
 	if folder, openErr := os.Open(filepath.Dir(destination)); openErr == nil {
 		if folderErr := folder.Sync(); err == nil && !noSuchCall(folderErr) {
 			err = folderErr

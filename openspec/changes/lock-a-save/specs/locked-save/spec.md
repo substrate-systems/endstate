@@ -84,7 +84,7 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **AND** the app says that there is not enough free memory, and not that the password is wrong
 
 ### Requirement: The password enters only through standard input
-`lock` and `unlock` SHALL read the password as one line of UTF-8 from standard input, without its line ending. At a terminal they SHALL ask for it without showing it, and `lock` SHALL ask twice. `lock` SHALL refuse fewer than 12 characters. The password SHALL NOT appear in an argument, environment variable, output, event, error, log or file.
+`lock` and `unlock` SHALL read the password as one line of UTF-8 from standard input, without its line ending. At a terminal they SHALL ask for it without showing it, and `lock` SHALL ask twice. `lock` SHALL refuse fewer than 12 characters, and a password with a control character or U+FEFF. The password SHALL NOT appear in an argument, environment variable, output, event, error, log or file.
 
 #### Scenario: Password from the app
 - **WHEN** the app starts `lock` and writes the password to its standard input
@@ -133,6 +133,17 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **WHEN** an `unlock` was interrupted and another one runs into the same folder
 - **THEN** the temporary file of the first is gone
 - **AND** the temporary file of an `unlock` that is still running stays
+
+### Requirement: A readable copy that stays is named
+When `unlock` fails after it began to write and cannot remove its file, the error SHALL name each place where a readable copy can still be, beside the reason of the failure. A removal that failed for any reason SHALL count, also when the file was not found.
+
+#### Scenario: The disk goes away
+- **WHEN** the disk goes away while `unlock` writes to it, and the removal answers that there is no such file
+- **THEN** the error is `SAVE_READABLE_COPY_LEFT` and names the place of the file
+
+#### Scenario: The last flush fails
+- **WHEN** the file has its final name, the flush fails, and the file cannot be removed
+- **THEN** the error names the final place
 
 ### Requirement: A wrong password has its own error
 `unlock` SHALL report `SAVE_PASSWORD_WRONG` when the password does not open the key of the file. Its text SHALL also name damage as a possible cause. Nothing SHALL be written.

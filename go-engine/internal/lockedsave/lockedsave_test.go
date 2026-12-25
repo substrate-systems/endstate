@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"testing"
 
 	agetest "c2sp.org/CCTV/age"
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
 const (
@@ -37,7 +39,7 @@ func lockedFile(t *testing.T, content []byte) string {
 	folder := t.TempDir()
 	from, out := filepath.Join(folder, "a.endstate"), filepath.Join(folder, "b.endstate")
 	write(t, from, content)
-	if err := lock(from, out, password, lowCost); err != nil {
+	if err := lock(from, out, password, lowCost, anySave); err != nil {
 		t.Fatal(err)
 	}
 	return out
@@ -131,8 +133,19 @@ func TestLockWritesTheFormatWithItsCost(t *testing.T) {
 	folder := t.TempDir()
 	from, out := filepath.Join(folder, "a"), filepath.Join(folder, "b.endstate")
 	write(t, from, []byte("content"))
-	if err := Lock(from, out, password); err != nil {
+	var opened, ended runtime.MemStats
+	stop := checkpoint.Observe(func(step, _ string) {
+		if step == "opened" {
+			runtime.ReadMemStats(&opened)
+		}
+	})
+	defer stop()
+	if err := Lock(from, out, password, anySave); err != nil {
 		t.Fatal(err)
+	}
+	// A lack of memory in the work on the password would leave the file, should the work come after it.
+	if runtime.ReadMemStats(&ended); opened.TotalAlloc < 512<<20 || ended.TotalAlloc-opened.TotalAlloc > 16<<20 {
+		t.Errorf("%d bytes before the file was made, and %d after it", opened.TotalAlloc, ended.TotalAlloc-opened.TotalAlloc)
 	}
 	header := regexp.MustCompile(`^age-encryption\.org/v1\n-> scrypt [A-Za-z0-9+/]{22} 18\n[A-Za-z0-9+/]{43}\n--- [A-Za-z0-9+/]{43}\n`)
 	if file := read(t, out); !header.Match(file) {
@@ -309,16 +322,55 @@ func TestThePassword(t *testing.T) {
 		"o\u0308lf Zeichen":  ErrPasswordTooShort, // one letter in two code points
 		"Größe Ärger":        ErrPasswordTooShort, // 14 bytes
 		"no text at all\xff": ErrPasswordText,
+		"zwoelf Zeich\r":     ErrPasswordText,
+		"zwoelf Zeich\r\n":   ErrPasswordText,
+		"zwoelf\x00Zeich":    ErrPasswordText,
+		"\ufeffzwoelf Zeich": ErrPasswordText,
 		"zwoelf Zeich":       nil,
+		" zwoelf Zeich ":     nil, // the spaces belong to it
 		"öööö öööö öö":       nil,
 	} {
-		if err := lock(from, out, given, lowCost); !errors.Is(err, want) {
+		if err := lock(from, out, given, lowCost, anySave); !errors.Is(err, want) {
 			t.Errorf("%q: %v", given, err)
 		}
 		if _, err := os.Lstat(out); (err == nil) != (want == nil) {
 			t.Errorf("%q: a file, or none: %v", given, err)
 		}
 		_ = os.Remove(out)
+	}
+}
+
+// The text of an error can repeat a line of the file, and nobody prints the password by accident.
+func TestTheTextOfAnError(t *testing.T) {
+	file := append([]byte(firstLine+"-> "), bytes.Repeat([]byte{0xff}, 1<<20)...)
+	if _, err := open(append(file, '\n'), password); !errors.Is(err, ErrDamaged) || len(err.Error()) > 1000 {
+		t.Errorf("%d bytes: %.300s", len(err.Error()), err)
+	}
+	for _, format := range []string{"%v", "%+v", "%s", "%q"} {
+		if text := fmt.Sprintf(format, passwordIdentity(password)); strings.Contains(text, "Bezug") {
+			t.Errorf("%s: %s", format, text)
+		}
+	}
+}
+
+// A file that changes, or a disk that goes away, after Open gives the same errors as before it.
+func TestAnErrorAfterTheOpening(t *testing.T) {
+	file := read(t, lockedFile(t, pattern(3*part)))
+	source := &faulty{bytes.NewReader(file), int64(len(file)), errors.New("pulled out")}
+	content, size, err := Open(source, int64(len(file)), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file[len(file)-1] ^= 1
+	if _, err := content.ReadAt(make([]byte, 1), 0); err != nil { // so that the last part is not remembered
+		t.Fatal(err)
+	}
+	if _, err := content.ReadAt(make([]byte, 1), size-1); !errors.Is(err, ErrDamaged) {
+		t.Errorf("a change: %v", err)
+	}
+	source.from = 0
+	if _, err := content.ReadAt(make([]byte, 1), part); !errors.Is(err, source.err) || errors.Is(err, ErrDamaged) {
+		t.Errorf("a disk that is gone: %v", err)
 	}
 }
 

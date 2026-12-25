@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"filippo.io/age"
@@ -32,7 +34,7 @@ var (
 	ErrNotLocked        = errors.New("the file is not a locked save")
 	ErrPasswordWrong    = errors.New("the password does not open the save, or the file is damaged")
 	ErrPasswordTooShort = errors.New("the password has fewer than 12 characters")
-	ErrPasswordText     = errors.New("the password is not valid text")
+	ErrPasswordText     = errors.New("the password holds characters that are not text")
 	ErrOutputExists     = errors.New("a file with this name exists already")
 	ErrOutputName       = errors.New("the name of a locked save ends in " + Ending)
 	ErrCostTooHigh      = errors.New("the file asks for more work on the password than is allowed")
@@ -56,22 +58,28 @@ func IsLocked(file io.ReaderAt) (bool, error) {
 // Open gives the content of a locked save and its size. It has read the whole file by then, so
 // every part and the end are known to be as they were written.
 func Open(file io.ReaderAt, size int64, password string) (io.ReaderAt, int64, error) {
+	password, err := onePassword(password)
+	if err != nil {
+		return nil, 0, err
+	}
+	return openWith(file, size, passwordIdentity(password), io.Discard)
+}
+
+// openWith is Open for any key. The whole content also goes to also.
+func openWith(file io.ReaderAt, size int64, key age.Identity, also io.Writer) (io.ReaderAt, int64, error) {
 	if locked, err := IsLocked(file); err != nil {
 		return nil, 0, err
 	} else if !locked {
 		return nil, 0, ErrNotLocked
 	}
-	password, err := onePassword(password)
-	if err != nil {
-		return nil, 0, err
-	}
 	source := &source{file: file}
-	content, contentSize, err := age.DecryptReaderAt(source, size, passwordIdentity(password))
-	if err == nil {
-		_, err = io.Copy(io.Discard, io.NewSectionReader(content, 0, contentSize))
-	}
+	parts, contentSize, err := age.DecryptReaderAt(source, size, key)
 	if err != nil {
 		return nil, 0, source.explain(err)
+	}
+	content := &verified{parts: parts, source: source}
+	if _, err := io.Copy(also, io.NewSectionReader(content, 0, contentSize)); err != nil {
+		return nil, 0, err
 	}
 	return content, contentSize, nil
 }
@@ -84,8 +92,27 @@ func onePassword(password string) (string, error) {
 	return norm.NFC.String(password), nil
 }
 
+// newPassword is onePassword for a new file. It refuses what no person types: a line ending or a mark
+// that came along from a file or a program would make a file that the typed password does not open.
+func newPassword(password string) (string, error) {
+	password, err := onePassword(password)
+	if err != nil {
+		return "", err
+	}
+	if strings.ContainsFunc(password, func(r rune) bool { return unicode.IsControl(r) || r == '\ufeff' }) {
+		return "", ErrPasswordText
+	}
+	if utf8.RuneCountInString(password) < MinPasswordLength {
+		return "", ErrPasswordTooShort
+	}
+	return password, nil
+}
+
 // passwordIdentity opens the key of a file, and refuses a cost that is too high before the work.
 type passwordIdentity string
+
+// String keeps the password out of every text that prints the identity.
+func (passwordIdentity) String() string { return "a password" }
 
 func (password passwordIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
 	if len(stanzas) != 1 || stanzas[0].Type != "scrypt" || len(stanzas[0].Args) != 2 {
@@ -131,5 +158,19 @@ func (s *source) explain(err error) error {
 	case errors.Is(err, ErrPasswordWrong), errors.Is(err, ErrCostTooHigh), errors.Is(err, ErrDamaged):
 		return err
 	}
-	return fmt.Errorf("%w: %v", ErrDamaged, err)
+	return fmt.Errorf("%w: %.200s", ErrDamaged, err) // the text can repeat a part of the file, of any length
+}
+
+// verified gives the same errors when the file changes, or its disk goes away, after Open.
+type verified struct {
+	parts  io.ReaderAt
+	source *source
+}
+
+func (v *verified) ReadAt(p []byte, offset int64) (int, error) {
+	n, err := v.parts.ReadAt(p, offset)
+	if err != nil && err != io.EOF { // which stands alone only at the true end
+		err = v.source.explain(err)
+	}
+	return n, err
 }

@@ -9,7 +9,7 @@ Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordi
 - **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. After a crash during a setup, nothing reminds the person of it.
 - **At a terminal:** `unlock` names the readable copy and leaves it.
 
-The password is one line of UTF-8 on standard input. At a terminal the engine asks without showing it, and `lock` asks twice. No option or environment variable accepts it, and no output, event, error or log holds it. `lock` wants at least 12 characters, the rule of the Endstate account. The hint is: "Take four words that have nothing to do with each other."
+The password is one line of UTF-8 on standard input. At a terminal the engine asks without showing it, and `lock` asks twice. No option or environment variable accepts it, and no output, event, error or log holds it. `lock` wants at least 12 characters, the rule of the Endstate account. It refuses control characters and U+FEFF: with a line ending or a mark that came along from a file, the typed password would not open the save. Spaces count, also at both ends, and the screens say so. The hint is: "Take four words that have nothing to do with each other."
 
 ## 2. The format: `age`, not our own
 
@@ -21,7 +21,7 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 
 `internal/backup/crypto` stays unchanged and in use for the Cloud.
 
-**Cost of one password try (scrypt):** we write 2^18, the library's default, which takes 256 MiB of memory. We accept up to 2^20 (1 GiB), because other `age` programs can choose more than we do, and so that a later Endstate can raise its own cost. Anything higher is refused before the work. Without enough memory the engine can end without an answer. That happens before a file is written, and the app then says: "There is not enough free memory. Close other programs and try again."
+**Cost of one password try (scrypt):** we write 2^18, the library's default, which takes 256 MiB of memory. We accept up to 2^20 (1 GiB), because other `age` programs can choose more than we do, and so that a later Endstate can raise its own cost. Anything higher is refused before the work. Without enough memory the engine can end without an answer. `lock` works on the password twice, and `unlock` once, all before a file is written. The app then says: "There is not enough free memory. Close other programs and try again."
 
 ## 3. What a person sees
 
@@ -58,7 +58,13 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 
 ## 7. Damaged, cut or changed files
 
-`unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to a temporary file that gets its name at the end. After a power cut that file can remain, unencrypted. The next `unlock` into the same folder removes it. `lock` opens its result again before it reports success. Neither command replaces an existing file.
+`unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to a temporary file that gets its name at the end. After a power cut that file can remain, unencrypted. The next `unlock` into the same folder removes it.
+
+**The unfinished file cannot be removed:** a stick or a network folder goes away during the writing, or its rights change. Then a part of the save, or all of it, can stay there unencrypted. `unlock` fails with the reason and names each place where a readable copy can still be. Any removal that failed counts, also with "not found", because a disk that went away answers that. The app shows the place and says: "Connect the disk again and delete this file."
+
+`lock` opens its result again and checks that the content is a save before it reports success. An unfinished file of `lock` is locked, so it needs no such message.
+
+Neither command replaces an existing file. The disk itself refuses a taken name, in a rename or when the file gets a second name. A disk that can do neither leaves a very short moment between the look at the name and the rename, in which another program could take it.
 
 ## 8. What stays readable, and what is not protected
 

@@ -5,8 +5,10 @@ package lockedsave
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +33,107 @@ func watch(t *testing.T) (opened func() []string) {
 	return func() []string { return paths }
 }
 
+// noRemoval makes the disk one that keeps each file.
+func noRemoval(t *testing.T) {
+	t.Helper()
+	remove := removeFile
+	t.Cleanup(func() { removeFile = remove })
+	removeFile = func(path string) error { return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission} }
+}
+
+func tellsWhatIsLeft(t *testing.T, err error, paths ...string) {
+	t.Helper()
+	var left *LeftError
+	if !errors.As(err, &left) || !slices.Equal(left.Paths, paths) {
+		t.Fatalf("%v, and not the place of %v", err, paths)
+	}
+	for _, path := range paths {
+		if !strings.Contains(err.Error(), path) {
+			t.Errorf("%q does not name %s", err, path)
+		}
+	}
+}
+
+// The first flush is the one of the finished file, before it gets its name.
+func TestAFlushThatFails(t *testing.T) {
+	locked := lockedFile(t, []byte("content"))
+	plain, failed := filepath.Join(filepath.Dir(locked), "a.endstate"), errors.New("no room")
+	flush := syncFile
+	defer func() { syncFile = flush }()
+	for fails := 1; ; fails++ {
+		folder, flushes, onFailure := t.TempDir(), 0, func() {}
+		out := filepath.Join(folder, "out.endstate")
+		syncFile = func(file *os.File) error {
+			if flushes++; flushes == fails {
+				onFailure()
+				return failed
+			}
+			return flush(file)
+		}
+		flushedFirst := false
+		stop := checkpoint.Observe(func(step, _ string) {
+			if step == "written" {
+				flushedFirst = flushes == 1
+			}
+		})
+		unlocked := Unlock(locked, out, password, anySave)
+		stop()
+		if flushes < fails { // each flush has failed once
+			if unlocked != nil || !flushedFirst || fails == 1 {
+				t.Errorf("%v, %d flushes, the first before the name: %v", unlocked, flushes, flushedFirst)
+			}
+			return
+		}
+		if left := names(t, folder); !errors.Is(unlocked, failed) || len(left) != 0 {
+			t.Errorf("flush %d of unlock: %v, left %v", fails, unlocked, left)
+		}
+		flushes = 0
+		if err := lock(plain, out, password, lowCost, anySave); !errors.Is(err, failed) || len(names(t, folder)) != 0 {
+			t.Errorf("flush %d of lock: %v, left %v", fails, err, names(t, folder))
+		}
+
+		flushes = 0
+		remove, opened := removeFile, watch(t)
+		onFailure = func() { noRemoval(t) }
+		err := Unlock(locked, out, password, anySave)
+		removeFile = remove
+		if !errors.Is(err, failed) {
+			t.Errorf("the reason of the end is lost: %v", err)
+		}
+		place := opened()[0]
+		if fails > 1 {
+			place = out // the finished file has its name by then
+		}
+		tellsWhatIsLeft(t, err, place)
+		if string(read(t, place)) != "content" {
+			t.Errorf("%s holds %q", place, read(t, place))
+		}
+	}
+}
+
+// Every end after the first readable byte tells what is left, and one before it leaves nothing.
+func TestWhatIsLeftIsTold(t *testing.T) {
+	locked, out, opened := lockedFile(t, pattern(3*part)), filepath.Join(t.TempDir(), "out.endstate"), watch(t)
+	noRemoval(t)
+	err := Unlock(locked, out, password, func(io.ReaderAt, int64) error {
+		return os.WriteFile(locked, append(read(t, locked)[:2*sealed], make([]byte, 2*sealed)...), 0o644)
+	})
+	if !errors.Is(err, ErrDamaged) || len(opened()) != 1 {
+		t.Fatalf("a file that changed after the check: %v, %v", err, opened())
+	}
+	tellsWhatIsLeft(t, err, opened()[0])
+
+	var left *LeftError
+	if err := Unlock(locked, out, password, anySave); !errors.Is(err, ErrDamaged) || errors.As(err, &left) {
+		t.Errorf("before a file was made: %v", err)
+	}
+	plain := filepath.Join(filepath.Dir(locked), "a.endstate")
+	noSave := errors.New("no save")
+	if err := lock(plain, out, password, lowCost, func(io.ReaderAt, int64) error { return noSave }); !errors.Is(err, noSave) || errors.As(err, &left) {
+		t.Errorf("a locked file is not readable: %v", err)
+	}
+}
+
 func TestNoFileIsReplaced(t *testing.T) {
 	locked := lockedFile(t, []byte("content"))
 	folder := filepath.Dir(locked)
@@ -38,8 +141,8 @@ func TestNoFileIsReplaced(t *testing.T) {
 	write(t, other, []byte("of the person"))
 	before := names(t, folder)
 	for name, run := range map[string]func() error{
-		"lock to another file":   func() error { return lock(plain, other, password, lowCost) },
-		"lock to the source":     func() error { return lock(plain, plain, password, lowCost) },
+		"lock to another file":   func() error { return lock(plain, other, password, lowCost, anySave) },
+		"lock to the source":     func() error { return lock(plain, plain, password, lowCost, anySave) },
 		"unlock to another file": func() error { return Unlock(locked, other, password, anySave) },
 		"unlock to the source":   func() error { return Unlock(locked, locked, password, anySave) },
 		"unlock to a folder":     func() error { return Unlock(locked, folder, password, anySave) },
@@ -52,7 +155,7 @@ func TestNoFileIsReplaced(t *testing.T) {
 	// The name is taken only during the run.
 	late := filepath.Join(folder, "late.endstate")
 	for name, run := range map[string]func() error{
-		"lock":   func() error { return lock(plain, late, password, lowCost) },
+		"lock":   func() error { return lock(plain, late, password, lowCost, anySave) },
 		"unlock": func() error { return Unlock(locked, late, password, anySave) },
 	} {
 		stop := checkpoint.Observe(func(step, _ string) {
@@ -77,15 +180,15 @@ func TestWhatLockRefuses(t *testing.T) {
 	locked := lockedFile(t, []byte("content"))
 	folder := filepath.Dir(locked)
 	before := names(t, folder)
-	if err := lock(locked, filepath.Join(folder, "twice.endstate"), password, lowCost); !errors.Is(err, ErrLocked) {
+	if err := lock(locked, filepath.Join(folder, "twice.endstate"), password, lowCost, anySave); !errors.Is(err, ErrLocked) {
 		t.Errorf("a locked save: %v", err)
 	}
 	for _, name := range []string{"c.zip", "c", "c.endstate.zip", "c.age"} {
-		if err := lock(filepath.Join(folder, "a.endstate"), filepath.Join(folder, name), password, lowCost); !errors.Is(err, ErrOutputName) {
+		if err := lock(filepath.Join(folder, "a.endstate"), filepath.Join(folder, name), password, lowCost, anySave); !errors.Is(err, ErrOutputName) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := lock(folder, filepath.Join(folder, "c.endstate"), password, lowCost); err == nil {
+	if err := lock(folder, filepath.Join(folder, "c.endstate"), password, lowCost, anySave); err == nil {
 		t.Error("a folder was locked")
 	}
 	if after := names(t, folder); !slices.Equal(before, after) {
@@ -94,16 +197,44 @@ func TestWhatLockRefuses(t *testing.T) {
 }
 
 func TestContentThatIsNoSave(t *testing.T) {
-	locked, folder, opened := lockedFile(t, []byte("content")), t.TempDir(), watch(t)
 	noSave := errors.New("no save")
-	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, func(content io.ReaderAt, size int64) error {
+	check := func(content io.ReaderAt, size int64) error {
+		if all, err := io.ReadAll(io.NewSectionReader(content, 0, size)); err != nil || string(all) != "content" {
+			t.Errorf("the check read %q, %v", all, err)
+		}
+		return noSave
+	}
+	locked, folder, opened := lockedFile(t, []byte("content")), t.TempDir(), watch(t)
+	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, check)
+	if !errors.Is(err, noSave) || len(names(t, folder)) != 0 || len(opened()) != 0 {
+		t.Errorf("%v, %v, %v", err, names(t, folder), opened())
+	}
+}
+
+func TestLockKeepsNothingThatIsNoSave(t *testing.T) {
+	plain, folder, noSave := filepath.Join(filepath.Dir(lockedFile(t, []byte("content"))), "a.endstate"), t.TempDir(), errors.New("no save")
+	err := lock(plain, filepath.Join(folder, "out.endstate"), password, lowCost, func(content io.ReaderAt, size int64) error {
 		if all, err := io.ReadAll(io.NewSectionReader(content, 0, size)); err != nil || string(all) != "content" {
 			t.Errorf("the check read %q, %v", all, err)
 		}
 		return noSave
 	})
-	if !errors.Is(err, noSave) || len(names(t, folder)) != 0 || len(opened()) != 0 {
-		t.Errorf("%v, %v, %v", err, names(t, folder), opened())
+	if !errors.Is(err, noSave) || len(names(t, folder)) != 0 {
+		t.Errorf("%v, %v", err, names(t, folder))
+	}
+}
+
+func TestLockComparesTheContent(t *testing.T) {
+	file, err := os.Open(lockedFile(t, []byte("content")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	for content, same := range map[string]bool{"content": true, "Content": false, "content, and more": false} {
+		sum := sha256.Sum256([]byte(content))
+		if _, err := openAgain(file, passwordIdentity(password), int64(len(content)), sum[:]); (err == nil) != same || !same && !errors.Is(err, ErrDamaged) {
+			t.Errorf("%q: %v", content, err)
+		}
 	}
 }
 
@@ -126,7 +257,7 @@ func TestLockOpensItsResultAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	})()
-	if err := lock(from, filepath.Join(folder, "b.endstate"), password, lowCost); !errors.Is(err, ErrDamaged) {
+	if err := lock(from, filepath.Join(folder, "b.endstate"), password, lowCost, anySave); !errors.Is(err, ErrDamaged) {
 		t.Errorf("a file that does not open: %v", err)
 	}
 	if left := names(t, folder); len(left) != 0 {
@@ -152,7 +283,7 @@ func TestAnInterruptedRun(t *testing.T) {
 		})
 		from, out := os.Getenv("LOCKEDSAVE_FROM"), os.Getenv("LOCKEDSAVE_OUT")
 		if os.Getenv("LOCKEDSAVE_KIND") == "lock" {
-			t.Fatal(lock(from, out, password, lowCost))
+			t.Fatal(lock(from, out, password, lowCost, anySave))
 		}
 		t.Fatal(Unlock(from, out, password, anySave))
 	}
@@ -167,7 +298,7 @@ func TestAnInterruptedRun(t *testing.T) {
 		}
 		run := func(out string) error {
 			if kind == "lock" {
-				return lock(from, filepath.Join(folder, out), password, lowCost)
+				return lock(from, filepath.Join(folder, out), password, lowCost, anySave)
 			}
 			return Unlock(from, filepath.Join(folder, out), password, anySave)
 		}
@@ -230,7 +361,7 @@ func TestALargeSaveNeedsLittleMemory(t *testing.T) {
 	if err := errors.Join(file.Truncate(size), file.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if err := lock(path("a"), path("b.endstate"), password, lowCost); err != nil {
+	if err := lock(path("a"), path("b.endstate"), password, lowCost, anySave); err != nil {
 		t.Fatal(err)
 	}
 	if err := Unlock(path("b.endstate"), path("c.endstate"), password, anySave); err != nil {

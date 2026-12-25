@@ -42,21 +42,22 @@ func createHeld(path string, private bool) (*os.File, error) {
 // removeUnused removes the file. Windows refuses it for a file that a run still holds.
 func removeUnused(path string) { _ = os.Remove(path) }
 
-func giveName(file *os.File, path, destination string) error {
+func (o *output) giveName() error {
+	path := o.names[0]
 	from, err := nameOf(path)
 	if err != nil {
 		return err
 	}
-	to, err := nameOf(destination)
+	to, err := nameOf(o.destination)
 	if err != nil {
 		return err
 	}
-	if err := file.Close(); err != nil { // Windows moves no file that is held like this
+	if err := o.file.Close(); err != nil { // Windows moves no file that is held like this
 		return err
 	}
 	// Without the flag to replace, a taken name is an error. The move is on the disk when the call returns.
 	if err := windows.MoveFileEx(from, to, windows.MOVEFILE_WRITE_THROUGH); err != nil {
-		return &os.LinkError{Op: "rename", Old: path, New: destination, Err: err}
+		return &os.LinkError{Op: "rename", Old: path, New: o.destination, Err: err}
 	}
 	return nil
 }

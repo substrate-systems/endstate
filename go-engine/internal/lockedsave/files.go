@@ -12,22 +12,20 @@ import (
 	"os"
 	"runtime/debug"
 	"strings"
-	"unicode/utf8"
 
 	"filippo.io/age"
 )
 
-// Lock writes a locked copy of the file at from to the new file out, and opens it again with the
-// password before it gives it its name. It does not look whether from is a save.
-func Lock(from, out, password string) error { return lock(from, out, password, writeCost) }
+// Lock writes a locked copy of the file at from to the new file out, and opens it again before it
+// gives it its name. check looks whether the content is a save; its error is returned as it is.
+func Lock(from, out, password string, check func(content io.ReaderAt, size int64) error) error {
+	return lock(from, out, password, writeCost, check)
+}
 
-func lock(from, out, password string, cost int) error {
-	password, err := onePassword(password)
+func lock(from, out, password string, cost int, check func(io.ReaderAt, int64) error) error {
+	password, err := newPassword(password)
 	if err != nil {
 		return err
-	}
-	if utf8.RuneCountInString(password) < MinPasswordLength {
-		return ErrPasswordTooShort
 	}
 	if !strings.HasSuffix(out, Ending) {
 		return ErrOutputName
@@ -46,17 +44,15 @@ func lock(from, out, password string, cost int) error {
 	if err != nil {
 		return err
 	}
-	defer target.discard()
+	defer func() { _ = target.end(nil) }() // what stays is locked
 
-	recipient, err := age.NewScryptRecipient(password)
+	// Both works on the password come before the file. So a lack of memory in them leaves no file.
+	start := &heldBack{}
+	writer, key, err := startLocked(start, password, cost)
 	if err != nil {
 		return err
 	}
-	recipient.SetWorkFactor(cost)
-	// The file starts only with the first byte of the header, after the work on the password. So a
-	// lack of memory in that work leaves no file.
-	writer, err := age.Encrypt(target, recipient)
-	if err != nil {
+	if err := start.release(target); err != nil {
 		return err
 	}
 	written := sha256.New()
@@ -67,30 +63,94 @@ func lock(from, out, password string, cost int) error {
 	if err := writer.Close(); err != nil {
 		return err
 	}
-
-	debug.FreeOSMemory() // the memory of the first work on the password, before the second takes as much
-	info, err := target.file.Stat()
-	if err != nil {
-		return err
-	}
-	content, contentSize, err := Open(target.file, info.Size(), password)
+	content, err := openAgain(target.file, key, size, written.Sum(nil))
 	if err != nil {
 		return fmt.Errorf("the locked save does not open: %w", err)
 	}
-	read := sha256.New()
-	if _, err := io.Copy(read, io.NewSectionReader(content, 0, contentSize)); err != nil {
+	if err := check(content, size); err != nil {
 		return err
-	}
-	if contentSize != size || !bytes.Equal(read.Sum(nil), written.Sum(nil)) {
-		return fmt.Errorf("the locked save has another content: %w", ErrDamaged)
 	}
 	return target.publish()
 }
 
+// startLocked writes the header, and opens it with the password as a later reader does. key is what
+// the password gave, so that the finished file can be opened without a third work on it.
+func startLocked(start *heldBack, password string, cost int) (writer io.WriteCloser, key age.Identity, err error) {
+	recipient, err := age.NewScryptRecipient(password)
+	if err != nil {
+		return nil, nil, err
+	}
+	recipient.SetWorkFactor(cost)
+	if writer, err = age.Encrypt(start, recipient); err != nil {
+		return nil, nil, err
+	}
+	header, err := age.ExtractHeader(bytes.NewReader(start.held.Bytes()))
+	if err != nil {
+		return nil, nil, err
+	}
+	debug.FreeOSMemory() // the memory of the first work, before the second takes as much
+	fileKey, err := age.DecryptHeader(header, passwordIdentity(password))
+	if err != nil {
+		return nil, nil, fmt.Errorf("the password does not open the new header: %w", err)
+	}
+	return writer, age.NewInjectedFileKeyIdentity(fileKey), nil
+}
+
+// heldBack keeps what is written until release names the place for it.
+type heldBack struct {
+	held bytes.Buffer
+	to   io.Writer
+}
+
+func (h *heldBack) Write(p []byte) (int, error) {
+	if h.to != nil {
+		return h.to.Write(p)
+	}
+	return h.held.Write(p)
+}
+
+func (h *heldBack) release(to io.Writer) error {
+	h.to = to
+	_, err := h.held.WriteTo(to)
+	return err
+}
+
+// openAgain gives the content of the new file when it is what was locked.
+func openAgain(file *os.File, key age.Identity, size int64, sum []byte) (io.ReaderAt, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	read := sha256.New()
+	content, contentSize, err := openWith(file, info.Size(), key, read)
+	if err != nil {
+		return nil, err
+	}
+	if contentSize != size || !bytes.Equal(read.Sum(nil), sum) {
+		return nil, fmt.Errorf("%w: it has another content", ErrDamaged)
+	}
+	return content, nil
+}
+
+// LeftError says that the content of a save can still be readable at Paths after a failed Unlock. A
+// file counts as left when its removal failed for any reason: a disk that went away answers "not
+// found" too.
+type LeftError struct {
+	Paths          []string
+	cause, removal error
+}
+
+func (e *LeftError) Error() string {
+	return fmt.Sprintf("%v. A readable copy of the save, or a part of one, can still be at %s, because it could not be removed", e.cause, strings.Join(e.Paths, " and "))
+}
+
+func (e *LeftError) Unwrap() []error { return []error{e.cause, e.removal} }
+
 // Unlock writes the content of the locked save at from to the new file out, which only this person
 // can read. check looks whether the content is a save; its error is returned as it is. Nothing is
-// written before the whole file and check have passed.
-func Unlock(from, out, password string, check func(content io.ReaderAt, size int64) error) error {
+// written before the whole file and check have passed. An error after that is a *LeftError when the
+// unfinished file could not be removed.
+func Unlock(from, out, password string, check func(content io.ReaderAt, size int64) error) (err error) {
 	source, size, err := openFile(from)
 	if err != nil {
 		return err
@@ -100,7 +160,7 @@ func Unlock(from, out, password string, check func(content io.ReaderAt, size int
 	if err != nil {
 		return err
 	}
-	defer target.discard()
+	defer func() { err = target.end(err) }()
 	content, contentSize, err := Open(source, size, password)
 	if err != nil {
 		return err

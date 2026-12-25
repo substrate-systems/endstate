@@ -22,8 +22,15 @@ type output struct {
 	prefix      string
 	private     bool
 	file        *os.File
-	path        string
+	// names are the names that the file has while it is not complete.
+	names []string
 }
+
+// The calls to the disk that a test lets fail.
+var (
+	syncFile   = (*os.File).Sync
+	removeFile = os.Remove
+)
 
 // newOutput refuses a name that is taken, and removes what an interrupted run of the same kind left
 // in the folder.
@@ -67,7 +74,7 @@ func (o *output) open() error {
 		if err != nil {
 			return err
 		}
-		o.file, o.path = file, path
+		o.file, o.names = file, []string{path}
 		checkpoint.Reached("opened", path)
 	}
 	return nil
@@ -80,31 +87,40 @@ func (o *output) Write(p []byte) (int, error) {
 	return o.file.Write(p)
 }
 
-// publish gives the complete file its name in one step. It never takes the name of another file.
+// publish gives the complete file its name in one step. The name of another file is never taken
+// knowingly: see giveName for the disks that can only look at it before.
 func (o *output) publish() error {
-	if err := checkpoint.Flush(o.file.Sync); err != nil {
+	if err := checkpoint.Flush(func() error { return syncFile(o.file) }); err != nil {
 		return err
 	}
-	checkpoint.Reached("written", o.path)
-	err := giveName(o.file, o.path, o.destination)
+	checkpoint.Reached("written", o.names[0])
+	err := o.giveName()
 	if errors.Is(err, fs.ErrExist) {
 		return ErrOutputExists
 	}
 	if err != nil {
 		return err
 	}
-	o.path = ""
+	o.names = nil
 	checkpoint.Reached("named", o.destination)
 	return nil
 }
 
-// discard closes the file, and removes it when it has no name yet.
-func (o *output) discard() {
+// end closes the file, and removes it when it is not complete. It returns cause, the error that ended
+// the run, and adds the place of a private file that it could not remove.
+func (o *output) end(cause error) error {
 	if o.file == nil {
-		return
+		return cause
 	}
 	_ = o.file.Close() // Windows removes no open file
-	if o.path != "" {
-		_ = os.Remove(o.path)
+	left := &LeftError{cause: cause}
+	for _, name := range o.names {
+		if err := removeFile(name); err != nil {
+			left.Paths, left.removal = append(left.Paths, name), errors.Join(left.removal, err)
+		}
 	}
+	if !o.private || len(left.Paths) == 0 {
+		return cause
+	}
+	return left
 }
