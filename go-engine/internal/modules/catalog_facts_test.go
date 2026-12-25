@@ -227,11 +227,26 @@ func TestATextThatStartsAServiceSaysWhere(t *testing.T) {
 	}
 }
 
-// A counterpart reaches only what its package source allows, and a person reads that
-// before the choice. A program from Nix is not visible inside a Flatpak, where most
-// game launchers of the catalogue live, so a step that puts it in the start command of
-// a game says so. A note that names the package source names the one the row installs from.
-func TestATextAboutACounterpartFitsItsPackageSource(t *testing.T) {
+// startCommandFault says what is wrong with the texts of a counterpart that a person
+// adds to the start command of a game. A launcher that is a Flatpak reaches a program
+// outside it by itself neither from Nix nor from the distribution, so the step leaves
+// Flatpaks out and the note says why. A note names Nix only when every copy is from it.
+func startCommandFault(option Alternative, do string) string {
+	if option.Install == nil || option.Install.Driver == "flatpak" || !strings.Contains(do, "start command") {
+		return ""
+	}
+	switch {
+	case !strings.HasPrefix(do, "Outside Flatpaks, "):
+		return "the step does not leave Flatpaks out"
+	case !strings.Contains(option.Note, "a launcher that is a Flatpak cannot reach it by itself"):
+		return "the note does not say that a launcher that is a Flatpak cannot reach it by itself"
+	case strings.Contains(option.Note, "comes from Nix") && (option.Install.Driver != "" || len(option.Equivalents) > 0):
+		return "the note says that it comes from Nix, and a copy can come from elsewhere"
+	}
+	return ""
+}
+
+func TestAStartCommandStepLeavesFlatpaksOut(t *testing.T) {
 	root := productionRepoRoot()
 	catalog, err := GetCatalog(root)
 	if err != nil {
@@ -241,33 +256,39 @@ func TestATextAboutACounterpartFitsItsPackageSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := map[string]string{"comes from Nix": "", "This Flatpak": "flatpak", "The distribution's own": NativeDriver}
-	drivers := map[string]string{}
 	for _, options := range prefs.Alternatives {
 		for _, option := range options {
-			if option.Install == nil {
-				continue
-			}
-			drivers[option.ID] = option.Install.Driver
-			for words, driver := range sources {
-				if strings.Contains(option.Note, words) && option.Install.Driver != driver {
-					t.Errorf("the note of %s says %q, but the row installs with driver %q: %s", option.ID, words, option.Install.Driver, option.Note)
+			for key, entry := range prefs.facts.suggestions {
+				if key[0] != option.ID {
+					continue
+				}
+				if fault := startCommandFault(option, entry.Do); fault != "" {
+					t.Errorf("%s: %s: %q, %q", option.ID, fault, option.Note, entry.Do)
 				}
 			}
 		}
 	}
-	checked := 0
-	for key, entry := range prefs.facts.suggestions {
-		driver, known := drivers[key[0]]
-		if !known || driver != "" || !strings.Contains(entry.Do, "start command") {
-			continue
+
+	const step, reach = "Outside Flatpaks, add tool to a game's start command.", "Here a launcher that is a Flatpak cannot reach it by itself."
+	nix, system := &PlatformInstall{Ref: "tool"}, &PlatformInstall{Driver: NativeDriver, Ref: "tool"}
+	packages := map[string][]string{"dnf": {"tool"}}
+	for name, tc := range map[string]struct {
+		option Alternative
+		do     string
+		faulty bool
+	}{
+		"from Nix":                       {Alternative{Install: nix, Note: "It comes from Nix. " + reach}, step, false},
+		"from the distribution":          {Alternative{Install: system, Equivalents: packages, Note: reach}, step, false},
+		"another step":                   {Alternative{Install: nix}, "Log in again.", false},
+		"a step for each game":           {Alternative{Install: nix, Note: reach}, "Add tool to the start command of each game.", true},
+		"a step also for Flatpaks":       {Alternative{Install: nix, Note: reach}, "Add tool to the start command of each game, also in a Flatpak.", true},
+		"a note without the limit":       {Alternative{Install: nix, Note: "It comes from Nix."}, step, true},
+		"a note with the wrong source":   {Alternative{Install: system, Note: "It comes from Nix. " + reach}, step, true},
+		"a note for one copy out of two": {Alternative{Install: nix, Equivalents: packages, Note: "It comes from Nix. " + reach}, step, true},
+	} {
+		if fault := startCommandFault(tc.option, tc.do); (fault != "") != tc.faulty {
+			t.Errorf("%s: fault = %q, want one: %v", name, fault, tc.faulty)
 		}
-		if checked++; !strings.Contains(entry.Do, "Flatpak") {
-			t.Errorf("the step of %s%s does not say that a launcher from Flatpak cannot reach a program from Nix: %s", key[0], key[1], entry.Do)
-		}
-	}
-	if checked == 0 {
-		t.Error("no step adds a program from Nix to a start command")
 	}
 }
 

@@ -29,13 +29,13 @@
       "id": "mangohud", "name": "MangoHud", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK", "winget:Guru3D.RTSS"],
       "install": {"ref": "mangohud"},
-      "note": "Performance overlay only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A launcher that is a Flatpak cannot reach it. Game patches and graphics presets do not transfer."
+      "note": "Performance overlay only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. Endstate installs Steam, Heroic, Minigalaxy and Bottles as Flatpaks, and a launcher that is a Flatpak cannot reach it by itself. For those, Flathub has a separate add-on, org.freedesktop.Platform.VulkanLayer.MangoHud. Game patches and graphics presets do not transfer."
     },
     {
       "id": "gamescope", "name": "Gamescope", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK"],
       "install": {"ref": "gamescope"},
-      "note": "Game scaling and presentation only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A launcher that is a Flatpak cannot reach it."
+      "note": "Game scaling and presentation only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. Endstate installs Steam, Heroic, Minigalaxy and Bottles as Flatpaks, and a launcher that is a Flatpak cannot reach it by itself. For those, Flathub has a separate add-on, org.freedesktop.Platform.VulkanLayer.gamescope."
     },
     {
       "id": "bottles", "name": "Bottles", "platform": "linux",
@@ -111,7 +111,7 @@
       "from": ["winget:JAMSoftware.TreeSize.Free"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
       "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
-      "note": "This Flatpak has no permission for your folders, so it cannot measure them until you allow that yourself."
+      "note": "As a Flatpak, it starts without access to your folders. Pick the folder to measure with its button Choose Folder."
     },
     {
       "id": "mission-center", "name": "Mission Center", "platform": "linux",
