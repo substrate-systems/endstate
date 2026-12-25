@@ -56,6 +56,7 @@ var fixed = []struct{ name, licence, file string }{
 	{"Go standard library: field arithmetic by fiat-crypto", "BSD-1-Clause", "go-fiat-crypto.txt"},
 	{"Go runtime: memmove, from Inferno", "MIT", "go-memmove.txt"},
 	{"Unicode data in the Go standard library", "Unicode-3.0", "unicode.txt"},
+	{"filippo.io/age: bech32, from the reference code of BIP 173", "MIT", "age-bech32.txt"},
 	{"Home Manager: names of programs and options in catalog/home-manager", "MIT", "home-manager.txt"},
 	{"Windows Package Manager community repository: descriptions of packages in catalog/app-descriptions.json", "MIT", "winget-pkgs.txt"},
 	{"Homebrew core and cask: descriptions of packages and names of casks in catalog/app-descriptions.json", "BSD-2-Clause", "homebrew.txt"},
