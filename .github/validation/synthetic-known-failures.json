@@ -3856,7 +3856,74 @@
       "detail": "Recorded from protected-main run 30770992696."
     }
   ],
-  "failureTransitions": [],
+  "failureTransitions": [
+    {
+      "identity": {
+        "moduleId": "apps.serato-dj",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "from": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "fixture.type",
+        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
+      },
+      "to": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "matches",
+        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
+      },
+      "reason": "apps.serato-dj no longer names a Winget package, because Winget has none for Serato DJ Pro. The capture contract needs exactly one Winget package, so it now stops at the package names, before it reaches the earlier cause."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.staxrip",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "from": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "fixture.type",
+        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
+      },
+      "to": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "matches",
+        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
+      },
+      "reason": "apps.staxrip names its Chocolatey package instead of a Winget package, because Winget has none for StaxRip. The capture contract needs exactly one Winget package, so it now stops at the package names, before it reaches the earlier cause."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.vorta",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "from": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "capture.files[0].source",
+        "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
+      },
+      "to": {
+        "schemaVersion": 1,
+        "code": "unsupported_fixture",
+        "phase": "fixture",
+        "coordinate": "matches",
+        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
+      },
+      "reason": "apps.vorta no longer names a Winget package, because Vorta has no Windows version. The capture contract needs exactly one Winget package, so it now stops at the package names, before it reaches the earlier cause."
+    }
+  ],
   "inventoryRemovals": [
     {
       "identity": {
@@ -3945,6 +4012,22 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.dxo-photolab becomes install-only: the folder has the version in its name, and no public source says which files are in it or what they hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.gimp",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      "reason": "apps.gimp becomes the settings of the folder 2.10 alone, on each system. With settings for each platform the module has a declared capture contract, which replaces the single config round trip."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.gimp-3",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.gimp-3 finds the settings folder of each GIMP 3 version and saves it with a config set. A config-generation-v2 scenario replaces the install contract."
     },
     {
       "identity": {
