@@ -692,7 +692,7 @@ json.dump({"version": 1, "name": "named", "sourceInventory": {"apt": ["build-ess
 print(*(f"{a["id"]}={a["status"]}/{a.get("reason", "")}" for a in json.load(open(sys.argv[1]))["data"]["actions"]))' "$said/$1.out" 2>&1 | tail -1; }
   local own_words=() one
   for one in gcc14 gcc; do
-    /nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' profile add --profile "$PWD/two-compilers" "nixpkgs#$one" > /dev/null 2> two-compilers.err || own_words+=("$(tail -14 two-compilers.err | paste -sd ' ')")
+    nix --extra-experimental-features 'nix-command flakes' profile add --profile "$PWD/two-compilers" "nixpkgs#$one" > /dev/null 2> two-compilers.err || own_words+=("$(tail -14 two-compilers.err | paste -sd ' ')")
   done
   row look 'Nix itself about a second compiler' "${own_words[*]}"
   local named='--manifest named.jsonc --choices choices.json --json' swapped
