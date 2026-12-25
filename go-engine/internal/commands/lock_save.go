@@ -37,7 +37,9 @@ func RunLock(from, out string) (interface{}, *envelope.Error) {
 
 // RunUnlock makes an ordinary save of the locked one at from.
 func RunUnlock(from, out string) (interface{}, *envelope.Error) {
-	return lockAnswer(runUnlock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle))
+	return lockAnswer(runUnlock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle, func(path string) {
+		fmt.Fprintf(os.Stderr, "If this run or the computer is cut off now, a readable copy of the save can stay at %s. Delete it then.\n", path)
+	}))
 }
 
 // lockAnswer gives no data at all beside an error, and not a nil pointer that looks like data.
@@ -92,7 +94,7 @@ func runLock(from, out string, asker lockedsave.Asker, check saveCheck) (*Locked
 	}, nil
 }
 
-func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck) (*LockedSaveResult, *envelope.Error) {
+func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck, tell func(path string)) (*LockedSaveResult, *envelope.Error) {
 	from, out, envErr := lockPaths("unlock", from, out)
 	if envErr != nil {
 		return nil, envErr
@@ -104,7 +106,7 @@ func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck) (*Lock
 	if err != nil {
 		return nil, passwordInputError(err)
 	}
-	if err := lockedsave.Unlock(from, out, password, check.marked); err != nil {
+	if err := lockedsave.Unlock(from, out, password, check.marked, tell); err != nil {
 		return nil, lockedSaveError(err, from)
 	}
 	return &LockedSaveResult{
@@ -134,6 +136,10 @@ func passwordInputError(err error) *envelope.Error {
 	if errors.Is(err, lockedsave.ErrPasswordText) {
 		return lockedSaveError(err, "")
 	}
+	if errors.Is(err, lockedsave.ErrPasswordShown) {
+		return envelope.NewError(envelope.ErrInternalError, "This terminal would show the password while you type it.").
+			WithRemediation("Write winpty before the command, or use PowerShell or Windows Terminal.")
+	}
 	return envelope.NewError(envelope.ErrInternalError, "cannot read the password: "+err.Error()).
 		WithRemediation("Type the password at a terminal, or give it as one line on standard input.")
 }
@@ -142,7 +148,7 @@ func passwordInputError(err error) *envelope.Error {
 func saveLockedError(path string) *envelope.Error {
 	return envelope.NewError(envelope.ErrSaveLocked, "This save is locked with a password. It is not damaged.").
 		WithDetail(map[string]string{"path": path}).
-		WithRemediation("Make an ordinary save of it first: endstate unlock --from <file> --out <new file>")
+		WithRemediation("Make an ordinary save of it first: endstate unlock --from <file> --out <new file>.endstate")
 }
 
 // readableCopyLeft is the detail of SAVE_READABLE_COPY_LEFT.
@@ -199,6 +205,12 @@ func lockedSaveError(err error, from string) *envelope.Error {
 			WithRemediation("Choose another name for --out.")
 	case errors.Is(err, lockedsave.ErrOutputName):
 		return envelope.NewError(envelope.ErrManifestValidationError, "The name of a locked save ends in "+lockedsave.Ending+".")
+	case errors.Is(err, lockedsave.ErrPlainName):
+		return envelope.NewError(envelope.ErrManifestValidationError, "The name of an ordinary save ends in "+lockedsave.Ending+" or .zip. Endstate would not read it under another one.").
+			WithRemediation("Add the ending, for example --out my-computer" + lockedsave.Ending)
+	case errors.Is(err, lockedsave.ErrStopped):
+		return envelope.NewError(envelope.ErrSaveStopped, "This run was stopped before the new file was complete.").
+			WithRemediation("Start it again when you want the file.")
 	case errors.Is(err, lockedsave.ErrCostTooHigh):
 		return envelope.NewError(envelope.ErrSaveCostTooHigh, "The file asks for more memory than Endstate allows for a password.").
 			WithRemediation("Use this file only if you know who made it, and open it with the program that made it.")

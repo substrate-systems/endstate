@@ -65,6 +65,7 @@ const (
 	ErrSavePasswordNotText  ErrorCode = "SAVE_PASSWORD_NOT_TEXT"  // it holds what no person types
 	ErrSaveOutputExists     ErrorCode = "SAVE_OUTPUT_EXISTS"      // lock and unlock replace no file
 	ErrSaveCostTooHigh      ErrorCode = "SAVE_COST_TOO_HIGH"      // refused before the memory is used
+	ErrSaveStopped          ErrorCode = "SAVE_STOPPED"            // Ctrl-C or a closed window: no new file stays
 	// ErrSaveReadableCopyLeft names in its detail where a readable copy can still be, and why
 	// unlock failed.
 	ErrSaveReadableCopyLeft ErrorCode = "SAVE_READABLE_COPY_LEFT"

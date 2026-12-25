@@ -9,7 +9,7 @@ Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordi
 - **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. After a crash during a setup, nothing reminds the person of it.
 - **At a terminal:** `unlock` names the readable copy and leaves it.
 
-The password is one line of UTF-8 on standard input. At a terminal the engine asks without showing it, and `lock` asks twice. No option or environment variable accepts it, and no output, event, error or log holds it. `lock` wants at least 12 characters, the rule of the Endstate account. It refuses control characters and U+FEFF: with a line ending or a mark that came along from a file, the typed password would not open the save. Spaces count, also at both ends, and the screens say so. The hint is: "Take four words that have nothing to do with each other."
+The password is one line of UTF-8 on standard input. At a terminal the engine asks without showing it, and `lock` asks twice. The terminal of Git Bash is a pipe for a Windows program. The engine knows it by the name of the pipe and refuses it, because it would show the password. For every other pipe it says one line, so that nobody waits in front of a silent program. No option or environment variable accepts it, and no output, event, error or log holds it. `lock` wants at least 12 characters, the rule of the Endstate account. It refuses control characters and U+FEFF: with a line ending or a mark that came along from a file, the typed password would not open the save. Spaces count, also at both ends, and the screens say so. The hint is: "Take four words that have nothing to do with each other."
 
 ## 2. The format: `age`, not our own
 
@@ -58,7 +58,23 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 
 ## 7. Damaged, cut or changed files
 
-`unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to a temporary file that gets its name at the end. After a power cut that file can remain, unencrypted. The next `unlock` into the same folder removes it.
+`unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to an unfinished file that gets its name at the end.
+
+**No end leaves readable content unnoticed.** For an end that the program notices, it removes the file itself. For one that it cannot notice, the system removes the file where it can. Else the person has read the place before the first byte.
+
+| End | Linux, disk with nameless files | Windows | macOS, and other disks on Linux |
+|---|---|---|---|
+| An error | nothing stays, or the error names the place | the same | the same |
+| Ctrl-C, closed window, logoff, SIGTERM and the like | nothing stays, `SAVE_STOPPED` | the same | the same |
+| Killed | nothing stays | nothing stays, and the place was told | the unfinished file, and the place was told |
+| Power cut | nothing stays | the unfinished file, and the place was told | the same |
+
+- **Linux:** the file is made with `O_TMPFILE` and is in no folder. `linkat` gives it the name at the end and refuses a taken one. When a disk makes such a file and gives it no name later, `unlock` tells the place and copies the content into an ordinary unfinished file.
+- **Windows:** the open file is marked for removal, so it goes with its last handle, also when the program is killed. At the end the mark goes and the file gets its name through the same handle. `FILE_FLAG_DELETE_ON_CLOSE` does the same, but not every Windows can take it back.
+- **macOS and other disks:** an ordinary file, below a folder of its own that only the person can enter. **Best alternative:** a second program that watches the first and cleans up after a kill. It does not help after a power cut, and it can be killed too.
+- **A place in another folder:** `unlock` removes a leftover only in the folder of its new file. To find others it would need a record of where each run wrote, and such a record says where readable copies are. The texts name the place instead.
+
+An unfinished file of `lock` is locked. It goes in the same ways, but nobody is told of one.
 
 **The unfinished file cannot be removed:** a stick or a network folder goes away during the writing, or its rights change. Then a part of the save, or all of it, can stay there unencrypted. `unlock` fails with the reason and names each place where a readable copy can still be. Any removal that failed counts, also with "not found", because a disk that went away answers that. A network disk can also give the last name and go away before it says so, so that name is then told too. The app shows the place and says: "Connect the disk again and delete this file."
 
@@ -66,12 +82,9 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 
 Neither command replaces an existing file. The disk itself refuses a taken name, in a rename or when the file gets a second name. A disk that can do neither leaves a very short moment between the look at the name and the rename, in which another program could take it.
 
-**Two exceptions, both without a silent copy in the ordinary case:**
+**One exception:** a disk without file locks cannot say whether a run still uses an unfinished file. There `unlock` removes no leftover of an interrupted run, on Linux and macOS.
 
-- Windows moves no file that a program holds. For a moment between closing and naming, a second `unlock` into the same folder can take the unfinished file of the first for a leftover and remove it. The first one then fails and names the place.
-- A disk without file locks cannot say whether a run still uses an unfinished file. There `unlock` removes no leftover of an interrupted run, on Linux and macOS.
-
-**macOS:** a folder can pass on entries of its access list, which the mode 0600 does not stop. `unlock` takes them away while the file is empty, and stops when they stay.
+**macOS:** a folder can pass on entries of its access list, which the modes 0600 and 0700 do not stop. `unlock` makes a folder of its own, takes the entries away while that folder is empty, and stops when they stay. The file is made inside, so another account never had a way to it.
 
 ## 8. What stays readable, and what is not protected
 

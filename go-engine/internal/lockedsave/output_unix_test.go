@@ -16,7 +16,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestOnlyThePersonReadsTheUnlockedFile(t *testing.T) {
+func TestOnlyThePersonReadsTheUnlockedFile(t *testing.T) { onEachDisk(t, onlyThePersonReads) }
+
+func onlyThePersonReads(t *testing.T) {
 	locked, folder := lockedFile(t, []byte("content")), t.TempDir()
 	defer unix.Umask(unix.Umask(0)) // the system takes no rights away by itself
 	looks := 0
@@ -25,8 +27,14 @@ func TestOnlyThePersonReadsTheUnlockedFile(t *testing.T) {
 		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v, %v", step, info, err)
 		}
+		if vanishing || step == "named" {
+			return
+		}
+		if info, err := os.Stat(filepath.Dir(path)); err != nil || info.Mode().Perm() != 0o700 || filepath.Dir(filepath.Dir(path)) != folder {
+			t.Errorf("%s: the folder of %s: %v, %v", step, path, info, err)
+		}
 	})()
-	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave); err != nil || looks != 4 {
+	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil || looks != 4 {
 		t.Errorf("%v after %d looks", err, looks)
 	}
 }
@@ -36,7 +44,7 @@ func TestALinkIsATakenName(t *testing.T) {
 	if err := os.Symlink("nowhere", link); err != nil {
 		t.Fatal(err)
 	}
-	if err := Unlock(lockedFile(t, []byte("content")), link, password, anySave); !errors.Is(err, ErrOutputExists) {
+	if err := Unlock(lockedFile(t, []byte("content")), link, password, anySave, nil); !errors.Is(err, ErrOutputExists) {
 		t.Error(err)
 	}
 }
@@ -44,6 +52,7 @@ func TestALinkIsATakenName(t *testing.T) {
 // The folder has another name at the end, as a disk that went away: the rename and the removal both
 // answer "not found", and the whole save can be read where the folder is now.
 func TestADiskThatGoesAwayKeepsAReadableCopy(t *testing.T) {
+	onADiskThatKeepsNames(t)
 	locked, parent := lockedFile(t, []byte("content")), t.TempDir()
 	folder, away := filepath.Join(parent, "disk"), filepath.Join(parent, "away")
 	if err := os.Mkdir(folder, 0o755); err != nil {
@@ -56,17 +65,18 @@ func TestADiskThatGoesAwayKeepsAReadableCopy(t *testing.T) {
 			}
 		}
 	})()
-	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave)
+	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil)
 	left := names(t, away)
-	if len(left) != 1 || string(read(t, filepath.Join(away, left[0]))) != "content" {
+	if len(left) != 1 || string(read(t, filepath.Join(away, left[0], unfinished))) != "content" {
 		t.Fatalf("this test shows nothing: %v", left)
 	}
 	// The disk can also have given the last name before it went away.
-	tellsWhatIsLeft(t, err, filepath.Join(folder, left[0]), filepath.Join(folder, "out.endstate"))
+	tellsWhatIsLeft(t, err, filepath.Join(folder, left[0], unfinished), filepath.Join(folder, "out.endstate"))
 }
 
 // A network disk gives the file its second name, and says that the name is taken.
 func TestANameThatTheDiskGaveWithoutSayingSo(t *testing.T) {
+	onADiskThatKeepsNames(t)
 	noRenameWithoutReplace(t, true)
 	link := linkFile
 	linkFile = func(from, to string) error {
@@ -76,7 +86,7 @@ func TestANameThatTheDiskGaveWithoutSayingSo(t *testing.T) {
 		return link(from, to)
 	}
 	folder := t.TempDir()
-	if err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave); err != nil {
+	if err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil {
 		t.Fatal(err)
 	}
 	if left := names(t, folder); !slices.Equal(left, []string{"out.endstate"}) {
@@ -97,13 +107,14 @@ func noRenameWithoutReplace(t *testing.T, links bool) {
 }
 
 func TestADiskWithoutARenameThatRefusesATakenName(t *testing.T) {
+	onADiskThatKeepsNames(t)
 	for name, links := range map[string]bool{"a second name": true, "only an ordinary rename": false} {
 		t.Run(name, func(t *testing.T) {
 			noRenameWithoutReplace(t, links)
-			TestNoFileIsReplaced(t)
-			TestAFlushThatFails(t)
+			noFileIsReplaced(t)
+			aFlushThatFails(t)
 			folder := t.TempDir()
-			if err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave); err != nil {
+			if err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil {
 				t.Fatal(err)
 			}
 			if left := names(t, folder); !slices.Equal(left, []string{"out.endstate"}) || string(read(t, filepath.Join(folder, left[0]))) != "content" {
@@ -120,7 +131,7 @@ func TestADiskWithoutARenameThatRefusesATakenName(t *testing.T) {
 		write(t, out, []byte("of another program"))
 		return link(from, to)
 	}
-	if err := Unlock(lockedFile(t, []byte("content")), out, password, anySave); !errors.Is(err, ErrOutputExists) || string(read(t, out)) != "of another program" {
+	if err := Unlock(lockedFile(t, []byte("content")), out, password, anySave, nil); !errors.Is(err, ErrOutputExists) || string(read(t, out)) != "of another program" {
 		t.Errorf("%v, %q", err, read(t, out))
 	}
 	linkFile = link
@@ -130,12 +141,13 @@ func TestADiskWithoutARenameThatRefusesATakenName(t *testing.T) {
 	out = filepath.Join(folder, "out.endstate")
 	locked := lockedFile(t, []byte("content"))
 	noRemoval(t)
-	err := Unlock(locked, out, password, anySave)
+	err := Unlock(locked, out, password, anySave, nil)
 	tellsWhatIsLeft(t, err, opened()[len(opened())-1], out)
 }
 
 // Between the making of the file and the lock on it, another run can take the lock, or remove the file.
 func TestAFileThatAnotherRunHoldsIsNotUsed(t *testing.T) {
+	onADiskThatKeepsNames(t)
 	locked := lockedFile(t, []byte("content"))
 	for name, meddle := range map[string]func(path string) error{
 		"holds it": func(path string) error {
@@ -147,6 +159,9 @@ func TestAFileThatAnotherRunHoldsIsNotUsed(t *testing.T) {
 			return unix.Flock(int(other.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 		},
 		"removes it": os.Remove,
+		"removes its folder too": func(path string) error {
+			return errors.Join(os.Remove(path), os.Remove(filepath.Dir(path)))
+		},
 	} {
 		var made []string
 		stop := checkpoint.Observe(func(step, path string) {
@@ -162,7 +177,7 @@ func TestAFileThatAnotherRunHoldsIsNotUsed(t *testing.T) {
 			}
 		})
 		out := filepath.Join(t.TempDir(), "out.endstate")
-		err := Unlock(locked, out, password, anySave)
+		err := Unlock(locked, out, password, anySave, nil)
 		stop()
 		// Made twice, and only the second one was used.
 		if err != nil || len(made) != 3 || made[0] == made[1] || made[1] != made[2] || string(read(t, out)) != "content" {

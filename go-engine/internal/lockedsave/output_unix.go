@@ -17,36 +17,60 @@ import (
 
 // The calls to the disk that a test lets fail.
 var (
-	renameNew = renameNoReplace
-	linkFile  = os.Link
+	renameNew    = renameNoReplace
+	linkFile     = os.Link
+	linkNameless = giveNameless
 )
 
-// createHeld makes a new file and holds a lock on it until it is closed.
-func createHeld(path string, private bool) (*os.File, error) {
+// createHeld makes a new file: without a name when mayVanish and the disk can do that, else at path with
+// a lock on it until it is closed. A private one is then in a folder of its own at path. Nobody else
+// ever gets into that folder, also not when the folder around it passes on rights to new files.
+func createHeld(path string, private, mayVanish bool) (held, error) {
 	mode := os.FileMode(0o666)
 	if private {
 		mode = 0o600
 	}
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return nil, err
-	}
-	checkpoint.Reached("created", path)
-	if private {
-		if err := dropAccessList(path); err != nil {
-			_ = file.Close()
-			_ = os.Remove(path)
-			return nil, err
+	if mayVanish {
+		if file := createNameless(filepath.Dir(path), mode); file != nil {
+			made := held{file: file, path: pathOf(file), nameless: true, dies: true}
+			checkpoint.Reached("created", made.path)
+			return made, nil
 		}
 	}
+	made := held{path: path}
+	if private {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			return held{}, err
+		}
+		made.path, made.folder = filepath.Join(path, unfinished), path
+		if err := dropAccessList(path); err != nil {
+			_ = os.Remove(path)
+			return held{}, err
+		}
+	}
+	file, err := os.OpenFile(made.path, os.O_RDWR|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		if made.folder != "" && os.IsNotExist(err) { // another run took the empty folder for a leftover
+			return held{}, errTaken
+		}
+		if made.folder != "" {
+			_ = os.Remove(made.folder)
+		}
+		return held{}, err
+	}
+	checkpoint.Reached("created", made.path)
 	// Another run can look at the file before the lock is there, take the lock and remove the file.
 	// A disk that knows no locks is no reason to stop: there nobody gets a lock, and nothing is removed.
-	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) || !hasName(file, path) {
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) || !hasName(file, made.path) {
 		_ = file.Close()
-		_ = os.Remove(path)
-		return nil, errTaken
+		_ = os.Remove(made.path)
+		if made.folder != "" {
+			_ = os.Remove(made.folder)
+		}
+		return held{}, errTaken
 	}
-	return file, nil
+	made.file = file
+	return made, nil
 }
 
 func hasName(file *os.File, path string) bool {
@@ -71,7 +95,19 @@ func removeUnused(path string) {
 }
 
 func (o *output) giveName() error {
-	path := o.names[0]
+	if o.nameless {
+		// A network disk can say "taken" about the name that it has just given itself.
+		err := linkNameless(o.file, o.destination)
+		if err != nil && !hasName(o.file, o.destination) {
+			if !errors.Is(err, fs.ErrExist) && absent(o.destination) {
+				err = errors.Join(errNoLink, err)
+			}
+			return &os.LinkError{Op: "link", Old: o.path, New: o.destination, Err: err}
+		}
+		o.names = []string{o.destination}
+		return checkpoint.Flush(func() error { return flushName(o.file, o.destination) })
+	}
+	path := o.path
 	err := renameNew(path, o.destination)
 	if noSuchCall(err) {
 		// This disk cannot refuse a taken name in a rename. It can when the file gets a second name.

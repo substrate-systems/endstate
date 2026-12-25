@@ -37,6 +37,8 @@ var (
 	ErrPasswordText     = errors.New("the password holds characters that are not text")
 	ErrOutputExists     = errors.New("a file with this name exists already")
 	ErrOutputName       = errors.New("the name of a locked save ends in " + Ending)
+	ErrPlainName        = errors.New("the name of an ordinary save ends in " + Ending + " or .zip")
+	ErrStopped          = errors.New("the run was stopped before the new file was complete")
 	ErrCostTooHigh      = errors.New("the file asks for more work on the password than is allowed")
 	// ErrDamaged also stands for a file of the format that no password opens.
 	ErrDamaged = errors.New("the locked save is damaged or incomplete")

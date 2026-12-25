@@ -83,7 +83,7 @@ func unlockFails(t *testing.T, name string, file []byte, password string, want .
 	from, target := filepath.Join(t.TempDir(), "in"), t.TempDir()
 	write(t, from, file)
 	opened := watch(t)
-	err := Unlock(from, filepath.Join(target, "out.endstate"), password, anySave)
+	err := Unlock(from, filepath.Join(target, "out.endstate"), password, anySave, nil)
 	if !oneOf(err, want) {
 		t.Errorf("%s: %v, and not one of %v", name, err, want)
 	} else if password != "" && strings.Contains(err.Error(), password) {
@@ -123,7 +123,7 @@ func TestTheSameBytesComeBack(t *testing.T) {
 			t.Errorf("%d bytes: the source changed", size)
 		}
 		out := filepath.Join(t.TempDir(), "out.endstate")
-		if err := Unlock(locked, out, password, anySave); err != nil || !bytes.Equal(read(t, out), content) {
+		if err := Unlock(locked, out, password, anySave, nil); err != nil || !bytes.Equal(read(t, out), content) {
 			t.Errorf("%d bytes: %v, or another content", size, err)
 		}
 	}

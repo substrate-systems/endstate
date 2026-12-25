@@ -409,6 +409,7 @@ A save opens without a password. `endstate lock` makes a copy that opens only wi
 - It protects that one file. The save that you locked, and each copy that you sent earlier, still opens without a password. So does the save that `endstate unlock` makes. Delete them when you no longer need them.
 - It does not protect the photos and documents beside the save. Anybody who has the disk can open them.
 - The name of the file, its date and its size stay readable.
+- `endstate unlock` writes a readable copy. When you stop it, it removes what it wrote. When the run is killed or the power goes in that moment, a copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. On a Linux disk that can keep a file without a name, nothing stays. Everywhere else, `unlock` says the place before it writes. Delete the copy, or run `unlock` into the same folder again.
 - Nobody can open the file without the password. Endstate cannot reset it or look it up. If you forget it, make a new save on the old computer.
 - It helps only as long as nobody can guess the password. Do not send it together with the file.
 - Whoever gets the file and the password sees everything in the save. A password takes no login out of it.

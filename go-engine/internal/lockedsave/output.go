@@ -7,42 +7,69 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sync"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
-// output is a new file that has a temporary name until it is complete. The file is made with the
-// first byte, or with open. While it is open, no other run of Endstate removes it.
+// held is a new file while it is not complete. No other run of Endstate removes it as long as it is open.
+type held struct {
+	file *os.File
+	path string // where it is
+	// nameless: the file is in no folder. Nobody finds it, and it is gone with the program and after
+	// a loss of power.
+	nameless bool
+	// dies: the system removes the file when the program ends, whatever ends it.
+	dies   bool
+	folder string // made for this file alone
+}
+
+// output is a new file that gets its name when it is complete. It is made with the first byte, or with
+// open.
 type output struct {
 	destination string
 	prefix      string
 	private     bool
-	file        *os.File
-	// names are the names that the file has while it is not complete.
+	tell        func(path string) // hears where a private file can stay after a sudden end
+	named       bool              // the disk gives no name to a nameless file
+
+	stopWatching func()
+	held                    // only the run itself changes this and what follows, and only with lock
+	lock         sync.Mutex // taken by a signal too
+	// names are the names that the file has while it is not complete, and that only a removal ends.
 	names []string
 	// unsure is the destination when the disk gave no clear answer about the last name: a network
 	// disk can give it and go away before it says so.
-	unsure string
+	unsure   string
+	stopped  bool
+	finished bool
 }
 
 // The calls to the disk that a test lets fail.
 var (
 	syncFile   = (*os.File).Sync
 	removeFile = os.Remove
+	// vanishing lets the system remove an unfinished file by itself, where it can.
+	vanishing = true
 )
+
+// unfinished is the name of the file in a folder that was made for it.
+const unfinished = "unfinished-copy"
 
 // newOutput refuses a name that is taken, and removes what an interrupted run of the same kind left
 // in the folder.
-func newOutput(destination, kind string, private bool) (*output, error) {
+func newOutput(destination, kind string, private bool, tell func(path string)) (*output, error) {
 	if err := exists(destination); err != nil {
 		return nil, err
 	}
-	o := &output{destination: destination, prefix: ".endstate-" + kind + "-", private: private}
+	o := &output{destination: destination, prefix: ".endstate-" + kind + "-", private: private, tell: tell, stopWatching: func() {}}
 	return o, o.removeLeftovers()
 }
 
@@ -54,8 +81,14 @@ func (o *output) removeLeftovers() error {
 	}
 	ours := regexp.MustCompile("^" + regexp.QuoteMeta(o.prefix) + `[0-9a-f]{32}\.tmp$`)
 	for _, entry := range entries {
-		if entry.Type().IsRegular() && ours.MatchString(entry.Name()) {
-			removeUnused(filepath.Join(folder, entry.Name()))
+		path := filepath.Join(folder, entry.Name())
+		switch {
+		case !ours.MatchString(entry.Name()):
+		case entry.Type().IsRegular():
+			removeUnused(path)
+		case entry.IsDir():
+			removeUnused(filepath.Join(path, unfinished))
+			_ = os.Remove(path) // only when it is empty
 		}
 	}
 	return nil
@@ -64,24 +97,45 @@ func (o *output) removeLeftovers() error {
 // errTaken says that another run removed the new file before this one could hold it.
 var errTaken = errors.New("the temporary file was removed")
 
+// errNoLink says that the disk gives no name to a file that was made without one.
+var errNoLink = errors.New("a nameless file gets no name here")
+
 func (o *output) open() error {
-	for attempt := 0; o.file == nil; attempt++ {
+	if o.file != nil {
+		return nil
+	}
+	if !o.named {
+		o.stopWatching = watchStop(o.stop)
+	}
+	for attempt := 0; ; attempt++ {
 		random := make([]byte, 16)
 		if _, err := rand.Read(random); err != nil {
 			return err
 		}
 		path := filepath.Join(filepath.Dir(o.destination), o.prefix+hex.EncodeToString(random)+".tmp")
-		file, err := createHeld(path, o.private)
+		made, err := createHeld(path, o.private, vanishing && !o.named)
 		if errors.Is(err, errTaken) && attempt < 10 {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		o.file, o.names = file, []string{path}
-		checkpoint.Reached("opened", path)
+		o.lock.Lock()
+		o.held = made
+		if !made.nameless && !made.dies {
+			o.names = []string{made.path}
+		}
+		stopped := o.stopped
+		o.lock.Unlock()
+		if stopped {
+			return ErrStopped
+		}
+		if o.private && !o.nameless && o.tell != nil {
+			o.tell(o.path)
+		}
+		checkpoint.Reached("opened", o.path)
+		return nil
 	}
-	return nil
 }
 
 func (o *output) Write(p []byte) (int, error) {
@@ -97,40 +151,121 @@ func (o *output) publish() error {
 	if err := checkpoint.Flush(func() error { return syncFile(o.file) }); err != nil {
 		return err
 	}
-	checkpoint.Reached("written", o.names[0])
-	err := o.giveName()
+	checkpoint.Reached("written", o.path)
+	err := o.place()
+	if errors.Is(err, errNoLink) {
+		if err = o.copyToNamed(); err == nil {
+			err = o.place()
+		}
+	}
 	if errors.Is(err, fs.ErrExist) {
 		return ErrOutputExists
 	}
 	if err != nil {
-		if !slices.Contains(o.names, o.destination) {
+		return err
+	}
+	checkpoint.Reached("named", o.destination)
+	return nil
+}
+
+func (o *output) place() error {
+	o.lock.Lock()
+	defer o.lock.Unlock()
+	if o.stopped {
+		return ErrStopped
+	}
+	if err := o.giveName(); err != nil {
+		if !errors.Is(err, fs.ErrExist) && !slices.Contains(o.names, o.destination) && !(o.nameless && absent(o.destination)) {
 			o.unsure = o.destination
 		}
 		return err
 	}
-	o.names = nil
-	checkpoint.Reached("named", o.destination)
+	o.names, o.dies, o.finished = nil, false, true
 	return nil
+}
+
+// copyToNamed goes on with a file that has a name from the start.
+func (o *output) copyToNamed() error {
+	nameless := o.file
+	defer nameless.Close()
+	o.lock.Lock()
+	o.held, o.named = held{}, true
+	o.lock.Unlock()
+	if err := o.open(); err != nil {
+		return err
+	}
+	if _, err := io.Copy(o.file, io.NewSectionReader(nameless, 0, math.MaxInt64)); err != nil {
+		return err
+	}
+	return checkpoint.Flush(func() error { return syncFile(o.file) })
+}
+
+// stop is what a signal does: the file goes at once, and the run ends with ErrStopped at its next
+// step. A file that is complete by then stays.
+func (o *output) stop() {
+	o.lock.Lock()
+	defer o.lock.Unlock()
+	if !o.finished {
+		o.stopped = true
+		_, _ = o.discard()
+	}
+}
+
+// discard closes the file and removes it. It returns the places where it can still be.
+func (o *output) discard() (left []string, failed error) {
+	if o.file == nil {
+		return nil, nil
+	}
+	_ = o.file.Close() // Windows removes no open file
+	for _, name := range o.names {
+		if err := removeFile(name); err != nil {
+			left, failed = append(left, name), errors.Join(failed, err)
+		}
+	}
+	o.names = left
+	if o.dies && !o.nameless && !absent(o.path) {
+		left, failed = append(left, o.path), errors.New("the system did not remove the file")
+	}
+	o.removeFolder()
+	return left, failed
+}
+
+func (o *output) removeFolder() {
+	if o.folder != "" {
+		_ = os.Remove(o.folder) // only when it is empty
+	}
+}
+
+// absent reports whether there is surely no such file. A disk that went away says "not found" too.
+func absent(path string) bool {
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return false
+	}
+	_, err := os.Stat(filepath.Dir(path))
+	return err == nil
 }
 
 // end closes the file, and removes it when it is not complete. It returns cause, the error that ended
 // the run, and adds the place of a private file that it could not remove.
 func (o *output) end(cause error) error {
-	if o.file == nil {
+	o.stopWatching()
+	o.lock.Lock()
+	defer o.lock.Unlock()
+	if o.finished {
+		_ = o.file.Close()
+		o.removeFolder()
 		return cause
 	}
-	_ = o.file.Close() // Windows removes no open file
+	if o.stopped {
+		cause = ErrStopped
+	}
 	left := &LeftError{Cause: cause}
-	for _, name := range o.names {
-		if err := removeFile(name); err != nil {
-			left.Paths, left.removal = append(left.Paths, name), errors.Join(left.removal, err)
-		}
+	left.Paths, left.removal = o.discard()
+	if o.unsure != "" && (len(left.Paths) > 0 || o.nameless || o.file == nil) {
+		left.Paths = append(left.Paths, o.unsure) // not removed: it can be the file of another program
 	}
 	if !o.private || len(left.Paths) == 0 {
 		return cause
-	}
-	if o.unsure != "" { // it is not removed: it can be the file of another program
-		left.Paths = append(left.Paths, o.unsure)
 	}
 	return left
 }

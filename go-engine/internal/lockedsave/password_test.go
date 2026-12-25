@@ -78,7 +78,7 @@ func TestAPersonIsWarnedAndTypesANewPasswordTwice(t *testing.T) {
 func TestTheFilesAreLookedAtBeforeThePassword(t *testing.T) {
 	folder := t.TempDir()
 	path := func(name string) string { return filepath.Join(folder, name) }
-	for name, content := range map[string]string{"plain": "PK", "locked": firstLine + "rest", "taken": ""} {
+	for name, content := range map[string]string{"plain": "PK", "locked": firstLine + "rest", "taken.endstate": ""} {
 		if err := os.WriteFile(path(name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -90,13 +90,75 @@ func TestTheFilesAreLookedAtBeforeThePassword(t *testing.T) {
 		{nil, CanLock(path("plain"), path("new.endstate"))},
 		{ErrLocked, CanLock(path("locked"), path("new.endstate"))},
 		{ErrOutputName, CanLock(path("plain"), path("new.zip"))},
-		{ErrOutputExists, CanUnlock(path("locked"), path("taken"))},
-		{nil, CanUnlock(path("locked"), path("new"))},
-		{ErrNotLocked, CanUnlock(path("plain"), path("new"))},
-		{os.ErrNotExist, CanUnlock(path("missing"), path("new"))},
+		{ErrOutputExists, CanUnlock(path("locked"), path("taken.endstate"))},
+		{nil, CanUnlock(path("locked"), path("new.ZIP"))},
+		{ErrPlainName, CanUnlock(path("locked"), path("new"))},
+		{ErrPlainName, CanUnlock(path("locked"), path("new.jsonc"))},
+		{ErrNotLocked, CanUnlock(path("plain"), path("new.endstate"))},
+		{os.ErrNotExist, CanUnlock(path("missing"), path("new.endstate"))},
 	} {
 		if !errors.Is(c.got, c.what) {
 			t.Errorf("%v, want %v", c.got, c.what)
 		}
+	}
+}
+
+// Backspace can leave a part of a letter behind. The person types again and does not get a password that
+// nobody can repeat.
+func TestAHalfLetterIsAskedForAgain(t *testing.T) {
+	for name, ask := range map[string]func(Asker) (string, error){"new": Asker.New, "existing": Asker.Existing} {
+		var said bytes.Buffer
+		typed := []string{"four w\xc3rds of mine", "four words of mine", "four w\xc3rds of mine", "four words of mine"}
+		password, err := ask(Asker{say: &said, hidden: func() (string, error) {
+			next := typed[0]
+			typed = typed[1:]
+			return next, nil
+		}})
+		if err != nil || password != "four words of mine" || !strings.Contains(said.String(), "Backspace") || strings.Contains(said.String(), "rds of") {
+			t.Errorf("%s: %q, %v, %s", name, password, err, said.String())
+		}
+	}
+}
+
+// Git Bash and others put a pipe where the person thinks that a terminal is.
+func TestThePipeOfAnotherTerminal(t *testing.T) {
+	for name, want := range map[string]bool{
+		`\msys-dd50a72ab4668b33-pty0-to-master`:                      true,
+		`\cygwin-c5e39b7a9d22bafb-pty12-from-master`:                 true,
+		`\Device\NamedPipe\msys-1888ae32e00d56aa-pty1-to-master-nat`: true,
+		`\msys-dd50a72ab4668b33-dsize`:                               false,
+		`\endstate-msys-dd50a72ab4668b33-pty0-to-master`:             false,
+		`\Win32Pipes.00001234.00000001`:                              false,
+		"":                                                           false,
+	} {
+		if got := shownWhileTyped.MatchString(name); got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	var said bytes.Buffer
+	asker := Asker{in: strings.NewReader("four words of mine\n"), say: &said, refuse: ErrPasswordShown}
+	for name, ask := range map[string]func() (string, error){"new": asker.New, "existing": asker.Existing} {
+		if password, err := ask(); password != "" || !errors.Is(err, ErrPasswordShown) || said.Len() != 0 {
+			t.Errorf("%s: %q, %v, %s", name, password, err, said.String())
+		}
+	}
+}
+
+func TestAPipeIsSaidOnce(t *testing.T) {
+	in, app, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	defer app.Close()
+	if _, err := app.WriteString("four words of mine\n"); err != nil {
+		t.Fatal(err)
+	}
+	var said bytes.Buffer
+	if password, err := AskAt(in, &said).New(); err != nil || password != "four words of mine" {
+		t.Errorf("%q, %v", password, err)
+	}
+	if said.String() != "Endstate reads the password from standard input, as one line.\n" {
+		t.Errorf("said %q", said.String())
 	}
 }

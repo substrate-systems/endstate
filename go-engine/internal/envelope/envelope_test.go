@@ -113,6 +113,7 @@ func TestErrorCodeSerialization(t *testing.T) {
 		{envelope.ErrSavePasswordNotText, "SAVE_PASSWORD_NOT_TEXT"},
 		{envelope.ErrSaveOutputExists, "SAVE_OUTPUT_EXISTS"},
 		{envelope.ErrSaveCostTooHigh, "SAVE_COST_TOO_HIGH"},
+		{envelope.ErrSaveStopped, "SAVE_STOPPED"},
 		{envelope.ErrSaveReadableCopyLeft, "SAVE_READABLE_COPY_LEFT"},
 		{envelope.ErrManifestWriteFailed, "MANIFEST_WRITE_FAILED"},
 		{envelope.ErrTestModeInvalid, "TESTMODE_INVALID"},

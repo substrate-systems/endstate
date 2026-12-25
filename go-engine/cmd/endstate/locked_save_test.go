@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 )
 
 // lockedInputs has a row for each option with a value and each subcommand with one, of every command.
@@ -181,6 +183,69 @@ func TestLockTakesNothingThatCanBeAPassword(t *testing.T) {
 	}
 }
 
+// inventedSave writes a save with nothing in it.
+func inventedSave(t *testing.T) string {
+	t.Helper()
+	var save bytes.Buffer
+	archive := zip.NewWriter(&save)
+	entry, err := archive.Create("manifest.jsonc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write([]byte(`{"version": 1, "name": "invented", "apps": []}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "save.endstate")
+	if err := os.WriteFile(path, save.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// onStandardInput gives the next command one line, as the app does.
+func onStandardInput(t *testing.T, line string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "input")
+	if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := os.Stdin
+	os.Stdin = in
+	t.Cleanup(func() { os.Stdin = before; _ = in.Close() })
+}
+
+// The two commands look into the content, and say that it is not a save.
+func TestLockAndUnlockTakeOnlyASave(t *testing.T) {
+	keepRealRunsOut(t)
+	const password = "four invented words here"
+	folder := t.TempDir()
+	path := func(name string) string { return filepath.Join(folder, name) }
+	if err := os.WriteFile(path("photo.endstate"), []byte("a holiday photo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	anything := func(io.ReaderAt, int64) error { return nil }
+	if err := lockedsave.Lock(path("photo.endstate"), path("locked.endstate"), password, anything); err != nil {
+		t.Fatal(err)
+	}
+	for command, from := range map[string]string{"lock": "photo.endstate", "unlock": "locked.endstate"} {
+		onStandardInput(t, password)
+		_, eerr := dispatch(parseArgs([]string{command, "--from", path(from), "--out", path("new.endstate")}))
+		if eerr == nil || eerr.Code != envelope.ErrManifestParseError {
+			t.Errorf("%s: %+v, want MANIFEST_PARSE_ERROR", command, eerr)
+		}
+	}
+	if entries, err := os.ReadDir(folder); err != nil || len(entries) != 2 {
+		t.Errorf("the folder holds %v, %v", entries, err)
+	}
+}
+
 // The whole way through the program, with a real save. Everything that a run says and writes is
 // searched for the password.
 func TestThePasswordStaysOutOfEverything(t *testing.T) {
@@ -194,37 +259,18 @@ func TestThePasswordStaysOutOfEverything(t *testing.T) {
 		t.Setenv(name, folder)
 	}
 	path := func(name string) string { return filepath.Join(place, name) }
-	var save bytes.Buffer
-	archive := zip.NewWriter(&save)
-	entry, err := archive.Create("manifest.jsonc")
+	save, err := os.ReadFile(inventedSave(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := entry.Write([]byte(`{"version": 1, "name": "invented", "apps": []}`)); err != nil {
-		t.Fatal(err)
-	}
-	if err := archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path("save.endstate"), save.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(path("save.endstate"), save, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	var said bytes.Buffer
 	run := func(typed string, args ...string) (int, string) {
 		t.Helper()
-		input := filepath.Join(t.TempDir(), "input")
-		if err := os.WriteFile(input, []byte(typed+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		in, err := os.Open(input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer in.Close()
-		before := os.Stdin
-		os.Stdin = in
-		defer func() { os.Stdin = before }()
+		onStandardInput(t, typed)
 		var stdout, stderr bytes.Buffer
 		code := runCLI(append(args, "--debug-cli"), &stdout, &stderr)
 		said.WriteString(stdout.String() + stderr.String())
@@ -249,7 +295,7 @@ func TestThePasswordStaysOutOfEverything(t *testing.T) {
 	if code, answer := run(password, "unlock", "--from", path("locked.endstate"), "--out", path("plain.endstate")); code != 0 || !strings.Contains(answer, "Readable copy: "+path("plain.endstate")) || strings.Contains(answer, `"note"`) {
 		t.Errorf("unlock: %d, %s", code, answer)
 	}
-	if got, err := os.ReadFile(path("plain.endstate")); err != nil || !bytes.Equal(got, save.Bytes()) {
+	if got, err := os.ReadFile(path("plain.endstate")); err != nil || !bytes.Equal(got, save) {
 		t.Errorf("the unlocked save is another one: %v", err)
 	}
 	if code, answer := run(password, "plan", "--manifest", path("locked.endstate"), "--json"); code != 1 || !strings.Contains(answer, "SAVE_LOCKED") {

@@ -6,8 +6,14 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [x] 1.2 Add `filippo.io/age` 1.4.0 or newer: older versions do not limit the size of a header. Add `golang.org/x/term` for the hidden question. Record the licences and new indirect modules, and check the size of the program before and after.
   New modules: `filippo.io/age` (BSD-3-Clause), `golang.org/x/term` (BSD-3-Clause), and through age `filippo.io/hpke` (BSD-3-Clause). `c2sp.org/CCTV/age` holds the public test files and is used by tests only. One file of age names a further holder under the MIT licence, who has an entry of his own. `THIRD-PARTY-NOTICES` is made again. The size of the program was checked and grows little.
 - [x] 1.3 Recognise a locked save by its first line before the ending of the name decides, and return `SAVE_LOCKED`. Give `schedule enable` a check of its own. Test every row of the table in the design. A test lists every command and option that takes a path of a save, and fails for a new one without a row.
-- [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows, Linux and macOS, and what is left after a stop during the writing. On macOS a folder can pass on entries of its access list, which the mode 0600 does not stop. They are taken away before the first byte is written. The tests for macOS and Windows are written and have not run yet.
-  Open: the runs of the tests on Windows and macOS.
+- [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows, Linux and macOS, and what is left after each end in the table of the design: with real signals, a killed run, and Ctrl-C and a closed window at a pseudo-terminal. On macOS a folder can pass on entries of its access list, which the mode 0600 does not stop. They are taken away before the first byte is written. The tests for macOS and Windows are written and have not run yet.
+  Open: the runs of the tests on Windows and macOS. The run on Windows must show these:
+  - A killed run leaves nothing in the folder, and the place was told.
+  - Ctrl-Break leaves nothing and gives `SAVE_STOPPED`.
+  - The file gets its name through its open handle, also a long one, and a taken name is refused.
+  - The rights of the file are those that it was made with.
+
+  By hand on Windows: a closed window during the writing, and the refusal in Git Bash.
 - [x] 1.5 Test the format with the public age test vectors for passwords, and with files that independent age programs wrote, also with the costs 2^19 and 2^20. Test that 2^21 is refused before the work, and that a run without enough memory leaves no file.
 - [x] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before. These files use a low cost, so that a case takes no second.
 - [x] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
@@ -24,7 +30,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
   `docs/workflows` speaks of plain folders and `export-config`, and stays.
   Open: the requirement of `carry-files`, because that change is not in the base yet. The other texts are changed.
-- [x] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH` and `SAVE_READABLE_COPY_LEFT` to the contract. The last one holds the places in its detail, and the reason of the failure. `SAVE_PASSWORD_NOT_TEXT` stands for characters that nobody types. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
+- [x] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT` to the contract. The last one holds the places in its detail, and the reason of the failure. `SAVE_PASSWORD_NOT_TEXT` stands for characters that nobody types. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
 
 ## 2. Slice: the app opens it (4 to 6 hours)
 

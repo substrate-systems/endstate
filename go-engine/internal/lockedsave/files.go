@@ -26,7 +26,18 @@ func CanLock(from, out string) error {
 }
 
 // CanUnlock is CanLock for Unlock.
-func CanUnlock(from, out string) error { return canStart(from, out, true) }
+func CanUnlock(from, out string) error {
+	if !ordinaryName(out) {
+		return ErrPlainName
+	}
+	return canStart(from, out, true)
+}
+
+// ordinaryName reports whether the other commands take a file with this name for a save.
+func ordinaryName(path string) bool {
+	ending := filepath.Ext(path)
+	return strings.EqualFold(ending, Ending) || strings.EqualFold(ending, ".zip")
+}
 
 func canStart(from, out string, wantLocked bool) error {
 	source, _, err := openFile(from)
@@ -55,8 +66,8 @@ func Lock(from, out, password string, check func(content io.ReaderAt, size int64
 	return lock(from, out, password, writeCost, check)
 }
 
-func lock(from, out, password string, cost int, check func(io.ReaderAt, int64) error) error {
-	password, err := newPassword(password)
+func lock(from, out, password string, cost int, check func(io.ReaderAt, int64) error) (err error) {
+	password, err = newPassword(password)
 	if err != nil {
 		return err
 	}
@@ -73,11 +84,11 @@ func lock(from, out, password string, cost int, check func(io.ReaderAt, int64) e
 	} else if locked {
 		return ErrLocked
 	}
-	target, err := newOutput(out, "lock", false)
+	target, err := newOutput(out, "lock", false, nil)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = target.end(nil) }() // what stays is locked
+	defer func() { err = target.end(err) }()
 
 	// Both works on the password come before the file. So a lack of memory in them leaves no file.
 	start := &heldBack{}
@@ -183,14 +194,18 @@ func (e *LeftError) Unwrap() []error { return []error{e.Cause, e.removal} }
 // Unlock writes the content of the locked save at from to the new file out, which only this person
 // can read. check looks whether the content is a save; its error is returned as it is. Nothing is
 // written before the whole file and check have passed. An error after that is a *LeftError when the
-// unfinished file could not be removed.
-func Unlock(from, out, password string, check func(content io.ReaderAt, size int64) error) (err error) {
+// unfinished file could not be removed. tell hears before the first byte where a readable copy can stay
+// after an end that no program notices. It hears nothing when none can stay.
+func Unlock(from, out, password string, check func(content io.ReaderAt, size int64) error, tell func(path string)) (err error) {
+	if !ordinaryName(out) {
+		return ErrPlainName
+	}
 	source, size, err := openFile(from)
 	if err != nil {
 		return err
 	}
 	defer source.Close()
-	target, err := newOutput(out, "unlock", true)
+	target, err := newOutput(out, "unlock", true, tell)
 	if err != nil {
 		return err
 	}

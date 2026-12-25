@@ -376,6 +376,7 @@ Only `lock` and `unlock` of the engine work with the password (see *Command: `lo
 - MUST say that a password on a save does not protect photos and documents beside it.
 - MUST show each place of `detail.paths` of `SAVE_READABLE_COPY_LEFT`: a readable copy of the save can still be there.
 - MUST treat an end without an answer as a lack of memory, and not as a wrong password.
+- MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, run `unlock` into the same folder again, or show the place that the engine said on stderr.
 
 ### Backend Bootstrap Consent
 

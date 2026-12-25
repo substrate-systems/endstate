@@ -40,7 +40,7 @@ func TestARunWithoutEnoughMemoryLeavesNoFile(t *testing.T) {
 			}
 			return
 		}
-		t.Fatal(Unlock(from, out, password, anySave))
+		t.Fatal(Unlock(from, out, password, anySave, nil))
 	}
 	plain := filepath.Join(t.TempDir(), "a.endstate")
 	write(t, plain, []byte("content"))

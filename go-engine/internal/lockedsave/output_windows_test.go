@@ -38,7 +38,7 @@ func TestOnlyThePersonReadsTheUnlockedFile(t *testing.T) {
 	}
 
 	out := filepath.Join(folder, "out.endstate")
-	if err := Unlock(locked, out, password, anySave); err != nil {
+	if err := Unlock(locked, out, password, anySave, nil); err != nil {
 		t.Fatal(err)
 	}
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -58,7 +58,7 @@ func TestALongPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(folder, "out.endstate")
-	if err := Unlock(lockedFile(t, []byte("content")), out, password, anySave); err != nil || string(read(t, out)) != "content" {
+	if err := Unlock(lockedFile(t, []byte("content")), out, password, anySave, nil); err != nil || string(read(t, out)) != "content" {
 		t.Error(err)
 	}
 }

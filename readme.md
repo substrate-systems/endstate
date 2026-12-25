@@ -295,7 +295,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `install-updates` | Install the updates that you saw, for one app, several or all (`--from <answer of updates>`), with Winget, Chocolatey, Flatpak or Homebrew. `--dry-run` first says which apps get a new version, which stay and why, and how often Windows asks for permission. An app that you keep on its version, and on Windows and a Mac one that Endstate sees open, stays as it is. Endstate does not know the program of each app, so save your work first. `--stop-file <file>` ends the run after the app at work |
 | `saves` | Endstate's own copies of the saves of this computer: `saves keep --from <file>` takes a file that `capture` made here, `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
 | `lock` | Make a copy of a save that opens only with a password (`--from <file> --out <new file>`). See [A password on a save](#a-password-on-a-save) |
-| `unlock` | Make an ordinary save of a locked one (`--from <file> --out <new file>`) |
+| `unlock` | Make an ordinary save of a locked one (`--from <file> --out <new file>.endstate`) |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `version` | Print the version, also as `endstate --version` |
 | `report` | Show history of previous runs and their outcomes |
@@ -319,7 +319,9 @@ Endstate asks for the password and shows nothing while you type. It has at least
 - The password protects only the save. Photos and documents beside it on a disk stay readable for anybody who has the disk.
 - `plan`, `apply` and all other commands need the ordinary save, so unlock it first. For a locked one they say `SAVE_LOCKED` and change nothing. `backup push` uploads it as it is.
 - The other computer needs an Endstate that has `unlock`. An older one says that the file is damaged.
-- A script gives the password as one line on standard input. There is no option and no environment variable for it.
+- Ctrl-C or a closed window removes the unfinished file. When a run is killed or the power goes during `unlock`, a readable copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. `unlock` tells you the place before it writes, wherever that can happen. Delete that copy, or run `unlock` into the same folder again: that removes it.
+- A script gives the password as one line on standard input. There is no option and no environment variable for it. A pipe in Windows PowerShell 5.1 turns letters outside ASCII into `?`, so use PowerShell 7 or type the password.
+- The terminal of Git Bash cannot hide what you type, so Endstate asks for no password there. Write `winpty` before the command, or use PowerShell.
 - The locked file is an [`age`](https://age-encryption.org/v1) file, so other `age` programs open it with the password too.
 
 ### The daily run

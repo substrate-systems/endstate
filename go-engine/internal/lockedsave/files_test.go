@@ -41,6 +41,14 @@ func noRemoval(t *testing.T) {
 	removeFile = func(path string) error { return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission} }
 }
 
+// onADiskThatKeepsNames makes each unfinished file one with a name, as on a USB stick or a Mac.
+func onADiskThatKeepsNames(t *testing.T) {
+	t.Helper()
+	before := vanishing
+	t.Cleanup(func() { vanishing = before })
+	vanishing = false
+}
+
 func tellsWhatIsLeft(t *testing.T, err error, paths ...string) {
 	t.Helper()
 	var left *LeftError
@@ -54,8 +62,19 @@ func tellsWhatIsLeft(t *testing.T, err error, paths ...string) {
 	}
 }
 
+// Both kinds of disk, for a test that says what a run leaves.
+func onEachDisk(t *testing.T, test func(t *testing.T)) {
+	t.Run("the unfinished file vanishes", test)
+	t.Run("the unfinished file has a name", func(t *testing.T) {
+		onADiskThatKeepsNames(t)
+		test(t)
+	})
+}
+
+func TestAFlushThatFails(t *testing.T) { onEachDisk(t, aFlushThatFails) }
+
 // The first flush is the one of the finished file, before it gets its name.
-func TestAFlushThatFails(t *testing.T) {
+func aFlushThatFails(t *testing.T) {
 	locked := lockedFile(t, []byte("content"))
 	plain, failed := filepath.Join(filepath.Dir(locked), "a.endstate"), errors.New("no room")
 	flush := syncFile
@@ -76,7 +95,7 @@ func TestAFlushThatFails(t *testing.T) {
 				flushedFirst = flushes == 1
 			}
 		})
-		unlocked := Unlock(locked, out, password, anySave)
+		unlocked := Unlock(locked, out, password, anySave, nil)
 		stop()
 		if flushes < fails { // each flush has failed once
 			if unlocked != nil || !flushedFirst || fails == 1 {
@@ -95,10 +114,17 @@ func TestAFlushThatFails(t *testing.T) {
 		flushes = 0
 		remove, opened := removeFile, watch(t)
 		onFailure = func() { noRemoval(t) }
-		err := Unlock(locked, out, password, anySave)
+		err := Unlock(locked, out, password, anySave, nil)
 		removeFile = remove
 		if !errors.Is(err, failed) {
 			t.Errorf("the reason of the end is lost: %v", err)
+		}
+		var left *LeftError
+		if fails == 1 && vanishing && runtime.GOOS != "darwin" {
+			if errors.As(err, &left) || len(names(t, folder)) != 0 {
+				t.Errorf("%v, left %v", err, names(t, folder))
+			}
+			continue
 		}
 		place := opened()[0]
 		if fails > 1 {
@@ -113,18 +139,19 @@ func TestAFlushThatFails(t *testing.T) {
 
 // Every end after the first readable byte tells what is left, and one before it leaves nothing.
 func TestWhatIsLeftIsTold(t *testing.T) {
+	onADiskThatKeepsNames(t)
 	locked, out, opened := lockedFile(t, pattern(3*part)), filepath.Join(t.TempDir(), "out.endstate"), watch(t)
 	noRemoval(t)
 	err := Unlock(locked, out, password, func(io.ReaderAt, int64) error {
 		return os.WriteFile(locked, append(read(t, locked)[:2*sealed], make([]byte, 2*sealed)...), 0o644)
-	})
+	}, nil)
 	if !errors.Is(err, ErrDamaged) || len(opened()) != 1 {
 		t.Fatalf("a file that changed after the check: %v, %v", err, opened())
 	}
 	tellsWhatIsLeft(t, err, opened()[0])
 
 	var left *LeftError
-	if err := Unlock(locked, out, password, anySave); !errors.Is(err, ErrDamaged) || errors.As(err, &left) {
+	if err := Unlock(locked, out, password, anySave, nil); !errors.Is(err, ErrDamaged) || errors.As(err, &left) {
 		t.Errorf("before a file was made: %v", err)
 	}
 	plain := filepath.Join(filepath.Dir(locked), "a.endstate")
@@ -134,18 +161,24 @@ func TestWhatIsLeftIsTold(t *testing.T) {
 	}
 }
 
-func TestNoFileIsReplaced(t *testing.T) {
+func TestNoFileIsReplaced(t *testing.T) { onEachDisk(t, noFileIsReplaced) }
+
+func noFileIsReplaced(t *testing.T) {
 	locked := lockedFile(t, []byte("content"))
 	folder := filepath.Dir(locked)
 	plain, other := filepath.Join(folder, "a.endstate"), filepath.Join(folder, "other.endstate")
 	write(t, other, []byte("of the person"))
+	inside := filepath.Join(folder, "folder.endstate")
+	if err := os.Mkdir(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	before := names(t, folder)
 	for name, run := range map[string]func() error{
 		"lock to another file":   func() error { return lock(plain, other, password, lowCost, anySave) },
 		"lock to the source":     func() error { return lock(plain, plain, password, lowCost, anySave) },
-		"unlock to another file": func() error { return Unlock(locked, other, password, anySave) },
-		"unlock to the source":   func() error { return Unlock(locked, locked, password, anySave) },
-		"unlock to a folder":     func() error { return Unlock(locked, folder, password, anySave) },
+		"unlock to another file": func() error { return Unlock(locked, other, password, anySave, nil) },
+		"unlock to the source":   func() error { return Unlock(locked, locked, password, anySave, nil) },
+		"unlock to a folder":     func() error { return Unlock(locked, inside, password, anySave, nil) },
 	} {
 		if err := run(); !errors.Is(err, ErrOutputExists) {
 			t.Errorf("%s: %v", name, err)
@@ -156,7 +189,7 @@ func TestNoFileIsReplaced(t *testing.T) {
 	late := filepath.Join(folder, "late.endstate")
 	for name, run := range map[string]func() error{
 		"lock":   func() error { return lock(plain, late, password, lowCost, anySave) },
-		"unlock": func() error { return Unlock(locked, late, password, anySave) },
+		"unlock": func() error { return Unlock(locked, late, password, anySave, nil) },
 	} {
 		stop := checkpoint.Observe(func(step, _ string) {
 			if step == "written" {
@@ -205,9 +238,27 @@ func TestContentThatIsNoSave(t *testing.T) {
 		return noSave
 	}
 	locked, folder, opened := lockedFile(t, []byte("content")), t.TempDir(), watch(t)
-	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, check)
+	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, check, nil)
 	if !errors.Is(err, noSave) || len(names(t, folder)) != 0 || len(opened()) != 0 {
 		t.Errorf("%v, %v, %v", err, names(t, folder), opened())
+	}
+}
+
+// The place is told before the first byte, on a disk where a sudden end can leave the file.
+func TestThePlaceIsToldBeforeTheContent(t *testing.T) {
+	onADiskThatKeepsNames(t)
+	folder, told := t.TempDir(), 0
+	err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, func(path string) {
+		told++
+		if !strings.HasPrefix(path, filepath.Join(folder, ".endstate-unlock-")) {
+			t.Errorf("told of %s", path)
+		}
+		if info, err := os.Stat(path); err != nil || info.Size() != 0 {
+			t.Errorf("%v, %v", info, err)
+		}
+	})
+	if err != nil || told != 1 {
+		t.Errorf("%v, told %d times", err, told)
 	}
 }
 
@@ -268,12 +319,14 @@ func TestLockOpensItsResultAgain(t *testing.T) {
 // child runs the same test in a process of its own.
 func child(t *testing.T, env ...string) ([]byte, error) {
 	t.Helper()
-	command := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	command := exec.Command(os.Args[0], "-test.run=^"+strings.ReplaceAll(t.Name(), "/", "$/^")+"$", "-test.v")
 	command.Env = append(os.Environ(), env...)
 	return command.CombinedOutput()
 }
 
-func TestAnInterruptedRun(t *testing.T) {
+func TestAnInterruptedRun(t *testing.T) { onEachDisk(t, anInterruptedRun) }
+
+func anInterruptedRun(t *testing.T) {
 	const stopped = 77
 	if step := os.Getenv("LOCKEDSAVE_STOP"); step != "" {
 		checkpoint.Observe(func(reached, _ string) {
@@ -285,7 +338,7 @@ func TestAnInterruptedRun(t *testing.T) {
 		if os.Getenv("LOCKEDSAVE_KIND") == "lock" {
 			t.Fatal(lock(from, out, password, lowCost, anySave))
 		}
-		t.Fatal(Unlock(from, out, password, anySave))
+		t.Fatal(Unlock(from, out, password, anySave, nil))
 	}
 
 	locked := lockedFile(t, pattern(2*part))
@@ -300,7 +353,7 @@ func TestAnInterruptedRun(t *testing.T) {
 			if kind == "lock" {
 				return lock(from, filepath.Join(folder, out), password, lowCost, anySave)
 			}
-			return Unlock(from, filepath.Join(folder, out), password, anySave)
+			return Unlock(from, filepath.Join(folder, out), password, anySave, nil)
 		}
 		for _, step := range []string{"opened", "written"} {
 			output, err := child(t, "LOCKEDSAVE_STOP="+step, "LOCKEDSAVE_KIND="+kind, "LOCKEDSAVE_FROM="+from, "LOCKEDSAVE_OUT="+filepath.Join(folder, "stopped.endstate"))
@@ -309,7 +362,11 @@ func TestAnInterruptedRun(t *testing.T) {
 				t.Fatalf("%s, %s: %v\n%s", kind, step, err, output)
 			}
 			left := names(t, folder)
-			if len(left) != len(kept)+1 || slices.ContainsFunc(left, func(name string) bool { return strings.HasSuffix(name, Ending) }) {
+			more := 1
+			if vanishing && runtime.GOOS != "darwin" {
+				more = 0 // the system has removed the file
+			}
+			if len(left) != len(kept)+more || slices.ContainsFunc(left, func(name string) bool { return strings.HasSuffix(name, Ending) }) {
 				t.Errorf("%s stopped at %q left %v", kind, step, left)
 			}
 			if err := run("next.endstate"); err != nil {
@@ -364,7 +421,7 @@ func TestALargeSaveNeedsLittleMemory(t *testing.T) {
 	if err := lock(path("a"), path("b.endstate"), password, lowCost, anySave); err != nil {
 		t.Fatal(err)
 	}
-	if err := Unlock(path("b.endstate"), path("c.endstate"), password, anySave); err != nil {
+	if err := Unlock(path("b.endstate"), path("c.endstate"), password, anySave, nil); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(path("c.endstate")); err != nil || info.Size() != size {

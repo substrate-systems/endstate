@@ -16,6 +16,10 @@
 - **WHEN** `--out` of `lock` or `unlock` names an existing file, also the source
 - **THEN** the command fails with `SAVE_OUTPUT_EXISTS` and changes no file
 
+#### Scenario: A name that no command reads
+- **WHEN** `--out` of `unlock` ends in something else than `.endstate` or `.zip`
+- **THEN** the command fails before it asks for the password, and the advice shows a name with the ending
+
 ### Requirement: The app leaves no ordinary save beside a locked one
 When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails.
 
@@ -90,6 +94,18 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** the app starts `lock` and writes the password to its standard input
 - **THEN** the process arguments and all output of the run do not hold the password
 
+#### Scenario: Password from a pipe
+- **WHEN** standard input is no terminal
+- **THEN** the engine says on standard error that it reads the password from standard input
+
+#### Scenario: A terminal that would show the password
+- **WHEN** standard input on Windows is the pipe that Git Bash, MSYS2 or Cygwin put in the place of a terminal
+- **THEN** the command fails without reading a password, and names another way
+
+#### Scenario: Leaving the question
+- **WHEN** a person presses Ctrl-C while the engine asks for the password
+- **THEN** no file was written and the terminal shows again what the person types
+
 #### Scenario: Password given as an option
 - **WHEN** a person adds `--password` with a value
 - **THEN** the command fails and does not repeat the value, also not with `--debug-cli`
@@ -149,6 +165,31 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **WHEN** an `unlock` was interrupted and another one runs into the same folder of a disk that knows file locks
 - **THEN** the temporary file of the first is gone
 - **AND** the temporary file of an `unlock` that is still running stays
+
+### Requirement: No end of a run leaves readable content unnoticed
+When a run of `lock` or `unlock` ends in a way that the engine can notice, it SHALL remove its unfinished file and fail with `SAVE_STOPPED`. For a killed run and a power cut, `unlock` SHALL let the system remove the file where the system can do that. Where the file can stay after either of them, `unlock` SHALL say its place before it writes the first byte.
+
+#### Scenario: Ctrl-C or a closed window
+- **WHEN** a person presses Ctrl-C or closes the window while `unlock` writes
+- **THEN** no file is left
+- **AND** the error is `SAVE_STOPPED`
+
+#### Scenario: Stopped after the last step
+- **WHEN** the signal comes when the new file has its name
+- **THEN** the run ends with success and the file stays
+
+#### Scenario: Killed on Linux
+- **WHEN** `unlock` is killed while it writes to a disk that knows files without a name
+- **THEN** nothing is left in the folder
+
+#### Scenario: Killed on Windows
+- **WHEN** `unlock` is killed while it writes to a disk that can remove a file at its last close
+- **THEN** nothing is left in the folder
+
+#### Scenario: Killed elsewhere
+- **WHEN** `unlock` is killed while it writes to another disk
+- **THEN** the person has read the place of the unfinished file before
+- **AND** the next `unlock` into the same folder removes it
 
 ### Requirement: A readable copy that stays is named
 When `unlock` fails after it began to write and cannot remove its file, the error SHALL name each place where a readable copy can still be, beside the reason of the failure. A removal that failed for any reason SHALL count, also when the file was not found.

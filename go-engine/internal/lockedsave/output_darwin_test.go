@@ -29,14 +29,11 @@ func TestTheUnlockedFileTakesNoAccessListFromItsFolder(t *testing.T) {
 		t.Fatalf("the folder passes nothing on, so this test shows nothing: %s", control)
 	}
 	defer checkpoint.Observe(func(step, path string) {
-		if step == "created" {
-			return // it is empty until it is opened
-		}
 		if list := run("/bin/ls", "-le", path); strings.Contains(list, entry) {
 			t.Errorf("%s: %s", step, list)
 		}
 	})()
-	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave); err != nil {
+	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil {
 		t.Error(err)
 	}
 }

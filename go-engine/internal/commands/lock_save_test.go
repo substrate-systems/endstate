@@ -87,11 +87,15 @@ func TestLockAndUnlockASave(t *testing.T) {
 	}
 	run(runLock, "locked.endstate", "twice.endstate", inventedPassword, envelope.ErrSaveLocked)
 
-	run(runUnlock, "save.endstate", "plain.endstate", inventedPassword, envelope.ErrSaveNotLocked)
-	run(runUnlock, "locked.endstate", "save.endstate", inventedPassword, envelope.ErrSaveOutputExists)
-	run(runUnlock, "locked.endstate", "plain.endstate", "Zwölf red ladders 88", envelope.ErrSavePasswordWrong)
+	unlock := func(from, out string, asker lockedsave.Asker, check saveCheck) (*LockedSaveResult, *envelope.Error) {
+		return runUnlock(from, out, asker, check, nil)
+	}
+	run(unlock, "save.endstate", "plain.endstate", inventedPassword, envelope.ErrSaveNotLocked)
+	run(unlock, "locked.endstate", "plain", inventedPassword, envelope.ErrManifestValidationError)
+	run(unlock, "locked.endstate", "save.endstate", inventedPassword, envelope.ErrSaveOutputExists)
+	run(unlock, "locked.endstate", "plain.endstate", "Zwölf red ladders 88", envelope.ErrSavePasswordWrong)
 	// The other form of the accented letter, as another system types it.
-	unlocked := run(runUnlock, "locked.endstate", "plain.endstate", strings.Replace(inventedPassword, "ö", "o\u0308", 1), "")
+	unlocked := run(unlock, "locked.endstate", "plain.endstate", strings.Replace(inventedPassword, "ö", "o\u0308", 1), "")
 	if unlocked.LockedSave != path("locked.endstate") || unlocked.ReadableCopy != path("plain.endstate") {
 		t.Errorf("unlock says %+v", unlocked)
 	}
@@ -142,10 +146,17 @@ func TestADiskErrorSaysNothingAboutTheContent(t *testing.T) {
 		envelope.ErrPermissionDenied:    &os.PathError{Op: "open", Path: "/disk/save", Err: os.ErrPermission},
 		envelope.ErrManifestWriteFailed: &os.PathError{Op: "write", Path: "/disk/new", Err: errors.New("no space left on device")},
 		envelope.ErrSaveCostTooHigh:     lockedsave.ErrCostTooHigh,
+		envelope.ErrSaveStopped:         lockedsave.ErrStopped,
 		envelope.ErrManifestParseError:  fmt.Errorf("%w: cut", lockedsave.ErrDamaged),
 	} {
 		if got := lockedSaveError(err, "/disk/save"); got.Code != want {
 			t.Errorf("%v: %+v, want %s", err, got, want)
 		}
+	}
+}
+
+func TestATerminalThatShowsThePasswordGetsAnAdvice(t *testing.T) {
+	if got := passwordInputError(lockedsave.ErrPasswordShown); !strings.Contains(got.Message, "would show") || !strings.Contains(got.Remediation, "winpty") {
+		t.Errorf("%+v", got)
 	}
 }
