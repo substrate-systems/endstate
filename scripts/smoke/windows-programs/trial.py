@@ -253,7 +253,48 @@ def sound():
     return max(map(abs, values), default=0)
 
 
-USE = {"notepad-plus-plus": use_notepad, "jpegview": use_jpegview, "foobar2000": use_foobar}
+def words(name):
+    """The words of a picture of the screen, with their places."""
+    found = []
+    for row in sh(["tesseract", str(OUT / f"{name}.png"), "-", "--psm", "11", "tsv"], timeout=90).splitlines()[1:]:
+        cell = row.split("\t")
+        if len(cell) == 12 and float(cell[10]) > 50 and len(cell[11].strip()) > 2:
+            x, y, w, h = map(int, cell[6:10])
+            found.append((cell[11].strip(), x + w // 2, y + h // 2))
+    return found
+
+
+def use_rode(program, again=False, tag=""):
+    """RODE Central without a microphone: which parts of the window work?"""
+    process = launch(program)
+    ident, title, seconds = wait_window(r"R.?DE", 120)
+    time.sleep(12)
+    shot(f"open{tag}")
+    if not ident:
+        print("windows:", windows())
+        return False, f"no window, exit code {process.poll()}", process
+    first = words(f"open{tag}")
+    print("words:", " ".join(w for w, _, _ in first))
+    pressed, changed = [], []
+    for number in range(0 if again else 8):
+        choice = next(((w, x, y) for w, x, y in words("open" if not number else f"press-{number}")
+                       if w not in pressed and re.fullmatch(r"continue|next|skip|start|started|later|devices|recordings?|settings|preferences|help|about|support|back|close", w, re.I)), None)
+        if not choice:
+            break
+        before = sh(["import", "-window", ident, "-format", "%#", "info:"])
+        pressed.append(choice[0])
+        sh(["xdotool", "mousemove", str(choice[1]), str(choice[2]), "click", "1"])
+        time.sleep(4)
+        shot(f"press-{number + 1}")
+        after = sh(["import", "-window", ident, "-format", "%#", "info:"])
+        changed.append(f"{choice[0]}: {'the picture changed' if before != after else 'nothing changed'}")
+        print("pressed", choice, changed[-1], "| words now:", " ".join(w for w, _, _ in words(f"press-{number + 1}")))
+    print("windows:", windows())
+    code = close(ident, process, f"close{tag}")
+    return bool(first) and code == 0, f"window '{title}' after {seconds:.0f} s, {len(first)} words read from the picture, pressed: {changed}, exit code {code}", process
+
+
+USE = {"notepad-plus-plus": use_notepad, "jpegview": use_jpegview, "foobar2000": use_foobar, "rode-central": use_rode}
 
 try:
     from raw_viewer import use_raw_viewer
@@ -361,7 +402,7 @@ def update():
     old = describe(f"{NAME}-old", older=True)
     program = state.Program(old)
     code, text = tool("apply", old)
-    installer = state.fetch(PROGRAMS[NAME]["installer"]["url"], PROGRAMS[NAME]["installer"]["sha256"])
+    installer = state.installer(PROGRAMS[NAME]["installer"])
     given = program.run(*program.install_command(installer))
     program.settle()
     code, text = tool("plan", old)
@@ -373,7 +414,7 @@ def update():
 
 def failures(program):
     step("1: a broken installer, a cancelled one, a killed one")
-    good = state.fetch(PROGRAMS[NAME]["installer"]["url"], PROGRAMS[NAME]["installer"]["sha256"])
+    good = state.installer(PROGRAMS[NAME]["installer"])
     broken = OUT / f"broken{good.suffix}"
     data = good.read_bytes()
     broken.write_bytes(data[: len(data) // 2])
@@ -405,7 +446,7 @@ def failures(program):
     stop(bad, process)
 
     process = launch(bad, *(["/i", dos(good)] if good.suffix == ".msi" else []), exe="msiexec" if good.suffix == ".msi" else good)
-    ident, title, _ = wait_window(r"setup|install|JPEGView|language", 60)
+    ident, title, _ = wait_window(r"setup|install|JPEGView|RODE|language", 60)
     time.sleep(2)
     shot("cancel-1")
     print("windows:", windows())
@@ -543,6 +584,8 @@ def settings(program):
         for name, values in kept.items():
             print("key:", name, len(values), "values:", ", ".join(sorted(values))[:700])
         note("6 the settings are in the registry of the space", "passed" if kept else "failed", f"{len(kept)} keys below HKCU\\Software\\LibRaw LLC, {sum(map(len, kept.values()))} values")
+    else:
+        note("6 where the program keeps its settings", "look", str(program.found()[1][:12]))
     stop(fresh)
     tool("undo", fresh_want)
 

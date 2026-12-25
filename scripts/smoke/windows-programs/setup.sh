@@ -12,7 +12,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends
   mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl1 libgl1 libvulkan1 vulkan-tools mesa-utils \
   libfreetype6 libfontconfig1 libgnutls30t64 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 \
   libxrender1 libxcomposite1 libxinerama1 libxxf86vm1 libpulse0 libasound2t64 libdbus-1-3 libudev1 libunwind8 \
-  libsdl2-2.0-0 fonts-dejavu-core fonts-liberation p7zip-full flatpak dbus >/dev/null
+  libsdl2-2.0-0 fonts-dejavu-core fonts-liberation p7zip-full flatpak dbus tesseract-ocr >/dev/null
 # Ubuntu 24.04 stops programs from making a room of their own (user namespaces). Fedora does not.
 echo "limit on user namespaces before: $(sysctl -n kernel.apparmor_restrict_unprivileged_userns)"
 sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0

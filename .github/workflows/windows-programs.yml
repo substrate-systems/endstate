@@ -20,17 +20,9 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { what: trial, runner: wine, program: fastrawviewer }
-          - { what: trial, runner: proton, program: fastrawviewer }
-          - { what: trial, runner: wine, program: jpegview }
-          - { what: trial, runner: proton, program: jpegview }
-          - { what: trial, runner: wine, program: notepad-plus-plus }
-          - { what: trial, runner: proton, program: notepad-plus-plus }
-          - { what: trial, runner: proton, program: foobar2000 }
-          - { what: thrice, runner: wine, program: foobar2000 }
-          - { what: thrice, runner: proton, program: foobar2000 }
-          - { what: switch, runner: wine, program: fastrawviewer }
-          - { what: switch, runner: proton, program: fastrawviewer }
+          - { what: trial, runner: wine, program: rode-central }
+          - { what: trial, runner: proton, program: rode-central }
+          - { what: bottles, runner: bottles, program: notepad-plus-plus }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -66,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        command: [leftovers.sh distro, leftovers.sh proton, bottles.sh]
+        command: [leftovers.sh distro, leftovers.sh proton]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

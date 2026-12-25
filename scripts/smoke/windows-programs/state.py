@@ -10,7 +10,7 @@ nothing has to change and with 2 when something has to. `found` lists the files
 that a person saved inside the space. `undo` removes nothing while the program
 runs or while such files are there; --move-to takes them out first.
 """
-import hashlib, json, os, re, shutil, subprocess, sys, time
+import hashlib, json, os, re, shutil, subprocess, sys, time, zipfile
 from pathlib import Path
 
 ROOT = Path(os.environ.get("SPACES", Path.home() / ".local/share/windows-programs"))
@@ -34,6 +34,18 @@ def fetch(url, want):
         if got != want:
             sys.exit(f"checksum of {url}: {got}, wanted {want}")
         os.rename(f"{target}.part", target)
+    return target
+
+
+def installer(want):
+    """The pinned download, or the one file of it that installs the program."""
+    file = fetch(want["url"], want["sha256"])
+    if "inside" not in want:
+        return file
+    target = file.with_name(f"{want['sha256'][:12]}-{want['inside']}")
+    if not target.exists():
+        with zipfile.ZipFile(file) as archive:
+            target.write_bytes(archive.read(want["inside"]))
     return target
 
 
@@ -195,7 +207,7 @@ class Program:
             archive = fetch(self.runner["url"], self.runner["sha256"])
             self.folder.mkdir(parents=True)
             subprocess.run(["tar", "-xf", archive, "-C", self.folder, "--strip-components=1"], check=True)
-        installer = fetch(self.want["installer"]["url"], self.want["installer"]["sha256"])
+        file = installer(self.want["installer"])
         kinds = [kind for kind, _ in self.plan()]
         if "create" in kinds or "runner" in kinds:
             self.space.mkdir(parents=True, exist_ok=True)
@@ -205,7 +217,7 @@ class Program:
                 sys.exit(f"the space was not made: exit code {code}")
         if "install" in kinds:
             self.receipt.unlink(missing_ok=True)
-            code = self.run(*self.install_command(installer))
+            code = self.run(*self.install_command(file))
             self.settle()
             have = self.read()
             if code or have.get("version") != self.want["version"]:
@@ -222,14 +234,14 @@ class Program:
             self.settle()
             path.unlink()
         path, text = self.menu()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        if not path.exists() or path.read_text() != text:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
         return self.plan()
 
-    def install_command(self, installer):
-        file = "Z:" + str(installer).replace("/", "\\")
+    def install_command(self, file):
         args = self.want["installer"]["args"]
-        return ["msiexec", "/i", file, *args] if file.lower().endswith(".msi") else [str(installer), *args]
+        return ["msiexec", "/i", "Z:" + str(file).replace("/", "\\"), *args] if str(file).lower().endswith(".msi") else [str(file), *args]
 
     def undo(self, target=None):
         for _ in range(20):  # the server of the space ends a few seconds after the last program

@@ -36,6 +36,16 @@
     },
     "folder": "Program Files/LibRaw/FastRawViewer", "start": "FastRawViewer.exe", "listed": "^FastRawViewer"
   },
+  "rode-central": {
+    "program": "RODE Central", "version": "2.2.0",
+    "installer": {
+      "url": "https://update.rode.com/central/RODE_Central_WIN.zip",
+      "sha256": "fbdb62d89b19852c56e31951456942add2736849aa7773ddc1fde9d9b4888953",
+      "inside": "RODE_Central_WIN.msi",
+      "args": ["/qn"]
+    },
+    "folder": "Program Files/RØDE Microphones/RODE Central", "start": "RODECentral.exe", "listed": "^RODE Central"
+  },
   "foobar2000": {
     "program": "foobar2000", "version": "2.26.5",
     "installer": {
