@@ -509,7 +509,7 @@ Reports the engine's final compatibility/target decision for one captured config
 - `resolution` (required) is `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`.
 - `reason` is a stable machine reason or `null`; the GUI does not derive it from module data.
 - `migrationPath` is the ordered generation path and is `[]` unless a migration is planned.
-- `label`, `message`, nullable `remediation`, and all technical detail are engine-authored. Consumers render them verbatim and do not recompute copy, compatibility, or evidence.
+- `label`, `message`, nullable `remediation`, and all technical detail are engine-authored. Consumers render them verbatim and do not recompute copy, compatibility, or evidence. The one exception is the summary line for rows that need no decision, defined in `gui-integration-contract.md`, "Locked Default Labels".
 
 A desktop generation uses the existing `config-resolution`, `restore-item`,
 and `config-migration` events. Its portable instance evidence uses
