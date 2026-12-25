@@ -42,7 +42,7 @@ def sh(command, timeout=60, **more):
 
 def describe(space, runner=RUNNER, older=False, registry=True):
     want = json.loads(json.dumps(PROGRAMS[NAME]))
-    old = want.pop("older")
+    old = want.pop("older", None)
     if older:
         want["version"] = old["version"]
         want["installer"] |= {"url": old["url"], "sha256": old["sha256"]}
@@ -54,9 +54,11 @@ def describe(space, runner=RUNNER, older=False, registry=True):
     return path
 
 
-def tool(command, description):
+def tool(command, description, *more):
     began = time.time()
-    done = subprocess.run([sys.executable, HERE / "state.py", command, description],
+    if command == "undo" and not more:
+        more = ("--move-to", f"/tmp/kept/{Path(description).stem}")
+    done = subprocess.run([sys.executable, HERE / "state.py", command, description, *more],
                           capture_output=True, text=True, timeout=1200)
     text = (done.stdout + done.stderr).strip()
     print(f"$ state.py {command} {Path(description).name}   [{time.time() - began:.1f} s, exit {done.returncode}]\n{text}", flush=True)
@@ -66,8 +68,17 @@ def tool(command, description):
 # --- the screen ----------------------------------------------------------------
 
 def windows():
-    rows = [line.split(None, 3) for line in sh("wmctrl -l").splitlines()]
-    return [(row[0], row[3] if len(row) > 3 else "") for row in rows]
+    """The open windows. The list of the window manager can break, so ask the screen itself then."""
+    done = subprocess.run(["wmctrl", "-l"], capture_output=True)
+    rows = [line.split(None, 3) for line in done.stdout.decode("utf-8", "replace").splitlines()]
+    found = [(row[0], row[3] if len(row) > 3 else "") for row in rows]
+    if not found:
+        idents = sh(["xdotool", "search", "--onlyvisible", "--name", ".+"]).split()
+        found = [(hex(int(i)), sh(["xdotool", "getwindowname", i])) for i in idents]
+        found = [(i, name) for i, name in found if name and not re.match(r"openbox", name, re.I)]
+        if found:
+            print("wmctrl:", done.returncode, done.stderr.decode()[:200], "| xdotool:", found)
+    return found
 
 
 def wait_window(pattern, seconds=90):
@@ -86,6 +97,7 @@ def shot(name):
 
 def focus(ident):
     sh(["wmctrl", "-i", "-a", ident])
+    sh(["xdotool", "windowfocus", ident])
     time.sleep(0.7)
 
 
@@ -143,6 +155,10 @@ def close(ident, process, name):
     if ident:
         sh(["wmctrl", "-i", "-c", ident])
     code = ended(process, 25)
+    if code is None and ident:
+        focus(ident)
+        key("alt+F4")
+        code = ended(process, 15)
     if code is None:
         shot(f"{name}-still-open")
         print("still open:", windows())
@@ -173,15 +189,15 @@ def use_notepad(program, again=False, tag=""):
 
 
 def use_jpegview(program, again=False, tag=""):
-    file = FILES / "photo.jpg"
-    process = launch(program, dos(file))
-    ident, title, seconds = wait_window(r"photo\.jpg|JPEGView")
+    """Turn the photo, save it. JPEGView offers a second name beside the first, photo_proc.jpg."""
+    saved = FILES / "photo_proc.jpg"
+    process = launch(program, dos(saved if again else FILES / "photo.jpg"))
+    ident, title, seconds = wait_window(r"photo.*JPEGView")
     time.sleep(3)
     shot(f"open{tag}")
     if not ident:
         print("windows:", windows())
         return False, "no window", process
-    before = sh(["identify", str(file)])
     if not again:
         focus(ident)
         key("Down")
@@ -189,16 +205,12 @@ def use_jpegview(program, again=False, tag=""):
         key("ctrl+s")
         time.sleep(3)
         shot("save-asks")
-        if len(windows()) > 1 or sh(["identify", str(file)]) == before:
-            key("Return")
-            time.sleep(2)
-            shot("save-asks-2")
-        time.sleep(2)
+        key("Return")
+        time.sleep(3)
         shot("saved")
-    after = sh(["identify", str(file)])
-    size = after.split()[2] if after else "?"
+    size = sh(["identify", "-format", "%wx%h", str(saved)]) if saved.exists() else "not there"
     code = close(ident, process, f"close{tag}")
-    return size == "480x640" and code == 0, f"window '{title}' after {seconds:.0f} s, photo is now {size}, exit code {code}", process
+    return size == "480x640" and code == 0, f"window '{title}' after {seconds:.0f} s, the saved photo is {size}, exit code {code}", process
 
 
 def use_foobar(program, again=False, tag=""):
@@ -245,7 +257,7 @@ USE = {"notepad-plus-plus": use_notepad, "jpegview": use_jpegview, "foobar2000":
 
 try:
     from raw_viewer import use_raw_viewer
-    USE["fastrawviewer"] = lambda *a, **k: use_raw_viewer(sys.modules["__main__"], *a, **k)
+    USE["fastrawviewer"] = lambda *a, **k: use_raw_viewer(sys.modules[__name__], *a, **k)
 except ImportError:
     pass
 
@@ -343,6 +355,8 @@ def drift(want, program):
 
 
 def update():
+    if "older" not in PROGRAMS[NAME]:
+        return note("3 the program is newer than wanted", "not tried", "no older version is described")
     step("3: the program was updated from inside")
     old = describe(f"{NAME}-old", older=True)
     program = state.Program(old)
@@ -486,22 +500,20 @@ def settings(program):
     print("users:", users)
     print(sh(f"cd '{program.space}/drive_c/users' && find . -newer '{program.receipt}' -type f | grep -v Temp | head -60"))
     if NAME == "notepad-plus-plus":
-        (roaming / "Notepad++").mkdir(parents=True, exist_ok=True)
-        (roaming / "Notepad++/shortcuts.xml").write_text(SHORTCUTS)
-        file = FILES / "macro.txt"
-        file.write_text("")
+        # The program writes the language of the open file into session.xml, so the answer can be read from outside.
+        (roaming / "Notepad++/userDefineLangs").mkdir(parents=True, exist_ok=True)
+        (roaming / "Notepad++/userDefineLangs/invented.xml").write_text(LANGUAGE)
+        file = FILES / "words.invented"
+        file.write_text("one two\n")
         process = launch(fresh, dos(file))
-        ident, title, _ = wait_window(r"macro\.txt.*Notepad\+\+")
+        ident, title, _ = wait_window(r"words\.invented.*Notepad\+\+")
         time.sleep(3)
-        focus(ident)
-        key("ctrl+alt+shift+F9")
-        time.sleep(1)
-        key("ctrl+s")
-        time.sleep(1)
         shot("settings")
-        got = file.read_text()
         close(ident, process, "settings")
-        note("6 a saved shortcut (shortcuts.xml) is read", "passed" if "from the saved macro" in got else "failed", f"%APPDATA% is drive_c/users/{users[0]}/AppData/Roaming, the file now holds '{got}'")
+        text = (roaming / "Notepad++/session.xml").read_text() if (roaming / "Notepad++/session.xml").exists() else ""
+        got = re.findall(r'lang="([^"]*)"', text)
+        note("6 a saved language (userDefineLangs) is read", "passed" if any("Invented" in g for g in got) else "failed", f"%APPDATA% is drive_c/users/{users[0]}/AppData/Roaming, language of the open file: {got}")
+        stop(fresh, process)
     elif NAME == "jpegview":
         (roaming / "JPEGView").mkdir(parents=True, exist_ok=True)
         (roaming / "JPEGView/JPEGView.ini").write_text("[JPEGView]\nShowFullScreen=false\nDefaultWindowRect=60 60 560 460\n")
@@ -519,21 +531,33 @@ def settings(program):
         ok, detail, process = use_foobar(fresh, again=True, tag="-settings")
         note("6 saved playlists are read", "passed" if ok else "failed", f"{saved[0].relative_to(program.space)}: {detail}")
         stop(fresh, process)
+    elif NAME == "fastrawviewer":
+        scripts = program.space / "drive_c" / program.want["folder"] / "scripts"
+        for file in sorted(scripts.glob("*")):
+            print("script:", file.name)
+            data = file.read_bytes()
+            text = data.decode("utf-16" if data[:2] == b"\xff\xfe" else "latin-1")
+            if file.suffix == ".reg":
+                print("\n".join("    " + line for line in text.splitlines() if line.startswith(("[", '"')))[:600])
+        kept = {k: v for k, v in state.registry(program.space, "user.reg").items() if k.startswith("software\\libraw llc")}
+        for name, values in kept.items():
+            print("key:", name, len(values), "values:", ", ".join(sorted(values))[:700])
+        note("6 the settings are in the registry of the space", "passed" if kept else "failed", f"{len(kept)} keys below HKCU\\Software\\LibRaw LLC, {sum(map(len, kept.values()))} values")
     stop(fresh)
     tool("undo", fresh_want)
 
 
-SHORTCUTS = """<?xml version="1.0" encoding="UTF-8" ?>
-<NotepadPlus>
-    <InternalCommands />
-    <Macros>
-        <Macro name="Invented line" Ctrl="yes" Alt="yes" Shift="yes" Key="120">
-            <Action type="1" message="2170" wParam="0" lParam="0" sParam="from the saved macro" />
-        </Macro>
-    </Macros>
-    <UserDefinedCommands />
-    <PluginCommands />
-    <ScintillaKeys />
+LANGUAGE = """<NotepadPlus>
+    <UserLang name="Invented" ext="invented" udlVersion="2.1">
+        <Settings>
+            <Global caseIgnored="no" allowFoldOfComments="no" foldCompact="no" forcePureLC="0" decimalSeparator="0" />
+            <Prefix Keywords1="no" />
+        </Settings>
+        <KeywordLists>
+            <Keywords name="Keywords1">one two</Keywords>
+        </KeywordLists>
+        <Styles />
+    </UserLang>
 </NotepadPlus>
 """
 
@@ -553,10 +577,14 @@ def undo(want, program, before):
     processes = sh("ps -eo pid,args | grep -iE 'wine|\\.exe|proton|pressure|umu' | grep -vE 'grep|trial.py'")
     tmp = sh("ls -d /tmp/.wine* /tmp/*umu* /tmp/*proton* 2>/dev/null")
     note("4 undo", "passed" if code == 0 and not processes else "failed", f"new in the home {left[0]}, gone {left[1]}, changed {left[2]}, processes '{processes}', in /tmp '{tmp}'")
+    print("new files, one by one:")
+    print(sh(f"cd '{HOME}' && find . -type f -newer '{OUT}/wanted-{NAME}.json' -not -path './.local/share/windows-programs/runners/*' -not -path './.local/share/umu/*' | head -60"))
+    print(sh("ls -lR /tmp/kept 2>/dev/null | head -40"))
 
 
 def main():
     print("windows at the start:", windows())
+    shutil.rmtree("/tmp/kept", ignore_errors=True)
     before = home_list()
     want, program, there = install_and_state()
     if not there:

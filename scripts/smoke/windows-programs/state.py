@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Can a Windows program on Linux be state: read, plan, apply, undo?
 
-    state.py read|plan|apply|undo DESCRIPTION.json
+    state.py read|plan|apply|found DESCRIPTION.json
+    state.py undo DESCRIPTION.json [--move-to FOLDER]
 
 One description is one program in one space (a Wine prefix) of its own. `read`
 starts nothing: it looks at the files of the space. `plan` ends with 0 when
-nothing has to change and with 2 when something has to.
+nothing has to change and with 2 when something has to. `found` lists the files
+that a person saved inside the space. `undo` removes nothing while the program
+runs or while such files are there; --move-to takes them out first.
 """
-import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+import hashlib, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(os.environ.get("SPACES", Path.home() / ".local/share/windows-programs"))
@@ -77,7 +80,7 @@ class Program:
         env = dict(os.environ, WINEPREFIX=str(self.space), WINEDEBUG="-all")
         if self.runner["name"] == "proton":
             env.setdefault("WINEDLLOVERRIDES", "winemenubuilder.exe=d")
-            env |= {"PROTONPATH": str(self.folder), "GAMEID": "umu-default", "UMU_RUNTIME_UPDATE": "0"}
+            env |= {"PROTONPATH": str(self.folder), "GAMEID": "umu-default", "UMU_RUNTIME_UPDATE": "0", "PROTONFIXES_DISABLE": "1"}
         else:
             # This build carries no Mono and no Gecko. Without the last two it stops and asks.
             env.setdefault("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree=d;mshtml=d")
@@ -100,6 +103,42 @@ class Program:
     def files(self):
         root = self.space / "drive_c" / self.want["folder"]
         return {str(p.relative_to(root)): sha256(p) for p in sorted(root.rglob("*")) if p.is_file()}
+
+    def everything(self):
+        """Every file on the drive of the space. Links that lead out of it are not followed."""
+        top = self.space / "drive_c"
+        return [os.path.relpath(os.path.join(base, name), top) for base, _, names in os.walk(top) for name in names]
+
+    def found(self):
+        """What came after the installation: the files of the person, and what programs keep for themselves."""
+        first = set(json.loads(self.receipt.read_text())["everything"]) if self.receipt.exists() else set()
+        own, kept = [], []
+        for file in sorted(set(self.everything()) - first):
+            top, inside = file.split("/", 1)[0], file.split("/")
+            if top == "windows" or file.startswith(self.want["folder"] + "/") or "Temp" in inside:
+                continue
+            (kept if top == "ProgramData" or "AppData" in inside else own).append(file)
+        return own, kept
+
+    def running(self):
+        """The programs of this space, read from /proc. Proton adds /pfx/ to the name of the space."""
+        names, own = [], f"WINEPREFIX={self.space}".encode()
+        for one in Path("/proc").glob("[0-9]*"):
+            try:
+                if any(v == own or v.startswith(own + b"/") for v in (one / "environ").read_bytes().split(b"\0")):
+                    names.append((one / "comm").read_text().strip())
+            except OSError:
+                pass
+        return names
+
+    def menu(self):
+        """The one file outside the space: the entry in the menu."""
+        first = "umu-run" if self.runner["name"] == "proton" else self.folder / "bin/wine"
+        keep = {k: v for k, v in self.env().items() if os.environ.get(k) != v and k != "PATH"}
+        exe = self.space / "drive_c" / self.want["folder"] / self.want["start"]
+        line = "env " + " ".join(f'"{k}={v}"' for k, v in sorted(keep.items())) + f' {first} "{exe}"'
+        return Path.home() / f".local/share/applications/windows-program-{self.want['space']}.desktop", \
+            f"[Desktop Entry]\nType=Application\nName={self.want['program']}\nExec={line}\n"
 
     # What is there? Nothing is started.
     def read(self):
@@ -128,13 +167,15 @@ class Program:
             now = self.files()
             have["files"] = [f"missing: {f}" for f in receipt["files"] if f not in now]
             have["files"] += [f"changed: {f}" for f, h in receipt["files"].items() if now.get(f, h) != h]
+        path, text = self.menu()
+        have["menu"] = path.exists() and path.read_text() == text
         return have
 
     def plan(self):
         have, steps = self.read(), []
         if have["space"] == "missing":
             return [("create", f"space {self.want['space']} with {self.folder.name}"),
-                    ("install", f"{self.want['program']} {self.want['version']}")]
+                    ("install", f"{self.want['program']} {self.want['version']}"), ("menu", self.want["program"])]
         if have["runner"] != self.folder.name:
             steps.append(("runner", f"{have['runner']} -> {self.folder.name}"))
         if have.get("version") != self.want["version"]:
@@ -145,6 +186,8 @@ class Program:
             for name, value in values.items():
                 if have[f"{key}\\{name}"] != value:
                     steps.append(("registry", f"{key}\\{name}: {have[f'{key}\\{name}']!r} -> {value!r}"))
+        if not have["menu"]:
+            steps.append(("menu", self.want["program"]))
         return steps
 
     def apply(self):
@@ -167,7 +210,7 @@ class Program:
             have = self.read()
             if code or have.get("version") != self.want["version"]:
                 sys.exit(f"not installed: exit code {code}, listed version {have.get('version')}")
-            self.receipt.write_text(json.dumps({"files": self.files()}, indent=1))
+            self.receipt.write_text(json.dumps({"files": self.files(), "everything": self.everything()}, indent=1))
         if any(kind == "registry" for kind, _ in self.plan()):
             text = "REGEDIT4\n"
             for key, values in self.want["registry"].items():
@@ -178,6 +221,9 @@ class Program:
             self.run("regedit", "/S", "C:\\wanted.reg")
             self.settle()
             path.unlink()
+        path, text = self.menu()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
         return self.plan()
 
     def install_command(self, installer):
@@ -185,10 +231,23 @@ class Program:
         args = self.want["installer"]["args"]
         return ["msiexec", "/i", file, *args] if file.lower().endswith(".msi") else [str(installer), *args]
 
-    def undo(self):
-        server = "files/bin/wineserver" if self.runner["name"] == "proton" else "bin/wineserver"
-        subprocess.run([self.folder / server, "-k"], env=self.env())
-        time.sleep(1)
+    def undo(self, target=None):
+        for _ in range(20):  # the server of the space ends a few seconds after the last program
+            if not (names := self.running()):
+                break
+            time.sleep(0.5)
+        else:
+            sys.exit(f"nothing removed, these are running: {sorted(set(names))}")
+        own, _ = self.found()
+        if own and not target:
+            sys.exit("nothing removed, these files of yours are inside:\n  " + "\n  ".join(own))
+        for file in own:
+            place = Path(target) / file
+            if place.exists():
+                sys.exit(f"nothing removed, {place} is there already")
+            place.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(self.space / "drive_c" / file, place)
+        self.menu()[0].unlink(missing_ok=True)
         shutil.rmtree(self.space)
 
 
@@ -197,7 +256,10 @@ def main():
     if command == "read":
         print(json.dumps(program.read(), indent=1))
     elif command == "undo":
-        program.undo()
+        program.undo(sys.argv[4] if sys.argv[3:4] == ["--move-to"] else None)
+    elif command == "found":
+        own, kept = program.found()
+        print("yours:", *own, "kept by programs:", *kept, sep="\n  ")
     else:
         steps = program.plan() if command == "plan" else program.apply()
         for kind, text in steps:
