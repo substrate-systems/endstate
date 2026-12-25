@@ -10,7 +10,25 @@ permissions:
   contents: read
 
 jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Look up the APT names of the catalogue
+        run: |
+          set -o pipefail
+          python3 scripts/smoke/apt-names.py | tee "$RUNNER_TEMP/apt-names.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apt-names-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/apt-names.txt
+          retention-days: 14
+
   system:
+    if: ${{ !contains(github.event.head_commit.message, 'only the names') }}
     strategy:
       fail-fast: false
       matrix:
