@@ -17,6 +17,13 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.logseq\\preferences.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "logseq_2" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

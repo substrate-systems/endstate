@@ -22,6 +22,13 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\HeidiSQL\\heidisql.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "heidisql" }
+    }
+  },
+
   "restore": [
     {
       // User-defined SQL snippets (reusable query fragments) - no credentials

@@ -19,6 +19,17 @@
     { "type": "command-exists", "command": "btop4win" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "btop" },
+      "equivalents": { "apt": ["btop"], "dnf": ["btop"], "pacman": ["btop"], "zypper": ["btop"] },
+      "verify": [
+        { "type": "command-exists", "command": "btop" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

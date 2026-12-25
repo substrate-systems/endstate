@@ -20,6 +20,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\NetBeans" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system.",
+      "install": { "ref": "org.apache.netbeans", "driver": "flatpak" },
+      "equivalents": { "pacman": ["netbeans"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

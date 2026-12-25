@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\marktext\\preferences.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.github.marktext.marktext", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

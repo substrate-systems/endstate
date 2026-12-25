@@ -19,6 +19,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Mixxx" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.mixxx.Mixxx", "driver": "flatpak" },
+      "equivalents": { "apt": ["mixxx"], "dnf": ["mixxx"], "pacman": ["mixxx"], "zypper": ["mixxx"] }
+    }
+  },
+
   "restore": [
     {
       // Effect units configuration

@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\RedisInsight\\redisinsight.db" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.redis.RedisInsight", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

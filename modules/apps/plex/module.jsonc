@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Plex Media Server\\Preferences.xml" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software. It supplies the server. It does not start by itself; set it up to start if you want it in the background.",
+      "install": { "ref": "plex", "requiresUnfree": true }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

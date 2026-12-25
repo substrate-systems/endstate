@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.arduinoIDE" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system. To upload to a board, add yourself to the dialout group (`sudo usermod -a -G dialout $USER`) and restart.",
+      "install": { "ref": "cc.arduino.IDE2", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // IDE preferences (editor, theme, ports, language, advanced settings)

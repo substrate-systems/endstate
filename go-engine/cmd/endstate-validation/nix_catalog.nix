@@ -1,4 +1,4 @@
-{ system, inputJSON, catalogJSON }:
+{ system, inputJSON, catalogJSON, installsJSON }:
 {
   result =
   let
@@ -28,6 +28,23 @@
         }
       else
         identity // { status = "unavailable"; reason = "declared-platform"; };
+    # A module's install. Every answer is a row, so that one run names them all.
+    evaluateInstall = install:
+      let
+        pkg = pkgs.lib.attrByPath (pkgs.lib.splitString "." install.attribute) null pkgs;
+        meta = pkg.meta or { };
+        identity = { inherit (install) id attribute; };
+        known = identity // { unfree = meta.unfree or false; };
+      in
+      if pkg == null then identity // { status = "missing"; }
+      else if !(pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg) then known // { status = "unavailable"; }
+      else if meta.broken or false then known // { status = "broken"; }
+      else if (meta.knownVulnerabilities or [ ]) != [ ] then known // { status = "insecure"; }
+      else known // {
+        status = "available";
+        drvPath = pkg.drvPath;
+        outPaths = map (name: pkg.${name}.outPath) (meta.outputsToInstall or [ pkg.outputName or "out" ]);
+      };
   in
   assert source.rev == input.revision;
   assert source.narHash == input.narHash;
@@ -38,5 +55,6 @@
     nixpkgs = { inherit (input) revision flakeRef narHash; };
     # JSON evaluation forces available drvPaths. Errors never become unavailable rows.
     mappings = map evaluate (builtins.fromJSON catalogJSON);
+    installs = map evaluateInstall (builtins.fromJSON installsJSON);
   };
 }

@@ -18,6 +18,17 @@
     { "type": "command-exists", "command": "zoxide" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "zoxide" },
+      "equivalents": { "apt": ["zoxide"], "dnf": ["zoxide"], "pacman": ["zoxide"], "zypper": ["zoxide"] },
+      "verify": [
+        { "type": "command-exists", "command": "zoxide" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Learned-directory frecency database (binary). Windows default data dir is %LOCALAPPDATA%\zoxide.

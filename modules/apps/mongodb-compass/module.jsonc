@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\MongoDB Compass" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.mongodb.Compass", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Saved favorite queries

@@ -18,6 +18,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\OpenRGB\\profiles" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "To reach your lights, install the OpenRGB udev rules yourself (https://openrgb.org/udev). Some devices may not work at all.",
+      "install": { "ref": "org.openrgb.OpenRGB", "driver": "flatpak" },
+      "equivalents": { "dnf": ["openrgb"], "pacman": ["openrgb"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

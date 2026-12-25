@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.smplayer" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "info.smplayer.SMPlayer", "driver": "flatpak" },
+      "equivalents": { "apt": ["smplayer"], "dnf": ["smplayer"], "pacman": ["smplayer"], "zypper": ["smplayer"] }
+    }
+  },
+
   "restore": [
     {
       "type": "merge-ini",

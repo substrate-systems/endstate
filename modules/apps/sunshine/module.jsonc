@@ -22,6 +22,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Sunshine\\sunshine.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The Flatpak needs one more setup step before it works fully: run `flatpak run --command=additional-install.sh dev.lizardbyte.app.Sunshine`.",
+      "install": { "ref": "dev.lizardbyte.app.Sunshine", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

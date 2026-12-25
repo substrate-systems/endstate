@@ -18,6 +18,14 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\TigerVNC\\vncviewer" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "tigervnc" },
+      "equivalents": { "dnf": ["tigervnc"], "pacman": ["tigervnc"], "zypper": ["tigervnc"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -21,6 +21,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Scribus" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.scribus.Scribus", "driver": "flatpak" },
+      "equivalents": { "apt": ["scribus"], "dnf": ["scribus"], "pacman": ["scribus"], "zypper": ["scribus"] }
+    }
+  },
+
   "restore": [
     {
       // Font selection / usability state

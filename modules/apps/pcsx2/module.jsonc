@@ -19,6 +19,14 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\PCSX2" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.pcsx2.PCSX2", "driver": "flatpak" },
+      "equivalents": { "zypper": ["pcsx2"] }
+    }
+  },
+
   "restore": [
     {
       // Titles and regions that a person gave to games in the list

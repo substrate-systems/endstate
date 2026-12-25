@@ -21,6 +21,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Gajim" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.gajim.Gajim", "driver": "flatpak" },
+      "equivalents": { "apt": ["gajim"], "dnf": ["gajim"], "pacman": ["gajim"], "zypper": ["gajim"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

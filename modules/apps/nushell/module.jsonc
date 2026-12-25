@@ -23,6 +23,17 @@
     // and a user may not have customized them yet.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "nushell" },
+      "equivalents": { "dnf": ["nushell"], "pacman": ["nushell"], "zypper": ["nushell"] },
+      "verify": [
+        { "type": "command-exists", "command": "nu" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

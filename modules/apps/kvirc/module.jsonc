@@ -22,6 +22,14 @@
     { "type": "file-exists", "path": "%ProgramFiles(x86)%\\KVIrc\\kvirc.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.kvirc.KVIrc", "driver": "flatpak" },
+      "equivalents": { "apt": ["kvirc"], "dnf": ["kvirc"], "pacman": ["kvirc"], "zypper": ["kvirc"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -17,6 +17,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Sublime Text" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.sublimehq.SublimeText", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

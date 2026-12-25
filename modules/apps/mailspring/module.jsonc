@@ -28,6 +28,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Mailspring\\config.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.getmailspring.Mailspring", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Preferences, account server config (host/port/username), signatures, themes,

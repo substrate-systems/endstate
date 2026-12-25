@@ -107,7 +107,9 @@ jobs:
           cache-dependency-path: go-engine/go.sum
       - name: Evaluate every advertised target at the release revision
         working-directory: go-engine
-        # The prebuilt check covers x86_64, the architecture of the desktop release.
+        # Both architectures check the modules' Nix installs and their nonfree consent.
+        # The public-cache checks (a prebuilt copy, and no two installs that bring the
+        # same file) cover x86_64, the architecture of the desktop release.
         run: go run ./cmd/endstate-validation nix-mappings --repo "$GITHUB_WORKSPACE" --system '${{ matrix.system }}' ${{ matrix.system == 'x86_64-linux' && '--require-prebuilt' || '' }} > "$RUNNER_TEMP/nix-catalog.json"
       - name: Build every typed settings fixture through the runtime generator
         if: ${{ matrix.system == 'x86_64-linux' }}

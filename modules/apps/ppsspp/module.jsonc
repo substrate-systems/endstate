@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.ppsspp.PPSSPP", "driver": "flatpak" },
+      "equivalents": { "pacman": ["ppsspp"], "zypper": ["ppsspp"] }
+    }
+  },
+
   "restore": [
     {
       // Controller / input button mappings

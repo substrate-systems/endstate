@@ -20,6 +20,17 @@
     { "type": "command-exists", "command": "claude" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "claude-code", "requiresUnfree": true },
+      "verify": [
+        { "type": "command-exists", "command": "claude" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

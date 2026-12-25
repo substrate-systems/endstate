@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\MikroTik\\WinBox" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.mikrotik.WinBox", "driver": "flatpak" }
+    }
+  },
+
   // Install-only: nothing is safely capturable. See notes + sensitive block.
   "restore": [],
 

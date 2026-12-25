@@ -1,0 +1,54 @@
+name: Nix Installs Trial
+
+# Runs the mapping check of the Go Tests workflow on this branch alone, to show
+# what it finds in the public cache and how long it takes.
+on:
+  push:
+    branches: [test/nix-installs]
+
+permissions:
+  contents: read
+
+jobs:
+  mappings:
+    name: Nix Catalog (${{ matrix.system }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [x86_64-linux, aarch64-linux]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        with:
+          github-token: ''
+          diagnostic-endpoint: ''
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - name: Test the check
+        working-directory: go-engine
+        run: go test -count=1 -run 'NixMappings|PrebuiltProblems|CachedAt|ModuleNixInstalls|InstallProblems|ProfileClashes|StoreListAt' ./cmd/endstate-validation/
+      - name: Evaluate every advertised target at the release revision
+        working-directory: go-engine
+        run: go run ./cmd/endstate-validation nix-mappings --repo "$GITHUB_WORKSPACE" --system '${{ matrix.system }}' ${{ matrix.system == 'x86_64-linux' && '--require-prebuilt' || '' }} > "$RUNNER_TEMP/nix-catalog.json"
+      # The same job of the Go Tests workflow also does this, under one time limit.
+      - name: Build every typed settings fixture through the runtime generator
+        if: ${{ !cancelled() && matrix.system == 'x86_64-linux' }}
+        working-directory: go-engine
+        run: go run ./cmd/endstate-hm-registry --render-typed --registry "$GITHUB_WORKSPACE/catalog/home-manager/registry.jsonc" --probe-timeout 6m
+      - name: Upload mapping evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nix-catalog-${{ matrix.system }}
+          path: ${{ runner.temp }}/nix-catalog.json
+          if-no-files-found: ignore
+          retention-days: 7

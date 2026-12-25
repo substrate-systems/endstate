@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\draw.io" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.jgraph.drawio.desktop", "driver": "flatpak" },
+      "equivalents": { "pacman": ["drawio-desktop"] }
+    }
+  },
+
   "restore": [
     {
       // Predefined editor settings (custom fonts, default styles, library config)

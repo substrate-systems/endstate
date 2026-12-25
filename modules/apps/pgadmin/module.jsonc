@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\pgadmin" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.pgadmin.pgadmin4", "driver": "flatpak" },
+      "equivalents": { "dnf": ["pgadmin4"], "zypper": ["pgadmin4", "pgadmin4-desktop"] }
+    }
+  },
+
   "restore": [
     {
       // Desktop runtime settings (fixed port, port number, connection timeout, window geometry)

@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Kingsoft\\WPS Office\\ksolaunch.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.wps.Office", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

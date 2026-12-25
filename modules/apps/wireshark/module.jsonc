@@ -18,6 +18,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\Wireshark" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The Flatpak opens capture files and cannot capture network data.",
+      "install": { "ref": "org.wireshark.Wireshark", "driver": "flatpak" },
+      "equivalents": { "apt": ["wireshark"], "dnf": ["wireshark"], "pacman": ["wireshark-qt"], "zypper": ["wireshark", "wireshark-ui-qt"] }
+    }
+  },
+
   "restore": [
     // Common (all-profile) configuration files in the personal config folder root
     {

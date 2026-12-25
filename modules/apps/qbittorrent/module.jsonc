@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\qBittorrent\\qbittorrent.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.qbittorrent.qBittorrent", "driver": "flatpak" },
+      "equivalents": { "apt": ["qbittorrent"], "dnf": ["qbittorrent"], "pacman": ["qbittorrent"], "zypper": ["qbittorrent"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

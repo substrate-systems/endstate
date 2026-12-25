@@ -16,6 +16,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Spotify\\Spotify.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.spotify.Client", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
   "capture": { "files": [], "excludeGlobs": [] },
 

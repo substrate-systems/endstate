@@ -21,6 +21,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\transmission\\settings.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.transmissionbt.Transmission", "driver": "flatpak" },
+      "equivalents": { "apt": ["transmission-gtk", "transmission-qt"], "dnf": ["transmission-gtk", "transmission-qt"], "pacman": ["transmission-gtk", "transmission-qt"], "zypper": ["transmission-gtk", "transmission-qt"] }
+    }
+  },
+
   "restore": [
     // Qt GUI client preferences
     {

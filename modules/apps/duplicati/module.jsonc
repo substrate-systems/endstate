@@ -34,6 +34,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Duplicati\\Duplicati-server.sqlite" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "Duplicati does not start by itself; set it up to start if you want your scheduled backups to run.",
+      "install": { "ref": "duplicati" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

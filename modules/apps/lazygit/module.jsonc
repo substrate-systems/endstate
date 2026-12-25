@@ -19,6 +19,17 @@
     // Verify only checks lazygit is installed, not that user config exists.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "lazygit" },
+      "equivalents": { "apt": ["lazygit"], "pacman": ["lazygit"], "zypper": ["lazygit"] },
+      "verify": [
+        { "type": "command-exists", "command": "lazygit" }
+      ]
+    }
+  },
+
   "restore": [
     // Default location on modern Windows installs
     {

@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Zettlr" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.zettlr.Zettlr", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\HandBrake\\HandBrake.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "fr.handbrake.ghb", "driver": "flatpak" },
+      "equivalents": { "apt": ["handbrake"], "pacman": ["handbrake"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

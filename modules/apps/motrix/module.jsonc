@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Motrix\\preferences.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.agalwood.Motrix", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

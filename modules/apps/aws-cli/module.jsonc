@@ -19,6 +19,17 @@
     // Verify only checks the CLI is installed, not that config exists.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "awscli2" },
+      "equivalents": { "apt": ["awscli"], "dnf": ["awscli2"], "pacman": ["aws-cli-v2", "aws-cli"], "zypper": ["aws-cli"] },
+      "verify": [
+        { "type": "command-exists", "command": "aws" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

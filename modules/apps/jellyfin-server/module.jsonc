@@ -22,6 +22,15 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Jellyfin\\Server\\jellyfin.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "Jellyfin does not start by itself; set it up to start if you want it in the background. It reads media only below /media, /mnt, /run/media and ~/Jellyfin Server Media.",
+      "install": { "ref": "org.jellyfin.JellyfinServer", "driver": "flatpak" },
+      "equivalents": { "pacman": ["jellyfin-server"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "lazydocker" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "lazydocker" },
+      "equivalents": { "pacman": ["lazydocker"] },
+      "verify": [
+        { "type": "command-exists", "command": "lazydocker" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // GUI prefs, custom commands, keybindings, log/whitelist settings

@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\REAPER\\reaper-kb.ini" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "fm.reaper.Reaper", "driver": "flatpak" },
+      "equivalents": { "pacman": ["reaper"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

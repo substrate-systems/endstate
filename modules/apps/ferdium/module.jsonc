@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Ferdium\\config\\settings.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.ferdium.Ferdium", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

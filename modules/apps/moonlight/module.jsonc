@@ -18,6 +18,14 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Moonlight Game Streaming Project\\Moonlight" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.moonlight_stream.Moonlight", "driver": "flatpak" },
+      "equivalents": { "pacman": ["moonlight-qt"] }
+    }
+  },
+
   "restore": [
     {
       "type": "registry-import",

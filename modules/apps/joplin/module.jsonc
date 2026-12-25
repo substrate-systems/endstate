@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.config\\joplin-desktop" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.cozic.joplin_desktop", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

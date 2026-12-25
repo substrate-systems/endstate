@@ -19,6 +19,15 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\CodeBlocks\\codeblocks.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system.",
+      "install": { "ref": "org.codeblocks.codeblocks", "driver": "flatpak" },
+      "equivalents": { "apt": ["codeblocks"], "dnf": ["codeblocks"], "pacman": ["codeblocks"] }
+    }
+  },
+
   "restore": [
     {
       // Custom project templates (User templates wizard)

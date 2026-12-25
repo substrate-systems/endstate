@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^PyCharm Community"]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.jetbrains.PyCharm-Community", "driver": "flatpak" }
+    }
+  },
+
   // No check: a wildcard in the path never holds, and the folder of all JetBrains
   // programs says nothing about this one.
   "verify": [],

@@ -19,6 +19,17 @@
     // Verify only checks Helm is installed, not that config exists.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "kubernetes-helm" },
+      "equivalents": { "dnf": ["helm"], "pacman": ["helm"], "zypper": ["helm"] },
+      "verify": [
+        { "type": "command-exists", "command": "helm" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

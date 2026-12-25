@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\bruno\\preferences.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.usebruno.Bruno", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

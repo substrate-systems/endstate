@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\XnViewMP" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.xnview.XnViewMP", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Favorite folders

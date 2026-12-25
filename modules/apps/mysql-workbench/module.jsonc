@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\MySQL\\Workbench" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "mysql-workbench" },
+      "equivalents": { "pacman": ["mysql-workbench"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

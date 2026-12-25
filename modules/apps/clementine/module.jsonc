@@ -27,6 +27,14 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Clementine\\Clementine" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.clementine_player.Clementine", "driver": "flatpak" },
+      "equivalents": { "apt": ["clementine"], "dnf": ["clementine"], "zypper": ["clementine"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

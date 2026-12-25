@@ -17,6 +17,14 @@
     { "type": "command-exists", "command": "putty" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "uk.org.greenend.chiark.sgtatham.putty", "driver": "flatpak" },
+      "equivalents": { "apt": ["putty"], "dnf": ["putty"], "pacman": ["putty"], "zypper": ["putty"] }
+    }
+  },
+
   "restore": [
     {
       "type": "registry-import",

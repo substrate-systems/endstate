@@ -18,6 +18,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\VeraCrypt\\Configuration.xml" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software. It cannot encrypt a system drive; only the Windows version can.",
+      "install": { "ref": "veracrypt", "requiresUnfree": true },
+      "equivalents": { "pacman": ["veracrypt"] }
+    }
+  },
+
   "restore": [
     {
       // Main preferences: settings, hotkeys, mount options, security options

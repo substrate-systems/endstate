@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Freeplane" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.freeplane.App", "driver": "flatpak" },
+      "equivalents": { "pacman": ["freeplane"] }
+    }
+  },
+
   "restore": [
     {
       // ---- Freeplane 1.13.x ----

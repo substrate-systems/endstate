@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.frostwire5" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "frostwire-bin" }
+    }
+  },
+
   "restore": [
     {
       // First-run intent/legal acceptance + minor UI intent state

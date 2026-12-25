@@ -24,6 +24,13 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\JavaSoft\\Prefs\\net\\filebot" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.filebot.FileBot", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Interface settings, format presets and format history.

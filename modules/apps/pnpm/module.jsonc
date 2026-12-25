@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "pnpm" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "pnpm" },
+      "equivalents": { "dnf": ["pnpm"], "pacman": ["pnpm"], "zypper": ["pnpm"] },
+      "verify": [
+        { "type": "command-exists", "command": "pnpm" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\kicad" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.kicad.KiCad", "driver": "flatpak" },
+      "equivalents": { "apt": ["kicad"], "dnf": ["kicad"], "pacman": ["kicad"], "zypper": ["kicad"] }
+    }
+  },
+
   "restore": [
     {
       // ---- KiCad 9.0 ----

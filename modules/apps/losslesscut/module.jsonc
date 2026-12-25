@@ -17,6 +17,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\LosslessCut\\config.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "no.mifi.losslesscut", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

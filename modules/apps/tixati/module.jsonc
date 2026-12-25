@@ -23,6 +23,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\tixati" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "tixati", "requiresUnfree": true }
+    }
+  },
+
   "restore": [],
 
   "capture": {

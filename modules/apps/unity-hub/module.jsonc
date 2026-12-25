@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\UnityHub" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.unity.UnityHub", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Hub configuration: default editor, install/download paths, appearance, projects list

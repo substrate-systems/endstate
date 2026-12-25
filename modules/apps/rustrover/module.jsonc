@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^RustRover"]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.jetbrains.RustRover", "driver": "flatpak" }
+    }
+  },
+
   // No check: a wildcard in the path never holds, and the folder of all JetBrains
   // programs says nothing about this one.
   "verify": [],

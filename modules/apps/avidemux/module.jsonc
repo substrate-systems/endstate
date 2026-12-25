@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\avidemux" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.avidemux.Avidemux", "driver": "flatpak" },
+      "equivalents": { "pacman": ["avidemux-qt"] }
+    }
+  },
+
   "restore": [
     {
       // Custom preset scripts (.js) shown in the Custom menu

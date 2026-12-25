@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\PeaZip\\conf.txt" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.github.peazip.PeaZip", "driver": "flatpak" },
+      "equivalents": { "pacman": ["peazip"], "zypper": ["peazip"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

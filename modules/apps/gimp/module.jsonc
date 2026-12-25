@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\GIMP\\2.10" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "gimp" },
+      "equivalents": { "apt": ["gimp"], "dnf": ["gimp"], "pacman": ["gimp"], "zypper": ["gimp"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

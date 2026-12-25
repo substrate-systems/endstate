@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%ProgramFiles(x86)%\\AnyDesk\\AnyDesk.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "This computer cannot be reached while the program is closed, unattended or at the login screen.",
+      "install": { "ref": "com.anydesk.Anydesk", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

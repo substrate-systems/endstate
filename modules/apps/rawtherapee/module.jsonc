@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\RawTherapee\\options" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.rawtherapee.RawTherapee", "driver": "flatpak" },
+      "equivalents": { "apt": ["rawtherapee"], "dnf": ["rawtherapee"], "pacman": ["rawtherapee"], "zypper": ["rawtherapee"] }
+    }
+  },
+
   "restore": [
     {
       // Main preferences file (all settings from the Preferences dialog)

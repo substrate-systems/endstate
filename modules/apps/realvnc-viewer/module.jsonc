@@ -18,6 +18,9 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\RealVNC\\vncviewer" }
   ],
 
+  // No Linux install: nixpkgs has RealVNC Connect Viewer, and nothing shows that it is
+  // the program of the Winget name, which lists Connect Viewer as another app.
+
   "restore": [],
 
   "capture": {

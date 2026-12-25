@@ -46,8 +46,7 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "warp-terminal", "requiresUnfree": true },
-      "note": "The Linux package requires approval for nonfree software."
+      "install": { "ref": "warp-terminal" }
     }
   },
 

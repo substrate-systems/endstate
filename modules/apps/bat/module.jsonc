@@ -17,6 +17,16 @@
     { "type": "command-exists", "command": "bat" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "bat" },
+      "equivalents": { "apt": ["bat"], "dnf": ["bat"], "pacman": ["bat"], "zypper": ["bat"] },
+      // No command check: Debian's package names the command `batcat`.
+      "verify": []
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

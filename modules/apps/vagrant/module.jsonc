@@ -19,6 +19,18 @@
     { "type": "command-exists", "command": "vagrant" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "vagrant", "requiresUnfree": true },
+      "equivalents": { "apt": ["vagrant"], "dnf": ["vagrant"] },
+      "verify": [
+        { "type": "command-exists", "command": "vagrant" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Global user defaults Vagrantfile (loaded for every project)

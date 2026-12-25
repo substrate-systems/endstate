@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\RStudio\\rstudio-prefs.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "rstudio" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

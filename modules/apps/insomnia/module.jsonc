@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Insomnia\\insomnia.Settings.db" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "rest.insomnia.Insomnia", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

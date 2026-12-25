@@ -16,6 +16,15 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\Espanso\\espansod.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The Linux package is built for X11 and does not expand text in a Wayland session.",
+      "install": { "ref": "espanso" },
+      "equivalents": { "zypper": ["espanso"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

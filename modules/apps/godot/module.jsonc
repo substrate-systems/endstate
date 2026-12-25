@@ -21,6 +21,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Godot" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.godotengine.Godot", "driver": "flatpak" },
+      "equivalents": { "dnf": ["godot"], "pacman": ["godot"], "zypper": ["godot"] }
+    }
+  },
+
   "restore": [
     {
       // Saved dock layouts

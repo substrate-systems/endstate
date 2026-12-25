@@ -27,6 +27,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\RetroArch" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.libretro.RetroArch", "driver": "flatpak" },
+      "equivalents": { "apt": ["retroarch"], "dnf": ["retroarch"], "pacman": ["retroarch"], "zypper": ["retroarch"] }
+    }
+  },
+
   "restore": [
     {
       // Core options and input remaps (config/remaps/<core>/)

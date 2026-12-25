@@ -20,6 +20,15 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Syncthing\\config.xml" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "Syncthing does not start by itself; set it up to start if you want it in the background. SyncTrayzor, the Windows tray program, does not come.",
+      "install": { "ref": "syncthing" },
+      "equivalents": { "apt": ["syncthing"], "dnf": ["syncthing"], "pacman": ["syncthing"], "zypper": ["syncthing"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

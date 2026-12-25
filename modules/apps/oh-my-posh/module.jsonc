@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "oh-my-posh" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "oh-my-posh" },
+      "equivalents": { "dnf": ["oh-my-posh"] },
+      "verify": [
+        { "type": "command-exists", "command": "oh-my-posh" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

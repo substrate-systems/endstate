@@ -17,6 +17,15 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.config\\containers" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "Podman Desktop needs Podman, which it does not install. Install Podman from your distribution.",
+      "install": { "ref": "io.podman_desktop.PodmanDesktop", "driver": "flatpak" },
+      "equivalents": { "pacman": ["podman-desktop"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

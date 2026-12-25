@@ -18,6 +18,14 @@
     // Note: config files are optional - a fresh install has no settings.toml until the user changes a setting
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "dev.lapce.lapce", "driver": "flatpak" },
+      "equivalents": { "pacman": ["lapce"], "zypper": ["lapce"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

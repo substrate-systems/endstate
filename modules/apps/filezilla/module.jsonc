@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\FileZilla\\layout.xml" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.filezillaproject.Filezilla", "driver": "flatpak" },
+      "equivalents": { "apt": ["filezilla"], "dnf": ["filezilla"], "pacman": ["filezilla"], "zypper": ["filezilla"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

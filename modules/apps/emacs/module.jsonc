@@ -19,6 +19,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Emacs" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.gnu.emacs", "driver": "flatpak" },
+      "equivalents": { "apt": ["emacs"], "dnf": ["emacs"], "pacman": ["emacs"], "zypper": ["emacs"] }
+    }
+  },
+
   "restore": [
     {
       // The early init file. Customize does not write to it

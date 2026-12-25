@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Blender Foundation\\Blender\\4.0" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.blender.Blender", "driver": "flatpak" },
+      "equivalents": { "apt": ["blender"], "dnf": ["blender"], "pacman": ["blender"], "zypper": ["blender"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

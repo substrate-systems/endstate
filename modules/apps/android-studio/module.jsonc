@@ -15,6 +15,14 @@
     "uninstallDisplayName": ["^Android Studio"]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system.",
+      "install": { "ref": "com.google.AndroidStudio", "driver": "flatpak" }
+    }
+  },
+
   // No check: a wildcard in the path never holds, and the folder of all Google
   // programs says nothing about this one.
   "verify": [],

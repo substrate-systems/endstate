@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\FreeFileSync\\GlobalSettings.xml" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.freefilesync.FreeFileSync", "driver": "flatpak" },
+      "equivalents": { "apt": ["freefilesync"] }
+    }
+  },
+
   "restore": [
     {
       // Global application preferences (read on startup, saved on exit)

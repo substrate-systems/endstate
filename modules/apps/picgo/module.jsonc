@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\picgo\\data.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "picgo" }
+    }
+  },
+
   // Install-only: nothing is restored. PicGo's config (data.json) holds
   // plaintext image-bed credentials, so it is never auto-restored.
   "restore": [],

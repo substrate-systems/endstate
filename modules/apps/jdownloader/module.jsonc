@@ -23,6 +23,13 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\JDownloader 2.0\\cfg" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.jdownloader.JDownloader", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

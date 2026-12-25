@@ -20,6 +20,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\copyq\\copyq.ini" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "In a Wayland session some features may not work. On GNOME, CopyQ needs its Shell extension to watch the clipboard.",
+      "install": { "ref": "com.github.hluk.copyq", "driver": "flatpak" },
+      "equivalents": { "apt": ["copyq"], "dnf": ["copyq"], "pacman": ["copyq"] }
+    }
+  },
+
   "restore": [
     {
       // Main settings file: general preferences, custom commands, shortcuts, tab layout

@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Shotcut\\shotcut.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.shotcut.Shotcut", "driver": "flatpak" },
+      "equivalents": { "apt": ["shotcut"], "dnf": ["shotcut"], "pacman": ["shotcut"], "zypper": ["shotcut"] }
+    }
+  },
+
   "restore": [
     {
       "type": "registry-import",

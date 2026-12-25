@@ -22,6 +22,14 @@
     // No check: each version has folders of its own, and a PC can have only one of them
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.ardour.Ardour", "driver": "flatpak" },
+      "equivalents": { "apt": ["ardour"], "pacman": ["ardour"], "zypper": ["ardour"] }
+    }
+  },
+
   "restore": [
     {
       // ---- Ardour 8 ----

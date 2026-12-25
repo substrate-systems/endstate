@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "yazi" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "yazi" },
+      "equivalents": { "pacman": ["yazi"], "zypper": ["yazi"] },
+      "verify": [
+        { "type": "command-exists", "command": "yazi" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Main config: layout, sorting, opener rules, preview settings

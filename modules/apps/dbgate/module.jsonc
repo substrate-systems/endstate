@@ -19,6 +19,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\DbGate\\connections.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.dbgate.DbGate", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

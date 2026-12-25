@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Parsec\\config.txt" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "Parsec for Linux connects to other computers only; this computer cannot be connected to.",
+      "install": { "ref": "com.parsecgaming.parsec", "driver": "flatpak" }
+    }
+  },
+
   // Capture-only: no shipped payload; restore array is empty
   "restore": [],
 

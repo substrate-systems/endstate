@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Typora\\conf\\conf.user.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.typora.Typora", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Advanced settings file (autoSaveTimer, custom key bindings, image insert rules, theme selection)

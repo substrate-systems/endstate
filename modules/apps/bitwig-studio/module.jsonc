@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Bitwig Studio\\Bitwig Studio.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.bitwig.BitwigStudio", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // The controller scripts of the person

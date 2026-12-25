@@ -21,6 +21,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\.purple" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "im.pidgin.Pidgin", "driver": "flatpak" },
+      "equivalents": { "apt": ["pidgin"], "dnf": ["pidgin"], "zypper": ["pidgin"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

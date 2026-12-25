@@ -19,6 +19,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Nextcloud" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.nextcloud.desktopclient.nextcloud", "driver": "flatpak" },
+      "equivalents": { "apt": ["nextcloud-desktop"], "dnf": ["nextcloud-client"], "pacman": ["nextcloud-client"], "zypper": ["nextcloud-desktop"] }
+    }
+  },
+
   "restore": [
     {
       // User-editable global sync ignore list

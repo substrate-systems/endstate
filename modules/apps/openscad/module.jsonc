@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\OpenSCAD\\openscad.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.openscad.OpenSCAD", "driver": "flatpak" },
+      "equivalents": { "apt": ["openscad"], "dnf": ["openscad"], "pacman": ["openscad"], "zypper": ["openscad"] }
+    }
+  },
+
   "restore": [
     {
       "type": "registry-import",

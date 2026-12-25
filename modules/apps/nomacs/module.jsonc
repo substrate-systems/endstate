@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\nomacs\\Image Lounge\\settings.ini" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.nomacs.ImageLounge", "driver": "flatpak" },
+      "equivalents": { "apt": ["nomacs"], "dnf": ["nomacs"], "zypper": ["nomacs"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

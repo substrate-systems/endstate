@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\mGBA\\mGBA.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.mgba.mGBA", "driver": "flatpak" },
+      "equivalents": { "apt": ["mgba-qt"], "pacman": ["mgba-qt"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

@@ -20,6 +20,17 @@
     // confirms the binary is installed.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "eza" },
+      "equivalents": { "apt": ["eza"], "dnf": ["eza"], "pacman": ["eza"], "zypper": ["eza"] },
+      "verify": [
+        { "type": "command-exists", "command": "eza" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // XDG-style location (EZA_CONFIG_DIR default): %USERPROFILE%\.config\eza\theme.yml

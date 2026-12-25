@@ -19,6 +19,17 @@
     { "type": "command-exists", "command": "Snipaste.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "snipaste", "requiresUnfree": true },
+      "verify": [
+        { "type": "command-exists", "command": "snipaste" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

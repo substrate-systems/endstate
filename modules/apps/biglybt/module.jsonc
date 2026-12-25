@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\BiglyBT" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.biglybt.BiglyBT", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

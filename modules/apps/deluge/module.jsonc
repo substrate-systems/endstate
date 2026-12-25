@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\deluge" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.deluge_torrent.deluge", "driver": "flatpak" },
+      "equivalents": { "apt": ["deluge", "deluge-gtk"], "dnf": ["deluge", "deluge-gtk"], "pacman": ["deluge", "deluge-gtk"], "zypper": ["deluge"] }
+    }
+  },
+
   "restore": [
     {
       // Console UI preferences

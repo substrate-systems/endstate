@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Rambox\\config.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "rambox", "requiresUnfree": true }
+    }
+  },
+
   "restore": [],
 
   "capture": {

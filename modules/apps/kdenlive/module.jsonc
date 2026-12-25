@@ -15,6 +15,14 @@
 
   "verify": [],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.kde.kdenlive", "driver": "flatpak" },
+      "equivalents": { "apt": ["kdenlive"], "dnf": ["kdenlive"], "pacman": ["kdenlive"], "zypper": ["kdenlive"] }
+    }
+  },
+
   "restore": [
     {
       // Dock/workspace layout settings

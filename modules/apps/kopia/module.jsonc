@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\kopia\\repository.config" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "Linux gets the KopiaUI desktop app. It does not add a `kopia` command to the terminal.",
+      "install": { "ref": "io.kopia.KopiaUI", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -17,6 +17,18 @@
     { "type": "command-exists", "command": "terraform" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "terraform", "requiresUnfree": true },
+      "equivalents": { "pacman": ["terraform"] },
+      "verify": [
+        { "type": "command-exists", "command": "terraform" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

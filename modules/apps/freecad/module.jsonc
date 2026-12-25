@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\FreeCAD" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.freecad.FreeCAD", "driver": "flatpak" },
+      "equivalents": { "apt": ["freecad"], "pacman": ["freecad"] }
+    }
+  },
+
   "restore": [
     {
       // Application-related data (paths, plugin registry, last-run metadata)

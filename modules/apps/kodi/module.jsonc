@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Kodi\\userdata\\keymaps" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "tv.kodi.Kodi", "driver": "flatpak" },
+      "equivalents": { "apt": ["kodi"], "pacman": ["kodi"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

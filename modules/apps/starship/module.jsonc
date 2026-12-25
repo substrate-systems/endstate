@@ -22,6 +22,17 @@
     // Verify only checks Starship is installed, not that the config exists
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "starship" },
+      "equivalents": { "apt": ["starship"], "pacman": ["starship"], "zypper": ["starship"] },
+      "verify": [
+        { "type": "command-exists", "command": "starship" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

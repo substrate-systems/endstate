@@ -21,6 +21,14 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "owncloud-client" },
+      "equivalents": { "apt": ["owncloud-client"], "pacman": ["owncloud-client"], "zypper": ["owncloud-client"] }
+    }
+  },
+
   "config": {
     // Both config paths participate in module matching above, but generation selection remains
     // package-version based. Path-only evidence stays unknown until detectors can express path-implied layouts.

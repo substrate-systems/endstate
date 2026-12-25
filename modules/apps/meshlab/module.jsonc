@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\VCG\\MeshLab\\meshlab.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.meshlab.MeshLab", "driver": "flatpak" },
+      "equivalents": { "apt": ["meshlab"], "dnf": ["meshlab"], "zypper": ["meshlab"] }
+    }
+  },
+
   "restore": [
     {
       "type": "registry-import",

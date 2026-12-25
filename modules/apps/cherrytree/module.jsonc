@@ -20,6 +20,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\cherrytree" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.giuspen.cherrytree", "driver": "flatpak" },
+      "equivalents": { "apt": ["cherrytree"], "pacman": ["cherrytree"], "zypper": ["cherrytree"] }
+    }
+  },
+
   "restore": [
     {
       // Print page setup

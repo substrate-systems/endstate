@@ -16,6 +16,15 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Proton\\VPN\\ProtonVPN.Launcher.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "This Flatpak is not made by Proton. It has no Stealth or Smart protocol and no split tunneling.",
+      "install": { "ref": "com.protonvpn.www", "driver": "flatpak" },
+      "equivalents": { "pacman": ["proton-vpn-gtk-app"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

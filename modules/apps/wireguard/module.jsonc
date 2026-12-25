@@ -16,6 +16,15 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\WireGuard\\wireguard.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "Linux gets the WireGuard command-line tools. There is no tunnel manager window.",
+      "install": { "ref": "wireguard-tools" },
+      "equivalents": { "apt": ["wireguard-tools"], "dnf": ["wireguard-tools"], "pacman": ["wireguard-tools"], "zypper": ["wireguard-tools"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

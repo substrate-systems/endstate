@@ -20,6 +20,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\RustDesk\\config\\RustDesk2.toml" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "This computer cannot be reached while the program is closed, unattended or at the login screen.",
+      "install": { "ref": "com.rustdesk.RustDesk", "driver": "flatpak" },
+      "equivalents": { "pacman": ["rustdesk"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.qownnotes.QOwnNotes", "driver": "flatpak" },
+      "equivalents": { "dnf": ["qownnotes"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Neovim\\bin\\nvim.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "neovim" },
+      "equivalents": { "apt": ["neovim"], "dnf": ["neovim"], "pacman": ["neovim"], "zypper": ["neovim"] }
+    }
+  },
+
   "restore": [
     {
       // The start files

@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Calibre2\\calibre.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.calibre_ebook.calibre", "driver": "flatpak" },
+      "equivalents": { "apt": ["calibre"], "dnf": ["calibre"], "pacman": ["calibre"], "zypper": ["calibre"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

@@ -20,6 +20,17 @@
     { "type": "command-exists", "command": "hx" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "helix" },
+      "equivalents": { "apt": ["hx"], "dnf": ["helix"], "pacman": ["helix"], "zypper": ["helix"] },
+      "verify": [
+        { "type": "command-exists", "command": "hx" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

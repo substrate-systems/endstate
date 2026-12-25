@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "fastfetch" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "fastfetch" },
+      "equivalents": { "apt": ["fastfetch"], "dnf": ["fastfetch"], "pacman": ["fastfetch"], "zypper": ["fastfetch"] },
+      "verify": [
+        { "type": "command-exists", "command": "fastfetch" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Windows default config location: %APPDATA%\fastfetch\config.jsonc

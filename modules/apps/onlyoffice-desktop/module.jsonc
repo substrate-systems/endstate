@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\ONLYOFFICE\\DesktopEditors" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.onlyoffice.desktopeditors", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

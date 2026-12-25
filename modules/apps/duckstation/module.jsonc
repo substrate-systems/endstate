@@ -23,6 +23,13 @@
   // path is there after every correct restore.
   "verify": [],
 
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. Its maker does not allow other Linux packages of it. Download the AppImage from https://github.com/stenzek/duckstation/releases."
+    }
+  },
+
   "restore": [
     // --- Newer install location: %LOCALAPPDATA%\DuckStation ---
     {

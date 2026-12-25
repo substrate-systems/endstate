@@ -19,6 +19,17 @@
     // Verify only checks aria2 is installed, not that a config exists.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "aria2" },
+      "equivalents": { "apt": ["aria2"], "dnf": ["aria2"], "pacman": ["aria2"], "zypper": ["aria2"] },
+      "verify": [
+        { "type": "command-exists", "command": "aria2c" }
+      ]
+    }
+  },
+
   "restore": [],
 
   "capture": {

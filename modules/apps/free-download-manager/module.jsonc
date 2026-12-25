@@ -23,6 +23,13 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Softdeluxe\\Free Download Manager" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.freedownloadmanager.Manager", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -20,6 +20,17 @@
     // Verify only checks that Gradle is installed, not that config exists.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "gradle" },
+      "equivalents": { "apt": ["gradle"], "pacman": ["gradle"] },
+      "verify": [
+        { "type": "command-exists", "command": "gradle" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // User-level properties: JVM args, parallel/caching flags, daemon tuning.

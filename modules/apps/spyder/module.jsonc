@@ -17,6 +17,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\spyder-py3\\config\\spyder.ini" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system.",
+      "install": { "ref": "org.spyder_ide.spyder", "driver": "flatpak" },
+      "equivalents": { "apt": ["spyder", "python3-spyder"], "dnf": ["python3-spyder"], "pacman": ["spyder"], "zypper": ["spyder"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {
