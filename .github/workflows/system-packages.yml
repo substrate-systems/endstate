@@ -1,6 +1,6 @@
 name: System packages on Linux
 
-# Installs system packages with the Endstate of this commit on a new Fedora and a new Ubuntu,
+# Installs system packages with the Endstate of this commit on a new Fedora, Ubuntu and Debian,
 # uses them and undoes it. See scripts/smoke/system-packages.sh. It is no required check.
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [fedora, ubuntu]
+        system: [fedora, ubuntu, debian]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

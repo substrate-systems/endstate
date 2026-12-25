@@ -5,7 +5,7 @@
 # The cloud image of a system has a session, services and D-Bus, which PackageKit
 # and Docker need and a container does not have. It has no desktop.
 #
-# Usage: system-packages-computer.sh <fedora|ubuntu>
+# Usage: system-packages-computer.sh <fedora|ubuntu|debian>
 # Environment: ENGINE_FOLDER, with the archive of the engine and its checksum.
 set -euo pipefail
 
@@ -34,6 +34,12 @@ image() { # sets url, sum and hash
       base="https://cloud-images.ubuntu.com/releases/server/$version/release"
       url="$base/ubuntu-$version-server-cloudimg-amd64.img"
       sum="$(fetch "$base/SHA256SUMS")"
+      ;;
+    debian)
+      base=https://cloud.debian.org/images/cloud/trixie/latest
+      url="$base/debian-13-generic-amd64.qcow2"
+      sum="$(fetch "$base/SHA512SUMS")"
+      hash=sha512sum
       ;;
     fedora)
       release="$(fetch https://fedoraproject.org/releases.json |
@@ -152,8 +158,8 @@ on_it cloud-init status --wait || true # it also reports small faults of the ima
 scp -P 2222 "${reach[@]}" "$here/system-packages.sh" person@127.0.0.1:
 scp -P 2222 "${reach[@]}" "$here/../../readme.md" person@127.0.0.1:endstate-readme.md
 scp -r -P 2222 "${reach[@]}" "${ENGINE_FOLDER:?}" person@127.0.0.1:endstate-download
-if [ "$system" = ubuntu ]; then
-  run_leg ubuntu
+if [ "$system" != fedora ]; then
+  run_leg "$system"
   exit
 fi
 # An empty package with a name that the gcc of Fedora replaces.

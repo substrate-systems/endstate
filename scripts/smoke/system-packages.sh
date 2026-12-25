@@ -12,6 +12,7 @@
 #   untouched  the image as it is: an engine in a home folder, and keys that are missing
 #   packages   Docker, the OpenSSH server and the build tools: install, use and undo
 #   ubuntu     the same on Ubuntu
+#   debian     the same on Debian
 #
 # Environment: SYSTEM, PERSON_PASSWORD. The archive of the engine is in ~/endstate-download.
 #
@@ -230,7 +231,7 @@ says_why() { # <what> <name> <words of the package manager>
 would_remove() {
   preview removal "$2"
   held "$1: the preview refuses" "exit $status; $(words removal 700)" test "$status" -ne 0
-  held "$1: and gives no line to update first" "$(tail -c 500 "$said/removal.err")" bash -c "[ -s '$said/removal.err' ] && ! grep -qE 'pdate first|dnf upgrade|apt upgrade' '$said/removal.err'"
+  held "$1: and gives no line to update first" "$(tail -c 500 "$said/removal.err")" bash -c "[ -s '$said/removal.err' ] && ! grep -qE 'pdate first|dnf upgrade|apt update|apt install' '$said/removal.err'"
 }
 
 # update_and_install <refs>: every line as the one before printed it
@@ -238,14 +239,21 @@ update_and_install() {
   local run
   keep_list old
   preview update-needed "$1"
+  if [ "$status" -eq 0 ] && [ "$leg" = debian ]; then
+    row look 'this image is new enough, so it needs no update first' "$(words update-needed 200)"
+    return
+  fi
   held 'not up to date: the preview gives a line that updates first' "exit $status; $(words update-needed 800)" test -n "$(update_line update-needed)"
   unchanged 'not up to date: and it changed no package' old
+  if [ "$leg" != untouched ]; then
+    held 'not up to date: the line names the packages to update' "$(update_line update-needed)" bash -c "[[ '$(update_line update-needed)' = 'sudo apt update && sudo apt install --only-upgrade '[a-z]*' && sudo env '* ]]"
+  fi
   typed update "$(update_line update-needed)"
   held 'the update line updates and ends with the preview' "exit $status; $(tail -c 700 "$said/update.out") $(tail -c 200 "$said/update.err")" bash -c "[ '$status' -eq 0 ] && grep -q '^These packages would be installed' '$said/update.out'"
   same_as old
   row look 'packages that the update line changed' "$(grep -c '^<' changes.txt) new versions or new, $(grep -c '^>' changes.txt) gone"
   keep_list updated
-  if [ "$leg" = ubuntu ]; then
+  if [ "$leg" != untouched ]; then
     printf 'Acquire::http::Proxy "http://127.0.0.1:9";\nAcquire::https::Proxy "http://127.0.0.1:9";\n' | as_admin_file /etc/apt/apt.conf.d/99-no-network
     as_admin apt-get clean
     typed no-network "$(last_line update)"
@@ -260,6 +268,27 @@ update_and_install() {
   typed update-undo "$(last_line update-undo-preview)"
   unchanged 'the undo leaves the updated system' updated
 }
+
+# one_missing <ref> <its package>: next to a ref that no repository has
+one_missing() {
+  local run rest
+  keep_list one
+  preview missing "netbird,$1"
+  held 'a package that no repository has is a final answer that names it' "exit $status; $(words missing 900)" bash -c "[ '$status' -ne 0 ] && grep -q 'No repository of this system has netbird' '$said/missing.err'"
+  held 'and nobody is asked to update for it' "$(tail -c 400 "$said/missing.err")" bash -c "[ -s '$said/missing.err' ] && ! grep -qE 'pdate first|apt update|dnf upgrade' '$said/missing.err'"
+  rest="$(sed -n 's/^Remediation: Leave it out\. The preview of the others: //p' "$said/missing.err")"
+  held 'the other package keeps its line' "$rest" test "$rest" = "$as_packaged --ref $1 --dry-run"
+  typed missing-rest "$rest"
+  typed missing-install "$(last_line missing-rest)"
+  run="$(run_of missing-install)"
+  held 'and that line leads to its installation' "exit $status; $(words missing-install 500)" bash -c "[ -n '$run' ] && (rpm -q '$2' || dpkg-query -W '$2')"
+  typed missing-undo-preview "$(last_line missing-install)"
+  typed missing-undo "$(last_line missing-undo-preview)"
+  unchanged 'and its undo leaves the packages from before' one
+  preview missing-only netbird
+  held 'without another package there is no line' "exit $status; $(words missing-only 500)" bash -c "[ '$status' -ne 0 ] && ! grep -q 'sudo ' '$said/missing-only.err'"
+}
+
 as_admin_file() { # <path>: the standard input goes in a file of the administrator
   cat > "$work/file"
   as_admin install -m 644 "$work/file" "$1"
@@ -282,10 +311,11 @@ with apt.Cache(memonly=True) as cache:
     for p in cache:
         if p.is_installed:
             names.update(one.name for d in p.installed.get_dependencies("Conflicts", "Breaks") for one in d)
+    # APT would update a package that a repository has. This one can only go away.
     for p in new:
         for dependency in p.candidate.get_dependencies("Conflicts", "Breaks"):
             for one in dependency:
-                there = one.name in cache and cache[one.name].is_installed
+                there = one.name in cache
                 if one.relation in ("", "<", "<<", "<=") and one.name not in names and not there and not cache.is_virtual_package(one.name):
                     print(one.name)
                     sys.exit()
@@ -302,10 +332,27 @@ PYTHON_END
 
 # --- The legs ------------------------------------------------------------------
 
+# The steps of the readme as they are written, and what a download that broke does.
+readme_steps() {
+  local steps
+  steps="$(python3 - ~/endstate-readme.md << 'PYTHON_END'
+import re, sys
+section = open(sys.argv[1]).read().split("### System packages on Linux\n")[1]
+print(re.search(r"```bash\ncd endstate-download\n(.*?)```", section, re.S)[1].strip())
+PYTHON_END
+)"
+  cp -r ~/endstate-download broken
+  head -c 1000000 ~/endstate-download/$archive > broken/$archive
+  typed steps-broken "cd ~/move/broken && $steps"
+  held 'readme: a download that broke unpacks nothing' "exit $status; $(words steps-broken 400)" test "$status" -ne 0 -a ! -e /opt/endstate/endstate
+  typed steps "cd ~/endstate-download && $steps"
+  held 'readme: the steps make a copy for the administrator' "exit $status; $(words steps 300); $(ls -ld /opt/endstate/endstate /opt/endstate | paste -sd ' ')" test "$status" -eq 0 -a -x /opt/endstate/endstate
+}
+
 # With an engine in a home folder only, the person reads where the steps are. These are the
-# steps of the readme, and what a download that broke does.
+# steps of the readme.
 home_folder() {
-  local own=~/.local/bin/endstate steps
+  local own=~/.local/bin/endstate
   mkdir -p distribution && tar -xzf ~/endstate-download/$archive -C distribution
   say home-bootstrap distribution/endstate bootstrap --json
   asked home-plan "$own"
@@ -320,18 +367,7 @@ home_folder() {
   typed home-sudo "sudo $own native --ref docker-buildx --dry-run"
   held 'home folder: the administrator refuses its catalogue and links to the readme' "exit $status; $(words home-sudo 500)" has home-sudo '#system-packages-on-linux'
 
-  steps="$(python3 - ~/endstate-readme.md << 'PYTHON_END'
-import re, sys
-section = open(sys.argv[1]).read().split("### System packages on Linux\n")[1]
-print(re.search(r"```bash\ncd endstate-download\n(.*?)```", section, re.S)[1].strip())
-PYTHON_END
-)"
-  cp -r ~/endstate-download broken
-  head -c 1000000 ~/endstate-download/$archive > broken/$archive
-  typed steps-broken "cd ~/move/broken && $steps"
-  held 'readme: a download that broke stops before the administrator does anything' "exit $status; $(words steps-broken 400)" test "$status" -ne 0 -a ! -e /opt/endstate
-  typed steps "cd ~/endstate-download && $steps"
-  held 'readme: the steps make a copy for the administrator' "exit $status; $(words steps 300); $(ls -ld /opt/endstate/endstate /opt/endstate | paste -sd ' ')" test "$status" -eq 0
+  readme_steps
   asked opt-plan "$own"
   plan_row opt-plan moby-engine
   typed opt-preview "$(line_of opt-plan moby-engine)"
@@ -484,6 +520,7 @@ packages_leg() {
     as_admin dnf -y history undo last > "$said/headers-back.out" 2>&1
   }
   follow use_them
+  one_missing docker-buildx docker-buildx
 
   # A person who has a part of the build tools, and one who has a compiler from Nix.
   as_admin dnf -y install gcc > "$said/only-gcc.out" 2>&1
@@ -498,6 +535,10 @@ packages_leg() {
   asked plan-nix "$program" "$catalogue"
   held 'a compiler from Nix counts, so no line has a second one' "$(state_of plan-nix gcc) $(message_of plan-nix gcc); $(line_of plan-nix moby-engine)" bash -c "[ '$(state_of plan-nix gcc)' = present ] && [[ '$(line_of plan-nix moby-engine)' = sudo* && '$(line_of plan-nix moby-engine)' != *build-essential* ]]"
   rm -r ~/.nix-profile
+  mkdir -p ~/.local/state/endstate/nix-profile/bin && touch ~/.local/state/endstate/nix-profile/bin/g++
+  asked plan-own-nix "$program" "$catalogue"
+  held 'a compiler in the Nix profile of Endstate counts too' "$(state_of plan-own-nix gcc) $(message_of plan-own-nix gcc); $(line_of plan-own-nix moby-engine)" bash -c "[ '$(state_of plan-own-nix gcc)' = present ] && [[ '$(line_of plan-own-nix moby-engine)' = sudo* && '$(line_of plan-own-nix moby-engine)' != *build-essential* ]]"
+  rm -r ~/.local/state/endstate/nix-profile
 
   # What a person reads for names that Endstate does not install like this.
   typed docker-cli "$as_packaged --ref docker-cli --dry-run"
@@ -510,22 +551,18 @@ packages_leg() {
   row look 'one package is there already, typed by hand' "exit $status; $(words one-there 400)"
 }
 
-ubuntu() {
+with_apt() {
   as_admin apt-get update -qq > "$said/apt-update.out" 2>&1
-  as_admin env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq jq packagekit > "$said/apt-jq.out" 2>&1
+  row look 'the APT library of Python before the test adds anything' "$(dpkg-query -W python3-apt 2>&1)"
+  as_admin env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq jq packagekit python3-apt > "$said/apt-jq.out" 2>&1
   get_endstate
-  # The names that Ubuntu has.
-  cat > save.jsonc << 'SAVE_END'
-{"version": 1, "name": "example", "captureOs": "linux", "apps": [],
- "sourceInventory": {"apt": ["containerd.io", "build-essential"]}}
-SAVE_END
-  cat > choices.json << 'CHOICES_END'
-{"version": 1, "target": "linux", "apps": {
- "apt:containerd.io": {"alternative": "containerd"},
- "apt:build-essential": {"alternative": "gcc"}}}
-CHOICES_END
+  write_save
   # shellcheck disable=SC1091
   row look 'the system' "$(. /etc/os-release && echo "$PRETTY_NAME"); $(dpkg-query -W python3-apt gcc g++ make 2>&1 | paste -sd ' ')"
+  readme_steps
+  asked opt-plan /opt/endstate/endstate /opt/endstate
+  held 'the plan of that copy names it in its line' "$(line_of opt-plan gcc)" bash -c "[[ '$(line_of opt-plan gcc)' = 'sudo env ENDSTATE_ROOT=/opt/endstate /opt/endstate/endstate native '* ]]"
+  as_admin rm -rf /opt/endstate
   asked plan-old "$program" "$catalogue"
   typed old-preview "$(line_of plan-old gcc)"
   row look 'the preview when the system is not up to date' "exit $status; $(words old-preview 300)"
@@ -541,13 +578,16 @@ CHOICES_END
   as_admin env DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y -qq > "$said/apt-upgrade.out" 2>&1
   row look 'the system is up to date' "$(tail -2 "$said/apt-upgrade.out")"
   row look 'APT itself on a system that is up to date' "$(apt_itself containerd build-essential)"
-  watch='containerd gcc'
+  watch='moby-engine containerd docker-buildx docker-compose gcc'
   # Headers that stay would keep a part of the build tools, so they come with the test and go again.
   use_them() {
+    docker_works
     compiler_works env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq zlib1g-dev
     as_admin env DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq zlib1g-dev > "$said/headers-back.out" 2>&1
   }
   follow use_them
+  held 'the preview has the names of this distribution' "$(grep -E '^ *docker' "$said/preview.out" | paste -sd ' ')" bash -c "grep -q '^ *docker.io:' '$said/preview.out' && grep -qE '^ *docker-compose(-v2)?:' '$said/preview.out'"
+  one_missing containerd containerd
 
   old_package_deb containerd build-essential
   would_remove 'up to date, and a package would go' containerd,build-essential
@@ -561,17 +601,19 @@ CHOICES_END
   row look 'the same without a list, for build-essential' "exit $status; $(words no-list-other 600)"
   as_admin apt-get update -qq > "$said/apt-update-again.out" 2>&1
   preview apt-install containerd
-  # A folder is where a file of the package goes, so dpkg cannot write it.
-  as_admin mkdir -p /usr/bin/containerd/in-the-way
+  # The program of the package is there already and nobody may change it, so dpkg cannot replace it.
+  as_admin touch /usr/bin/containerd
+  as_admin chattr +i /usr/bin/containerd
   typed apt-install-fails "$(last_line apt-install)"
-  says_why 'an installation that dpkg refuses says what it said' apt-install-fails 'containerd'
+  says_why 'an installation that dpkg refuses says what it said' apt-install-fails 'not permitted\|error processing'
   held 'and its outcome is uncertain' "exit $status" grep -q uncertain "$said/apt-install-fails.err"
+  as_admin chattr -i /usr/bin/containerd
 }
 
 case "$leg" in
   untouched) untouched ;;
   packages) packages_leg ;;
-  ubuntu) ubuntu ;;
+  ubuntu | debian) with_apt ;;
   *) echo "Unknown leg $leg" >&2; exit 1 ;;
 esac
 exit 0
