@@ -240,7 +240,7 @@ func TestOutcomeOfANativePackage(t *testing.T) {
 	}{
 		"native_metadata_missing":     {manager: distro.Zypper},
 		"native_unknown":              {manager: distro.Pacman, err: errors.New("no answer")},
-		"native_missing":              {manager: distro.DNF, status: packagekit.Missing},
+		"native_missing":              {manager: distro.Pacman, status: packagekit.Missing},
 		"native_ambiguous":            {manager: distro.DNF, status: packagekit.Ambiguous},
 		"native_approval_unavailable": {manager: distro.Pacman, status: packagekit.Available},
 		"native_preview_required":     {manager: distro.DNF, status: packagekit.Available, want: "same_app"},

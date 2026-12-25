@@ -31,6 +31,7 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 	for name, tc := range map[string]struct {
 		release   distro.Release
 		installed []string
+		absent    []string // what no repository has, as PackageKit says
 		nix       bool
 		reason    string
 		status    string // of a row that is not skipped
@@ -40,6 +41,8 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 	}{
 		"Fedora":                           {release: fedora, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "gcc-c++ gcc make moby-engine"},
 		"Fedora without make":              {release: fedora, installed: compiler, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "make moby-engine"},
+		"Fedora without repository data":   {release: fedora, absent: append([]string{"moby-engine"}, all...), reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run"},
+		"Fedora without one package":       {release: fedora, absent: []string{"moby-engine"}, reason: "native_preview_required", says: "--ref build-essential --dry-run"},
 		"Fedora with all of them":          {release: fedora, installed: all, status: "present", driver: "packagekit", requests: "moby-engine"},
 		"Fedora with a compiler from Nix":  {release: fedora, nix: true, status: "present", driver: "nix", requests: "gcc-c++ gcc make moby-engine"},
 		"Ubuntu":                           {release: distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential moby-engine"},
@@ -68,6 +71,8 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 					status := packagekit.Available
 					if host.installed[r.Name] {
 						status = packagekit.Installed
+					} else if slices.Contains(tc.absent, r.Name) {
+						status = packagekit.Missing
 					}
 					out = append(out, packagekit.Resolution{Request: r, Status: status})
 				}

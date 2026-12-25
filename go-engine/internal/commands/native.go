@@ -107,12 +107,20 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 	var reports []*modules.NativeReport
 	if err == nil && len(answers) == len(asked) {
 		perRow := map[*modules.AppResolution][]packagekit.Resolution{}
+		// PackageKit without the data of the repositories finds no package of any of them, and
+		// it reports no error. So one that it finds shows that the others are really missing.
+		hasData := slices.ContainsFunc(answers, func(a packagekit.Resolution) bool {
+			return a.Status == packagekit.Available || a.Status == packagekit.Ambiguous
+		})
 		for i, answer := range answers {
 			perRow[asked[i]] = append(perRow[asked[i]], answer)
 		}
 		for _, r := range targets {
 			t := r.Native
 			answer := joinAnswers(perRow[r])
+			if answer.Status == packagekit.Missing && t.Transport != "" && !hasData {
+				continue // the preview of the administrator asks the package manager itself
+			}
 			t.Status = string(answer.Status)
 			for _, pkg := range answer.Candidates {
 				t.Candidates = append(t.Candidates, pkg.ID)

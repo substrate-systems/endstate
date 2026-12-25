@@ -193,6 +193,10 @@ It SHALL NOT change what native checks before it changes packages.
 - **WHEN** a person plans with `--target linux`
 - **THEN** the message SHALL give no line and SHALL say that a plan on that computer gives it
 
+#### Scenario: PackageKit has no data of the repositories
+- **WHEN** PackageKit finds no package of the plan in any repository
+- **THEN** the plan SHALL give the line of the preview and SHALL NOT say that a package is missing
+
 ### Requirement: Build tools come from the distribution
 
 The counterpart of `apt:build-essential` SHALL be the distribution's own C and C++ compiler and make, as system packages.

@@ -2359,6 +2359,7 @@ APT requires the distribution's Python 3 and `python3-apt` bindings and an exist
 An ordinary apply checks native package presence. It never elevates the engine or changes repositories.
 The engine reports the catalogue reference, distribution, release, package and architecture in `mapping.native`.
 On Linux, `doctor` reports whether the PackageKit backend advertises package lookup. An unavailable backend produces a warning.
+A plan says that a system package is missing only when PackageKit finds another one of the plan in a repository. Without the data of the repositories PackageKit finds none of them, so the plan gives the line of the preview, which asks DNF5 or APT itself.
 PackageKit previews the selected available packages together. A shared `simulationGroup` names the native ref that holds the combined effects and restarts.
 All members report the same completion status. These estimates do not authorize a transaction.
 A failed inventory read leaves the package state unknown.
