@@ -1,0 +1,40 @@
+name: System packages on Linux
+
+# Installs system packages with a released Endstate on a new Fedora and a new Ubuntu,
+# uses them and undoes it. See scripts/smoke/system-packages.sh. It is no required check.
+on:
+  push:
+    branches: [test/system-packages]
+
+permissions:
+  contents: read
+
+jobs:
+  system:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [fedora, ubuntu]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ENGINE: v2.39.0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install what starts a virtual computer
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          df -h "$RUNNER_TEMP"
+      - name: Install, use and undo the packages
+        run: bash scripts/smoke/system-packages-computer.sh ${{ matrix.system }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: answers-${{ matrix.system }}
+          path: |
+            ${{ runner.temp }}/move/said
+            ${{ runner.temp }}/move/rows.md
+          retention-days: 14
