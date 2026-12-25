@@ -617,15 +617,20 @@ SAVE_END
   pruned_by() { python3 -c 'import json, sys; print(*json.load(open(sys.argv[1]))["data"].get("pruned", []))' "$said/$1.out" 2>&1 | tail -1; }
   typed nix-first "cd ~/move && $engine apply --manifest first.jsonc --bootstrap-backends --json"
   held 'test: Endstate set up Nix and installed a compiler in its own profile' "exit $status; $(ls "$own/bin" 2>&1 | head -40 | paste -sd ' ')" test -x "$own/bin/g++" -a -x "$own/bin/hello"
+  # The answer has the names that the profile uses, so look up the one of hello there.
+  local name_of_hello
+  name_of_hello="$(python3 -c 'import json, sys
+print(*(name for name, e in json.load(open(sys.argv[1]))["elements"].items() if any("-hello-" in path for path in e["storePaths"])))' "$own/manifest.json" 2>&1 | tail -1)"
+  row look 'the name of hello in the profile' "$name_of_hello"
   # shellcheck disable=SC2086
   say plan-own $engine plan $second
   held 'a compiler in the profile of Endstate counts, and the row is the one from Nix' "$(state_of plan-own gcc) $(message_of plan-own gcc); $(line_of plan-own moby-engine)" bash -c "[ '$(state_of plan-own gcc)' = present ] && [[ '$(message_of plan-own gcc)' = nix* && '$(line_of plan-own moby-engine)' = sudo* && '$(line_of plan-own moby-engine)' != *build-essential* ]]"
   # shellcheck disable=SC2086
   say prune-preview $engine apply $second --prune --dry-run
-  held 'the preview of a prune names only what the setup lacks' "exit $status; $(pruned_by prune-preview)" test "$(pruned_by prune-preview)" = hello
+  held 'the preview of a prune names only what the setup lacks' "exit $status; $(pruned_by prune-preview)" test "$(pruned_by prune-preview)" = "$name_of_hello" -a -n "$name_of_hello"
   # shellcheck disable=SC2086
   say prune $engine apply $second --prune --confirm
-  held 'the prune removes only that' "exit $status; $(pruned_by prune); $(ls "$own/bin/hello" 2>&1)" bash -c "[ '$(pruned_by prune)' = hello ] && [ ! -e '$own/bin/hello' ] && [ -x '$own/bin/g++' ] && [ -x '$own/bin/figlet' ]"
+  held 'the prune removes only that' "exit $status; $(pruned_by prune); $(ls "$own/bin" 2>&1 | grep -xE 'g[+][+]|figlet|hello' | paste -sd ' ')" bash -c "[ '$(pruned_by prune)' = '$name_of_hello' ] && [ ! -e '$own/bin/hello' ] && [ -x '$own/bin/g++' ] && [ -x '$own/bin/figlet' ]"
   # shellcheck disable=SC2086
   say own-verify $engine verify $second
   held 'verify finds the compiler' "exit $status; $(words own-verify 500)" python3 -c 'import json, sys
