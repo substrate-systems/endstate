@@ -276,6 +276,10 @@ with apt.Cache(memonly=True) as cache:
         cache[name].mark_install(auto_fix=False, auto_inst=True, from_user=True)
     new = [p for p in cache.get_changes() if not p.is_installed]
     names = {p.name for p in new}
+    # A package that an installed one does not allow would break the system before the test.
+    for p in cache:
+        if p.is_installed:
+            names.update(one.name for d in p.installed.get_dependencies("Conflicts", "Breaks") for one in d)
     for p in new:
         for dependency in p.candidate.get_dependencies("Conflicts", "Breaks"):
             for one in dependency:
@@ -289,7 +293,8 @@ PYTHON_END
   printf 'Package: %s\nVersion: 0\nArchitecture: all\nMaintainer: Example <example@example.invalid>\nDescription: An older package\n' "$name" > old-package/DEBIAN/control
   dpkg-deb --build old-package old-package.deb > /dev/null
   as_admin dpkg -i old-package.deb > "$said/old-package.out" 2>&1
-  row look 'an older package that this installation replaces' "$(dpkg-query -W "$name" 2>&1)"
+  held 'test: an older package that this installation replaces is there' "$(dpkg-query -W "$name" 2>&1); $(as_admin apt-get check 2>&1 | tail -2)" as_admin apt-get check
+  row look 'what APT itself would do with it' "$(apt_itself "$@")"
   old_name="$name"
 }
 
@@ -384,7 +389,9 @@ untouched() {
   held 'and its outcome is uncertain' "exit $status" grep -q uncertain "$said/dnf-install-fails.err"
   as_admin rm -r /usr/libexec/docker/cli-plugins/docker-buildx/in-the-way
   as_admin rmdir /usr/libexec/docker/cli-plugins/docker-buildx
-  as_admin rpm -e docker-buildx > "$said/dnf-install-back.out" 2>&1
+  # RPM keeps the other packages of an installation that failed.
+  # shellcheck disable=SC2046
+  as_admin rpm -e $(comm -13 "$work/$leg-key.list" <(packages)) > "$said/dnf-install-back.out" 2>&1
   unchanged 'after the cleaning the packages are the ones from before' "$leg-key"
 
   as_admin rpm -i --nosignature ~/old-package.rpm > "$said/old-package.out" 2>&1
@@ -548,9 +555,13 @@ CHOICES_END
   held 'without a list of packages, the line only reads it again' "exit $status; $(words no-list 600)" bash -c "[[ '$(update_line no-list)' = 'sudo apt update && sudo env '* ]]"
   typed list "$(update_line no-list)"
   held 'that line ends with the preview' "exit $status; $(tail -c 500 "$said/list.out")" test "$status" -eq 0
+  preview no-list-other build-essential
+  row look 'the same without a list, for build-essential' "exit $status; $(words no-list-other 600)"
+  as_admin apt-get update -qq > "$said/apt-update-again.out" 2>&1
+  preview apt-install containerd
   # A folder is where a file of the package goes, so dpkg cannot write it.
   as_admin mkdir -p /usr/bin/containerd/in-the-way
-  typed apt-install-fails "$(last_line list)"
+  typed apt-install-fails "$(last_line apt-install)"
   says_why 'an installation that dpkg refuses says what it said' apt-install-fails 'containerd'
   held 'and its outcome is uncertain' "exit $status" grep -q uncertain "$said/apt-install-fails.err"
 }
