@@ -11,36 +11,41 @@ env:
   TOOLS: /home/runner/tools
 
 jobs:
-  licence:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Read the licence before anything is started
-        run: |
-          mkdir -p /tmp/l && cd /tmp/l
-          curl -sSfL -o setup.exe https://updates.fastrawviewer.com/data/FastRawViewer-2.0.11.2088-x64-Setup.exe
-          curl -sSfL -o mac.dmg https://updates.fastrawviewer.com/data/FastRawViewer-2.0.11.2088.dmg
-          sha256sum setup.exe mac.dmg; ls -l; file setup.exe
-          sudo apt-get update -qq
-          sudo apt-get install -yqq p7zip-full innoextract >/dev/null
-          innoextract --list setup.exe | head -5 || true
-          7z x -y -omac mac.dmg >/dev/null || true
-          find mac -iname '*EULA*' -print -exec cat {} \;
-
   trial:
+    name: ${{ matrix.what }} ${{ matrix.runner }} ${{ matrix.program }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        runner: [wine, proton]
-        program: [notepad-plus-plus, jpegview, foobar2000]
+        include:
+          - { what: trial, runner: wine, program: fastrawviewer }
+          - { what: trial, runner: proton, program: fastrawviewer }
+          - { what: trial, runner: wine, program: jpegview }
+          - { what: trial, runner: proton, program: jpegview }
+          - { what: trial, runner: wine, program: notepad-plus-plus }
+          - { what: trial, runner: proton, program: notepad-plus-plus }
+          - { what: trial, runner: proton, program: foobar2000 }
+          - { what: thrice, runner: wine, program: foobar2000 }
+          - { what: thrice, runner: proton, program: foobar2000 }
+          - { what: switch, runner: wine, program: fastrawviewer }
+          - { what: switch, runner: proton, program: fastrawviewer }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
       - run: scripts/smoke/windows-programs/setup.sh
-      - run: scripts/smoke/windows-programs/session.sh python3 trial.py ${{ matrix.runner }} ${{ matrix.program }} /tmp/out
+      - if: matrix.what == 'switch'
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go-engine/go.mod
+          cache: false
+      - if: matrix.what == 'switch'
+        run: cd go-engine && CGO_ENABLED=0 go build -trimpath -o "$TOOLS/umu/endstate" ./cmd/endstate
+      - run: scripts/smoke/windows-programs/session.sh python3 ${{ matrix.what }}.py ${{ matrix.runner }} ${{ matrix.program }} /tmp/out
+        env:
+          ENDSTATE_ROOT: ${{ github.workspace }}
       - if: always()
         run: |
           rm -f /tmp/out/broken*.exe /tmp/out/broken*.msi
@@ -50,6 +55,23 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ${{ matrix.runner }}-${{ matrix.program }}
+          name: ${{ matrix.what }}-${{ matrix.runner }}-${{ matrix.program }}
           path: /tmp/out
           retention-days: 7
+
+  other:
+    name: ${{ matrix.command }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        command: [leftovers.sh distro, leftovers.sh proton, bottles.sh]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: scripts/smoke/windows-programs/setup.sh
+      - if: matrix.command == 'leftovers.sh distro'
+        run: sudo apt-get install -yqq --no-install-recommends wine wine64 >/dev/null
+      - run: scripts/smoke/windows-programs/session.sh ./${{ matrix.command }}
